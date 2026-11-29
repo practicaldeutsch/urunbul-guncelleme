@@ -1,0 +1,440 @@
+"""Yerel ayar dosyası (config.json): yükle / kaydet / gizli alanları maskele."""
+import copy
+import hashlib
+import json
+import os
+import re
+import threading
+import time
+import uuid
+
+PATH = "config.json"
+_IO_LOCK = threading.RLock()                             # aynı süreçte iki iş parçacığı aynı dosyayı aynı anda değiştirmesin
+
+
+def replace_retry(tmp, path, tries=14):
+    """os.replace, Windows için yeniden denemeli: hedef dosyayı o an başka bir iş parçacığı, antivirüs ya da yedekleme programı
+    açık tutuyorsa Windows 'Erişim engellendi' (WinError 5 / 32) verir; kısa aralıklarla (toplam ~5 sn) yeniden denenir."""
+    for i in range(tries):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if i == tries - 1:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+                raise
+            time.sleep(0.05 * (i + 1))
+
+
+def atomic_write(path, data, private=False):
+    """Dosyayı ya tam yazar ya hiç yazmaz: önce benzersiz adlı geçici dosyaya yazılır, sonra tek adımda yerine konur.
+    Geçici ad süreç + iş parçacığına özeldir (ortak 'x.tmp' adı iki yazarı birbirine düşürüyordu). private: yalnızca sahibi okuyabilir."""
+    d = os.path.dirname(path)
+    if d:
+        os.makedirs(d, exist_ok=True)
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+    raw = data if isinstance(data, bytes) else str(data).encode("utf-8")
+    with _IO_LOCK:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600 if private else 0o644)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(raw)
+            if private:
+                os.chmod(tmp, 0o600)
+        except BaseException:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            raise
+        replace_retry(tmp, path)
+
+CATEGORIES = {
+    "Kitchen & Dining": ["kitchen & dining", "kitchenware", "cookware", "tableware"],     # mutfak eşyası: yalnızca başlıktan anlaşılır
+    "Home & Kitchen": ["home", "kitchen"],
+    "Health & Household": ["health", "household", "drugstore"],
+    "Beauty & Personal Care": ["beauty", "personal care"],
+    "Pet Supplies": ["pet"],
+    "Toys & Games": ["toy", "game"],
+    "Sports & Outdoors": ["sport", "outdoor"],
+    "Office Products": ["office"],
+    "Tools & Home Improvement": ["tool", "improvement", "hardware"],
+    "Baby": ["baby"],
+    "Grocery & Gourmet Food": ["grocery", "gourmet", "food"],
+    "Patio, Lawn & Garden": ["lawn", "garden", "patio"],
+    "Automotive": ["automotive"],
+    "Arts, Crafts & Sewing": ["arts", "craft", "sewing"],
+    "Electronics": ["electronics", "wireless", "pc"],
+    "Clothing, Shoes & Jewelry": ["apparel", "clothing", "shoes", "jewelry", "fashion"],
+}
+
+
+# Başlıktaki anahtar kelime, sitenin genel kategorisinden daha güvenilirdir (ör. nalbur sitesindeki diş fırçası).
+# Mutfak eşyası (ürün türü kelimeleri). Yiyecek/içecek başlıkları bundan önce elenir.
+KITCHEN_EN = (r"knife|knives|cutting board|chopping board|spatula|whisk|ladle|tongs|peeler|grater|colander|strainer|skillet|frying pan|saucepan|stock ?pot|"
+              r"cookware|bakeware|baking (pan|sheet|mat|dish)|cake pan|muffin (pan|tin)|cookie cutter|rolling pin|measuring (cup|spoon)|mixing bowl|"
+              r"\bmugs?\b|\bcups?\b|tumbler|drinking glass|wine glass|shot glass|\bplates?\b|\bbowls?\b|flatware|cutlery|silverware|utensil|chopsticks|"
+              r"food storage|storage container|lunch ?box|bento|canister|spice (rack|jar)|salt (and|&) pepper|pepper mill|can opener|bottle opener|corkscrew|"
+              r"dish (towel|cloth|rack|brush)|tea towel|oven mitt|pot holder|trivet|apron|kettle|teapot|french press|coffee maker|water bottle|thermos|ice cube tray|kitchen")
+KITCHEN_DE = (r"küchen?(?!meister)|kueche|\bmesser(set|block)?\b|[a-zäöü]+messer\b|santoku|schneidebrett|teigschaber|pfannenwender|kochlöffel|schneebesen|"
+              r"\bpfannen?\b|bratpfanne|\btöpfe?\b|\btopf(set|untersetzer|lappen|deckel)?\b|kochtopf|bräter|untersetzer|\bsieb\b|[a-zäöü]+-?sieb\b|\breibe\b|schäler|"
+              r"dosenöffner|korkenzieher|flaschenöffner|\btassen?\b|[a-zäöü]+tasse\b|\bbecher\b|[a-zäöü]+becher\b|trinkglas|trinkgläser|weinglas|gläser(set)?\b|"
+              r"(?<![a-zäöü])teller\b|(ess|speise|suppen|dessert|kuchen|früstücks|frühstücks)teller|schüssel|\bschalen?\b|besteck|\blöffel\b|[a-zäöü]+löffel\b|\bgabeln?\b|"
+              r"vorratsdose|frischhaltedose|brotdose|lunchbox|brotkasten|vorratsglas|backform|springform|muffinform|ausstecher|backmatte|backblech|nudelholz|"
+              r"geschirrtuch|geschirrtücher|spültuch|topflappen|\bschürze|ofenhandschuh|spülbürste|spülschwamm|\bkannen?\b|karaffe|teekanne|teesieb|kaffeebereiter|"
+              r"french press|milchaufschäumer|salzstreuer|pfeffermühle|gewürzmühle|gewürzregal|trinkflasche|thermoskanne|isolierflasche|thermobecher|eiswürfel|"
+              r"wasserkocher|toaster|stabmixer|küchenwaage|messbecher|geschirr\b|tischset|platzset|serviette")
+# Kesin yiyecek/içecek ya da drogeri işaretleri (Almanya toptancılarının büyük harfli, ambalaj kodlu başlıkları dahil)
+FOOD_DE = (r"\d+[.,]?\d*\s?(g|kg|ml|l|cl)\b.{0,14}\b(pk|fl|gl|ds|bt|sd|sc|tf|be|bs|ka|tb|tg|pet|tp|btl)\b|\d+x\d+[.,]?\d*\s?(g|ml)\b|"
+           r"sauce|suppe|eintopf|gewürz(mischung|zubereitung)?\b|\brub\b|würz|schnitzel|\bkuchen|stollen|lebkuchen|keks|waffel|schokolade|schoko|praline|bonbon|"
+           r"fruchtgummi|gummibär|chips\b|müsli|muesli|porridge|\boats?\b|honig|marmelade|konfitüre|aufstrich|nutella|senf|ketchup|mayo|essig|\böl\b|oliven|"
+           r"gurken|cornichons|nudeln|pasta\b|\breis\b|mehl\b|zucker|kaffee(?!bereiter|maschine|becher|tasse|kanne|löffel|filter)|espresso(?!kocher|tasse|kanne|maschine)|"
+           r"\btee\b(?!.{0,3}(sieb|kanne|tasse|dose|löffel|filter|ei\b))|\bsaft\b|limo|\bcola\b|energy|\bbier\b|\bwein\b(?!glas)|sirup|drink\b|"
+           r"riegel|nüsse|mandeln|erdnuss|protein|granola|bio[- ]|vegan|käse|wurst|salami|schinken|joghurt|\bmilch\b|sahne|butter\b|"
+           r"milka|ferrero|haribo|oreo|lindt|ritter sport|kinder (bueno|riegel|schoko)|merci|toffifee|pringles|maggi|knorr|thomy|kühne|kuehne|dr\.? ?oetker|lavazza|jacobs|nescaf")
+DROG_DE = (r"nivea|colgate|elmex|meridol|oral-?b|dove\b|kneipp|bebe\b|labello|schwarzkopf|garnier|l.or[eé]al|always|o\.b\.|tampon|slipeinlage|binden\b|windel|"
+           r"zahn(creme|pasta|bürste|seide)|duschgel|dusch(e|bad)\b|shampoo|spülung\b|\bdeo\b|bodylotion|body ?creme|handcreme|gesichts|sonnen(creme|milch|cr)|\blsf\b|"
+           r"duftprobe|parfum|parfüm|eau de|nagellack|lippen|mascara|rasier|pflaster|doppelherz|vitamin|kapseln\b|tabletten|magen|"
+           r"dash\b|persil|ariel|lenor|waschm|weichspüler|spülmittel|reiniger|wc-|entkalker|müllbeutel|toilettenpapier|küchenrolle|taschentücher")
+CLOTH_DE = r"retouren|kiloware|nach kilo|textil|kleidung|kleider\b|pullover|hose\b|jeans|espadrilles|sneaker|schuhe|socken|unterwäsche|bh\b|slip\b|leggings|jacke|mantel|t-?shirt|hemd\b|bluse"
+TITLE_CATS = [
+    ("Kitchen & Dining", KITCHEN_EN),
+    ("Beauty & Personal Care", r"toothbrush|toothpaste|shampoo|conditioner|nail|lotion|lipstick|mascara|makeup|deodorant|razor|perfume|hair ?(spray|gel|brush|color)|soap\b|polish remover"),
+    ("Pet Supplies", r"\bdog\b|\bcat\b|\bpets?\b|puppy|kitten|leash|collar|aquarium|bird (food|seed|cage)"),
+    ("Baby", r"\bbaby\b|infant|toddler|pacifier|diaper|teether"),
+    ("Toys & Games", r"\btoys?\b|puzzle|plush|\bgames?\b|doll\b|lego|action figure|playset"),
+    ("Tools & Home Improvement", r"\bdrill|wrench|screwdriver|hinge|\bpvc\b|fitting|plier|hammer|\bsaw\b|sandpaper|bolt\b|screws?\b|faucet|caulk|coupling|\bvalve"),
+    ("Automotive", r"\bcar (wash|wax|mat|seat)|motor oil|wiper|\btire\b|automotive"),
+    ("Office Products", r"stapler|\bpens?\b|notebook|binder|envelope|printer|\btape dispenser|file folder"),
+    ("Grocery & Gourmet Food", r"\bcoffee\b|\btea\b|candy|chocolate|snack|sauces?\\b|spice|cookies?\b|gummy|\bjerky"),
+    ("Sports & Outdoors", r"yoga|fishing|camping|\bgolf\b|bicycle|\bbike\b|helmet|tent\b|archery|kayak"),
+    ("Patio, Lawn & Garden", r"garden|\bplanter|\bhose\b|\blawn\b|bird feeder|fertilizer|\bseeds?\b"),
+    ("Electronics", r"headphone|earbud|\busb\b|charger|bluetooth|speaker|\bhdmi|camera\b|battery|batteries"),
+    ("Arts, Crafts & Sewing", r"\byarn|thread\b|needle|\bbeads?\b|\bpaint(s|brush)?\b|sewing|crochet|embroidery|sticker|glitter"),
+    ("Clothing, Shoes & Jewelry", r"\bshirt|\bdress\b|\bsocks?\b|\bhat\b|necklace|earrings?|bracelet|\bshoes?\b|jacket|scarf|\bgloves?\b"),
+    ("Home & Kitchen", r"kitchen|\bmug\b|\bcups?\b|\bplates?\b|towel|pillow|candle|\bvase|cutting board|ornament|\bbowl|storage|\bfork|\bspoon|blanket"),
+    ("Health & Household", r"vitamin|supplement|bandage|sanitizer|detergent|trash bag|cleaner\b|paper towel|first aid"),
+]
+TITLE_CATS_DE = [
+    ("Grocery & Gourmet Food", r"\d+\s?(g|ml|kg|l|cl)\b.{0,12}\b(pk|fl|gl|ds|bt|sd|st|pet|tp)\b|kaffee|\btee\b|schokolade|bonbon|süßigkeit|gewürz|sauce|keks|snack|müsli|honig|ritter sport|getränk|saft\b|\bbier\b|\bwein\b|nudeln|\breis\b"),
+    ("Beauty & Personal Care", r"zahnbürste|zahnpasta|shampoo|duschgel|\bseife|lippenstift|nagellack|parfum|\bdeo\b|deodorant|rasier|haarpflege|haarbürste|kosmetik|hautpflege|gesichtscreme|handcreme|bodylotion"),
+    ("Pet Supplies", r"\bhunde|\bkatzen|haustier|hundeleine|\bleine\b|halsband|aquarium|vogelfutter|nager"),
+    ("Baby", r"\bbaby|schnuller|windel|kleinkind"),
+    ("Toys & Games", r"spielzeug|puzzle|plüsch|\bspiele?\b|\bpuppe|bausteine|kinderspiel"),
+    ("Tools & Home Improvement", r"werkzeug|bohrer|schraube|\bzange|hammer|\bsäge|dübel|armatur|schleif|heimwerk"),
+    ("Automotive", r"\bauto(zubehör|pflege)?\b|\bkfz|motoröl|scheibenwischer|reifen"),
+    ("Office Products", r"büro|kugelschreiber|\bstifte?\b|ordner\b|notizbuch|briefumschlag|drucker"),
+    ("Sports & Outdoors", r"yoga|angel(rute|n\b)|camping|fahrrad|\bhelm\b|fahrradhelm|\bzelt|fitness|wander|sport(bekleidung|gerät|tasche|flasche)"),
+    ("Patio, Lawn & Garden", r"garten|pflanz|blumentopf|gartenschlauch|rasen|dünger|\bsamen\b"),
+    ("Electronics", r"kopfhörer|ladegerät|ladekabel|\busb|bluetooth|lautsprecher|batterie|\bakku|kamera"),
+    ("Arts, Crafts & Sewing", r"basteln|bastel|\bwolle|\bgarn|nadel|perlen|pinsel|nähen|sticker|aufkleber"),
+    ("Clothing, Shoes & Jewelry", r"\bshirt|\bkleid\b|socken|mütze|halskette|ohrring|armband|schuhe|jacke|\bschal\b|handschuh|unterwäsche|boxershorts"),
+    ("Home & Kitchen", r"küche|tasse|becher|\\bteller|handtuch|kissen|kerze|\bvase|schneidebrett|\bdeko|schüssel|\bschale|aufbewahrung|vorratsdose|besteck|pfanne|\btopf|bettwäsche|spannbettlaken|backofen"),
+    ("Health & Household", r"vitamin|nahrungsergänzung|pflaster|desinfektion|waschmittel|müllbeutel|reiniger|\bputz"),
+]
+_TITLE_CATS = None
+
+
+_TITLE_CATS_M = {}
+
+
+def category_of_title(title, market="US"):
+    """Başlıktan kategori. ABD: İngilizce kurallar, kelime başından. Almanya: önce kesin yiyecek / drogeri / giyim işaretleri,
+    sonra mutfak eşyası, sonra diğer Almanca kurallar, en son İngilizce kurallar."""
+    import re
+    if market not in _TITLE_CATS_M:
+        en = [(n, re.compile(r"(?<![a-z])(?:" + rx + ")", re.I)) for n, rx in TITLE_CATS]
+        de = [(n, re.compile(rx, re.I)) for n, rx in TITLE_CATS_DE]
+        pre = [("Beauty & Personal Care", re.compile(DROG_DE, re.I)), ("Clothing, Shoes & Jewelry", re.compile(CLOTH_DE, re.I)),
+               ("Grocery & Gourmet Food", re.compile(FOOD_DE, re.I)), ("Kitchen & Dining", re.compile(KITCHEN_DE, re.I))]
+        _TITLE_CATS_M[market] = (pre + de + en) if market == "DE" else en
+    t = title or ""
+    if market == "DE":                                   # toptancı eki ve "von <marka>" kategori belirlemesin (… von KitchenCover - günstig | Großhandel)
+        t = re.sub(r"\s[-–|]\s*(günstig|großhandel|restposten|sonderposten).*$", "", t, flags=re.I)
+        t = re.sub(r"\bvon\s+[A-ZÄÖÜ][\w.'-]*(\s*&\s*[\w.'-]+)?", "", t)
+    for n, rx in _TITLE_CATS_M[market]:
+        if rx.search(t):
+            return n
+    return None
+
+
+def category_of(hint):
+    """Ürünün kategori ipucundan Amazon ana kategorisini bulur: önce ürün türü (| öncesi), sonra sitenin kategorisi.
+    Site birden çok kategoride satıyorsa (genel toptancı) sitenin kategorisi kullanılmaz: her ürün ilk kategoriye yığılmasın."""
+    parts = str(hint or "").lower().split("|")
+    for i, part in enumerate(parts):
+        found = [name for name, kws in CATEGORIES.items() if name.lower() in part] or [name for name, kws in CATEGORIES.items() if any(k in part for k in kws)]
+        if i == len(parts) - 1 and len(parts) > 1:       # son parça: sitenin genel kategorileri
+            named = [name for name in CATEGORIES if name.lower() in part]
+            if len(named) != 1:
+                return None
+            return named[0]
+        if found:
+            return found[0]
+    return None
+
+
+# Amazon.com ana kategori düğümleri (browse node). Doğrulanmadı: bir kategori boş dönerse Seller Central'daki
+# Browse Tree Guide ile kontrol et ve burayı düzelt.
+CATEGORY_NODES = {
+    "Kitchen & Dining": "284507", "Home & Kitchen": "1055398", "Health & Household": "3760901", "Beauty & Personal Care": "3760911",
+    "Pet Supplies": "2619533011", "Toys & Games": "165793011", "Sports & Outdoors": "3375251",
+    "Office Products": "1064954", "Tools & Home Improvement": "228013", "Baby": "165796011",
+    "Grocery & Gourmet Food": "16310101", "Patio, Lawn & Garden": "2972638011", "Automotive": "15684181",
+    "Arts, Crafts & Sewing": "2617941011", "Electronics": "172282", "Clothing, Shoes & Jewelry": "7141123011",
+}
+# SP-API "kategorideki tüm ürünleri listele" demiyor; arama anahtar kelimeyle yapılır. Başlangıç kelimeleri:
+SEEDS = {
+    "Kitchen & Dining": ["kitchen utensil set", "cutting board", "food storage container", "silicone spatula", "measuring cups"],
+    "Home & Kitchen": ["kitchen organizer", "silicone kitchen tool", "storage container", "drawer organizer", "cleaning brush"],
+    "Health & Household": ["laundry accessories", "first aid kit", "household cleaning cloth", "pill organizer", "shower caddy"],
+    "Beauty & Personal Care": ["hair accessories", "makeup organizer", "facial roller", "nail care kit", "travel bottle set"],
+    "Pet Supplies": ["dog chew toy", "cat scratcher", "pet grooming glove", "dog travel bowl", "pet hair remover"],
+    "Toys & Games": ["kids puzzle", "sensory toy", "building blocks set", "card game", "water toy"],
+    "Sports & Outdoors": ["resistance bands", "yoga strap", "camping organizer", "water bottle holder", "fitness tracker band"],
+    "Office Products": ["desk organizer", "sticky notes", "cable organizer", "planner notebook", "pen holder"],
+    "Tools & Home Improvement": ["led work light", "tool organizer", "cabinet hardware", "weather stripping", "screwdriver set"],
+    "Baby": ["baby bottle brush", "teething toy", "stroller organizer", "baby bath toy", "burp cloth"],
+    "Grocery & Gourmet Food": ["spice rack", "tea sampler", "snack container", "coffee accessories", "sauce bottle"],
+    "Patio, Lawn & Garden": ["garden tool set", "plant stand", "solar garden light", "hose nozzle", "seed starter tray"],
+    "Automotive": ["car organizer", "phone mount car", "microfiber car towel", "seat gap filler", "trunk organizer"],
+    "Arts, Crafts & Sewing": ["sewing kit", "embroidery hoop", "craft storage", "watercolor set", "beads kit"],
+    "Electronics": ["cable organizer", "phone stand", "usb hub", "screen cleaning kit", "webcam cover"],
+    "Clothing, Shoes & Jewelry": ["jewelry organizer", "shoe storage", "lint remover", "scarf set", "sock organizer"],
+}
+
+DEFAULTS = {
+    "market_chosen": False,            # kullanıcı pazarı kendisi seçti mi (ilk açılışta uyarı gösterilir)
+    "marketplace": "US",               # analiz yapılan pazar yeri (US, DE, UK ...); ID/uç nokta/para birimi buradan türetilir
+    "marketplace_id": "ATVPDKIKX0DER",
+    "currency": "USD",
+    # Tedarikçi fiyatları USD kabul edilir. Kur ve vergi oranları TAHMİNİ; gerçek değerlerle güncelle.
+    "market": {"fx": {"USD": 1.0, "CAD": 1.37, "MXN": 18.5, "EUR": 0.92, "GBP": 0.78, "PLN": 4.0, "SEK": 10.5},
+               "duty_pct": 0.0,                  # ABD dışı pazarlara ithalatta gümrük vergisi payı (maliyete eklenir)
+               "intl_shipping_per_unit": 2.0},   # ABD dışı pazara ek nakliye (USD/adet)
+    "listing": {"targets": ["US"], "default_qty": 5, "price_strategy": "match",   # match | undercut
+                "undercut_pct": 0.0, "min_margin_floor": True, "seller_prefix": "BOT"},
+    "demo": False,                      # demo yalnızca geliştirme için (BOT_DEMO=1 ortam değişkeni); panelde yok
+    "sp_api": {"client_id": "", "client_secret": "", "refresh_token": "", "seller_id": "",
+               "endpoint": "https://sellingpartnerapi-na.amazon.com"},
+    "sources": {"csv_inbox": "inbox", "sites": []},
+    "categories": {"selected": []},
+    "profit": {"inbound_shipping_per_unit": 0.35, "prep_cost_per_unit": 0.20, "sales_tax_on_cost_pct": 0.0,
+               "min_profit": 3.0, "min_roi": 0.30, "min_margin": 0.15,
+               "amazon_fee_pct": 0.15, "amazon_fee_fixed": 4.0},   # hızlı kâr tahmini: komisyon oranı + ürün başına FBA/gönderim payı ($)
+    "risk": {"max_sales_rank": 150000, "max_offers": 20, "min_match_confidence": 0.80,
+             "avoid_if_amazon_on_listing": True, "avoid_restricted": True,
+             "blocked_brands": [], "blocked_keywords": []},
+    "alerts": {"telegram_bot_token": "", "telegram_chat_id": "", "only_verdicts": ["BUY"]},
+    "alibaba": {"import_cost_pct": 0.25, "benchmark_top_n": 5, "min_benchmark_samples": 3,
+                "max_moq_capital": 1500.0},
+    "discover": {"price_min": 15.0, "price_max": 60.0, "extra_keywords": "", "per_keyword": 20,
+                 "verify_top": 15, "target_roi": 0.30,
+                 # 0 = kapalı. Geçmiş/yorum verisi (Keepa) yoksa bu süzgeçler uygulanmaz, bilinmiyor diye işaretlenir.
+                 "min_est_sales": 0, "max_reviews": 0, "min_rating": 0.0, "max_weight_kg": 0.0,
+                 "max_price_spike_pct": 25,
+                 "site_keywords": ""},        # araştırma sitelerinden gelen ürünlerde başlık/marka süzgeci (virgülle)
+    "keepa": {"api_key": ""},
+    "auth": {"user": "", "salt": "", "hash": ""},     # boşsa varsayılan giriş (1234/1234) geçerli
+    "presets": {},
+    "watch_interval_minutes": 60,
+    "auto_refresh_minutes": 60,
+    "match": {"min_similarity": 90},                  # bir Amazon ilanı / başka sitedeki ürün "aynı ürün" sayılmak için en az benzerlik (%)
+    "update": {"url": "", "auto": True, "hours": 6},   # kendini güncelleme: adres boşsa bot/release.json içindeki adres kullanılır
+    # Private label ölçütleri: iki pazarda AYNI parametreler, değerler pazar başına ayrı tutulur (para birimi pazarın kendi parası).
+    "pl": {mk: {"price_min": 15.0, "price_max": 50.0,      # hedef Amazon satış fiyatı bandı
+                "min_margin": 0.30, "min_roi": 1.0,        # en az net marj ve ROI (1.0 = %100)
+                "fee_pct": 0.15, "fee_fixed": 4.0,         # Amazon komisyonu ve ürün başına FBA/gönderim ücreti
+                "ship_per_unit": 1.0,                      # ürün başına nakliye + hazırlık
+                "ads_pct": 0.10, "return_pct": 0.03,       # reklam ve iade payı (satış fiyatının oranı)
+                "max_weight_g": 900,                       # en çok ağırlık (0 = sınır yok)
+                "generic_only": True,                      # başka firmanın markalı ürününü ele
+                "skip_hazmat": True, "skip_fragile": False, "skip_regulated": False,
+                "skip_seasonal": False, "skip_sizes": False, "skip_electronics": False} for mk in ("US", "DE")},             # tedarikçi sitelerini otomatik yenileme sıklığı; 0 = kapalı
+}
+
+SECRET_PATHS = [("keepa", "api_key"), ("sp_api", "client_secret"), ("sp_api", "refresh_token"), ("alerts", "telegram_bot_token")]
+MASK = "••••"
+
+
+def _merge(base, over):
+    out = copy.deepcopy(base)
+    for k, v in (over or {}).items():
+        out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def _kind(v):
+    return "bool" if isinstance(v, bool) else "num" if isinstance(v, (int, float)) else "str" if isinstance(v, str) else \
+        "dict" if isinstance(v, dict) else "list" if isinstance(v, list) else "none"
+
+
+def _finite(v):
+    """NaN / sonsuz sayıları ayıklar (JSON'a yazılamaz; bir kez dosyaya girerse panel hiç açılmazdı)."""
+    if isinstance(v, float) and (v != v or v in (float("inf"), float("-inf"))):
+        return None
+    if isinstance(v, dict):
+        return {k: x for k, x in ((k, _finite(x)) for k, x in v.items()) if x is not None or v[k] is None}
+    if isinstance(v, list):
+        return [x for x, o in ((_finite(o), o) for o in v) if x is not None or o is None]
+    return v
+
+
+def conform(val, default):
+    """Ayarın türü varsayılanın türüyle uyuşmuyorsa (ör. sözlük yerine metin, sayı yerine liste) varsayılanı döndürür;
+    sözlüklerde bilinen her anahtar için aynı denetim yapılır. Bilinmeyen anahtarlara dokunulmaz."""
+    if default is None:
+        return val
+    if _kind(val) != _kind(default):
+        if _kind(default) == "num" and isinstance(val, str):     # "4,5" / "60" gibi metin olarak gelen sayı kabul edilir
+            try:
+                f = float(val.strip().replace(",", "."))
+                if f == f and abs(f) < 10 ** 15:
+                    return int(f) if isinstance(default, int) and f == int(f) else f
+            except ValueError:
+                pass
+        return copy.deepcopy(default)
+    if isinstance(default, dict):
+        return {k: (conform(v, default[k]) if k in default else v) for k, v in val.items()}
+    if isinstance(val, int) and not isinstance(val, bool) and abs(val) > 10 ** 15:
+        return copy.deepcopy(default)
+    return val
+
+
+ID_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")      # "__csv__"/"__alibaba__" sekme kimlikleriyle çakışamaz
+
+
+def _fix_sites(sites):
+    """Her sitenin benzersiz, güvenli id'si ve 'alibaba' dışı bir adı olsun; http(s) olmayan adresleri at."""
+    used = set()
+    for s in sites:
+        i = str(s.get("id") or "")
+        if not ID_OK.match(i) or i in used:
+            # dosyada id yoksa her yüklemede değişmesin diye ad/adreslerden türetilir
+            base = hashlib.md5(json.dumps([s.get("name"), s.get("start_urls")], sort_keys=True).encode()).hexdigest()[:8]
+            i = base
+            while i in used:
+                i = uuid.uuid4().hex[:8]
+        s["id"] = i
+        used.add(i)
+        s.setdefault("enabled", True)
+        s.setdefault("cookie", "")
+        name = str(s.get("name") or "").strip() or f"site-{i}"
+        s["name"] = f"{name}-site" if name.lower() == "alibaba" else name
+        s["start_urls"] = [u.strip() for u in s.get("start_urls") or []
+                           if isinstance(u, str) and u.strip().lower().startswith(("http://", "https://"))]
+        try:
+            re.compile(s.get("product_link_regex") or "/product/")
+        except re.error:
+            s["product_link_regex"] = "/product/"
+
+
+def load(path=PATH):
+    over = {}
+    if os.path.exists(path):
+        for i in range(8):                               # Windows: dosya tam o an yerine konuyorsa okuma bir an reddedilebilir
+            try:
+                with open(path, encoding="utf-8") as f:
+                    over = json.load(f)
+                break
+            except PermissionError:
+                if i == 7:
+                    raise
+                time.sleep(0.05 * (i + 1))
+        if not isinstance(over, dict):
+            over = {}
+    elif os.path.exists("config.example.json"):
+        pass  # örnek dosya yer tutucu içerir; varsayılanlar kullanılır
+    cfg = conform(_merge(DEFAULTS, _finite(over)), DEFAULTS)   # elle bozulmuş / eski sürümden kalmış yanlış türdeki ayar paneli çökertmesin
+    cfg["sources"]["sites"] = [x for x in cfg["sources"]["sites"] if isinstance(x, dict)]
+    # eski anahtar adı
+    old = cfg["sources"].pop("jsonld_sites", None)
+    if old and not cfg["sources"]["sites"]:
+        cfg["sources"]["sites"] = old
+    if not cfg.get("sites_seeded"):                      # önceden eklenmiş siteleri bir kez ekle
+        from .sites_catalog import PRESET_SITES, as_site
+        have = {str(x.get("name", "")).lower() for x in cfg["sources"]["sites"]}
+        cfg["sources"]["sites"] += [as_site(p) for p in PRESET_SITES if p["name"].lower() not in have]
+        cfg["sites_seeded"] = True
+    _fix_sites(cfg["sources"]["sites"])
+    for k in ("blocked_brands", "blocked_keywords"):      # boş eleman her ürünü engellerdi
+        cfg["risk"][k] = [str(x).strip() for x in cfg["risk"].get(k) or [] if str(x).strip()]
+    from . import marketplaces
+    cfg["demo"] = os.environ.get("BOT_DEMO") == "1"
+    return marketplaces.sync(cfg)
+
+
+def save(cfg, path=PATH):
+    if "_stored_market" in cfg:                              # istek başka bir bölümden geldi: kayıtlı pazar değişmez
+        from . import marketplaces
+        cfg = json.loads(json.dumps(cfg))
+        cfg["marketplace"] = cfg.pop("_stored_market")
+        cfg = marketplaces.sync(cfg) or cfg
+    atomic_write(path, json.dumps(cfg, indent=2, ensure_ascii=False), private=True)   # sır dosyası hiç geniş izinle oluşmasın
+
+
+def _mask(v):
+    """Kısa sırlarda son 4 hane neredeyse tüm sırrı verir; sadece uzun değerlerde göster."""
+    v = str(v or "")
+    return (MASK + v[-4:] if len(v) >= 16 else MASK) if v else ""
+
+
+def masked(cfg):
+    c = copy.deepcopy(cfg)
+    c.pop("auth", None)
+    c.pop("_stored_market", None)                            # sunucunun iç işareti: istemciye gitmez
+    for a, b in SECRET_PATHS:
+        c[a][b] = _mask(c[a].get(b, ""))
+    for s in c["sources"]["sites"]:
+        s["cookie"] = _mask(s.get("cookie", ""))
+    return c
+
+
+def apply_update(cfg, new):
+    """Arayüzden gelen ayarı uygular; maskeli (değişmemiş) gizli alanları eski değerle korur."""
+    new = _finite(new)
+    # Yalnızca bilinen ayarlar kabul edilir (rastgele anahtar dosyaya yazılmaz); türü yanlış gelen değer eskisiyle kalır.
+    out = _merge(cfg, {k: v for k, v in new.items() if k not in ("sources", "auth", "demo", "sites_seeded") and (k in DEFAULTS or k in cfg) and not str(k).startswith("_")})
+    out = conform(out, {k: cfg[k] if _kind(cfg.get(k)) == _kind(v) else v for k, v in DEFAULTS.items()})
+    out = conform(out, DEFAULTS)
+    if not isinstance(new.get("sources"), dict):
+        new = {k: v for k, v in new.items() if k != "sources"}
+    for a, b in SECRET_PATHS:
+        if str((new.get(a) or {}).get(b, "")).startswith(MASK):
+            out[a][b] = cfg[a][b]
+    if isinstance(new.get("presets"), dict):                 # hazır ayar kümeleri: tamamen değiştir (silme desteği)
+        out["presets"] = {str(k)[:40]: v for k, v in list(new["presets"].items())[:30] if isinstance(v, dict)}
+    if "sources" in new:
+        old = {s["id"]: s for s in cfg["sources"]["sites"]}
+        if "csv_inbox" in new["sources"]:
+            out["sources"]["csv_inbox"] = str(new["sources"]["csv_inbox"])
+        sites = []
+        for s in new["sources"].get("sites", []):
+            if str(s.get("cookie", "")).startswith(MASK):
+                s["cookie"] = old.get(s.get("id"), {}).get("cookie", "")
+            if s.get("id") not in old:
+                s["id"] = ""                                   # yeni site: _fix_sites üretir (istemci id'sine güvenme)
+            s["start_urls"] = [u.strip() for u in s.get("start_urls", []) if isinstance(u, str) and u.strip()]
+            prev = old.get(s.get("id"))
+            if prev is None or [u.strip() for u in prev.get("start_urls", [])] != s["start_urls"] \
+                    or prev.get("product_link_regex") != s.get("product_link_regex"):
+                s["test"] = None                               # adres/desen değişti: eski test sonucu geçersiz
+            sites.append(s)
+        _fix_sites(sites)
+        out["sources"]["sites"] = sites
+    for k in ("blocked_brands", "blocked_keywords"):
+        v = out["risk"].get(k, [])
+        out["risk"][k] = [str(x).strip() for x in (v if isinstance(v, list) else []) if str(x).strip()]
+    from . import marketplaces
+    return marketplaces.sync(out)
+
+
+def category_ok(cfg, amazon_category):
+    sel = cfg.get("categories", {}).get("selected", [])
+    if not sel or not amazon_category:
+        return True                     # seçim yoksa ya da Amazon kategori vermediyse engelleme
+    text = re.sub(r"[_\-]|display on website", " ", amazon_category.lower())
+    return any(kw in text for name in sel for kw in CATEGORIES.get(name, [name.lower()]))

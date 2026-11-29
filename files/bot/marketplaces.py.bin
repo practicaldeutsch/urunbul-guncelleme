@@ -1,0 +1,50 @@
+"""Amazon pazar yerleri: kimlik, API bölgesi, para birimi, KDV. Ajanlar resmi dokümanlardan doğruladı (bkz. KILAVUZ.md)."""
+
+# code: (domain, marketplace_id, region, currency, language, vat)
+_ROWS = {
+    "US": ("amazon.com", "ATVPDKIKX0DER", "NA", "USD", "en", 0.0),
+    "CA": ("amazon.ca", "A2EUQ1WTGCTBG2", "NA", "CAD", "en", 0.0),
+    "MX": ("amazon.com.mx", "A1AM78C64UM0Y8", "NA", "MXN", "es", 0.16),
+    "DE": ("amazon.de", "A1PA6795UKMFR9", "EU", "EUR", "de", 0.19),
+    "UK": ("amazon.co.uk", "A1F83G8C2ARO7P", "EU", "GBP", "en", 0.20),
+    "FR": ("amazon.fr", "A13V1IB3VIYZZH", "EU", "EUR", "fr", 0.20),
+    "IT": ("amazon.it", "APJ6JRA9NG5V4", "EU", "EUR", "it", 0.22),
+    "ES": ("amazon.es", "A1RKKUPIHCS9HS", "EU", "EUR", "es", 0.21),
+    "NL": ("amazon.nl", "A1805IZSGTT6HS", "EU", "EUR", "nl", 0.21),
+    "PL": ("amazon.pl", "A1C3SOZRARQ6R3", "EU", "PLN", "pl", 0.23),
+    "SE": ("amazon.se", "A2NODRKZP88ZB9", "EU", "SEK", "sv", 0.25),
+}
+ENABLED = ["US", "DE"]                   # şimdilik panelde seçilebilen pazarlar (diğerleri tabloda hazır, ileride açılır)
+NAMES = {"US": "Amazon Amerika", "CA": "Amazon Kanada", "MX": "Amazon Meksika", "DE": "Amazon Almanya", "UK": "Amazon İngiltere",
+         "FR": "Amazon Fransa", "IT": "Amazon İtalya", "ES": "Amazon İspanya", "NL": "Amazon Hollanda", "PL": "Amazon Polonya",
+         "SE": "Amazon İsveç"}
+ENDPOINTS = {"NA": "https://sellingpartnerapi-na.amazon.com", "EU": "https://sellingpartnerapi-eu.amazon.com"}
+SYMBOLS = {"USD": "$", "CAD": "CA$", "MXN": "MX$", "EUR": "€", "GBP": "£", "PLN": "zł ", "SEK": "kr "}
+
+MARKETS = {c: {"code": c, "domain": d, "marketplace_id": m, "region": r, "currency": cur, "language": lang, "vat": vat,
+               "endpoint": ENDPOINTS[r], "symbol": SYMBOLS[cur], "name": NAMES[c], "label": f"{NAMES[c]} ({d})"} for c, (d, m, r, cur, lang, vat) in _ROWS.items()}
+
+
+def get(cfg_or_code):
+    code = cfg_or_code if isinstance(cfg_or_code, str) else (cfg_or_code or {}).get("marketplace", "US")
+    return MARKETS.get(str(code).upper(), MARKETS["US"])
+
+
+def fx(cfg, currency=None):
+    """1 USD kaç yerel para birimi (tedarikçi fiyatı USD kabul edilir). Kullanıcı ayarlardan günceller."""
+    cur = currency or get(cfg)["currency"]
+    return float((cfg.get("market", {}).get("fx") or {}).get(cur) or (1.0 if cur == "USD" else 1.0))
+
+
+def sync(cfg):
+    """Seçilen pazar yerine göre türetilen alanları (ID, uç nokta, para birimi) tutarlı yapar."""
+    if str(cfg.get("marketplace", "US")).upper() not in ENABLED:
+        cfg["marketplace"] = "US"                           # açık olmayan pazar seçiliyse Amerika'ya dön
+    m = get(cfg)
+    cfg["marketplace"] = m["code"]
+    cfg["marketplace_id"] = m["marketplace_id"]
+    cfg["currency"] = m["currency"]
+    cfg["sp_api"]["endpoint"] = m["endpoint"]              # uç nokta artık tablodan gelir, elle değiştirilemez
+    t = [str(x).upper() for x in cfg.get("listing", {}).get("targets", []) if str(x).upper() in MARKETS]
+    cfg.setdefault("listing", {})["targets"] = list(dict.fromkeys(t)) or [m["code"]]
+    return cfg

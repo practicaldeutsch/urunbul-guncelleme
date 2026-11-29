@@ -1,0 +1,723 @@
+"""SourceAgent: wholesale kaynaklarından ürün toplar.
+
+1) CSV inbox: tedarikçinin fiyat listesi/feed'ini inbox/ klasörüne bırak.
+   Kolon adları esnek eşlenir (aşağıdaki ALIASES).
+2) JSON-LD siteleri: schema.org/Product içeren sayfaları nazikçe tarar
+   (robots.txt'e uyar, istekler arası bekler).
+"""
+from ..log import log
+import csv
+import glob
+import html as htmllib
+import ipaddress
+import json
+import socket
+import os
+import re
+import time
+import urllib.error
+import urllib.request
+import urllib.robotparser
+from urllib.parse import urljoin, urlparse
+
+from ..models import SourceItem
+
+ALIASES = {
+    "sku": ["sku", "item", "item_number", "item_no", "product_id", "id", "model"],
+    "title": ["title", "name", "description", "product_name", "item_name"],
+    "brand": ["brand", "manufacturer", "vendor"],
+    "upc": ["upc", "ean", "gtin", "barcode", "upc_code"],
+    "cost": ["cost", "price", "wholesale_price", "unit_price", "unit_cost", "your_price"],
+    "pack_qty": ["pack_qty", "case_pack", "pack", "qty_per_case", "units_per_case"],
+    "moq": ["moq", "min_qty", "minimum_order"],
+    "url": ["url", "link", "product_url"],
+    "in_stock": ["in_stock", "stock", "availability", "qty_available"],
+}
+
+
+def _num(v, default=0.0):
+    t = re.sub(r"[^0-9.,\-]", "", str(v))
+    if re.fullmatch(r"-?\d{1,3}(\.\d{3})+,\d{1,2}", t):        # 1.299,50 (Avrupa biçimi)
+        t = t.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"-?\d+,\d{1,2}", t):                      # 12,99
+        t = t.replace(",", ".")
+    else:
+        t = t.replace(",", "")                                     # 1,299.50
+    try:
+        return float(t)
+    except ValueError:
+        return default
+
+
+def _digits(v):
+    return re.sub(r"\D", "", str(v or ""))
+
+
+def _map_headers(headers):
+    low = {h.strip().lower().replace(" ", "_"): h for h in headers}
+    return {k: next((low[a] for a in al if a in low), None) for k, al in ALIASES.items()}
+
+
+class CSVInboxSource:
+    key = "__csv__"
+
+    def __init__(self, folder):
+        self.folder = folder
+
+    def fetch(self):
+        for path in sorted(glob.glob(os.path.join(self.folder, "*.csv"))):
+            name = os.path.splitext(os.path.basename(path))[0]
+            with open(path, newline="", encoding="utf-8-sig") as f:
+                rd = csv.DictReader(f)
+                m = _map_headers(rd.fieldnames or [])
+                if not (m["cost"] and (m["title"] or m["upc"])):
+                    log(f"[source] {path}: 'cost' ve 'title/upc' kolonları bulunamadı, atlandı")
+                    continue
+                for i, r in enumerate(rd):
+                    g = lambda k: (r.get(m[k]) or "").strip() if m[k] else ""
+                    cost = _num(g("cost"))
+                    if cost <= 0:
+                        continue
+                    stock = g("in_stock").lower()
+                    yield SourceItem(
+                        source=name, sku=g("sku") or f"row{i}", title=g("title"),
+                        brand=g("brand"), upc=_digits(g("upc")), cost=cost,
+                        pack_qty=max(1, int(_num(g("pack_qty"), 1))),
+                        moq=max(1, int(_num(g("moq"), 1))), url=g("url"),
+                        in_stock=stock not in ("0", "no", "false", "out of stock", "oos"),
+                    )
+
+
+class AlibabaFileSource:
+    """Alibaba.com'da kendi tarayıcında gezip kaydettiğin sayfalar (inbox/alibaba/*.html|json).
+
+    Alibaba ürün verisini sayfa içine gömülü JSON olarak koyar (subject, fobPrice, moqText).
+    Otomatik tarama yapmaz: Alibaba kullanım şartları izinsiz botu yasaklar; resmi yol Open Platform API'dir.
+    UPC yoktur, bu yüzden ürünler kind='alibaba' ile Amazon'da benzer ürünlere göre kıyaslanır.
+    """
+    key = "__alibaba__"
+
+    def __init__(self, folder):
+        self.folder = os.path.join(folder, "alibaba")
+
+    @staticmethod
+    def _unesc(t):
+        try:
+            return json.loads('"' + t + '"', strict=False)     # strict=False: ham satır sonu/sekme kaçışsız gelebilir
+        except ValueError:
+            return t.replace('\\"', '"')                        # geçersiz kaçış (\x..) varsa ham metni koru
+
+    @staticmethod
+    def _price(txt):
+        nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", (txt or "").replace(",", ""))]
+        return max(nums) if nums else 0.0        # aralıkta muhafazakâr: yüksek uç
+
+    @staticmethod
+    def _field(win, name):
+        """"name":"metin" ya da "name":12.5 (tırnaksız sayı) -> metin; yoksa None."""
+        m = re.search(r'"' + name + r'"\s*:\s*(?:"((?:[^"\\]|\\.)*)"|(-?\d+(?:\.\d+)?))', win)
+        return None if not m else (AlibabaFileSource._unesc(m.group(1)) if m.group(1) is not None else m.group(2))
+
+    def fetch(self):
+        for path in sorted(glob.glob(os.path.join(self.folder, "*.html")) + glob.glob(os.path.join(self.folder, "*.json"))):
+            with open(path, encoding="utf-8", errors="replace") as f:
+                txt = f.read()
+            seen = set()
+            subs = list(re.finditer(r'"subject"\s*:\s*"((?:[^"\\]|\\.)*)"', txt))
+            for i, m in enumerate(subs):
+                # pencere bir sonraki ürünün "subject"inde biter; yoksa fiyat komşu ürüne ait olurdu
+                end = subs[i + 1].start() if i + 1 < len(subs) else len(txt)
+                win = txt[m.start(): min(end, m.start() + 2500)]
+                fob = self._field(win, "fobPrice")
+                if fob is None:
+                    log(f"[source] {os.path.basename(path)}: fiyatsız ürün atlandı")
+                    continue
+                cost = self._price(fob)
+                title = htmllib.unescape(re.sub(r"<[^>]+>", "", self._unesc(m.group(1)))).strip()[:300]
+                if cost <= 0 or not title or title in seen:
+                    continue
+                seen.add(title)
+                moq_txt = self._field(win, "moqText") or ""
+                moq = re.search(r"\d[\d,]*", moq_txt)         # "≥ 2 pieces", "Min. order: 100" gibi biçimler de
+                pid = re.search(r'"(?:productId|id)"\s*:\s*"?(\d{6,})', win)
+                yield SourceItem(
+                    source="alibaba", sku=pid.group(1) if pid else f"{os.path.basename(path)}#{len(seen)}",
+                    title=title, cost=cost, moq=max(1, int(moq.group().replace(",", ""))) if moq else 1,
+                    url=f"https://www.alibaba.com/product-detail/_{pid.group(1)}.html" if pid else "",
+                    kind="alibaba")
+
+
+class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
+    """Başka alan adına yönlendirmeyi izleme: çerez/oturum üçüncü tarafa sızmasın."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        def host(u):                                     # example.com ile www.example.com aynı site sayılır (yaygın yönlendirme)
+            h = urlparse(u).netloc.lower()
+            return h[4:] if h.startswith("www.") else h
+        if urlparse(req.full_url).scheme == "https" and urlparse(newurl).scheme != "https":
+            return None                                  # şifreli bağlantıdan şifresize düşme
+        if host(newurl) != host(req.full_url) or urlparse(newurl).scheme not in ("http", "https"):
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_SAME_HOST = urllib.request.build_opener(_SameHostRedirect)
+
+
+def _read_limited(r, limit, deadline=40, stop=None):
+    """Yavaş damlatan sunucuya karşı toplam süre sınırı olan okuma."""
+    end, parts, n = time.time() + deadline, [], 0
+    read = getattr(r, "read1", None) or r.read              # read1: eldeki veriyle döner. read(n) n bayt dolana dek bekler; bayt bayt
+    while n < limit:                                         # damlatan sunucuda süre sınırı hiç denetlenemiyordu (tarama saatlerce takılabiliyordu)
+        chunk = read(min(65536, limit - n))
+        if not chunk:
+            break
+        parts.append(chunk)
+        n += len(chunk)
+        if time.time() > end or (stop is not None and stop()):
+            raise TimeoutError("yanıt çok yavaş")
+    return b"".join(parts).decode("utf-8", "replace")
+
+
+def url_is_public(url):
+    """Yerel/özel ağ adreslerine istek atma (SSRF). Sadece testte BOT_ALLOW_LOCAL=1 ile açılır."""
+    if os.environ.get("BOT_ALLOW_LOCAL") == "1":
+        return True
+    host = urlparse(url).hostname
+    if not host:
+        return False
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return False
+    for i in infos:
+        ip = ipaddress.ip_address(i[4][0].split("%")[0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            return False
+    return True
+
+
+class JsonLdSource:
+    """schema.org Product JSON-LD okuyan nazik tarayıcı."""
+    UA = "Mozilla/5.0 (compatible; SourcingBot/1.0)"
+
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.key = cfg["id"]
+        self.delay = cfg.get("delay_seconds", 3)
+        self.rp = {}
+        self.partial = False
+        self.deadline = None                             # bu siteye ayrılan sürenin bittiği an (time.time()); None = sınır yok
+        self.stop = None                                 # tarama durduruldu mu? (çağrılabilir); None = sorulmaz
+        self.timed_out = False
+
+    def _left(self):
+        """Bu siteye kalan süre (sn). Sınır yoksa None; süre doldu ya da tarama durdurulduysa 0."""
+        if self.stop is not None and self.stop():
+            return 0.0
+        return None if self.deadline is None else max(0.0, self.deadline - time.time())
+
+    def _allowed(self, url):
+        """robots.txt: okunamazsa (ağ hatası, 5xx, zaman aşımı) TARAMA; 404 = kural yok = serbest; 401/403 = yasak."""
+        host = "{0.scheme}://{0.netloc}".format(urlparse(url))
+        if host not in self.rp:
+            rp = urllib.robotparser.RobotFileParser()
+            try:
+                if not url_is_public(host + "/robots.txt"):
+                    raise OSError("yerel/özel ağ adresi")
+                left = self._left()
+                if left is not None and left <= 0:
+                    self.timed_out = True
+                    raise TimeoutError("süre doldu")
+                with _SAME_HOST.open(urllib.request.Request(host + "/robots.txt", headers={"User-Agent": self.UA}),
+                                     timeout=20 if left is None else max(3, min(20, left))) as r:
+                    rp.parse(_read_limited(r, 1_000_000, 40 if left is None else max(3, min(40, left)), self.stop).splitlines())
+            except urllib.error.HTTPError as e:
+                if e.code in (401, 403):
+                    rp.disallow_all = True
+                elif e.code in (404, 410):
+                    rp.allow_all = True
+                else:
+                    rp = None
+                    log(f"[source] {host}/robots.txt okunamadı (HTTP {e.code}); güvenli tarafta kalıp taranmayacak")
+            except Exception as e:
+                rp = None
+                log(f"[source] {host}/robots.txt okunamadı ({e}); güvenli tarafta kalıp taranmayacak")
+            self.rp[host] = rp
+        rp = self.rp[host]
+        return False if rp is None else rp.can_fetch("SourcingBot", url)
+
+    def _get(self, url):
+        if urlparse(url).scheme not in ("http", "https"):
+            log(f"[source] http/https dışı adres atlandı: {url}")
+            return ""
+        if not url_is_public(url):
+            log(f"[source] yerel/özel ağ adresi atlandı: {url}")
+            return ""
+        if not self._allowed(url):
+            log(f"[source] robots.txt engelliyor ya da okunamadı: {url}")
+            return ""
+        left = self._left()
+        if left is not None and left <= self.delay:      # siteye ayrılan süre doldu ya da tarama durduruldu: yeni istek başlatma
+            self.timed_out = self.partial = True
+            return ""
+        time.sleep(self.delay)
+        headers = {"User-Agent": self.UA}
+        if self.cfg.get("cookie"):
+            headers["Cookie"] = self.cfg["cookie"]      # giriş yapılmış oturum çerezi (kendi hesabın)
+        req = urllib.request.Request(url, headers=headers)
+        if left is not None:
+            left = max(3.0, left - self.delay)           # tek istek, sitenin kalan süresinden uzun süremez
+        try:
+            with _SAME_HOST.open(req, timeout=30 if left is None else min(30, left)) as r:
+                return _read_limited(r, 5_000_000, 40 if left is None else min(40, left), self.stop)
+        except Exception as e:
+            log(f"[source] {url}: {e}")
+            return ""
+
+    @staticmethod
+    def _products(html):
+        for blob in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', html, re.S | re.I):
+            try:
+                data = json.loads(blob)
+            except ValueError:
+                continue
+            stack = data if isinstance(data, list) else [data]
+            while stack:
+                d = stack.pop()
+                if isinstance(d, dict):
+                    if "@graph" in d:
+                        stack.extend(d["@graph"])
+                    t = d.get("@type", "")
+                    t = [str(x).lower() for x in t] if isinstance(t, list) else [str(t).lower()]
+                    if "product" in t:
+                        yield d
+
+    def probe(self):
+        """Siteyi taramadan önce dene: robots.txt, ürün verisi var mı, ürün linki bulunuyor mu."""
+        url = (self.cfg.get("start_urls") or [""])[0]
+        r = {"url": url, "robots": "", "products": 0, "links": 0, "sample": [], "verdict": "", "msg": ""}
+        if not url.lower().startswith(("http://", "https://")) or not url_is_public(url):
+            r.update(verdict="invalid", msg="Adres geçersiz ya da yerel/özel ağda; izin verilmiyor.")
+            return r
+        self.delay = min(self.delay, 1)
+        host = "{0.scheme}://{0.netloc}".format(urlparse(url))
+        allowed = self._allowed(url)
+        if self.rp.get(host) is None:
+            r.update(robots="okunamadı", verdict="robots_unreadable",
+                     msg="robots.txt okunamadı (ağ hatası ya da site yanıt vermedi). Güvenli tarafta kalınıp taranmayacak.")
+            return r
+        if not allowed:
+            r.update(robots="engelliyor", verdict="robots_blocked",
+                     msg="Site botlara izin vermiyor. Bu siteyi otomatik tarama; sayfayı tarayıcıda kaydedip içe aktar.")
+            return r
+        r["robots"] = "izin veriyor"
+        try:
+            link_re = re.compile(self.cfg.get("product_link_regex") or "/product/")
+        except re.error:
+            link_re = re.compile("/product/")
+        html = self._get(url)
+        prods = list(self._products(html))
+        links = [urljoin(url, h) for h in re.findall(r'href="([^"#]+)"', html)]
+        links = [l for l in dict.fromkeys(links) if urlparse(l).netloc == urlparse(url).netloc and link_re.search(l)]
+        r["links"] = len(links)
+        for l in links[:2]:                                    # liste sayfasında veri yoksa ürün sayfasına bak
+            if prods:
+                break
+            prods = list(self._products(self._get(l)))
+        r["products"] = len(prods)
+        for p in prods[:3]:
+            o = p.get("offers") or {}
+            o = o[0] if isinstance(o, list) and o else o if isinstance(o, dict) else {}
+            r["sample"].append({"title": str(p.get("name") or "")[:80], "price": o.get("price") or o.get("lowPrice"),
+                                "gtin": _digits(p.get("gtin") or p.get("gtin13") or p.get("gtin12") or "")})
+        if prods:
+            r.update(verdict="ok", msg=f"Uygun: {len(prods)} ürün verisi okundu. Siteyi açıp taramayı başlatabilirsin.")
+        elif links:
+            r.update(verdict="no_data", msg="Ürün sayfaları bulundu ama okunabilir ürün verisi (schema.org) yok. Sayfaları kaydedip içe aktar.")
+        else:
+            r.update(verdict="no_data", msg="Ürün linki bulunamadı. Başlangıç adresini bir kategori sayfasına çevir ya da link desenini düzelt.")
+        return r
+
+    def fetch(self):
+        name = self.cfg["name"]
+        try:
+            link_re = re.compile(self.cfg.get("product_link_regex") or r"/product/")
+        except re.error as e:
+            log(f"[source] {name}: product_link_regex geçersiz ({e}); atlandı")
+            return
+        seen, queue, pages = set(), list(self.cfg["start_urls"]), 0
+        while queue and pages < self.cfg.get("max_pages", 50):
+            url = queue.pop(0)
+            if url in seen:
+                continue
+            seen.add(url)
+            html = self._get(url)
+            pages += 1
+            found = False
+            for p in self._products(html):
+                offers = p.get("offers") or {}
+                if isinstance(offers, list):
+                    offers = offers[0] if offers else {}
+                if not isinstance(offers, dict):
+                    offers = {}
+                cost = _num(offers.get("price") or offers.get("lowPrice"))
+                if cost <= 0 or str(offers.get("priceCurrency") or self.cfg.get("currency", "USD")).upper() != self.cfg.get("currency", "USD"):
+                    continue                                     # sadece USD fiyatları (başka para birimi yanlış kâr üretir)
+                found = True
+                brand = p.get("brand")
+                brand = brand.get("name") if isinstance(brand, dict) else (brand if isinstance(brand, str) else "")
+                upc = _digits(p.get("gtin") or p.get("gtin13") or p.get("gtin12") or p.get("gtin14") or "")
+                yield SourceItem(
+                    source=name, sku=str(p.get("sku") or p.get("mpn") or url), title=str(p.get("name") or ""),
+                    brand=str(brand or ""), upc=upc, cost=cost, url=url,
+                    # availability alanı yoksa stokta say; sadece açıkça tükenmiş/kalkmışsa değil
+                    in_stock=not any(x in str(offers.get("availability", "")).lower() for x in ("outofstock", "soldout", "discontinued")),
+                )
+            if not found:  # liste sayfası: ürün linklerini kuyruğa ekle
+                for href in re.findall(r'href="([^"#]+)"', html):
+                    full = urljoin(url, href)
+                    if urlparse(full).netloc in {urlparse(u).netloc for u in self.cfg["start_urls"]} and link_re.search(full) and full not in seen:
+                        queue.append(full)
+
+
+class ShopifySource(JsonLdSource):
+    """Shopify mağazalarının herkese açık /products.json akışını okur (robots.txt'e uyar).
+    Fiyatlar çoğunlukla TÜKETİCİ fiyatıdır (price_kind='retail'); gerçek toptan fiyatı hesap açınca öğrenilir.
+    Barkod (UPC) varsa tam eşleşme, yoksa benchmark (BUY verilmez) modunda çalışır."""
+
+    def _json(self, url):
+        txt = self._get(url)
+        try:
+            return json.loads(txt) if txt else {}
+        except ValueError:
+            return {}
+
+    def _base(self):
+        u = (self.cfg.get("start_urls") or [""])[0]
+        return "{0.scheme}://{0.netloc}".format(urlparse(u))
+
+    def probe(self):
+        base = self._base()
+        r = {"url": base, "robots": "", "products": 0, "links": 0, "sample": [], "verdict": "", "msg": ""}
+        if not base.startswith(("http://", "https://")) or not url_is_public(base):
+            r.update(verdict="invalid", msg="Adres geçersiz ya da yerel/özel ağda; izin verilmiyor.")
+            return r
+        self.delay = min(self.delay, 1)
+        allowed = self._allowed(base + "/products.json")
+        if self.rp.get("{0.scheme}://{0.netloc}".format(urlparse(base))) is None:
+            r.update(robots="okunamadı", verdict="robots_unreadable", msg="robots.txt okunamadı; güvenli tarafta kalınıp taranmayacak.")
+            return r
+        if not allowed:
+            r.update(robots="engelliyor", verdict="robots_blocked", msg="Site /products.json taramasına izin vermiyor. Sayfayı kaydedip içe aktar.")
+            return r
+        r["robots"] = "izin veriyor"
+        prods = (self._json(base + "/products.json?limit=5") or {}).get("products") or []
+        r["products"] = len(prods)
+        for p in prods[:3]:
+            v = (p.get("variants") or [{}])[0]
+            r["sample"].append({"title": str(p.get("title") or "")[:80], "price": v.get("price"), "gtin": _digits(v.get("barcode") or "")})
+        if prods:
+            r.update(verdict="ok", msg=f"Uygun: Shopify ürün akışı açık ({len(prods)} örnek ürün). Fiyatlar çoğunlukla tüketici fiyatıdır.")
+        else:
+            r.update(verdict="no_data", msg="Shopify ürün akışı kapalı ya da site Shopify değil. Toptan hesabı açıp CSV/fiyat listesi iste.")
+        return r
+
+    def fetch(self):
+        name, base = self.cfg["name"], self._base()
+        for page in range(1, max(1, int(self.cfg.get("max_pages", 30))) + 1):
+            txt = self._get(f"{base}/products.json?limit=250&page={page}")
+            if not txt:
+                self.partial = True                              # alınamadı: sayfa 1'de hata ya da ortada kesilme
+                break
+            try:
+                prods = (json.loads(txt) or {}).get("products") or []
+            except (ValueError, AttributeError):
+                self.partial = True
+                break
+            if not prods:
+                break
+            for p in prods:
+                for v in (p.get("variants") or [])[:1]:       # ilk varyant = temsilci fiyat
+                    cost = _num(v.get("price"))
+                    if cost <= 0:
+                        continue
+                    upc = _digits(v.get("barcode") or "")
+                    cmp_ = _num(v.get("compare_at_price"))
+                    yield SourceItem(
+                        source=name, sku=str(v.get("sku") or p.get("id")), title=str(p.get("title") or ""),
+                        brand=str(p.get("vendor") or ""), upc=upc if len(upc) in (12, 13, 14) else "", cost=cost,
+                        url=f"{base}/products/{p.get('handle', '')}", in_stock=bool(v.get("available", True)),
+                        kind="wholesale" if len(upc) in (12, 13, 14) else "alibaba",
+                        price_kind="retail", category_hint=str(p.get("product_type") or ""),
+                        compare_at=cmp_ if cmp_ > cost else 0.0, image=_img(((p.get("images") or [{}])[0] or {}).get("src")),
+                        weight_g=_num(v.get("grams")))
+
+
+import re as _re
+
+_STOP = {"the", "a", "an", "of", "and", "for", "with", "pack", "set", "count", "pcs", "pc", "piece", "pieces"}
+
+
+def _norm(t):
+    w = [x for x in _re.findall(r"[a-z0-9]+", str(t).lower()) if x not in _STOP]
+    return " ".join(sorted(set(w)))
+
+
+def _img(v):
+    """Görsel adresi: yalnızca https; liste/sözlük biçimleri (schema.org) de kabul."""
+    if isinstance(v, list):
+        v = v[0] if v else ""
+    if isinstance(v, dict):
+        v = v.get("url") or v.get("contentUrl") or ""
+    v = str(v or "").strip()
+    if v.startswith("//"):
+        v = "https:" + v
+    return v[:400] if v.startswith("https://") else ""
+
+
+_JUNK = re.compile(
+    r"\b(postcards?|gift ?(cards?|certificates?|wrap)|e-?gift|shipping protection|shipping insurance|donation|carbon removal|"
+    r"extended warranty|warranty plan|personali[sz]ation|rush order|custom colou?r|subscription|membership|digital download|e-?books?|"
+    r"swatch(es)?|colou?r samples?|sample (kit|pack|card)|pallet deal|wholesale lot|damaged (box|card|package|packaging)|as-is|"
+    r"used playing cards|drop ?ship program|coaching session|do not use|"
+    r"gutscheine?|geschenkgutschein|geschenkkarte|pfand|versandkosten|musterpaket|warenprobe|b-ware|gebraucht|"
+    r"video-?kurs|online-?kurs|masterclass|mystery ?box|tester|probierpaket|probierset|neuwarenpalette|retourenpalette|mischpalette)\b|"
+    r"\babo\b\s*:|\[test\]|volume \d+ issue \d+|^product (one|two|three|four|five|six|seven|eight|nine|ten|\d+)$", re.I)
+_TITLE_FIX = re.compile(r"^\s*<[A-Z]>\s*|\s*\bItem ?#\s*\w+\s*$|\s+\d+(\.\d+)?#\s", re.I)
+
+
+def clean_title(title, source=""):
+    """Gösterim için başlık: <R> gibi önekler, 'Item #123', '| Site adı' kuyruğu ve HTML kaçışları temizlenir."""
+    import html as _html
+    t = _html.unescape(str(title or ""))
+    t = _TITLE_FIX.sub(" ", t)
+    if "|" in t and source:
+        parts = [x.strip() for x in t.split("|")]
+        src = re.sub(r"[^a-z0-9]", "", source.lower())
+        parts = [x for x in parts if re.sub(r"[^a-z0-9]", "", x.lower()) not in (src, src.replace("usa", "")) or len(parts) == 1]
+        t = " | ".join(parts)
+    return re.sub(r"\s{2,}", " ", t).strip(" -–|/")
+
+
+def clean_rows(rows):
+    """Satılamayan satırları ayıklar: hizmet/numune/üyelik/palet kalemleri, 0,50 doların altı, yer tutucu 1.00 fiyatlar
+    ve sitenin ortanca fiyatının 20 katını aşan (koli/palet) fiyatlar."""
+    import statistics
+    from collections import Counter, defaultdict
+    ones = Counter(r["source"] for r in rows if abs(r["cost"] - 1.0) < 1e-9)
+    tot = Counter(r["source"] for r in rows)
+    fake = {s for s, n in ones.items() if n >= 10 and n >= 0.5 * tot[s]}        # sitenin yarısından çoğu 1.00 ise yer tutucudur
+    by = defaultdict(list)
+    for r in rows:
+        by[r["source"]].append(r["cost"])
+    med = {s: statistics.median(v) for s, v in by.items()}
+    out = []
+    for r in rows:
+        c = r["cost"]
+        if c < 0.5 or _JUNK.search(r["title"] or "") or (abs(c - 1.0) < 1e-9 and r["source"] in fake):
+            continue
+        if c > 1000 or (tot[r["source"]] >= 10 and c > max(200, 20 * med[r["source"]])):
+            continue                                     # koli / palet / makine fiyatı
+        out.append(r)
+    return out
+
+
+class WooSource(JsonLdSource):
+    """WooCommerce mağazalarının herkese açık Store API'si: /wp-json/wc/store/v1/products. Fiyat en küçük para biriminde gelir."""
+    key_prefix = "woo"
+
+    def _base(self):
+        u = urlparse(self.cfg["start_urls"][0])
+        return f"{u.scheme}://{u.netloc}"
+
+    def url(self, page):
+        return f"{self._base()}/wp-json/wc/store/v1/products?per_page=100&page={page}"
+
+    def fetch(self):
+        import html as _html
+        name = self.cfg["name"]
+        for page in range(1, max(1, int(self.cfg.get("max_pages", 20))) + 1):
+            txt = self._get(self.url(page))
+            if not txt:
+                self.partial = page > 1
+                break
+            try:
+                prods = json.loads(txt)
+            except ValueError:
+                break
+            if not isinstance(prods, list) or not prods:
+                break
+            for p in prods:
+                if not isinstance(p, dict):
+                    continue
+                pr = p.get("prices") or {}
+                if str(pr.get("currency_code") or self.cfg.get("currency", "USD")).upper() != self.cfg.get("currency", "USD"):
+                    continue
+                try:
+                    div = 10 ** int(pr.get("currency_minor_unit", 2))
+                    cost = int(pr.get("price") or 0) / div
+                    reg = int(pr.get("regular_price") or 0) / div
+                except (TypeError, ValueError):
+                    continue
+                if cost <= 0:
+                    continue
+                cats = p.get("categories") or []
+                brands = p.get("brands") or []
+                yield SourceItem(
+                    source=name, sku=str(p.get("sku") or p.get("id")), title=_html.unescape(str(p.get("name") or "")),
+                    brand=_html.unescape(str((brands[0] or {}).get("name") or "")) if brands else "", upc="", cost=cost,
+                    url=str(p.get("permalink") or ""), in_stock=bool(p.get("is_in_stock", True)), kind="alibaba", price_kind="retail",
+                    category_hint=_html.unescape(str((cats[0] or {}).get("name") or "")) if cats else "",
+                    compare_at=reg if reg > cost else 0.0,
+                    image=_img(((p.get("images") or [{}])[0] or {}).get("thumbnail") or ((p.get("images") or [{}])[0] or {}).get("src")))
+            if len(prods) < 100:
+                break
+
+
+class SitemapSource(JsonLdSource):
+    """Genel okuyucu: sitenin site haritasından (sitemap.xml) ürün sayfalarını bulur, her sayfadaki schema.org Product
+    verisini (JSON-LD; yoksa og/microdata meta etiketleri) okur. BigCommerce, Squarespace, Wix, Magento vb. için.
+    Sayfa başına bir istek gerektiği için her taramada sınırlı sayıda (cap) sayfa okunur; önce katalogda olmayanlar."""
+    PROD_RE = re.compile(r"/products?/|/p/|/product-page/|/item/|/shop/[^/]+/[^/?]+|-p-\d|_p_\d|/dp/", re.I)
+
+    def _base(self):
+        u = urlparse(self.cfg["start_urls"][0])
+        return f"{u.scheme}://{u.netloc}"
+
+    def urls(self, limit=5000, max_maps=12):
+        import html as _html
+        base = self._base()
+        host = urlparse(base).netloc.lower().removeprefix("www.")
+        self._allowed(base + "/")
+        rp = self.rp.get(base)
+        queue = [m for m in ((rp.site_maps() if rp else None) or [])] + [base + "/sitemap.xml", base + "/sitemap_index.xml"]
+        seen, out, n = set(), [], 0
+        while queue and n < max_maps and len(out) < limit:
+            sm = queue.pop(0)
+            if sm in seen or urlparse(sm).netloc.lower().removeprefix("www.") != host or sm.lower().endswith(".gz"):
+                continue
+            seen.add(sm)
+            txt = self._get(sm)
+            n += 1
+            if not txt:
+                continue
+            locs = [_html.unescape(x.replace("<![CDATA[", "").replace("]]>", "").strip()) for x in re.findall(r"<loc>(.*?)</loc>", txt, re.S | re.I)]
+            if "<sitemapindex" in txt.lower():
+                kids = [l for l in locs if not re.search(r"blog|post|page|article|categor|collection|tag|image|video|news", l, re.I) or "product" in l.lower()]
+                queue = sorted(kids, key=lambda l: "product" not in l.lower()) + queue
+                continue
+            all_prod = "product" in sm.lower()
+            for l in locs:
+                if urlparse(l).netloc.lower().removeprefix("www.") == host and (all_prod or self.PROD_RE.search(urlparse(l).path)):
+                    out.append(l)
+        return list(dict.fromkeys(out))[:limit]
+
+    @staticmethod
+    def _meta(html, *names):
+        for n in names:
+            m = re.search(r'<meta[^>]+(?:property|name|itemprop)=["\']' + re.escape(n) + r'["\'][^>]*content=["\']([^"\']*)', html, re.I) or \
+                re.search(r'<meta[^>]+content=["\']([^"\']*)["\'][^>]*(?:property|name|itemprop)=["\']' + re.escape(n) + r'["\']', html, re.I)
+            if m and m.group(1).strip():
+                return m.group(1).strip()
+        return ""
+
+    def parse(self, html, url):
+        import hashlib
+        import html as _html
+        name = self.cfg["name"]
+        sku_fallback = hashlib.md5(url.encode()).hexdigest()[:16]
+        for p in self._products(html):
+            offers = p.get("offers") or {}
+            if not offers and isinstance(p.get("hasVariant"), list) and p["hasVariant"] and isinstance(p["hasVariant"][0], dict):
+                v = p["hasVariant"][0]
+                offers = v.get("offers") or {}
+                p = {**v, **{k: p[k] for k in ("name", "brand", "category") if p.get(k) and not v.get(k)}}
+            if isinstance(offers, list):
+                offers = offers[0] if offers else {}
+            if not isinstance(offers, dict):
+                continue
+            cost = _num(offers.get("price") or offers.get("lowPrice"))
+            if cost <= 0 or str(offers.get("priceCurrency") or self.cfg.get("currency", "USD")).upper() != self.cfg.get("currency", "USD"):
+                continue
+            brand = p.get("brand")
+            brand = brand.get("name") if isinstance(brand, dict) else (brand if isinstance(brand, str) else "")
+            upc = _digits(str(p.get("gtin") or p.get("gtin13") or p.get("gtin12") or p.get("gtin14") or p.get("gtin8") or ""))
+            cat = p.get("category")
+            return SourceItem(source=name, sku=str(p.get("sku") or p.get("mpn") or sku_fallback)[:80], title=_html.unescape(str(p.get("name") or "")),
+                              brand=_html.unescape(str(brand or "")), upc=upc if len(upc) in (12, 13, 14) else "", cost=cost, url=url,
+                              in_stock=not any(x in str(offers.get("availability", "")).lower() for x in ("outofstock", "soldout", "discontinued")),
+                              kind="wholesale" if len(upc) in (12, 13, 14) else "alibaba", price_kind="retail",
+                              category_hint=str(cat if isinstance(cat, str) else "")[:80],
+                              image=_img(p.get("image")) or _img(self._meta(html, "og:image")))
+        cost = _num(self._meta(html, "product:price:amount", "og:price:amount", "price"))
+        cur = (self._meta(html, "product:price:currency", "og:price:currency", "priceCurrency") or self.cfg.get("currency", "USD")).upper()
+        title = self._meta(html, "og:title", "twitter:title")
+        if cost > 0 and cur == self.cfg.get("currency", "USD") and title:
+            return SourceItem(source=name, sku=sku_fallback, title=_html.unescape(title), brand=_html.unescape(self._meta(html, "product:brand", "og:brand")),
+                              upc="", cost=cost, url=url, in_stock="out of stock" not in self._meta(html, "product:availability", "og:availability").lower(),
+                              kind="alibaba", price_kind="retail", category_hint=self._meta(html, "product:category")[:80],
+                              image=_img(self._meta(html, "og:image")))
+        return None
+
+    def fetch(self, known=(), cap=60):
+        import random
+        urls = self.urls()
+        self.total_urls = len(urls)
+        known = set(known)
+        fresh = [u for u in urls if u not in known]
+        old = [u for u in urls if u in known]
+        random.shuffle(old)
+        miss = 0
+        for i, u in enumerate((fresh + old)[:cap]):
+            html = self._get(u)
+            it = self.parse(html, u) if html else None
+            if it:
+                yield it
+            else:
+                miss += 1
+                if i < 8 and miss >= 6:                          # ilk sayfalarda veri yok: bu sitede ürün verisi okunmuyor, zorlamayalım
+                    return
+
+
+class CatalogSource:
+    """Tarama ajanının doldurduğu yerel katalog. Aynı ürünü satan siteler arasından EN UCUZ olanı seçer,
+    diğerlerini alts olarak ekler. Barkod (UPC/EAN) varsa kesin, yoksa başlık+marka benzerliğiyle gruplanır."""
+    key = "catalog"
+
+    def __init__(self, cfg):
+        self.cfg = cfg
+
+    def fetch(self):
+        from .. import catalog
+        catalog.configure(self.cfg)
+        groups = {}
+        for r in sorted(clean_rows(catalog.products(self.cfg.get("marketplace", "US"))), key=lambda r: r["cost"]):
+            upc = _digits(r["upc"] or "")
+            nt = _norm(r["title"])
+            k = ("u", upc.zfill(14)) if len(upc) in (12, 13, 14) else ("t", nt, _norm(r["brand"])) if nt else ("s", r["site_key"], r["sku"])
+            groups.setdefault(k, []).append(r)
+        for rs in groups.values():
+            best = rs[0]
+            upc = _digits(best["upc"] or "")
+            ok = len(upc) in (12, 13, 14)
+            yield SourceItem(source=best["source"], sku=best["sku"], title=best["title"] or "", brand=best["brand"] or "",
+                             upc=upc if ok else "", cost=best["cost"], url=best["url"], in_stock=True,
+                             kind="wholesale" if ok else "alibaba", price_kind=best["price_kind"] or "retail", compare_at=float(best.get("compare_at") or 0), image=str(best.get("image") or ""), weight_g=float(best.get("weight_g") or 0), site_key=best["site_key"],
+                             category_hint=f"{best['category_hint'] or ''} | {best['amazon_cats'] or ''}",
+                             alts=[{"source": o["source"], "cost": o["cost"], "url": o["url"]} for o in rs[1:] if o["source"] != best["source"]][:5])
+
+
+class SourceAgent:
+    def __init__(self, cfg):
+        self.sources = []
+        s = cfg.get("sources", {})
+        if s.get("csv_inbox"):
+            self.sources.append(CSVInboxSource(s["csv_inbox"]))
+        self.sources.append(AlibabaFileSource(s.get("csv_inbox", "inbox")))
+        self.sources.append(CatalogSource(cfg))          # siteler artık tarama ajanıyla kataloğa alınır; analiz katalogdan çalışır
+
+    def collect(self, only=None):
+        for src in self.sources:
+            if only and src.key != only:
+                continue
+            yield from src.fetch()

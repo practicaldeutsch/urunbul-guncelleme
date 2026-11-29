@@ -1,0 +1,27 @@
+"""Önceden eklenmiş araştırma siteleri (şablon). Hepsi kapalı başlar: önce 'Siteyi test et'.
+
+Test edilmedi: ürün sayfası deseni (regex) tahmindir. Test sonucu siteye göre değişir; site otomatik okunamıyorsa
+sayfayı tarayıcıda kaydedip 'Kaydedilmiş sayfa' olarak içe aktar (Alibaba sekmesindeki gibi).
+"""
+PRESET_SITES = [
+    {"id": "p-madeinchina", "name": "Made-in-China", "url": "https://www.made-in-china.com/",
+     "note": "Çin üreticileri, markasız ürün. UPC yok; benzer ürün kıyası yapılır."},
+    {"id": "p-globalsources", "name": "Global Sources", "url": "https://www.globalsources.com/",
+     "note": "Doğrulanmış üretici/tedarikçi, MOQ'lu toptan."},
+    {"id": "p-dhgate", "name": "DHgate", "url": "https://www.dhgate.com/",
+     "note": "Küçük adetle toptan, düşük MOQ."},
+    {"id": "p-ec21", "name": "EC21", "url": "https://www.ec21.com/",
+     "note": "Küresel B2B pazar yeri."},
+    {"id": "p-tradekey", "name": "TradeKey", "url": "https://www.tradekey.com/",
+     "note": "B2B ürün/tedarikçi dizini."},
+    {"id": "p-wholesalecentral", "name": "Wholesale Central", "url": "https://www.wholesalecentral.com/",
+     "note": "ABD toptancı dizini; çoğu tedarikçi kendi sitesine yönlendirir."},
+    {"id": "p-faire", "name": "Faire", "url": "https://www.faire.com/",
+     "note": "Perakende toptan pazar yeri. Çoğu fiyat giriş gerektirir; çerez eklemen gerekebilir."},
+]
+
+
+def as_site(p):
+    return {"id": p["id"], "name": p["name"], "enabled": False, "preset": True, "note": p["note"],
+            "start_urls": [p["url"]], "product_link_regex": "/product", "max_pages": 30,
+            "delay_seconds": 3, "cookie": "", "test": None}

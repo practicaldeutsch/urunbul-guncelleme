@@ -1,0 +1,80 @@
+"""Panel girişi: kullanıcı adı + parola (PBKDF2 ile özetlenmiş saklanır). Varsayılan şimdilik 1234 / 1234."""
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import time
+
+DEFAULT_USER = "1234"
+DEFAULT_PASS = "1234"
+_ITER = 200_000
+
+
+def _hash(pw, salt):
+    return hashlib.pbkdf2_hmac("sha256", pw.encode("utf-8"), bytes.fromhex(salt), _ITER).hex()
+
+
+def verify(cfg, user, pw):
+    a = cfg.get("auth") or {}
+    if a.get("hash"):
+        ok_user = hmac.compare_digest(str(user), str(a.get("user", "")))
+        ok_pw = hmac.compare_digest(_hash(str(pw), a["salt"]), a["hash"])
+        return ok_user and ok_pw
+    return hmac.compare_digest(str(user), DEFAULT_USER) & hmac.compare_digest(str(pw), DEFAULT_PASS)
+
+
+def new_credentials(user, pw):
+    salt = secrets.token_hex(16)
+    return {"user": user, "salt": salt, "hash": _hash(pw, salt)}
+
+
+def is_default(cfg):
+    return not (cfg.get("auth") or {}).get("hash")
+
+
+class Sessions:
+    TTL = 12 * 3600
+
+    PATH = os.path.join("output", "sessions.json")       # bot yeniden başlayınca oturum düşmesin
+
+    def __init__(self):
+        self.s, self.fails = {}, []
+        try:
+            with open(self.PATH, encoding="utf-8") as f:
+                self.s = {k: float(v) for k, v in json.load(f).items() if float(v) > time.time()}
+        except (OSError, ValueError, AttributeError, TypeError):
+            self.s = {}
+
+    def _save(self):
+        try:                                             # kopya üzerinden yaz: başka istek sözlüğü değiştirirken döküm hata vermesin
+            from .config import atomic_write
+            now = time.time()
+            atomic_write(self.PATH, json.dumps({k: v for k, v in list(self.s.items()) if v > now}), private=True)
+        except OSError:
+            pass
+
+    def create(self):
+        sid = secrets.token_urlsafe(32)
+        self.s[sid] = time.time() + self.TTL
+        self._save()
+        return sid
+
+    def valid(self, sid):
+        exp = self.s.get(sid or "")
+        if not exp or exp < time.time():
+            self.s.pop(sid or "", None)
+            return False
+        return True
+
+    def drop(self, sid):
+        self.s.pop(sid or "", None)
+        self._save()
+
+    def locked(self):
+        now = time.time()
+        self.fails = [t for t in self.fails if now - t < 60]
+        return len(self.fails) >= 5
+
+    def fail(self):
+        self.fails.append(time.time())

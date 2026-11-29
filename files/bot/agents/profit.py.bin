@@ -1,0 +1,50 @@
+"""ProfitAgent: landed cost, net kâr, ROI, marj, satış tahmini."""
+from .. import marketplaces
+from ..models import Deal
+from .amazon import parse_pack_qty
+
+
+def est_monthly_sales(rank):
+    """Çok kaba BSR -> aylık satış tahmini (kategoriye göre sapar; sadece sıralama için)."""
+    if not rank:
+        return 0
+    return int(500_000 * rank ** -0.9)
+
+
+class ProfitAgent:
+    def __init__(self, cfg):
+        self.p = cfg["profit"]
+        self.alibaba = cfg.get("alibaba", {})
+        self.cfg = cfg
+        self.mk = marketplaces.get(cfg)
+        self.fx = 1.0                                      # her pazarın kendi tedarikçileri var: alış fiyatı zaten o pazarın parasında
+        self.cross = False
+
+    def evaluate(self, deal: Deal):
+        it, l = deal.item, deal.listing
+        if not l or not l.buybox_price:
+            return deal
+        # cost = wholesale fiyatı; pack_qty = o fiyatın kaç satılabilir birim içerdiği (koli ise >1)
+        cost = it.cost / max(1, it.pack_qty)
+        cost *= 1 + self.p.get("sales_tax_on_cost_pct", 0)
+        if it.kind == "alibaba":     # FOB fiyatına nakliye + gümrük/vergi payı eklenir
+            cost *= 1 + self.alibaba.get("import_cost_pct", 0.25)
+        extra = self.p["inbound_shipping_per_unit"] + self.p["prep_cost_per_unit"]
+        mc = self.cfg.get("market", {})
+        if self.cross:                                          # gümrük + uluslararası nakliye (USD), sonra yerel paraya çevir
+            cost *= 1 + mc.get("duty_pct", 0.0)
+            extra += mc.get("intl_shipping_per_unit", 0.0)
+        landed = (cost + extra) * self.fx                       # yerel para birimi
+        price = l.buybox_price / (1 + self.mk["vat"])           # Amazon fiyatı KDV dahil; kâr KDV hariç net fiyattan
+        fees = l.fee_total if l.fee_total is not None else l.buybox_price * 0.15 + 4.0 * self.fx   # tahmini
+        if l.fee_total is None:
+            deal.flags.append("FEE_ESTIMATED")
+        deal.unit_cost_landed = landed
+        deal.net_profit = price - fees - landed
+        deal.roi = deal.net_profit / landed if landed else 0
+        deal.margin = deal.net_profit / price
+        deal.est_monthly_sales = est_monthly_sales(l.sales_rank)
+        theirs = parse_pack_qty(it.title)
+        if it.kind != "alibaba" and theirs != l.package_qty:   # tedarikçi başlığı ile Amazon listesi farklı adet ifade ediyor
+            deal.flags.append(f"PACK_CHECK(supplier={theirs},amazon={l.package_qty})")
+        return deal

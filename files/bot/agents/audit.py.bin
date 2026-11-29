@@ -1,0 +1,100 @@
+"""AuditAgent: ayarlardaki ve son tarama sonuçlarındaki eksikleri bulur.
+
+Her bulgu: {level: hata|uyarı|bilgi, code, msg, fix: (varsa) tek tıkla uygulanabilir düzeltme anahtarı}
+"""
+import glob
+import json
+import os
+import stat
+
+
+def _last_rows():
+    try:
+        return json.load(open("output/deals.json", encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def audit(cfg, config_path="config.json"):
+    f = []
+    add = lambda level, code, msg, fix=None: f.append({"level": level, "code": code, "msg": msg, "fix": fix})
+    demo = cfg.get("demo")
+
+    # --- hesaplar ---
+    sp = cfg["sp_api"]
+    missing = [k for k in ("client_id", "client_secret", "refresh_token", "seller_id") if not sp.get(k)]
+    if missing and not demo:
+        add("hata", "SP_API_MISSING", "Amazon bağlantısı eksik: " + ", ".join(missing) + ". Hesaplar sekmesinden gir.")
+    if not (cfg.get("keepa") or {}).get("api_key") and not demo:
+        add("bilgi", "NO_KEEPA", "Keepa anahtarı yok: 90 günlük fiyat geçmişi, yorum ve ağırlık verisi alınamıyor; 'Aday' kararı verilemez, ürünler 'İncele' kalır. Hesaplar sekmesinden ekle.")
+    if not (cfg["alerts"].get("telegram_bot_token") and cfg["alerts"].get("telegram_chat_id")):
+        add("bilgi", "NO_TELEGRAM", "Telegram bağlı değil; uyarılar sadece bu ekranda ve günlükte görünür.")
+
+    # --- kaynaklar ---
+    inbox = cfg["sources"].get("csv_inbox", "inbox")
+    csvs = glob.glob(os.path.join(inbox, "*.csv"))
+    sites = [s for s in cfg["sources"]["sites"] if s.get("enabled")]
+    if not csvs and not sites:
+        add("hata", "NO_SOURCE", "Hiç kaynak yok. Kaynaklar sekmesinden bir CSV yükle ya da site ekle.")
+    for s in cfg["sources"]["sites"]:
+        if s.get("enabled") and not s.get("start_urls"):
+            add("uyarı", "SITE_NO_URL", f"'{s['name']}' sitesinde başlangıç adresi yok; taranmayacak.")
+        if s.get("enabled") and s.get("delay_seconds", 3) < 2:
+            add("uyarı", "SITE_FAST", f"'{s['name']}' için bekleme süresi 2 sn'den kısa; siteden engellenme riski.", "site_delay")
+
+    # --- ayarlar ---
+    if not cfg["categories"]["selected"]:
+        add("bilgi", "NO_CATEGORY", "Kategori seçilmedi; tüm kategoriler taranır. Kategoriler sekmesinden daraltabilirsin.")
+    if not cfg["risk"]["blocked_brands"] and not cfg["risk"]["blocked_keywords"]:
+        add("uyarı", "NO_BLOCKLIST", "Yasaklı marka/kelime listesi boş. Hesap kısıtı ve IP şikâyeti riskli markaları eklemek iyi olur.", "blocklist")
+    p = cfg["profit"]
+    if p["inbound_shipping_per_unit"] <= 0 or p["prep_cost_per_unit"] <= 0:
+        add("uyarı", "COST_ZERO", "Nakliye veya hazırlık maliyeti 0; kâr olduğundan yüksek görünür.", "cost_defaults")
+    if p["min_roi"] <= 0 or p["min_profit"] <= 0:
+        add("uyarı", "THRESHOLD_ZERO", "Asgari kâr/ROI 0 ya da negatif; zarar eden ürünler BUY çıkabilir.", "thresholds")
+
+    # --- dosya güvenliği ---
+    if os.path.exists(config_path):
+        mode = stat.S_IMODE(os.stat(config_path).st_mode)
+        if mode & 0o077:
+            add("uyarı", "CONFIG_PERMS", "config.json başkaları tarafından okunabilir (içinde anahtarlar var).", "chmod")
+
+    # --- son taramanın veri kalitesi ---
+    rows = _last_rows()
+    if rows:
+        n = len(rows)
+        no_upc = sum(1 for r in rows if not r["upc"])
+        if no_upc / n > 0.3:
+            add("uyarı", "MANY_NO_UPC", f"Ürünlerin %{no_upc*100//n}'inde UPC yok; başlıkla eşleşme güvenilmez. Tedarikçiden UPC/EAN içeren liste iste.")
+        nm = sum(1 for r in rows if "NO_AMAZON_MATCH" in r["flags"] and "BLOCKED" not in r["flags"])
+        if nm / n > 0.3:
+            add("uyarı", "MANY_NO_MATCH", f"Ürünlerin %{nm*100//n}'i Amazon'da bulunamadı; UPC kolonunu ve eşleşme eşiğini kontrol et.")
+        err = sum(1 for r in rows if "LOOKUP_ERROR" in r["flags"])
+        if err:
+            add("hata", "LOOKUP_ERRORS", f"{err} üründe Amazon sorgusu hata verdi. Günlüğe bak; SP-API anahtarları ve rolleri doğru mu?")
+        est = sum(1 for r in rows if "FEE_ESTIMATED" in r["flags"])
+        if est:
+            add("uyarı", "FEE_ESTIMATED", f"{est} üründe Amazon ücreti tahmini hesaplandı; kâr yaklaşık.")
+    return f
+
+
+def apply_fix(cfg, key):
+    """Tek tıkla düzeltmeler. Değişen cfg'yi döndürür."""
+    if key == "blocklist":
+        cfg["risk"]["blocked_brands"] = sorted(set(cfg["risk"]["blocked_brands"]) | {
+            "Nike", "Adidas", "Apple", "Disney", "Lego", "Nintendo", "Sony", "Samsung", "Dyson"})
+        cfg["risk"]["blocked_keywords"] = sorted(set(cfg["risk"]["blocked_keywords"]) | {
+            "lithium", "aerosol", "flammable", "supplement", "cbd", "knife", "vape", "refurbished"})
+    elif key == "cost_defaults":
+        cfg["profit"]["inbound_shipping_per_unit"] = max(cfg["profit"]["inbound_shipping_per_unit"], 0.35)
+        cfg["profit"]["prep_cost_per_unit"] = max(cfg["profit"]["prep_cost_per_unit"], 0.20)
+    elif key == "thresholds":
+        cfg["profit"]["min_profit"] = max(cfg["profit"]["min_profit"], 3.0)
+        cfg["profit"]["min_roi"] = max(cfg["profit"]["min_roi"], 0.30)
+    elif key == "site_delay":
+        for s in cfg["sources"]["sites"]:
+            s["delay_seconds"] = max(s.get("delay_seconds", 3), 3)
+    elif key == "chmod":
+        if os.path.exists("config.json"):
+            os.chmod("config.json", 0o600)
+    return cfg

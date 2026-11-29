@@ -1,0 +1,3303 @@
+{
+ "updated": "2026-11-28",
+ "notes_tr": "Tarih kuralları yinelenen etkinlikler içindir. Tek seferlik etkinliklerde (handball_wm_2027, frauen_wm_2027, euro_2028) when.year alanı eklenmiştir; araç bu alanı okumazsa etkinlik her yıl tekrarlanır. prime_day ve amazon_herbst_deals için tarih Amazon tarafından her yıl duyurulur: date_confirmed=false, date_2027=null; 'when' yalnız olası pencereyi verir. hafengeburtstag_hamburg, kieler_woche, oktoberfest, cannstatter_wasen ve bundesliga_start kuralları yaklaşık değerdir (notlara bakın). keywords_de editoryal seçimdir; bir kısmı Amalytix'in Amazon.de arama terimi listesinde (KW45) birebir doğrulanmıştır, arama hacmi ölçülmemiştir.",
+ "lead_time_method_tr": "lead_china_weeks = demand_starts_weeks_before + 13 hafta (üretim ~4 + deniz yolu ~7 + gümrük/FBA kabul ~2). Çin Yeni Yılı'ndan etkilenen ocak-mayıs etkinliklerinde +2 (toplam 15), 4. çeyrekte FBA giriş yoğunluğu nedeniyle +1 (toplam 14). lead_europe_weeks = demand_starts_weeks_before + 3 hafta (toptancı teslimi ~1 + hazırlık ve FBA kabul ~2), 4. çeyrekte +1. Hepsi akıl yürütmeyle üretilmiş tahmindir, ölçüm değildir.",
+ "sources": [
+  {
+   "what": "Eyaletlere göre resmî tatiller",
+   "url": "https://de.wikipedia.org/wiki/Gesetzliche_Feiertage_in_Deutschland"
+  },
+  {
+   "what": "Okul tatilleri (KMK, eyalet bazında)",
+   "url": "https://www.kmk.org/en/service/ferienregelung.html"
+  },
+  {
+   "what": "Amazon.de arama terimleri – haftalık kazanan/kaybeden listesi (Advent, kış, Halloween, St. Martin terimleri)",
+   "url": "https://www.amalytix.com/blog/amazon-suchbegriffe-gewinner-verlierer-kw45/"
+  },
+  {
+   "what": "Amazon'da havai fişek: F1/F2, satış günleri, tehlikeli madde",
+   "url": "https://www.netzwelt.de/schnaeppchen/249555-boeller-raketen-co-feuerwerk-amazon-kaufen-muesst-beachten.html"
+  },
+  {
+   "what": "Amazon'da yasak/kısıtlı ürünler ve FBA kısıtları (gıda onayı, Feuerwerkskörper)",
+   "url": "https://www.amalytix.com/wissen/recht/unzulaessige-angebote-auf-amazon/"
+  },
+  {
+   "what": "Halk şenlikleri 2027 tarihleri (Oktoberfest, Wasen, Hafengeburtstag, Kieler Woche)",
+   "url": "https://www.adac.de/reise-freizeit/reiseplanung/inspirationen/deutschland/volksfeste-kirmes/"
+  },
+  {
+   "what": "Prime Day 2025/2026 tarihleri",
+   "url": "https://base.com/de-DE/blog/?p=19538"
+  },
+  {
+   "what": "Prime Deal Days 6-7 Ekim 2026 (Amazon basın bülteni)",
+   "url": "https://press.aboutamazon.com/de/2026/9/die-prime-deal-days-kehren-am-6-und-7-oktober-zurueck-prime-mitglieder-erhalten-exklusiven-zugang-zu-ueber-1-million-angeboten"
+  },
+  {
+   "what": "Bundesliga 2027/28 çerçeve takvimi",
+   "url": "https://www.bundesliga.com/de/bundesliga/news/rahmenterminkalender-saison-2027-28-auftakt-39772"
+  },
+  {
+   "what": "UEFA EURO 2028 takvimi",
+   "url": "https://www.uefa.com/euro2028/news/029f-1f2f36424d97-2486810a0d57-1000--euro-2028-tournament-schedule-confirmed-when-and-where-are-the-fixtures/"
+  },
+  {
+   "what": "FIFA Kadınlar Dünya Kupası 2027 tarihleri",
+   "url": "https://sport.sky.de/fussball/artikel/frauen-wm-2027-in-brasilien-spielplan-uebertragung-tickets-stadien/13537106/37328"
+  },
+  {
+   "what": "Kadınlar EURO 2029 ev sahibi Almanya",
+   "url": "https://www.zdfheute.de/sport/fussball-em-frauen-2029-deutschland-ausrichter-100.html"
+  },
+  {
+   "what": "Hentbol Dünya Şampiyonası 2027 (Almanya)",
+   "url": "https://sport.sky.de/handball/artikel/handball-wm-spielplan-spielorte-tickets-uebertragung/13531268/34274"
+  },
+  {
+   "what": "St. Martin alayları (Köln)",
+   "url": "https://www.koeln.de/leben/ll/martinszuege-koeln-termine"
+  },
+  {
+   "what": "Kış lastiği 'O bis O' kuralı",
+   "url": "https://www.netzwelt.de/news/258278-o-o-reicht-wirklich-winterreifen-wechseln-muesst.html"
+  },
+  {
+   "what": "Yaz/kış saati 2027",
+   "url": "https://www.muenchen.de/aktuell/sommerzeit-winterzeit-uhr-umstellung-2027"
+  },
+  {
+   "what": "Polen takvimi (arama sonucundan; içerik ayrıntılı okunmadı)",
+   "url": "https://www.apotheken-umschau.de/krankheiten-symptome/allergien/pollenflugkalender-vorhersage-pollenflug-942541.html"
+  },
+  {
+   "what": "Einschulung (arama sonucundan; içerik ayrıntılı okunmadı)",
+   "url": "https://schulferien-deutschland.org/aktuelles/einschulung-2026-was-eltern-wissen"
+  }
+ ],
+ "events": [
+  {
+   "id": "neujahr_vorsaetze",
+   "name_de": "Neujahr / gute Vorsätze",
+   "name_tr": "Yılbaşı sonrası / yeni yıl hedefleri",
+   "type": "season",
+   "when": {
+    "kind": "fixed",
+    "month": 1,
+    "day": 1
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 16,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Ev tipi fitness",
+    "Sağlıklı beslenme ve mutfak",
+    "Ajanda ve düzenleme",
+    "Saklama ve düzen ürünleri"
+   ],
+   "keywords_de": [
+    "fitnessband set",
+    "yogamatte rutschfest",
+    "hanteln set",
+    "springseil erwachsene",
+    "meal prep boxen glas",
+    "trinkflasche 1l",
+    "kalender wandkalender",
+    "terminplaner",
+    "personenwaage digital",
+    "aufbewahrungsbox mit deckel",
+    "schubladen organizer",
+    "faszienrolle"
+   ],
+   "notes_tr": "Ocak ayında fitness, diyet ve ev düzenleme ürünleri öne çıkar; talep Noel'den hemen sonra (27 Aralık) başlar ve şubat ortasında söner. Takvim/ajanda ocak sonunda değersizleşir, fazla stok almayın.",
+   "sources": []
+  },
+  {
+   "id": "silvester",
+   "name_de": "Silvester",
+   "name_tr": "Yılbaşı gecesi",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 12,
+    "day": 31
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 4,
+   "lead_china_weeks": 18,
+   "lead_europe_weeks": 8,
+   "categories_tr": [
+    "Parti dekoru",
+    "Masa üstü eğlence",
+    "Fondü ve raclette",
+    "Kostüm ve aksesuar"
+   ],
+   "keywords_de": [
+    "silvester deko",
+    "luftballons silvester",
+    "partyhüte silvester",
+    "konfetti kanone",
+    "luftschlangen",
+    "bleigießen set wachsgießen",
+    "tischfeuerwerk",
+    "wunderkerzen",
+    "raclette grill 8 personen",
+    "fondue set",
+    "sektgläser plastik",
+    "fotobox requisiten silvester",
+    "girlande happy new year"
+   ],
+   "notes_tr": "Havai fişek FBA ile satılamaz: F2 sınıfı (roket, maytap) Amazon'da genel olarak yasak ve Almanya'da yalnız 29-31 Aralık'ta satılabilir; F1 (Wunderkerzen, Tischfeuerwerk) da tehlikeli madde sayılır, FBA'ya göndermeden önce Gefahrgut onayını kontrol edin. Güvenli alan: dekor, parti şapkası, Wachsgießen (kurşun dökme yerine mum), raclette/fondü aksesuarları.",
+   "sources": [
+    "https://www.netzwelt.de/schnaeppchen/249555-boeller-raketen-co-feuerwerk-amazon-kaufen-muesst-beachten.html",
+    "https://www.amalytix.com/wissen/recht/unzulaessige-angebote-auf-amazon/"
+   ]
+  },
+  {
+   "id": "dreikoenig",
+   "name_de": "Heilige Drei Könige",
+   "name_tr": "Üç Kralların Günü (Epifani)",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 1,
+    "day": 6
+   },
+   "states": [
+    "BW",
+    "BY",
+    "ST"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Çocuk kostümü",
+    "Dini ürünler",
+    "Tebeşir ve kapı kutsama"
+   ],
+   "keywords_de": [
+    "sternsinger kostüm kinder",
+    "könig kostüm kinder",
+    "krone gold kinder",
+    "umhang könig kinder",
+    "weihrauch und myrrhe",
+    "segenskreide",
+    "stern zum tragen sternsinger",
+    "räucherkohle"
+   ],
+   "notes_tr": "BW, BY ve ST'de resmî tatil; Sternsinger (çocukların kral kılığında ev ev dolaşması) Katolik bölgelerde yaygın. Küçük bir niş: talep dar, stok riski düşük tutulmalı; o gün bu üç eyalette mağazalar kapalı olduğundan online sipariş artar.",
+   "sources": [
+    "https://de.wikipedia.org/wiki/Gesetzliche_Feiertage_in_Deutschland"
+   ]
+  },
+  {
+   "id": "winterschlussverkauf",
+   "name_de": "Winterschlussverkauf (WSV)",
+   "name_tr": "Kış sonu indirimleri",
+   "type": "retail",
+   "when": {
+    "kind": "nth_weekday",
+    "month": 1,
+    "weekday": 0,
+    "n": -1
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 16,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Kışlık giyim",
+    "Kış ayakkabısı",
+    "Ev tekstili"
+   ],
+   "keywords_de": [
+    "winterjacke herren sale",
+    "winterjacke damen",
+    "winterstiefel damen gefüttert",
+    "thermounterwäsche herren",
+    "skihose herren",
+    "schneeanzug kinder",
+    "fleecejacke damen",
+    "bettwäsche biber 135x200",
+    "wintermütze herren",
+    "handschuhe damen"
+   ],
+   "notes_tr": "Yasal zorunluluğu 2004'te kalktı ama perakende hâlâ ocak sonu-şubat başında kış ürünlerini indirir (geleneksel başlangıç: ocak ayının son pazartesisi). Yeni stok sipariş etme zamanı değil, elde kalan kışlık stoğu eritme zamanı.",
+   "sources": [
+    "https://de.wikipedia.org/wiki/Schlussverkauf"
+   ]
+  },
+  {
+   "id": "handball_wm_2027",
+   "name_de": "Handball-WM 2027 (Heim-WM)",
+   "name_tr": "2027 Erkekler Hentbol Dünya Şampiyonası (Almanya'da)",
+   "type": "sport",
+   "when": {
+    "kind": "fixed",
+    "month": 1,
+    "day": 13,
+    "year": 2027
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 16,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Taraftar ürünleri (lisanssız, nötr)",
+    "Hentbol ekipmanı",
+    "Parti ve TV akşamı"
+   ],
+   "keywords_de": [
+    "deutschland fahne",
+    "fanartikel deutschland",
+    "schminkstift schwarz rot gold",
+    "handball größe 3",
+    "handball kinder größe 0",
+    "handball harz",
+    "harzentferner",
+    "deutschland hawaiikette",
+    "tröte fan",
+    "handball tor kinder"
+   ],
+   "notes_tr": "13-31 Ocak 2027, maçlar München, Stuttgart, Kiel, Magdeburg, Hannover ve Köln'de; final Köln'de. Tek seferlik etkinlik (when.year=2027); DHB/IHF logoları ve resmî forma lisanslıdır, yalnız nötr siyah-kırmızı-altın ürünler satın. Çin'den sipariş için artık geç, yalnız Avrupa toptancısı mümkün.",
+   "sources": [
+    "https://sport.sky.de/handball/artikel/handball-wm-spielplan-spielorte-tickets-uebertragung/13531268/34274"
+   ]
+  },
+  {
+   "id": "valentinstag",
+   "name_de": "Valentinstag",
+   "name_tr": "Sevgililer Günü",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 2,
+    "day": 14
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 4,
+   "lead_china_weeks": 19,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Hediyelik",
+    "Takı ve aksesuar",
+    "Dekor ve mum",
+    "Kişiye özel hediyeler"
+   ],
+   "keywords_de": [
+    "valentinstag geschenk für ihn",
+    "valentinstag geschenk für sie",
+    "geschenk freundin",
+    "rosenbär",
+    "ewige rose im glas",
+    "kette mit gravur",
+    "partner armband",
+    "herz luftballons",
+    "liebesbox zum ausfüllen",
+    "rosenblätter deko",
+    "kuscheltier herz",
+    "fotoalbum zum selbstgestalten"
+   ],
+   "notes_tr": "Alıcıların çoğu erkek ve son iki haftada alır; hızlı teslim (Prime) belirleyici. Çin'den geliyorsa Çin Yeni Yılı kapanışı (2027'de 6 Şubat çevresi) nedeniyle siparişi kasım başına kadar verin; çikolata/gıda kategori onayı ister.",
+   "sources": [
+    "https://www.amalytix.com/wissen/recht/unzulaessige-angebote-auf-amazon/"
+   ]
+  },
+  {
+   "id": "weiberfastnacht",
+   "name_de": "Weiberfastnacht",
+   "name_tr": "Kadınlar Karnavalı (karnaval sokak eğlencesinin başlangıcı)",
+   "type": "regional",
+   "when": {
+    "kind": "easter_offset",
+    "days": -52
+   },
+   "states": [
+    "NW",
+    "RP",
+    "HE",
+    "SL",
+    "BW",
+    "BY"
+   ],
+   "demand_starts_weeks_before": 6,
+   "lead_china_weeks": 21,
+   "lead_europe_weeks": 9,
+   "categories_tr": [
+    "Karnaval kostümü",
+    "Peruk ve makyaj",
+    "Parti aksesuarı"
+   ],
+   "keywords_de": [
+    "karnevalskostüm damen",
+    "kostüm damen fasching",
+    "perücke bunt",
+    "tutu damen",
+    "karneval schminke",
+    "glitzer gesicht",
+    "hexenkostüm damen",
+    "polizei kostüm damen",
+    "stulpen neon",
+    "netzstrumpfhose bunt",
+    "bauchtasche karneval",
+    "federboa"
+   ],
+   "notes_tr": "Rosenmontag'dan önceki perşembe; Rheinland'da kadınlar erkeklerin kravatını keser, ofislerde ve sokakta kostüm giyilir. Kostümler oyuncak güvenliği/yanmazlık (EN 71) ve tekstil etiketleme kurallarına tabidir; filmlerden lisanslı karakter kostümlerinden uzak durun.",
+   "sources": [
+    "https://de.wikipedia.org/wiki/Weiberfastnacht"
+   ]
+  },
+  {
+   "id": "rosenmontag",
+   "name_de": "Rosenmontag (Karneval / Fasching / Fastnacht)",
+   "name_tr": "Gül Pazartesisi (karnavalın doruğu)",
+   "type": "regional",
+   "when": {
+    "kind": "easter_offset",
+    "days": -48
+   },
+   "states": [
+    "NW",
+    "RP",
+    "HE",
+    "SL",
+    "BW",
+    "BY"
+   ],
+   "demand_starts_weeks_before": 7,
+   "lead_china_weeks": 22,
+   "lead_europe_weeks": 10,
+   "categories_tr": [
+    "Karnaval kostümü",
+    "Çocuk kostümü",
+    "Parti dekoru",
+    "Atılan şeker ve konfeti"
+   ],
+   "keywords_de": [
+    "karnevalskostüm herren",
+    "faschingskostüm kinder",
+    "kostüm kinder mädchen",
+    "kostüm kinder junge",
+    "clown kostüm",
+    "piratenkostüm herren",
+    "einhorn kostüm kinder",
+    "onesie tier erwachsene",
+    "konfetti bunt",
+    "luftschlangen",
+    "hut karneval",
+    "schminke kinder",
+    "gruppenkostüm"
+   ],
+   "notes_tr": "Köln, Düsseldorf ve Mainz'da büyük geçit törenleri; BW'de 'Fastnacht', BY'de 'Fasching' denir, Kita ve okullarda ülke genelinde çocuk kostümü alınır. Talep ocak başında başlar; Çin'den sipariş en geç ekim sonu (Çin Yeni Yılı + sezonun tek haftaya sıkışması), satılmayan stok bir yıl bekler.",
+   "sources": [
+    "https://de.wikipedia.org/wiki/Rosenmontag"
+   ]
+  },
+  {
+   "id": "winterferien_start",
+   "name_de": "Winterferien (Skiferien)",
+   "name_tr": "Kış tatili başlangıcı (kayak tatili)",
+   "type": "school",
+   "when": {
+    "kind": "school",
+    "holiday": "Winterferien",
+    "edge": "start"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 4,
+   "lead_china_weeks": 18,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Kayak ve kış sporları aksesuarı",
+    "Termal giyim",
+    "Seyahat aksesuarı"
+   ],
+   "keywords_de": [
+    "skibrille damen",
+    "skihandschuhe herren",
+    "skiunterwäsche kinder",
+    "skisocken",
+    "schlauchschal",
+    "skihelm kinder",
+    "schlitten kinder",
+    "rückenprotektor ski",
+    "handwärmer",
+    "skischuhtasche",
+    "sonnencreme ski lsf 50"
+   ],
+   "notes_tr": "Tarih eyalete göre çok değişir ve her eyalette kış tatili yoktur (ör. BW'de yalnız birkaç gün, BY'de Faschingsferien); araç tatil API'sinden alır. Kask ve protektörler kişisel koruyucu donanımdır (CE/PSA belgesi şart).",
+   "sources": [
+    "https://www.kmk.org/en/service/ferienregelung.html"
+   ]
+  },
+  {
+   "id": "frauentag",
+   "name_de": "Internationaler Frauentag",
+   "name_tr": "Dünya Kadınlar Günü",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 3,
+    "day": 8
+   },
+   "states": [
+    "BE",
+    "MV"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 15,
+   "lead_europe_weeks": 5,
+   "categories_tr": [
+    "Hediyelik",
+    "Çiçek ve dekor",
+    "Kozmetik aksesuarı"
+   ],
+   "keywords_de": [
+    "frauentag geschenk",
+    "geschenk für frauen",
+    "kleine geschenke für frauen",
+    "geschenk kollegin",
+    "duftkerze geschenkset",
+    "handcreme set",
+    "blumenstrauß künstlich",
+    "tasse beste kollegin",
+    "schokolade geschenk",
+    "badebomben set"
+   ],
+   "notes_tr": "Berlin (2019'dan beri) ve Mecklenburg-Vorpommern'de (2023'ten beri) resmî tatil; Doğu Almanya'da kadınlara çiçek ve küçük hediye verme geleneği daha güçlü. Hacim Anneler Günü'nün çok altında, ayrı stok yerine genel hediyelikleri öne çıkarın.",
+   "sources": [
+    "https://de.wikipedia.org/wiki/Gesetzliche_Feiertage_in_Deutschland"
+   ]
+  },
+  {
+   "id": "fruehjahrsputz",
+   "name_de": "Frühjahrsputz",
+   "name_tr": "Bahar temizliği",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "03-01",
+    "to": "04-15"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 5,
+   "categories_tr": [
+    "Temizlik gereçleri",
+    "Düzenleme ve saklama",
+    "Cam ve zemin temizliği"
+   ],
+   "keywords_de": [
+    "fensterputzer",
+    "fensterabzieher",
+    "mikrofasertücher",
+    "wischmop mit eimer",
+    "dampfreiniger",
+    "fugenbürste",
+    "staubwedel teleskop",
+    "vakuumbeutel kleidung",
+    "aufbewahrungsbox unterbett",
+    "kleiderschrank organizer",
+    "reinigungsbürsten set",
+    "fensterreiniger akku"
+   ],
+   "notes_tr": "Mart-nisan aylarında temizlik gereçleri ve saklama ürünleri aramaları yükselir. Kimyasal temizleyiciler CLP etiketi ve çoğu zaman Gefahrgut belgesi ister; bez, fırça ve mop gibi kimyasal olmayan ürünler FBA için daha kolay.",
+   "sources": []
+  },
+  {
+   "id": "zeitumstellung_sommerzeit",
+   "name_de": "Zeitumstellung (Sommerzeit)",
+   "name_tr": "Yaz saatine geçiş",
+   "type": "season",
+   "when": {
+    "kind": "nth_weekday",
+    "month": 3,
+    "weekday": 6,
+    "n": -1
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 1,
+   "lead_china_weeks": 14,
+   "lead_europe_weeks": 4,
+   "categories_tr": [
+    "Uyku ve yatak odası",
+    "Saat ve çalar saat",
+    "Aydınlatma"
+   ],
+   "keywords_de": [
+    "verdunkelungsvorhang",
+    "verdunkelungsrollo ohne bohren",
+    "schlafmaske",
+    "funkwecker",
+    "lichtwecker",
+    "wecker kinder",
+    "funkwanduhr",
+    "zeitschaltuhr steckdose",
+    "ohrstöpsel schlafen"
+   ],
+   "notes_tr": "Mart ayının son pazarı saatler 1 saat ileri alınır (2027: 28 Mart, Paskalya ile aynı gün). Küçük ama düzenli bir etki: karartma perdesi, uyku maskesi ve radyo kontrollü saatler.",
+   "sources": [
+    "https://www.muenchen.de/aktuell/sommerzeit-winterzeit-uhr-umstellung-2027"
+   ]
+  },
+  {
+   "id": "pollensaison",
+   "name_de": "Heuschnupfen- / Pollensaison",
+   "name_tr": "Polen (saman nezlesi) sezonu",
+   "type": "weather",
+   "when": {
+    "kind": "range",
+    "from": "02-01",
+    "to": "08-31"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 5,
+   "categories_tr": [
+    "Polen koruması",
+    "Hava temizleyici ve filtre",
+    "Burun ve göz bakımı aksesuarı"
+   ],
+   "keywords_de": [
+    "pollenschutzgitter fenster",
+    "pollenschutz fenster",
+    "luftreiniger hepa",
+    "luftreiniger allergiker",
+    "hepa filter ersatz",
+    "nasendusche",
+    "pollenfilter auto",
+    "allergiker bettwäsche",
+    "encasing matratze 90x200",
+    "fliegengitter fenster",
+    "staubsauger hepa filter"
+   ],
+   "notes_tr": "Ela ve kızılağaç ocak-şubat sonunda başlar, huş nisanda, çimen poleni mayıs-temmuzda doruk yapar; hafif kışlarda sezon erkenleşir. İlaç ve antihistaminikler satılamaz; polen sineklikleri, HEPA filtreler ve alerji kılıfları güvenli ürünlerdir, hava temizleyiciler elektrikli cihaz kaydı (ElektroG/WEEE) ister.",
+   "sources": [
+    "https://www.apotheken-umschau.de/krankheiten-symptome/allergien/pollenflugkalender-vorhersage-pollenflug-942541.html"
+   ]
+  },
+  {
+   "id": "gartensaison_start",
+   "name_de": "Start der Gartensaison",
+   "name_tr": "Bahçe sezonu başlangıcı",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "03-15",
+    "to": "05-31"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 4,
+   "lead_china_weeks": 19,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Bahçe aletleri",
+    "Ekim ve fide",
+    "Sulama",
+    "Yükseltilmiş yatak ve saksı"
+   ],
+   "keywords_de": [
+    "hochbeet",
+    "anzuchtschale mit deckel",
+    "anzuchttöpfe",
+    "gartenhandschuhe damen",
+    "gartenschere",
+    "pflanzkübel groß",
+    "gartenschlauch 30m",
+    "unkrautstecher",
+    "rankhilfe tomaten",
+    "gewächshaus klein",
+    "bewässerungssystem garten",
+    "pflanzenschilder",
+    "unkrautvlies"
+   ],
+   "notes_tr": "Mart ortasında fide yetiştirme, mayıs ortasındaki 'Eisheilige'den sonra dışarı dikim başlar; müstakil evli eyaletlerde (BY, BW, NI, BB) hacim yüksek. Tohum ve canlı bitkiler bitki sağlığı kurallarına, gübre ve ilaçlar kimyasal/biyosidal mevzuata tabidir; hacimli ürünlerde FBA ücretini hesaplayın.",
+   "sources": []
+  },
+  {
+   "id": "fahrradsaison",
+   "name_de": "Fahrradsaison",
+   "name_tr": "Bisiklet sezonu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "03-15",
+    "to": "09-30"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 4,
+   "lead_china_weeks": 19,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Bisiklet aksesuarı",
+    "Bisiklet çantası",
+    "Güvenlik ve aydınlatma",
+    "Bakım ve tamir"
+   ],
+   "keywords_de": [
+    "fahrradtasche gepäckträger",
+    "handyhalterung fahrrad",
+    "fahrradschloss",
+    "fahrradlicht set stvzo",
+    "fahrradhelm herren",
+    "fahrradhandschuhe",
+    "fahrradpumpe",
+    "sattelbezug gel",
+    "fahrradklingel",
+    "lenkertasche",
+    "fahrradkorb vorne",
+    "kettenöl",
+    "multitool fahrrad"
+   ],
+   "notes_tr": "Mart sonundan itibaren ülke genelinde; kentsel eyaletlerde (BE, HH, HB), NW/NI ovalarında ve Münster gibi öğrenci şehirlerinde yoğun. Almanya'da bisiklet lambaları StVZO onaylı (K işareti) olmalı, kasklar CE/EN 1078 ister; lityum pilli lambalar pil mevzuatına (BattG) girer.",
+   "sources": []
+  },
+  {
+   "id": "ostern",
+   "name_de": "Ostern",
+   "name_tr": "Paskalya",
+   "type": "holiday",
+   "when": {
+    "kind": "easter_offset",
+    "days": 0
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 6,
+   "lead_china_weeks": 21,
+   "lead_europe_weeks": 9,
+   "categories_tr": [
+    "Paskalya dekoru",
+    "Çocuk hediyeleri",
+    "El işi ve boyama",
+    "Sepet ve ambalaj"
+   ],
+   "keywords_de": [
+    "osterdeko",
+    "ostereier zum aufhängen",
+    "osterkörbchen kinder",
+    "ostergeschenke kinder",
+    "osterhase deko",
+    "ostereier zum befüllen",
+    "eierfarben",
+    "osternest",
+    "ostergras",
+    "bastelset ostern kinder",
+    "türkranz frühling",
+    "osterkerze",
+    "ostereier kunststoff"
+   ],
+   "notes_tr": "Paskalya 2027'de 28 Mart, 2028'de 16 Nisan; Karfreitag ve Ostermontag ülke genelinde resmî tatil. Çocuklara küçük hediyeler (oyuncak, kitap) Noel'den sonraki ikinci hediye sezonu; Çin'den sipariş Çin Yeni Yılı yüzünden en geç kasım ortasında verilmeli, çikolata/gıda onay ister.",
+   "sources": [
+    "https://de.wikipedia.org/wiki/Gesetzliche_Feiertage_in_Deutschland"
+   ]
+  },
+  {
+   "id": "walpurgisnacht",
+   "name_de": "Walpurgisnacht / Tanz in den Mai",
+   "name_tr": "Walpurgis Gecesi / Mayıs'a dans",
+   "type": "regional",
+   "when": {
+    "kind": "fixed",
+    "month": 4,
+    "day": 30
+   },
+   "states": [
+    "ST",
+    "NI",
+    "TH",
+    "BY",
+    "BW",
+    "NW",
+    "RP",
+    "HE",
+    "SL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 18,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Cadı kostümü",
+    "Parti dekoru",
+    "Maibaum süslemesi"
+   ],
+   "keywords_de": [
+    "hexenkostüm damen",
+    "hexenhut",
+    "hexenbesen",
+    "teufel kostüm",
+    "hexennase",
+    "kreppband bunt maibaum",
+    "maibaum bänder",
+    "bollerwagen faltbar",
+    "party lichterkette außen",
+    "knicklichter"
+   ],
+   "notes_tr": "Harz'da (ST, NI, TH) cadı şenlikleri; BY ve BW'de Maibaum dikme, Rheinland'da sevgilinin evine süslü huş ağacı koyma geleneği ve 30 Nisan gecesi 'Tanz in den Mai' partileri. 1 Mayıs resmî tatil olduğundan çekçek (Bollerwagen) ile yürüyüş yapılır; hacim küçük ve bölgeseldir.",
+   "sources": [
+    "https://de.wikipedia.org/wiki/Walpurgisnacht"
+   ]
+  },
+  {
+   "id": "steuererklaerung",
+   "name_de": "Steuererklärungs-Saison",
+   "name_tr": "Vergi beyannamesi sezonu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "03-01",
+    "to": "07-31"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 15,
+   "lead_europe_weeks": 5,
+   "categories_tr": [
+    "Dosyalama ve arşiv",
+    "Ofis malzemesi",
+    "Evrak güvenliği"
+   ],
+   "keywords_de": [
+    "ordner a4 breit",
+    "trennblätter a4",
+    "register a-z",
+    "aktenvernichter",
+    "belegordner",
+    "dokumentenmappe",
+    "hängeregister",
+    "locher und tacker set",
+    "dokumentenbox feuerfest",
+    "pultordner",
+    "prospekthüllen a4"
+   ],
+   "notes_tr": "Kendi beyanını veren kişiler için olağan son gün ertesi yılın 31 Temmuz'u (danışmanla daha geç); mart-temmuz arası dosyalama ve evrak imha ürünleri artar. Vergi yazılımı ve kılavuz kitaplar marka/lisans ürünüdür, onlara girmeyin.",
+   "sources": []
+  },
+  {
+   "id": "hafengeburtstag_hamburg",
+   "name_de": "Hafengeburtstag Hamburg",
+   "name_tr": "Hamburg Liman Doğum Günü",
+   "type": "regional",
+   "when": {
+    "kind": "fixed",
+    "month": 5,
+    "day": 7
+   },
+   "states": [
+    "HH"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 18,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Denizci temalı dekor",
+    "Yağmurluk ve outdoor",
+    "Hediyelik"
+   ],
+   "keywords_de": [
+    "maritime deko",
+    "anker deko",
+    "fischerhemd herren",
+    "matrosenmütze",
+    "regenponcho erwachsene",
+    "regenjacke damen wasserdicht",
+    "leuchtturm deko",
+    "steuerrad deko holz",
+    "möwe deko",
+    "kapitänsmütze"
+   ],
+   "notes_tr": "Her yıl 7 Mayıs çevresindeki hafta sonu (2027: 6-9 Mayıs); tarih yaklaşık, yıla göre birkaç gün kayar. Yaklaşık bir milyon ziyaretçi çeken halk şenliği ama online ürün talebine etkisi sınırlı; 'Hamburg' arması ve kulüp logoları korumalıdır.",
+   "sources": [
+    "https://www.adac.de/reise-freizeit/reiseplanung/inspirationen/deutschland/volksfeste-kirmes/"
+   ]
+  },
+  {
+   "id": "muttertag",
+   "name_de": "Muttertag",
+   "name_tr": "Anneler Günü",
+   "type": "holiday",
+   "when": {
+    "kind": "nth_weekday",
+    "month": 5,
+    "weekday": 6,
+    "n": 2
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 4,
+   "lead_china_weeks": 19,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Hediyelik",
+    "Kişiye özel hediyeler",
+    "Çiçek ve dekor",
+    "Kozmetik ve wellness"
+   ],
+   "keywords_de": [
+    "muttertagsgeschenk",
+    "geschenk mama",
+    "geschenke für mama",
+    "tasse beste mama",
+    "kette mama gravur",
+    "ewige rose",
+    "fotorahmen familie",
+    "wellness set frauen",
+    "duftkerze geschenk",
+    "schlüsselanhänger mama",
+    "blumenvase",
+    "handabdruck set familie",
+    "seifenblumen rosen"
+   ],
+   "notes_tr": "Mayısın ikinci pazarı (2027: 9 Mayıs); Almanya'da çiçek ve hediye harcamasının en yüksek olduğu günlerden. Alımların büyük kısmı son 10 günde yapılır, Prime ile hızlı teslim şart; 'Mama' yazılı baskılı ürünlerde başkasının tasarımını kopyalamayın.",
+   "sources": []
+  },
+  {
+   "id": "vatertag",
+   "name_de": "Vatertag / Christi Himmelfahrt",
+   "name_tr": "Babalar Günü / İsa'nın Göğe Yükselişi",
+   "type": "holiday",
+   "when": {
+    "kind": "easter_offset",
+    "days": 39
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 4,
+   "lead_china_weeks": 19,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Hediyelik",
+    "Bira ve mangal aksesuarı",
+    "Çekçek ve açık hava",
+    "El aletleri"
+   ],
+   "keywords_de": [
+    "vatertagsgeschenk",
+    "geschenk papa",
+    "geschenke für männer",
+    "bollerwagen faltbar",
+    "bierkrug mit gravur",
+    "flaschenöffner wand",
+    "bier kühler",
+    "grillschürze männer lustig",
+    "multitool geschenk",
+    "tasse bester papa",
+    "kühltasche bier",
+    "bierpong set"
+   ],
+   "notes_tr": "Paskalya'dan 39 gün sonraki perşembe, ülke genelinde resmî tatil (2027: 6 Mayıs, Anneler Günü'nden üç gün önce!). Erkek grupları çekçekle bira turuna çıkar ('Herrentag', özellikle doğu eyaletlerinde); alkollü içecek satışı onaya tabidir, aksesuara odaklanın.",
+   "sources": [
+    "https://de.wikipedia.org/wiki/Gesetzliche_Feiertage_in_Deutschland"
+   ]
+  },
+  {
+   "id": "pfingsten",
+   "name_de": "Pfingsten",
+   "name_tr": "Pentekost",
+   "type": "holiday",
+   "when": {
+    "kind": "easter_offset",
+    "days": 49
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 16,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Kısa tatil ve seyahat",
+    "Kamp",
+    "Açık hava ve piknik"
+   ],
+   "keywords_de": [
+    "picknickdecke wasserdicht",
+    "kühlbox",
+    "reisetasche weekender",
+    "kulturbeutel zum aufhängen",
+    "campingstuhl klappbar",
+    "luftmatratze camping",
+    "picknickkorb",
+    "sonnenhut damen",
+    "powerbank",
+    "reisekissen"
+   ],
+   "notes_tr": "Pfingstmontag ülke genelinde resmî tatil; uzun hafta sonu kısa tatil ve ilk kamp gezisi için kullanılır. BY ve BW'de ardından iki haftalık Pfingstferien gelir, bu iki eyalette seyahat ürünleri talebi daha uzun sürer.",
+   "sources": [
+    "https://de.wikipedia.org/wiki/Gesetzliche_Feiertage_in_Deutschland",
+    "https://www.kmk.org/en/service/ferienregelung.html"
+   ]
+  },
+  {
+   "id": "fronleichnam",
+   "name_de": "Fronleichnam",
+   "name_tr": "Fronleichnam (Corpus Christi)",
+   "type": "holiday",
+   "when": {
+    "kind": "easter_offset",
+    "days": 60
+   },
+   "states": [
+    "BW",
+    "BY",
+    "HE",
+    "NW",
+    "RP",
+    "SL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 15,
+   "lead_europe_weeks": 5,
+   "categories_tr": [
+    "Kısa tatil ve seyahat",
+    "Mangal",
+    "Bahçe ve balkon"
+   ],
+   "keywords_de": [
+    "grillzubehör set",
+    "picknickdecke",
+    "kühltasche",
+    "campingtisch klappbar",
+    "sonnenschirm balkon",
+    "reisetasche",
+    "wanderrucksack 30l",
+    "sonnenhut herren"
+   ],
+   "notes_tr": "Altı eyalette (ve SN/TH'nin bazı Katolik belediyelerinde) perşembeye denk gelen resmî tatil; cuma köprüsüyle dört günlük hafta sonu olur. Kendine özgü ürünü yok, etkisi mangal ve kısa seyahat talebini bu eyaletlerde öne çekmesi.",
+   "sources": [
+    "https://de.wikipedia.org/wiki/Gesetzliche_Feiertage_in_Deutschland"
+   ]
+  },
+  {
+   "id": "grillsaison",
+   "name_de": "Grillsaison",
+   "name_tr": "Mangal sezonu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "04-15",
+    "to": "09-15"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 4,
+   "lead_china_weeks": 19,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Mangal ve aksesuar",
+    "Açık hava mutfağı",
+    "Bahçe mobilyası aksesuarı"
+   ],
+   "keywords_de": [
+    "grillzubehör",
+    "grillbesteck set",
+    "grillthermometer",
+    "grillhandschuhe hitzebeständig",
+    "grillrost edelstahl",
+    "grillabdeckung",
+    "anzündkamin",
+    "grillmatte",
+    "grillbürste",
+    "burgerpresse",
+    "spieße edelstahl",
+    "pizzastein grill",
+    "feuerschale"
+   ],
+   "notes_tr": "İlk sıcak hafta sonuyla (çoğu yıl nisan) başlar, mayıs-temmuz doruk; SL (Schwenker) ve TH (Rostbratwurst) güçlü mangal kültürüne sahip. Gıdayla temas eden ürünler LFGB uygunluk beyanı ister; çakmak sıvısı ve kömür tehlikeli madde/hacim nedeniyle FBA'ya uygun değil.",
+   "sources": []
+  },
+  {
+   "id": "balkon_freibadsaison",
+   "name_de": "Balkon- & Freibadsaison",
+   "name_tr": "Balkon ve açık havuz sezonu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "05-01",
+    "to": "09-15"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 5,
+   "lead_china_weeks": 18,
+   "lead_europe_weeks": 8,
+   "categories_tr": [
+    "Balkon mobilya ve dekor",
+    "Havuz ve yüzme",
+    "Güneş koruması",
+    "Çocuk su oyuncakları"
+   ],
+   "keywords_de": [
+    "balkon sichtschutz",
+    "balkontisch klappbar",
+    "sonnensegel balkon",
+    "balkonkasten mit bewässerung",
+    "solar lichterkette außen",
+    "planschbecken",
+    "schwimmflügel",
+    "schwimmbrille kinder",
+    "strandtuch",
+    "badetasche",
+    "wasserspielzeug kinder",
+    "luftmatratze pool",
+    "sonnenschirmständer"
+   ],
+   "notes_tr": "Açık havuzlar (Freibad) çoğu şehirde mayıs ortasında açılır ve eylül başında kapanır; balkon ürünleri şehir eyaletlerinde ve NW'de güçlü. Kolluk ve yüzme yardımcıları kişisel koruyucu donanım/EN 13138'e, şişme oyuncaklar oyuncak yönetmeliğine tabidir.",
+   "sources": []
+  },
+  {
+   "id": "wandersaison",
+   "name_de": "Wandersaison",
+   "name_tr": "Doğa yürüyüşü sezonu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "04-15",
+    "to": "10-31"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 4,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Yürüyüş ekipmanı",
+    "Sırt çantası",
+    "Outdoor giyim aksesuarı"
+   ],
+   "keywords_de": [
+    "wanderrucksack",
+    "wanderstöcke teleskop",
+    "wandersocken herren",
+    "trinkblase",
+    "sitzkissen outdoor",
+    "regenhülle rucksack",
+    "stirnlampe led",
+    "erste hilfe set outdoor",
+    "trinkflasche edelstahl",
+    "zeckenzange",
+    "blasenpflaster",
+    "wanderhut"
+   ],
+   "notes_tr": "Almanya'nın en yaygın açık hava etkinliklerinden; doruk mayıs-haziran ve eylül-ekim ('goldener Oktober'). Alpler (BY), Kara Orman (BW), Harz (NI/ST), Sächsische Schweiz (SN), Thüringer Wald (TH) ve Pfälzerwald/Eifel (RP) ana bölgeler.",
+   "sources": []
+  },
+  {
+   "id": "campingsaison",
+   "name_de": "Campingsaison",
+   "name_tr": "Kamp ve karavan sezonu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "04-01",
+    "to": "10-15"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 5,
+   "lead_china_weeks": 20,
+   "lead_europe_weeks": 8,
+   "categories_tr": [
+    "Kamp ekipmanı",
+    "Karavan aksesuarı",
+    "Açık hava mutfağı"
+   ],
+   "keywords_de": [
+    "campingstuhl",
+    "campingtisch",
+    "campinggeschirr set",
+    "campingkocher",
+    "schlafsack",
+    "isomatte selbstaufblasend",
+    "campinglampe akku",
+    "wohnmobil zubehör",
+    "auffahrkeile wohnmobil",
+    "vorzeltteppich",
+    "kühlbox elektrisch",
+    "wäschespinne camping",
+    "zelt 4 personen"
+   ],
+   "notes_tr": "Kamp alanlarının çoğu Paskalya'da açılır; karavan (Wohnmobil) sahipliği yüksek, aksesuar pazarı geniş. Kıyı eyaletleri (MV, SH, NI), BY ve BB göl bölgeleri en çok geceleme yapılan yerler; gaz kartuşları FBA'da tehlikeli maddedir.",
+   "sources": []
+  },
+  {
+   "id": "festivalsaison",
+   "name_de": "Festivalsaison",
+   "name_tr": "Müzik festivali sezonu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "06-01",
+    "to": "08-31"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 4,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Festival ekipmanı",
+    "Kamp",
+    "Yağmur ve güneş koruması"
+   ],
+   "keywords_de": [
+    "festival zubehör",
+    "bauchtasche festival",
+    "regenponcho",
+    "gummistiefel damen",
+    "pavillon 3x3 faltbar",
+    "ohrstöpsel konzert",
+    "trinkrucksack",
+    "powerbank solar",
+    "campingstuhl klappbar",
+    "glitzer gesicht",
+    "wurfzelt",
+    "knicklichter",
+    "faltbarer bollerwagen"
+   ],
+   "notes_tr": "Büyük festivaller haziran-ağustosta (ör. haziran başında Rock am Ring/Rock im Park, ağustos başında Wacken); 18-30 yaş alıcılar. Festival adları ve logoları korumalı markadır, yalnız nötr ekipman satın.",
+   "sources": []
+  },
+  {
+   "id": "kieler_woche",
+   "name_de": "Kieler Woche",
+   "name_tr": "Kiel Haftası (yelken şenliği)",
+   "type": "regional",
+   "when": {
+    "kind": "nth_weekday",
+    "month": 6,
+    "weekday": 5,
+    "n": 3
+   },
+   "states": [
+    "SH"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 16,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Yelken ve su sporları",
+    "Denizci temalı ürünler",
+    "Yağmur giyimi"
+   ],
+   "keywords_de": [
+    "segelhandschuhe",
+    "segeljacke herren",
+    "bootsschuhe herren",
+    "wasserdichte tasche",
+    "dry bag 20l",
+    "maritime deko",
+    "regenjacke herren wasserdicht",
+    "sonnenbrille polarisiert",
+    "matrosenmütze",
+    "fischerhemd"
+   ],
+   "notes_tr": "Haziranın son tam haftası (2027: 19-27 Haziran; kural yaklaşık olarak haziranın 3. cumartesisi); dünyanın en büyük yelken etkinliklerinden. Online talep etkisi bölgesel ve küçüktür; 'Kieler Woche' adı ve logosu lisanslıdır.",
+   "sources": [
+    "https://www.adac.de/reise-freizeit/reiseplanung/inspirationen/deutschland/volksfeste-kirmes/"
+   ]
+  },
+  {
+   "id": "schuetzenfest",
+   "name_de": "Schützenfest-Saison",
+   "name_tr": "Schützenfest (nişancılar şenliği) sezonu",
+   "type": "regional",
+   "when": {
+    "kind": "range",
+    "from": "05-15",
+    "to": "09-15"
+   },
+   "states": [
+    "NI",
+    "NW"
+   ],
+   "demand_starts_weeks_before": 4,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Parti ve şenlik malzemesi",
+    "Dekor ve bayrak",
+    "Giyim aksesuarı"
+   ],
+   "keywords_de": [
+    "wimpelkette grün weiß",
+    "schützenfest deko",
+    "girlande grün weiß",
+    "fahnenkette",
+    "schützenhut",
+    "orden lustig",
+    "partybecher mehrweg",
+    "bierzeltgarnitur auflagen",
+    "weiße handschuhe herren",
+    "papierblumen girlande"
+   ],
+   "notes_tr": "Niedersachsen ve Vestfalya/Rheinland'da yüzlerce yerel dernek şenliği; en büyüğü temmuz başında Hannover'de. Sokak süslemesi (yeşil-beyaz flama) ve dernek aksesuarı gibi dar bir niş; üniformalar yerel uzman satıcılardan alınır.",
+   "sources": [
+    "https://de.wikipedia.org/wiki/Sch%C3%BCtzenfest"
+   ]
+  },
+  {
+   "id": "strandsaison",
+   "name_de": "Strandsaison Nord- und Ostsee",
+   "name_tr": "Kuzey Denizi ve Baltık plaj sezonu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "06-15",
+    "to": "09-10"
+   },
+   "states": [
+    "MV",
+    "SH",
+    "NI"
+   ],
+   "demand_starts_weeks_before": 5,
+   "lead_china_weeks": 18,
+   "lead_europe_weeks": 8,
+   "categories_tr": [
+    "Plaj ekipmanı",
+    "Rüzgâr koruma",
+    "Çocuk plaj oyuncakları",
+    "Su sporları"
+   ],
+   "keywords_de": [
+    "strandmuschel",
+    "windschutz strand",
+    "strandtasche",
+    "sandspielzeug",
+    "stand up paddle board",
+    "neoprenanzug kinder",
+    "badeschuhe",
+    "strandtuch groß",
+    "drachen kinder",
+    "bollerwagen strand",
+    "kühltasche",
+    "uv shirt kinder"
+   ],
+   "notes_tr": "Talep yaz tatili takvimine bağlı; tatilciler tüm Almanya'dan (özellikle NW, BE, HH) gelir, bu yüzden ürünleri ülke geneline satın, yalnız kıyı eyaletlerine değil. Rüzgârlı kıyılarda rüzgârlık ve plaj çadırı (Strandmuschel) güneş şemsiyesinden daha çok satar.",
+   "sources": []
+  },
+  {
+   "id": "hitzewelle",
+   "name_de": "Hitzewellen",
+   "name_tr": "Sıcak hava dalgaları",
+   "type": "weather",
+   "when": {
+    "kind": "range",
+    "from": "06-15",
+    "to": "08-31"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 1,
+   "lead_china_weeks": 16,
+   "lead_europe_weeks": 4,
+   "categories_tr": [
+    "Vantilatör ve soğutma",
+    "Güneş ve ısı koruması",
+    "Su ve serinleme"
+   ],
+   "keywords_de": [
+    "ventilator leise",
+    "standventilator",
+    "turmventilator",
+    "mobile klimaanlage",
+    "tischventilator usb",
+    "halsventilator",
+    "hitzeschutzfolie fenster",
+    "kühlmatte hund",
+    "kühlendes handtuch",
+    "sommerdecke 135x200",
+    "verdunkelungsvorhang thermo",
+    "sprühflasche nebel",
+    "eiswürfelform"
+   ],
+   "notes_tr": "Alman evlerinin çoğunda klima yok; 30°C üstü günlerde vantilatörler günler içinde tükenir, talep hava tahminiyle anında sıçrar. Stok hava dalgasından önce FBA'da olmalı (Çin'den en geç mart başı sipariş); elektrikli cihazlar CE, ElektroG/WEEE kaydı ve Almanca kılavuz ister, serin yazda stok elde kalır.",
+   "sources": []
+  },
+  {
+   "id": "muecken_wespen",
+   "name_de": "Mücken- und Wespensaison",
+   "name_tr": "Sivrisinek ve eşek arısı sezonu",
+   "type": "weather",
+   "when": {
+    "kind": "range",
+    "from": "05-15",
+    "to": "09-15"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 15,
+   "lead_europe_weeks": 5,
+   "categories_tr": [
+    "Sineklik",
+    "Böcek tuzağı (kimyasalsız)",
+    "Açık hava koruması"
+   ],
+   "keywords_de": [
+    "fliegengitter fenster",
+    "fliegengitter tür magnet",
+    "moskitonetz bett",
+    "wespenfalle",
+    "fliegenklatsche elektrisch",
+    "insektenschutz fenster ohne bohren",
+    "fliegenhaube",
+    "mückenstecker",
+    "stichheiler",
+    "fruchtfliegenfalle",
+    "insektenvernichter elektrisch"
+   ],
+   "notes_tr": "Sivrisinekler mayıstan, eşek arıları temmuz sonu-eylülde sorun olur; nemli ve ılık yazlarda talep katlanır. Kovucu sprey ve prizlik gibi etken maddeli ürünler biyosidal ürün ruhsatı ister ve Amazon'da kısıtlıdır; eşek arıları koruma altında olduğundan öldürücü tuzak tanıtımında dikkatli olun, sineklikler en güvenli üründür.",
+   "sources": []
+  },
+  {
+   "id": "prime_day",
+   "name_de": "Amazon Prime Day",
+   "name_tr": "Amazon Prime Day",
+   "type": "retail",
+   "when": {
+    "kind": "range",
+    "from": "06-20",
+    "to": "07-20"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 16,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Elektronik aksesuar",
+    "Ev ve mutfak",
+    "Yaz ürünleri",
+    "Okula dönüş"
+   ],
+   "keywords_de": [
+    "bluetooth kopfhörer",
+    "powerbank",
+    "heißluftfritteuse",
+    "ventilator",
+    "schulranzen set",
+    "trinkflasche kinder",
+    "usb c ladekabel"
+   ],
+   "notes_tr": "Tarih her yıl Amazon tarafından duyurulur: 2025'te 8-11 Temmuz, 2026'da 23-26 Haziran (dört gün). 2027 tarihi henüz bilinmiyor (date_2027=null), 'when' yalnızca olası pencereyi gösterir. Deal başvuruları ve FBA stok giriş son tarihi etkinlikten haftalar önce kapanır; indirim için son 30 günün en düşük fiyatı kuralına (PAngV) dikkat.",
+   "sources": [
+    "https://base.com/de-DE/blog/?p=19538"
+   ],
+   "date_confirmed": false,
+   "date_2027": null,
+   "past_dates": {
+    "2025": "07-08..07-11",
+    "2026": "06-23..06-26"
+   }
+  },
+  {
+   "id": "sommerferien_start",
+   "name_de": "Beginn der Sommerferien",
+   "name_tr": "Yaz tatili başlangıcı",
+   "type": "school",
+   "when": {
+    "kind": "school",
+    "holiday": "Sommerferien",
+    "edge": "start"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 5,
+   "lead_china_weeks": 18,
+   "lead_europe_weeks": 8,
+   "categories_tr": [
+    "Seyahat aksesuarı",
+    "Araba yolculuğu",
+    "Çocuk oyalama",
+    "Plaj ve güneş"
+   ],
+   "keywords_de": [
+    "kofferset 3 teilig",
+    "handgepäck koffer 55x40x20",
+    "packwürfel",
+    "kofferwaage",
+    "reiseadapter",
+    "sonnenschutz auto baby",
+    "reisekissen kinder",
+    "reisespiele kinder",
+    "dachbox tasche",
+    "kulturbeutel",
+    "nackenkissen",
+    "kofferanhänger",
+    "reiseapotheke tasche"
+   ],
+   "notes_tr": "Eyaletler kademeli tatile girer (haziran sonu-temmuz sonu başlangıç; BY ve BW her zaman en son), tarih araçta API'den gelir. En kalabalık eyalet NW olduğundan onun tatil başlangıcı seyahat ürünlerinde ülke çapındaki zirveyi belirler.",
+   "sources": [
+    "https://www.kmk.org/en/service/ferienregelung.html"
+   ]
+  },
+  {
+   "id": "sommerferien_ende",
+   "name_de": "Ende der Sommerferien",
+   "name_tr": "Yaz tatili sonu",
+   "type": "school",
+   "when": {
+    "kind": "school",
+    "holiday": "Sommerferien",
+    "edge": "end"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 16,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Okul malzemesi",
+    "Beslenme çantası",
+    "Düzen ve çalışma masası"
+   ],
+   "keywords_de": [
+    "brotdose kinder mit fächern",
+    "trinkflasche kinder auslaufsicher",
+    "hausaufgabenheft",
+    "stundenplan",
+    "namensaufkleber schule",
+    "turnbeutel",
+    "federmäppchen",
+    "heftumschläge a4",
+    "schreibtischlampe kinder",
+    "sporttasche kinder"
+   ],
+   "notes_tr": "Tatil bitiş tarihi eyalete göre ağustos başından eylül ortasına yayılır; bu sayede okul ürünlerinde satış altı haftaya dağılır. Tatilden dönüş haftasında beslenme kabı, matara ve etiket gibi son dakika ürünleri zirve yapar.",
+   "sources": [
+    "https://www.kmk.org/en/service/ferienregelung.html"
+   ]
+  },
+  {
+   "id": "sommerschlussverkauf",
+   "name_de": "Sommerschlussverkauf (SSV)",
+   "name_tr": "Yaz sonu indirimleri",
+   "type": "retail",
+   "when": {
+    "kind": "nth_weekday",
+    "month": 7,
+    "weekday": 0,
+    "n": -1
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 15,
+   "lead_europe_weeks": 5,
+   "categories_tr": [
+    "Yazlık giyim",
+    "Bahçe ve balkon",
+    "Plaj ürünleri"
+   ],
+   "keywords_de": [
+    "sommerkleid damen",
+    "shorts herren",
+    "badeanzug damen",
+    "sandalen damen",
+    "sonnenschirm",
+    "gartenmöbel set",
+    "sonnenliege",
+    "badehose herren",
+    "strandkleid",
+    "sonnenhut"
+   ],
+   "notes_tr": "Geleneksel başlangıç temmuzun son pazartesisi; yasal dayanağı kalmadı ama mağazalar yaz ürünlerini temmuz sonundan itibaren indirir. Yazlık stoğunuzu ağustos ortasına kadar eritmeyi hedefleyin, yoksa FBA uzun süreli depolama ücreti başlar.",
+   "sources": [
+    "https://de.wikipedia.org/wiki/Schlussverkauf"
+   ]
+  },
+  {
+   "id": "frauen_wm_2027",
+   "name_de": "FIFA Frauen-WM 2027 (Brasilien)",
+   "name_tr": "2027 FIFA Kadınlar Dünya Kupası (Brezilya)",
+   "type": "sport",
+   "when": {
+    "kind": "fixed",
+    "month": 6,
+    "day": 24,
+    "year": 2027
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 4,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Taraftar ürünleri (lisanssız, nötr)",
+    "Futbol ekipmanı",
+    "Bahçe partisi ve TV"
+   ],
+   "keywords_de": [
+    "deutschland fahne",
+    "fanartikel deutschland",
+    "autofahne deutschland",
+    "schminke schwarz rot gold",
+    "hawaiikette deutschland",
+    "fußball größe 5",
+    "fußballtor garten",
+    "fan schal deutschland",
+    "wimpelkette deutschland",
+    "beamer leinwand outdoor"
+   ],
+   "notes_tr": "24 Haziran-25 Temmuz 2027, 32 takım; Almanya katılmaya hak kazandı. Brezilya ile saat farkı nedeniyle maçlar Almanya'da akşam/gece saatlerine denk gelir, erkekler turnuvasına göre talep belirgin biçimde düşüktür. FIFA işaretleri, DFB arması ve formalar lisanslıdır; ayrıca 2029 Kadınlar EURO'su Almanya'da oynanacak (tarih henüz doğrulanmadı).",
+   "sources": [
+    "https://sport.sky.de/fussball/artikel/frauen-wm-2027-in-brasilien-spielplan-uebertragung-tickets-stadien/13537106/37328",
+    "https://www.zdfheute.de/sport/fussball-em-frauen-2029-deutschland-ausrichter-100.html"
+   ]
+  },
+  {
+   "id": "euro_2028",
+   "name_de": "UEFA EURO 2028",
+   "name_tr": "UEFA EURO 2028 (Erkekler Avrupa Şampiyonası)",
+   "type": "sport",
+   "when": {
+    "kind": "fixed",
+    "month": 6,
+    "day": 9,
+    "year": 2028
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 6,
+   "lead_china_weeks": 19,
+   "lead_europe_weeks": 9,
+   "categories_tr": [
+    "Taraftar ürünleri (lisanssız, nötr)",
+    "Futbol ekipmanı",
+    "Mangal ve bahçe partisi",
+    "Projeksiyon ve TV aksesuarı"
+   ],
+   "keywords_de": [
+    "deutschland fahne",
+    "fanartikel deutschland",
+    "autofahne deutschland",
+    "deutschland t-shirt kinder",
+    "fan schminke schwarz rot gold",
+    "deutschland hut",
+    "hawaiikette schwarz rot gold",
+    "fußball größe 5",
+    "fahne mit stange",
+    "wimpelkette deutschland",
+    "tippspiel tafel",
+    "beamer leinwand",
+    "außenspiegel überzug deutschland"
+   ],
+   "notes_tr": "9 Haziran-9 Temmuz 2028, İngiltere, İrlanda, İskoçya ve Galler'de; 24 takım, Almanya'nın katılımı eleme sonuçlarına bağlı. Önümüzdeki 24 ayın en büyük taraftar ürünü fırsatı (2026 Dünya Kupası geçti): Çin siparişi en geç Şubat 2028. 'EURO 2028', UEFA logosu, DFB arması ve resmî formalar korumalıdır; takım erken elenirse stok değersizleşir.",
+   "sources": [
+    "https://www.uefa.com/euro2028/news/029f-1f2f36424d97-2486810a0d57-1000--euro-2028-tournament-schedule-confirmed-when-and-where-are-the-fixtures/"
+   ]
+  },
+  {
+   "id": "bundesliga_start",
+   "name_de": "Bundesliga-Saisonstart",
+   "name_tr": "Bundesliga sezon başlangıcı",
+   "type": "sport",
+   "when": {
+    "kind": "fixed",
+    "month": 8,
+    "day": 20
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 16,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Futbol ekipmanı",
+    "Taraftar ürünleri (lisanssız, nötr)",
+    "Çocuk antrenman malzemesi"
+   ],
+   "keywords_de": [
+    "fußballschuhe kinder",
+    "schienbeinschoner kinder",
+    "fußball größe 5",
+    "torwarthandschuhe kinder",
+    "fußballtor garten",
+    "trainingshütchen",
+    "ballpumpe",
+    "stutzen fußball",
+    "sporttasche fußball",
+    "koordinationsleiter",
+    "trinkflasche sport"
+   ],
+   "notes_tr": "2027/28 sezonu 20-22 Ağustos 2027'de başlar (2026/27 Dünya Kupası nedeniyle 28 Ağustos'ta başlamıştı); 'when' tarihi 2027 içindir, her yıl güncellenmeli. Kulüp armaları, renk-isim kombinasyonları ve formalar lisanslıdır; amatör ve çocuk futbolu için nötr antrenman malzemesi güvenli alandır (NW ve BY'de kulüp yoğunluğu yüksek).",
+   "sources": [
+    "https://www.bundesliga.com/de/bundesliga/news/rahmenterminkalender-saison-2027-28-auftakt-39772"
+   ]
+  },
+  {
+   "id": "einschulung",
+   "name_de": "Einschulung (Schultüte)",
+   "name_tr": "İlkokula başlama töreni (Schultüte)",
+   "type": "school",
+   "when": {
+    "kind": "school",
+    "holiday": "Sommerferien",
+    "edge": "end"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 8,
+   "lead_china_weeks": 21,
+   "lead_europe_weeks": 11,
+   "categories_tr": [
+    "Schultüte ve dolgu hediyeleri",
+    "Okul çantası",
+    "Parti dekoru",
+    "Hediyelik"
+   ],
+   "keywords_de": [
+    "schultüte mädchen",
+    "schultüte junge",
+    "schultüte basteln set",
+    "schultüte füllung",
+    "geschenke zur einschulung",
+    "einschulung deko",
+    "kleine geschenke schultüte",
+    "zuckertüte",
+    "schulkind shirt",
+    "girlande schulkind",
+    "tortendeko einschulung",
+    "schulranzen set mädchen",
+    "schulranzen set jungen"
+   ],
+   "notes_tr": "Tören yaz tatilinin bitimindeki ilk günlerde yapılır (çoğu eyalette ilk okul haftasında, doğu eyaletlerinde genellikle cumartesi büyük aile kutlamasıyla); tarih eyaletin tatil bitişini izler. Doğuda 'Zuckertüte' denir ve kutlama daha büyüktür. Okul çantası (Ranzen) kararı şubat-mayısta verilir; külah ve dolgu ürünleri haziran-ağustosta alınır.",
+   "sources": [
+    "https://schulferien-deutschland.org/aktuelles/einschulung-2026-was-eltern-wissen",
+    "https://www.kmk.org/en/service/ferienregelung.html"
+   ]
+  },
+  {
+   "id": "schulanfang",
+   "name_de": "Schulanfang / Back to School",
+   "name_tr": "Okula dönüş",
+   "type": "school",
+   "when": {
+    "kind": "school",
+    "holiday": "Sommerferien",
+    "edge": "end"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 6,
+   "lead_china_weeks": 19,
+   "lead_europe_weeks": 9,
+   "categories_tr": [
+    "Kırtasiye",
+    "Okul çantası ve kalem kutusu",
+    "Beslenme ve matara",
+    "Çalışma masası"
+   ],
+   "keywords_de": [
+    "schulranzen",
+    "schulrucksack teenager",
+    "federmäppchen gefüllt",
+    "schulhefte a4 liniert",
+    "collegeblock a4 kariert",
+    "buntstifte",
+    "füller für anfänger",
+    "malkasten 12 farben",
+    "zirkel set",
+    "taschenrechner schule",
+    "schnellhefter a4 bunt",
+    "turnbeutel kinder",
+    "tintenkiller"
+   ],
+   "notes_tr": "Okulların verdiği malzeme listeleri tatilin son 2-3 haftasında toplu alınır; ilk tatile giren eyaletler (ör. NW, ağustos başı-ortası dönüş) ile son girenler (BY, BW, eylül ortası) arasında altı hafta fark vardır. Kırtasiyede marka bağlılığı yüksek; markasız ürünle çoklu paket ve setlerde fiyat avantajı arayın.",
+   "sources": [
+    "https://www.kmk.org/en/service/ferienregelung.html"
+   ]
+  },
+  {
+   "id": "umzug_semesterstart",
+   "name_de": "Umzugssaison / Semesterstart",
+   "name_tr": "Taşınma sezonu / üniversite dönem başlangıcı",
+   "type": "season",
+   "when": {
+    "kind": "fixed",
+    "month": 10,
+    "day": 1
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 5,
+   "lead_china_weeks": 18,
+   "lead_europe_weeks": 8,
+   "categories_tr": [
+    "Öğrenci ev eşyası",
+    "Taşınma malzemesi",
+    "Küçük daire ve saklama",
+    "Mutfak başlangıç seti"
+   ],
+   "keywords_de": [
+    "umzugskartons",
+    "luftpolsterfolie",
+    "topfset induktion",
+    "geschirrset 4 personen",
+    "besteckset",
+    "wäscheständer",
+    "kleiderstange",
+    "schreibtischlampe led",
+    "mehrfachsteckdose",
+    "matratzenschoner 90x200",
+    "aufbewahrungsboxen",
+    "duschvorhang",
+    "wäschekorb faltbar"
+   ],
+   "notes_tr": "Kış dönemi 1 Ekim'de, dersler ekim ortasında başlar (yaz dönemi 1 Nisan); taşınmalar ağustos-ekimde yoğunlaşır. Münster, Aachen, Heidelberg, Göttingen, Leipzig, Jena gibi öğrenci şehirleri ve BE/HH/NW/BW/BY'de etkisi büyük; alıcılar fiyata duyarlı, başlangıç setleri iyi satar.",
+   "sources": []
+  },
+  {
+   "id": "weinlese_federweisser",
+   "name_de": "Weinlese / Federweißer-Zeit",
+   "name_tr": "Bağbozumu / Federweißer (yeni şarap) zamanı",
+   "type": "regional",
+   "when": {
+    "kind": "range",
+    "from": "09-01",
+    "to": "10-31"
+   },
+   "states": [
+    "RP",
+    "BW",
+    "HE",
+    "BY"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 16,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Şarap aksesuarı",
+    "Sofra ve servis",
+    "Sonbahar dekoru"
+   ],
+   "keywords_de": [
+    "weingläser set",
+    "dubbeglas",
+    "weinregal",
+    "korkenzieher",
+    "weinkühler",
+    "flammkuchenbrett",
+    "zwiebelkuchen form",
+    "weinflaschenhalter",
+    "dekanter",
+    "herbstdeko tisch",
+    "weinstopfen vakuum"
+   ],
+   "notes_tr": "Pfalz, Rheinhessen, Mosel (RP), Baden/Württemberg, Rheingau (HE) ve Franken'de (BY) eylül-ekim şarap festivalleri; en büyüğü eylülde Bad Dürkheim Wurstmarkt. Federweißer ile Zwiebelkuchen/Flammkuchen yenir; şarabın kendisi onaylı kategoridir, bardak ve aksesuar serbesttir.",
+   "sources": []
+  },
+  {
+   "id": "weltkindertag",
+   "name_de": "Weltkindertag",
+   "name_tr": "Dünya Çocuk Günü",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 9,
+    "day": 20
+   },
+   "states": [
+    "TH"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 15,
+   "lead_europe_weeks": 5,
+   "categories_tr": [
+    "Oyuncak",
+    "Çocuk el işi",
+    "Açık hava oyunları"
+   ],
+   "keywords_de": [
+    "geschenk kinder 5 jahre",
+    "bastelset kinder",
+    "seifenblasen",
+    "straßenkreide",
+    "outdoor spielzeug kinder",
+    "malbuch kinder",
+    "kinderschminke",
+    "wurfspiel kinder",
+    "springseil kinder",
+    "puzzle kinder 100 teile"
+   ],
+   "notes_tr": "20 Eylül yalnız Thüringen'de resmî tatil (2019'dan beri); doğu eyaletlerinde ayrıca 1 Haziran 'Kindertag' küçük hediyelerle kutlanır. Oyuncaklar CE işareti, EN 71 testi ve AB'de sorumlu kişi (GPSR) bilgisi gerektirir.",
+   "sources": [
+    "https://de.wikipedia.org/wiki/Gesetzliche_Feiertage_in_Deutschland"
+   ]
+  },
+  {
+   "id": "oktoberfest",
+   "name_de": "Oktoberfest (Wiesn)",
+   "name_tr": "Oktoberfest",
+   "type": "regional",
+   "when": {
+    "kind": "nth_weekday",
+    "month": 9,
+    "weekday": 5,
+    "n": 3
+   },
+   "states": [
+    "BY"
+   ],
+   "demand_starts_weeks_before": 6,
+   "lead_china_weeks": 19,
+   "lead_europe_weeks": 9,
+   "categories_tr": [
+    "Dirndl ve Tracht",
+    "Tracht aksesuarı",
+    "Parti dekoru (mavi-beyaz)",
+    "Bira bardağı"
+   ],
+   "keywords_de": [
+    "dirndl damen midi",
+    "lederhose herren",
+    "trachtenhemd herren",
+    "trachtenstrümpfe herren",
+    "dirndl bluse",
+    "trachtenhut",
+    "haarkranz blumen",
+    "oktoberfest deko",
+    "wimpelkette blau weiß",
+    "maßkrug 1 liter",
+    "tischdecke bayerische raute",
+    "trachtentasche",
+    "charivari"
+   ],
+   "notes_tr": "München'de 15 Eylül'den sonraki ilk cumartesi başlar (2027: 18 Eylül-3 Ekim); 'eylülün 3. cumartesisi' kuralı çoğu yıl tutar, 15 Eylül cumartesiye denk gelirse bir hafta geç kalır. Tracht talebi tüm Almanya'da 'Oktoberfest partileri' için de vardır. 'Oktoberfest' kelimesinin München şehri adına marka tescili bulunduğu bildiriliyor; ürün başlığında kullanmadan önce doğrulayın .",
+   "sources": [
+    "https://www.adac.de/reise-freizeit/reiseplanung/inspirationen/deutschland/volksfeste-kirmes/"
+   ]
+  },
+  {
+   "id": "cannstatter_wasen",
+   "name_de": "Cannstatter Volksfest (Wasen)",
+   "name_tr": "Cannstatter Volksfest (Stuttgart)",
+   "type": "regional",
+   "when": {
+    "kind": "nth_weekday",
+    "month": 9,
+    "weekday": 4,
+    "n": 4
+   },
+   "states": [
+    "BW"
+   ],
+   "demand_starts_weeks_before": 6,
+   "lead_china_weeks": 19,
+   "lead_europe_weeks": 9,
+   "categories_tr": [
+    "Dirndl ve Tracht",
+    "Tracht aksesuarı",
+    "Parti dekoru"
+   ],
+   "keywords_de": [
+    "dirndl damen kurz",
+    "lederhose herren kurz",
+    "trachtenhemd kariert",
+    "trachtenschuhe herren",
+    "dirndl schürze",
+    "trachtenschmuck",
+    "haarreif blumen",
+    "trachtenweste herren",
+    "dirndl tasche",
+    "trachtensocken"
+   ],
+   "notes_tr": "Stuttgart'ta eylül sonundan itibaren 17 gün (2027: 24 Eylül-10 Ekim; kural yaklaşık olarak eylülün 4. cuması). Oktoberfest'ten sonra Almanya'nın ikinci büyük bira şenliği; nisan-mayıstaki Frühlingsfest (2027: 17 Nisan-9 Mayıs) ikinci bir Tracht dalgası yaratır.",
+   "sources": [
+    "https://www.adac.de/reise-freizeit/reiseplanung/inspirationen/deutschland/volksfeste-kirmes/"
+   ]
+  },
+  {
+   "id": "erntedank",
+   "name_de": "Erntedankfest",
+   "name_tr": "Hasat Şükran Bayramı",
+   "type": "holiday",
+   "when": {
+    "kind": "nth_weekday",
+    "month": 10,
+    "weekday": 6,
+    "n": 1
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 16,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Sonbahar dekoru",
+    "Sofra süsü",
+    "El işi"
+   ],
+   "keywords_de": [
+    "herbstdeko",
+    "kürbis deko",
+    "türkranz herbst",
+    "herbstgirlande",
+    "deko kürbis keramik",
+    "strohballen deko",
+    "erntedank deko",
+    "tischläufer herbst",
+    "kunstblumen herbst",
+    "lichterkette herbst blätter"
+   ],
+   "notes_tr": "Ekimin ilk pazarı (kilise bayramı, resmî tatil değil); kırsal bölgelerde ve kiliselerde kutlanır. Ticari etkisi asıl olarak eylül başında başlayan genel sonbahar dekoru sezonudur.",
+   "sources": []
+  },
+  {
+   "id": "tag_der_deutschen_einheit",
+   "name_de": "Tag der Deutschen Einheit",
+   "name_tr": "Alman Birliği Günü",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 10,
+    "day": 3
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 1,
+   "lead_china_weeks": 14,
+   "lead_europe_weeks": 4,
+   "categories_tr": [
+    "Kısa tatil ve seyahat",
+    "Sonbahar outdoor",
+    "Yağmur giyimi"
+   ],
+   "keywords_de": [
+    "reisetasche",
+    "regenjacke herren",
+    "wanderrucksack",
+    "thermoskanne",
+    "regenschirm sturmfest",
+    "deutschland fahne",
+    "handgepäck rucksack",
+    "powerbank"
+   ],
+   "notes_tr": "Ülke genelinde resmî tatil; kendine özgü bir alışveriş geleneği yok, mağazalar kapalı olduğundan online sipariş o gün artar. Köprü günüyle birleşince kısa sonbahar tatili için seyahat ürünleri satılır.",
+   "sources": [
+    "https://de.wikipedia.org/wiki/Gesetzliche_Feiertage_in_Deutschland"
+   ]
+  },
+  {
+   "id": "amazon_herbst_deals",
+   "name_de": "Amazon Prime Deal Days (Herbst)",
+   "name_tr": "Amazon sonbahar fırsat günleri (Prime Deal Days)",
+   "type": "retail",
+   "when": {
+    "kind": "range",
+    "from": "10-01",
+    "to": "10-14"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Elektronik aksesuar",
+    "Ev ve mutfak",
+    "Erken Noel hediyeleri",
+    "Kış ürünleri"
+   ],
+   "keywords_de": [
+    "adventskalender",
+    "heißluftfritteuse",
+    "kopfhörer kabellos bluetooth",
+    "heizdecke",
+    "luftentfeuchter",
+    "lichterkette außen",
+    "akkuschrauber set",
+    "elektrische zahnbürste"
+   ],
+   "notes_tr": "2026'da 6-7 Ekim'de (48 saat), 2025'te 7-8 Ekim'de yapıldı; 2027 tarihi açıklanmadı, 'when' olası pencereyi gösterir. Erken Noel alışverişini ekime çeker; etkinlik sonrası birkaç gün satış düşer, Black Friday stoğunu ayrı planlayın.",
+   "sources": [
+    "https://press.aboutamazon.com/de/2026/9/die-prime-deal-days-kehren-am-6-und-7-oktober-zurueck-prime-mitglieder-erhalten-exklusiven-zugang-zu-ueber-1-million-angeboten"
+   ],
+   "date_confirmed": false,
+   "date_2027": null,
+   "past_dates": {
+    "2025": "10-07..10-08",
+    "2026": "10-06..10-07"
+   }
+  },
+  {
+   "id": "herbstferien_start",
+   "name_de": "Beginn der Herbstferien",
+   "name_tr": "Sonbahar tatili başlangıcı",
+   "type": "school",
+   "when": {
+    "kind": "school",
+    "holiday": "Herbstferien",
+    "edge": "start"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Seyahat aksesuarı",
+    "Çocuk el işi ve oyun",
+    "Yağmur giyimi"
+   ],
+   "keywords_de": [
+    "regenjacke kinder",
+    "gummistiefel kinder",
+    "matschhose kinder",
+    "bastelset herbst kinder",
+    "drachen kinder",
+    "gesellschaftsspiele familie",
+    "stirnlampe kinder",
+    "laterne basteln set",
+    "puzzle 1000 teile",
+    "reisespiele"
+   ],
+   "notes_tr": "Bir-iki hafta, eyalete göre ekim başından kasım başına; yağmurlu günler için iç mekân oyunları ve el işi setleri, uçurtma ve yağmur kıyafeti satılır. Tarih API'den alınır.",
+   "sources": [
+    "https://www.kmk.org/en/service/ferienregelung.html"
+   ]
+  },
+  {
+   "id": "winterreifen",
+   "name_de": "Winterreifen-Saison (O bis O)",
+   "name_tr": "Kış lastiği sezonu ('Ekim'den Paskalya'ya')",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "10-01",
+    "to": "11-30"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Oto kış aksesuarı",
+    "Lastik saklama",
+    "Buz ve kar temizliği"
+   ],
+   "keywords_de": [
+    "eiskratzer auto",
+    "frontscheibenabdeckung winter",
+    "reifentaschen set",
+    "felgenbaum",
+    "schneeketten",
+    "schneebesen auto",
+    "türschlossenteiser",
+    "scheibenfrostschutz",
+    "reifenmarkierer",
+    "starthilfekabel",
+    "drehmomentschlüssel",
+    "antibeschlagtuch auto"
+   ],
+   "notes_tr": "'Von O bis O' (Oktober bis Ostern) pratik kuraldır; yasa takvime değil yol durumuna bağlıdır (kar/buzda Alpine sembollü lastik zorunlu). Lastiklerin kendisi hacimli ve etiket yükümlülüğü olan bir üründür, aksesuara (kılıf, buz kazıyıcı, cam örtüsü) odaklanın; antifriz sıvıları tehlikeli maddedir.",
+   "sources": [
+    "https://www.netzwelt.de/news/258278-o-o-reicht-wirklich-winterreifen-wechseln-muesst.html",
+    "https://www.amalytix.com/blog/amazon-suchbegriffe-gewinner-verlierer-kw45/"
+   ]
+  },
+  {
+   "id": "zeitumstellung_winterzeit",
+   "name_de": "Zeitumstellung (Winterzeit)",
+   "name_tr": "Kış saatine geçiş",
+   "type": "season",
+   "when": {
+    "kind": "nth_weekday",
+    "month": 10,
+    "weekday": 6,
+    "n": -1
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 16,
+   "lead_europe_weeks": 5,
+   "categories_tr": [
+    "Aydınlatma",
+    "Görünürlük ve güvenlik",
+    "Işık terapisi"
+   ],
+   "keywords_de": [
+    "tageslichtlampe 10000 lux",
+    "lichtwecker",
+    "reflektoren kinder",
+    "warnweste kinder",
+    "leuchthalsband hund",
+    "stirnlampe joggen",
+    "fahrradlicht set",
+    "zeitschaltuhr",
+    "nachtlicht steckdose",
+    "led kerzen mit timer"
+   ],
+   "notes_tr": "Ekimin son pazarı saatler geri alınır; hava bir saat erken karardığı için reflektör, fener, köpek ışıklı tasması ve gün ışığı lambası aramaları artar. Gün ışığı lambalarında tıbbi iddia (depresyon tedavisi) yazmayın, aksi halde tıbbi cihaz mevzuatına girer.",
+   "sources": [
+    "https://www.muenchen.de/aktuell/sommerzeit-winterzeit-uhr-umstellung-2027"
+   ]
+  },
+  {
+   "id": "heizsaison",
+   "name_de": "Heizperiode / kalte Jahreszeit",
+   "name_tr": "Isıtma sezonu / soğuk mevsim",
+   "type": "weather",
+   "when": {
+    "kind": "range",
+    "from": "10-01",
+    "to": "04-30"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Isı yalıtımı ve tasarruf",
+    "Isıtıcı ve elektrikli battaniye",
+    "Nem ve küf önleme",
+    "Sıcak tutan tekstil"
+   ],
+   "keywords_de": [
+    "heizdecke",
+    "wärmflasche mit bezug",
+    "zugluftstopper tür",
+    "fensterdichtung",
+    "heizlüfter energiesparend",
+    "luftentfeuchter",
+    "hygrometer",
+    "heizkörperreflexionsfolie",
+    "kuscheldecke",
+    "thermovorhang",
+    "heizkörperthermostat",
+    "taschenwärmer",
+    "thermounterwäsche damen"
+   ],
+   "notes_tr": "Isıtma dönemi genelde 1 Ekim-30 Nisan sayılır; yüksek enerji fiyatları nedeniyle tasarruf ürünleri (conta, folyo, termostat, nem alıcı) kalıcı talep görür. İlk soğuk haftada satış sıçrar; elektrikli ısıtıcı/battaniyede CE, ElektroG/WEEE ve ürün güvenliği riski yüksek, sıcak su torbasında BS 1970 standardı aranır.",
+   "sources": [
+    "https://www.amalytix.com/blog/amazon-suchbegriffe-gewinner-verlierer-kw45/"
+   ]
+  },
+  {
+   "id": "halloween",
+   "name_de": "Halloween",
+   "name_tr": "Cadılar Bayramı",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 10,
+    "day": 31
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 6,
+   "lead_china_weeks": 20,
+   "lead_europe_weeks": 9,
+   "categories_tr": [
+    "Kostüm",
+    "Dekor",
+    "Makyaj ve aksesuar",
+    "Parti malzemesi"
+   ],
+   "keywords_de": [
+    "halloween kostüm damen",
+    "halloween kostüm herren",
+    "halloween kostüm kinder",
+    "halloween deko",
+    "halloween deko garten",
+    "halloween maske",
+    "kunstblut",
+    "spinnennetz deko",
+    "kürbis schnitzset",
+    "halloween schminke",
+    "halloween süßigkeiten tüten",
+    "skelett deko",
+    "led kerzen flackernd"
+   ],
+   "notes_tr": "Almanya'da 2000'lerden beri büyüyen sezon; alıcılar çocuklu aileler ve parti yapan genç yetişkinler. Aramalar 1 Kasım'da bir gecede sıfırlanır (KW45 verisi), fazla stok bir yıl bekler; kostümlerde EN 71 yanmazlık, makyajda kozmetik bildirimi (CPNP) gerekir, film karakterleri lisanslıdır.",
+   "sources": [
+    "https://www.amalytix.com/blog/amazon-suchbegriffe-gewinner-verlierer-kw45/"
+   ]
+  },
+  {
+   "id": "reformationstag",
+   "name_de": "Reformationstag",
+   "name_tr": "Reformasyon Günü",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 10,
+    "day": 31
+   },
+   "states": [
+    "BB",
+    "MV",
+    "SN",
+    "ST",
+    "TH",
+    "HB",
+    "HH",
+    "NI",
+    "SH"
+   ],
+   "demand_starts_weeks_before": 1,
+   "lead_china_weeks": 15,
+   "lead_europe_weeks": 4,
+   "categories_tr": [
+    "Kitap ve hediyelik",
+    "Kısa tatil ve seyahat",
+    "Masa oyunları"
+   ],
+   "keywords_de": [
+    "luther bibel",
+    "lutherrose",
+    "reformationsbrötchen form",
+    "luther figur",
+    "gesellschaftsspiele",
+    "regenjacke",
+    "kerzen set",
+    "puzzle erwachsene"
+   ],
+   "notes_tr": "Dokuz kuzey ve doğu eyaletinde resmî tatil, Halloween ile aynı gün; mağazalar kapalıdır. Kendine özgü ürün talebi çok zayıf; anlamı bu eyaletlerde 31 Ekim'de online siparişin artması ve Halloween partilerinin tatil gününe denk gelmesi.",
+   "sources": [
+    "https://de.wikipedia.org/wiki/Gesetzliche_Feiertage_in_Deutschland"
+   ]
+  },
+  {
+   "id": "allerheiligen",
+   "name_de": "Allerheiligen",
+   "name_tr": "Azizler Günü",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 11,
+    "day": 1
+   },
+   "states": [
+    "BW",
+    "BY",
+    "NW",
+    "RP",
+    "SL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Mezar süsleme",
+    "Mezar mumu",
+    "Dayanıklı çiçek ve çelenk"
+   ],
+   "keywords_de": [
+    "grablicht",
+    "grablicht led mit timer",
+    "grabkerzen",
+    "grabschmuck",
+    "grabgesteck künstlich",
+    "grablaterne",
+    "grabvase",
+    "grabengel",
+    "grabherz",
+    "kunstblumen friedhof",
+    "solar grablicht"
+   ],
+   "notes_tr": "Beş Katolik ağırlıklı eyalette resmî tatil ve 'sessiz gün'; aileler mezarları mum ve çelenkle süsler. Kasımdaki Volkstrauertag ve Totensonntag (Advent'ten önceki pazar) ülke genelinde ikinci bir mezar süsü dalgası yaratır; pilli LED mezar mumları BattG kaydı ister.",
+   "sources": [
+    "https://de.wikipedia.org/wiki/Gesetzliche_Feiertage_in_Deutschland"
+   ]
+  },
+  {
+   "id": "st_martin",
+   "name_de": "St. Martin (Martinstag, Laternenumzug)",
+   "name_tr": "Aziz Martin Günü (fener alayı)",
+   "type": "regional",
+   "when": {
+    "kind": "fixed",
+    "month": 11,
+    "day": 11
+   },
+   "states": [
+    "NW",
+    "RP",
+    "SL",
+    "HE",
+    "BW",
+    "BY"
+   ],
+   "demand_starts_weeks_before": 5,
+   "lead_china_weeks": 19,
+   "lead_europe_weeks": 8,
+   "categories_tr": [
+    "Fener ve fener çubuğu",
+    "El işi seti",
+    "Çocuk aydınlatma"
+   ],
+   "keywords_de": [
+    "laterne basteln set",
+    "laternen bastelset für kinder",
+    "laternenstab led",
+    "laterne kinder",
+    "laternenstab",
+    "transparentpapier",
+    "laterne einhorn",
+    "laterne dino",
+    "käseschachtel laterne",
+    "elektrischer laternenstab",
+    "lampion papier",
+    "knicklichter"
+   ],
+   "notes_tr": "Rheinland'da (NW, RP) her mahalle ve okulun kendi Martinszug'u vardır, çocuklar ayrıca kapı kapı şarkı söyler; Kita'lar ülke genelinde ekim sonu-kasım ortasında fener yürüyüşü yapar, kuzey ve doğuda 'Laternelaufen' olarak geçer. Talep eylül ortasında başlar (Kita'da fener yapımı), 11 Kasım'dan sonra hemen biter; LED çubuklar oyuncak yönetmeliği, düğme pil güvenliği ve BattG'ye tabidir.",
+   "sources": [
+    "https://www.koeln.de/leben/ll/martinszuege-koeln-termine",
+    "https://www.amalytix.com/blog/amazon-suchbegriffe-gewinner-verlierer-kw45/"
+   ]
+  },
+  {
+   "id": "singles_day",
+   "name_de": "Singles' Day (11.11.)",
+   "name_tr": "Bekârlar Günü (11.11)",
+   "type": "retail",
+   "when": {
+    "kind": "fixed",
+    "month": 11,
+    "day": 11
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 1,
+   "lead_china_weeks": 15,
+   "lead_europe_weeks": 4,
+   "categories_tr": [
+    "Elektronik aksesuar",
+    "Moda",
+    "Güzellik ve bakım"
+   ],
+   "keywords_de": [
+    "bluetooth lautsprecher",
+    "smartwatch damen",
+    "handyhülle",
+    "haartrockner",
+    "elektrische zahnbürste",
+    "rucksack damen",
+    "sneaker herren",
+    "parfum damen",
+    "gaming headset"
+   ],
+   "notes_tr": "Çin kaynaklı indirim günü; Almanya'da daha çok elektronik ve moda perakendecileri kullanır, Amazon.de'de Black Friday'e göre küçüktür. Asıl önemi: alıcılar Black Friday'i beklediği için kasımın ilk yarısında satışlar yavaşlayabilir.",
+   "sources": []
+  },
+  {
+   "id": "karnevalsauftakt",
+   "name_de": "Karnevalsauftakt (11.11., Sessionseröffnung)",
+   "name_tr": "Karnaval sezonunun açılışı (11.11 saat 11:11)",
+   "type": "regional",
+   "when": {
+    "kind": "fixed",
+    "month": 11,
+    "day": 11
+   },
+   "states": [
+    "NW",
+    "RP",
+    "HE",
+    "SL"
+   ],
+   "demand_starts_weeks_before": 4,
+   "lead_china_weeks": 18,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Karnaval kostümü",
+    "Kırmızı-beyaz aksesuar",
+    "Parti malzemesi"
+   ],
+   "keywords_de": [
+    "karnevalskostüm damen",
+    "karneval köln outfit",
+    "ringelshirt rot weiß",
+    "karneval hut",
+    "stulpen rot weiß",
+    "kostüm herren lustig",
+    "karneval strumpfhose",
+    "pailletten jacke",
+    "clown perücke",
+    "karneval orden",
+    "bauchtasche rot weiß"
+   ],
+   "notes_tr": "Köln, Düsseldorf ve Mainz'da 11.11 saat 11:11'de sezon ('Session') açılır, on binlerce kişi kostümle sokağa çıkar. Asıl sezon şubattaki sokak karnavalıdır; kasım dalgası kısa ama aynı stokla karşılanır, Halloween'den hemen sonra listingleri karnavala çevirin.",
+   "sources": [
+    "https://de.wikipedia.org/wiki/Karneval,_Fastnacht_und_Fasching"
+   ]
+  },
+  {
+   "id": "black_friday",
+   "name_de": "Black Friday (Black Week)",
+   "name_tr": "Black Friday (Kara Cuma haftası)",
+   "type": "retail",
+   "when": {
+    "kind": "black_friday"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Elektronik",
+    "Ev ve mutfak",
+    "Oyuncak ve hediye",
+    "Moda"
+   ],
+   "keywords_de": [
+    "kopfhörer kabellos bluetooth",
+    "heißluftfritteuse",
+    "bausteine set",
+    "elektrische zahnbürste",
+    "akkuschrauber",
+    "adventskalender"
+   ],
+   "notes_tr": "Amazon.de'de artık tek gün değil, yaklaşık 10-12 günlük 'Black Friday Woche'; yılın en yüksek hacimli haftası ve Noel hediyelerinin büyük kısmı burada alınır. FBA stok giriş son tarihleri ekim sonu-kasım başında dolar, geç gelen stok etkinliği kaçırır; indirimde son 30 günün en düşük fiyatı referans alınmalı (PAngV).",
+   "sources": [
+    "https://www.amalytix.com/blog/amazon-suchbegriffe-gewinner-verlierer-kw45/"
+   ]
+  },
+  {
+   "id": "cyber_monday",
+   "name_de": "Cyber Monday",
+   "name_tr": "Cyber Monday (Siber Pazartesi)",
+   "type": "retail",
+   "when": {
+    "kind": "cyber_monday"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Elektronik",
+    "Bilgisayar aksesuarı",
+    "Akıllı ev",
+    "Hediyelik"
+   ],
+   "keywords_de": [
+    "gaming maus",
+    "mechanische tastatur",
+    "smart home steckdose",
+    "überwachungskamera außen",
+    "e book reader",
+    "bluetooth lautsprecher",
+    "powerbank"
+   ],
+   "notes_tr": "Black Friday haftasının kapanış günü; Amazon'da tek bir kesintisiz kampanyanın sonu. Ertesi günden itibaren talep doğrudan Noel hediyelerine döner, fiyatı çok erken normale çekmeyin.",
+   "sources": []
+  },
+  {
+   "id": "advent_1",
+   "name_de": "1. Advent",
+   "name_tr": "1. Advent pazarı",
+   "type": "holiday",
+   "when": {
+    "kind": "advent",
+    "n": 1
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 7,
+   "lead_china_weeks": 21,
+   "lead_europe_weeks": 11,
+   "categories_tr": [
+    "Advent takvimi",
+    "Advent çelengi ve mum",
+    "Noel aydınlatması",
+    "Pencere dekoru"
+   ],
+   "keywords_de": [
+    "adventskalender zum befüllen",
+    "adventskalender",
+    "papiertüten adventskalender",
+    "kleinigkeiten für adventskalender kinder",
+    "kleine geschenke für adventskalender erwachsene",
+    "adventskranz",
+    "adventskranz deko",
+    "kerzenhalter adventskranz",
+    "stabkerzen rot",
+    "lichterkette außen",
+    "weihnachtsbeleuchtung fenster",
+    "schwibbogen led",
+    "fensterdeko weihnachten"
+   ],
+   "notes_tr": "Advent takvimleri 1 Aralık'tan, çelenk 1. Advent'ten önce evde olmalı: talep ekim başında başlar ve kasımın 2-3. haftasında zirve yapar, 1 Aralık'tan sonra takvim satılmaz. Doldurulabilir takvim ve dolgu ürünleri Amazon'da kanıtlanmış arama terimleridir (KW45); Çin siparişi en geç haziran-temmuz.",
+   "sources": [
+    "https://www.amalytix.com/blog/amazon-suchbegriffe-gewinner-verlierer-kw45/"
+   ]
+  },
+  {
+   "id": "advent_2",
+   "name_de": "2. Advent",
+   "name_tr": "2. Advent pazarı",
+   "type": "holiday",
+   "when": {
+    "kind": "advent",
+    "n": 2
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 5,
+   "lead_china_weeks": 19,
+   "lead_europe_weeks": 9,
+   "categories_tr": [
+    "Noel dekoru",
+    "Kurabiye ve pastacılık",
+    "Hediye paketleme"
+   ],
+   "keywords_de": [
+    "plätzchen ausstecher",
+    "ausstechformen weihnachten",
+    "backmatte silikon",
+    "teigroller",
+    "keksdosen weihnachten",
+    "geschenkpapier weihnachten",
+    "geschenkband",
+    "weihnachtsgirlande",
+    "tannengirlande",
+    "tischläufer weihnachten",
+    "weihnachtsdeko"
+   ],
+   "notes_tr": "Kurabiye (Plätzchen) pişirme ve ev süsleme haftaları; mutfak kalıpları ve paketleme malzemesi kasım ortasından itibaren yükselir. Silikon ve metal kalıplarda gıda teması (LFGB) belgesi isteyin.",
+   "sources": [
+    "https://www.amalytix.com/blog/amazon-suchbegriffe-gewinner-verlierer-kw45/"
+   ]
+  },
+  {
+   "id": "advent_3",
+   "name_de": "3. Advent",
+   "name_tr": "3. Advent pazarı",
+   "type": "holiday",
+   "when": {
+    "kind": "advent",
+    "n": 3
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 5,
+   "lead_china_weeks": 19,
+   "lead_europe_weeks": 9,
+   "categories_tr": [
+    "Hediyelik",
+    "Noel giyimi",
+    "Wichteln (hediye çekilişi)"
+   ],
+   "keywords_de": [
+    "wichtelgeschenke",
+    "wichtelgeschenk 10 euro",
+    "weihnachtspullover herren",
+    "weihnachtspullover damen",
+    "weihnachtssocken",
+    "weihnachtsmütze",
+    "geschenke für frauen",
+    "geschenke für männer",
+    "weihnachtskarten set",
+    "wichteltür"
+   ],
+   "notes_tr": "Ofis ve okullarda 'Wichteln' (5-15 € limitli hediye çekilişi) ile Noel partileri; komik kazak ve küçük hediyeler satılır. 3. Advent'ten sonra standart kargoyla Noel'e yetişme riski başlar, FBA/Prime teslim avantajı öne çıkar.",
+   "sources": [
+    "https://www.amalytix.com/blog/amazon-suchbegriffe-gewinner-verlierer-kw45/"
+   ]
+  },
+  {
+   "id": "advent_4",
+   "name_de": "4. Advent",
+   "name_tr": "4. Advent pazarı",
+   "type": "holiday",
+   "when": {
+    "kind": "advent",
+    "n": 4
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Son dakika hediyeleri",
+    "Noel ağacı ve süsleme",
+    "Sofra"
+   ],
+   "keywords_de": [
+    "geschenkgutschein verpackung",
+    "weihnachtsbaumständer",
+    "christbaumkugeln set",
+    "christbaumspitze",
+    "lichterkette weihnachtsbaum",
+    "weihnachtsbaumdecke",
+    "servietten weihnachten",
+    "tischdecke weihnachten",
+    "geschenkboxen",
+    "last minute geschenk"
+   ],
+   "notes_tr": "Noel ağacı Almanya'da geleneksel olarak 24 Aralık'tan kısa süre önce kurulur; ağaç ayağı, süs ve ışık zincirleri son iki haftada zirve yapar. 4. Advent 24 Aralık'a denk gelebilir (ör. 2028); teslim garantisi biten ürün satılmaz.",
+   "sources": []
+  },
+  {
+   "id": "nikolaus",
+   "name_de": "Nikolaus",
+   "name_tr": "Aziz Nikolaus Günü",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 12,
+    "day": 6
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 4,
+   "lead_china_weeks": 18,
+   "lead_europe_weeks": 8,
+   "categories_tr": [
+    "Küçük hediyeler",
+    "Çocuk oyuncağı",
+    "Kostüm ve çizme",
+    "Ambalaj"
+   ],
+   "keywords_de": [
+    "nikolaus geschenke kinder",
+    "nikolausstiefel zum befüllen",
+    "nikolaussäckchen",
+    "kleine geschenke kinder",
+    "nikolaus kostüm",
+    "nikolausmütze",
+    "jutesäckchen klein",
+    "mitgebsel kinder",
+    "stempel kinder",
+    "nikolaus geschenk mann"
+   ],
+   "notes_tr": "5 Aralık akşamı çocuklar çizmelerini kapıya koyar, 6 Aralık sabahı küçük hediye ve tatlı bulur; kreş, okul ve iş yerlerinde de kutlanır. 5-10 €'luk küçük ürünler ve doldurulabilir çizme/keseler satılır; çikolata onaylı kategoridir.",
+   "sources": []
+  },
+  {
+   "id": "weihnachtsmarkt",
+   "name_de": "Weihnachtsmarkt-Saison",
+   "name_tr": "Noel pazarı sezonu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "11-23",
+    "to": "12-23"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Sıcak tutan aksesuar",
+    "Termos ve kupa",
+    "Kış giyimi"
+   ],
+   "keywords_de": [
+    "taschenwärmer",
+    "handwärmer wiederverwendbar",
+    "thermobecher",
+    "glühweintassen",
+    "beheizbare socken",
+    "handschuhe touchscreen",
+    "wintermütze damen",
+    "schal damen winter",
+    "thermoleggins für damen",
+    "einlegesohlen warm",
+    "glühweinkocher"
+   ],
+   "notes_tr": "Çoğu pazar kasımın son haftasında (Totensonntag'dan sonra) açılır ve 22-24 Aralık'ta kapanır; Nürnberg, Dresden (Striezelmarkt), Köln ve Stuttgart en bilinenleri. Saatlerce dışarıda durulduğu için cep ısıtıcısı, termal çorap ve dokunmatik eldiven satılır; pilli/ısıtmalı ürünlerde BattG ve lityum pil kuralları geçerli.",
+   "sources": [
+    "https://www.amalytix.com/blog/amazon-suchbegriffe-gewinner-verlierer-kw45/"
+   ]
+  },
+  {
+   "id": "weihnachten",
+   "name_de": "Weihnachten",
+   "name_tr": "Noel",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 12,
+    "day": 24
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 8,
+   "lead_china_weeks": 22,
+   "lead_europe_weeks": 12,
+   "categories_tr": [
+    "Hediyelik",
+    "Oyuncak",
+    "Noel dekoru ve aydınlatma",
+    "Ev ve mutfak",
+    "Hediye paketleme"
+   ],
+   "keywords_de": [
+    "weihnachtsgeschenke",
+    "geschenke für frauen",
+    "geschenke für männer",
+    "spielzeug ab 3 jahre",
+    "künstlicher weihnachtsbaum",
+    "lichterkette außen",
+    "weihnachtsdeko",
+    "christbaumkugeln",
+    "geschenkpapier weihnachten",
+    "lichtervorhang innen",
+    "weihnachtsbeleuchtung außen",
+    "gesellschaftsspiele erwachsene",
+    "geschenkset"
+   ],
+   "notes_tr": "Hediyeler 24 Aralık akşamı (Heiligabend) verilir; 25 ve 26 Aralık resmî tatil. Yılın en büyük sezonu: alışveriş ekim sonunda başlar, Black Friday'de ve aralığın ilk iki haftasında zirve yapar. Çin'den sipariş haziran-temmuzda verilmeli (FBA 4. çeyrek giriş limitleri ve liman yoğunluğu); oyuncakta CE/EN 71, dış mekân ışıklarında IP44 ve ElektroG şart, ocakta iade oranı yüksektir.",
+   "sources": [
+    "https://www.amalytix.com/blog/amazon-suchbegriffe-gewinner-verlierer-kw45/",
+    "https://de.wikipedia.org/wiki/Gesetzliche_Feiertage_in_Deutschland"
+   ]
+  },
+  {
+   "id": "wintersport_erster_schnee",
+   "name_de": "Erster Schnee / Wintersport-Saison",
+   "name_tr": "İlk kar / kış sporları sezonu",
+   "type": "weather",
+   "when": {
+    "kind": "range",
+    "from": "12-01",
+    "to": "03-15"
+   },
+   "states": [
+    "BY",
+    "BW",
+    "SN",
+    "TH"
+   ],
+   "demand_starts_weeks_before": 4,
+   "lead_china_weeks": 18,
+   "lead_europe_weeks": 8,
+   "categories_tr": [
+    "Kızak ve kar oyuncakları",
+    "Kış sporları aksesuarı",
+    "Kar ve buz temizliği",
+    "Termal giyim"
+   ],
+   "keywords_de": [
+    "schlitten",
+    "po rutscher",
+    "schneeschieber",
+    "schneeschuhe",
+    "skibrille",
+    "skihandschuhe kinder",
+    "schneeanzug kinder",
+    "spikes für schuhe",
+    "streuwagen",
+    "thermosocken",
+    "schneeballzange",
+    "lawinenschaufel"
+   ],
+   "notes_tr": "Alpler ve Allgäu (BY), Kara Orman (BW), Erzgebirge (SN) ve Thüringer Wald (TH) ana bölgeler; Harz (NI/ST) ve Sauerland (NW) da kar alır. İlk kar yağışıyla kızak ve kar küreği günler içinde tükenir, ancak karsız kışta stok tamamen kalır; hacimli ürünlerde FBA depolama maliyetini hesaplayın, kask/gözlük PSA belgesi ister.",
+   "sources": [
+    "https://www.amalytix.com/blog/amazon-suchbegriffe-gewinner-verlierer-kw45/"
+   ]
+  },
+  {
+   "id": "versandschluss_weihnachten",
+   "name_de": "Versandschluss vor Weihnachten",
+   "name_tr": "Noel öncesi son güvenli teslimat",
+   "type": "retail",
+   "when": {
+    "kind": "fixed",
+    "month": 12,
+    "day": 20
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 16,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Hediye ve paketleme",
+    "Son dakika hediyeleri"
+   ],
+   "keywords_de": [
+    "last minute geschenk",
+    "geschenkgutschein zum ausdrucken",
+    "geschenkbox leer",
+    "geschenkband",
+    "geschenktüten weihnachten",
+    "geschenkanhänger"
+   ],
+   "notes_tr": "20 Aralık varsayımdır: bu tarihten sonra verilen siparişin Noel'e yetişmesi garanti değildir (kargo şirketleri son günü her yıl ayrı duyurur). Son iki haftada paketleme malzemesi ve hazır hediye kutusu satılır; stok 6 Aralık'ta FBA'da olmalı.",
+   "sources": []
+  },
+  {
+   "id": "zwischen_den_jahren",
+   "name_de": "Zwischen den Jahren",
+   "name_tr": "İki yıl arası (27 Aralık - 6 Ocak)",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "12-27",
+    "to": "01-06"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 1,
+   "lead_china_weeks": 15,
+   "lead_europe_weeks": 5,
+   "categories_tr": [
+    "Ev düzeni ve temizlik",
+    "Ajanda ve takvim",
+    "Spor ve fitness"
+   ],
+   "keywords_de": [
+    "aufbewahrungsbox",
+    "kalender 2027",
+    "fotoalbum",
+    "ordnungssystem kleiderschrank",
+    "vakuumbeutel",
+    "fitness tracker armband"
+   ],
+   "notes_tr": "Noel'den sonra hediye çekleri harcanır, iadeler yapılır, evde düzenleme başlar; tarih aralığı varsayımdır. Takvim ve ajanda ocak ortasından sonra değer kaybeder.",
+   "sources": []
+  },
+  {
+   "id": "aschermittwoch_fastenzeit",
+   "name_de": "Aschermittwoch / Fastenzeit",
+   "name_tr": "Kül Çarşambası / oruç dönemi (Fastenzeit)",
+   "type": "season",
+   "when": {
+    "kind": "easter_offset",
+    "days": -46
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 5,
+   "categories_tr": [
+    "Mutfak",
+    "Sağlıklı beslenme"
+   ],
+   "keywords_de": [
+    "fastentee",
+    "entsafter",
+    "smoothie maker",
+    "meal prep boxen",
+    "trinkflasche mit zeitmarkierung",
+    "küchenwaage digital"
+   ],
+   "notes_tr": "Karnavalın bitişi; Paskalya'ya kadar 46 gün süren perhiz döneminde sağlıklı beslenme ve mutfak ürünleri aranır (2027: 10 Şubat - 27 Mart). Gıda ve takviye satmayın; mutfak gereçlerinde gıda teması belgesi (LFGB) gerekir.",
+   "sources": []
+  },
+  {
+   "id": "sommerreifen",
+   "name_de": "Sommerreifen-Wechsel (O bis O)",
+   "name_tr": "Yaz lastiğine geçiş",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "03-15",
+    "to": "04-30"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 5,
+   "categories_tr": [
+    "Oto aksesuar"
+   ],
+   "keywords_de": [
+    "reifentaschen set",
+    "drehmomentschlüssel",
+    "wagenheber",
+    "felgenbaum",
+    "reifenmarkierer",
+    "felgenreiniger"
+   ],
+   "notes_tr": "\"Ostern bis Oktober\" kuralı: lastikler Paskalya dolayında değişir; tarih aralığı varsayımdır, hava soğuk giderse kayar. Kriko ve tork anahtarında CE / GS belgesi sorulur.",
+   "sources": []
+  },
+  {
+   "id": "zeckensaison",
+   "name_de": "Zeckensaison",
+   "name_tr": "Kene sezonu",
+   "type": "weather",
+   "when": {
+    "kind": "range",
+    "from": "03-01",
+    "to": "10-31"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 5,
+   "categories_tr": [
+    "Evcil hayvan",
+    "Kamp ve outdoor"
+   ],
+   "keywords_de": [
+    "zeckenzange",
+    "zeckenkarte",
+    "zeckenhalsband hund",
+    "zeckenschutz spray",
+    "zeckenhaken set"
+   ],
+   "notes_tr": "Keneler 7 °C üzerinde etkinleşir; sezon ılık kışta şubatta başlayabilir (tarih aralığı varsayımdır). Sprey ve tasma biyosidal ürün sayılır (kayıt ve etiket zorunlu): mekanik ürünlerde (cımbız, kart, kanca) kalın.",
+   "sources": []
+  },
+  {
+   "id": "kommunion_konfirmation",
+   "name_de": "Erstkommunion / Konfirmation",
+   "name_tr": "İlk komünyon / konfirmasyon",
+   "type": "holiday",
+   "when": {
+    "kind": "easter_offset",
+    "days": 7
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 6,
+   "lead_china_weeks": 21,
+   "lead_europe_weeks": 9,
+   "categories_tr": [
+    "Mevsimlik dekor",
+    "Hediye ve paketleme"
+   ],
+   "keywords_de": [
+    "kommunion deko",
+    "tischdeko konfirmation",
+    "kommunionkerze",
+    "gästebuch kommunion",
+    "geschenk kommunion mädchen",
+    "einladungskarten konfirmation",
+    "serviette fisch"
+   ],
+   "notes_tr": "Weißer Sonntag (Paskalya'dan sonraki pazar; 2027: 4 Nisan) ile başlar, kutlamalar mayıs sonuna kadar sürer. Davetiye ve masa süsü 6-8 hafta önce alınır.",
+   "sources": []
+  },
+  {
+   "id": "jugendweihe",
+   "name_de": "Jugendweihe",
+   "name_tr": "Jugendweihe (Doğu Almanya gençlik töreni)",
+   "type": "regional",
+   "when": {
+    "kind": "range",
+    "from": "04-10",
+    "to": "06-15"
+   },
+   "states": [
+    "BB",
+    "MV",
+    "SN",
+    "ST",
+    "TH",
+    "BE"
+   ],
+   "demand_starts_weeks_before": 5,
+   "lead_china_weeks": 20,
+   "lead_europe_weeks": 8,
+   "categories_tr": [
+    "Hediye ve paketleme",
+    "Mevsimlik dekor"
+   ],
+   "keywords_de": [
+    "jugendweihe geschenk",
+    "jugendweihe deko",
+    "geldgeschenk verpackung",
+    "gästebuch jugendweihe",
+    "tischdeko jugendweihe"
+   ],
+   "notes_tr": "Doğu eyaletlerinde 14 yaş töreni; törenler nisan-haziran arası cumartesileri yapılır (tarih aralığı varsayımdır). Para hediyesi ambalajı en çok aranan üründür.",
+   "sources": []
+  },
+  {
+   "id": "spargelsaison",
+   "name_de": "Spargelsaison",
+   "name_tr": "Kuşkonmaz sezonu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "04-15",
+    "to": "06-24"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 5,
+   "categories_tr": [
+    "Mutfak"
+   ],
+   "keywords_de": [
+    "spargelschäler",
+    "spargeltopf",
+    "spargelplatte",
+    "sauciere",
+    "spargelzange"
+   ],
+   "notes_tr": "Sezon geleneksel olarak 24 Haziran'da (Johannistag) biter; başlangıç havaya göre nisan ortasıdır (varsayım). Soyacak ve kuşkonmaz tenceresi kısa ama güçlü bir sezon yaşar.",
+   "sources": []
+  },
+  {
+   "id": "tag_der_arbeit",
+   "name_de": "Tag der Arbeit / Maifeiertag",
+   "name_tr": "1 Mayıs (Maifeiertag)",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 5,
+    "day": 1
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 18,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Kamp ve outdoor",
+    "Parti ve kostüm"
+   ],
+   "keywords_de": [
+    "bollerwagen",
+    "bierkrug",
+    "picknickdecke",
+    "kühltasche",
+    "maibaum bänder"
+   ],
+   "notes_tr": "Resmî tatil; el arabasıyla (Bollerwagen) kır gezisi ve mayıs ağacı geleneği. Vatertag ile aynı ürünler satılır, stok ikisi için birlikte planlanabilir.",
+   "sources": []
+  },
+  {
+   "id": "hochzeitssaison",
+   "name_de": "Hochzeitssaison",
+   "name_tr": "Düğün sezonu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "05-01",
+    "to": "09-30"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 8,
+   "lead_china_weeks": 23,
+   "lead_europe_weeks": 11,
+   "categories_tr": [
+    "Parti ve kostüm",
+    "Hediye ve paketleme"
+   ],
+   "keywords_de": [
+    "gästebuch hochzeit",
+    "hochzeit deko",
+    "seifenblasen hochzeit",
+    "wunderkerzen hochzeit",
+    "fotobox requisiten",
+    "tischkarten hochzeit",
+    "geldgeschenk hochzeit verpackung"
+   ],
+   "notes_tr": "Düğünlerin çoğu mayıs-eylül arasındadır (tarih aralığı varsayımdır); süs ve davet malzemesi 2 ay önceden alınır. Maytap (Wunderkerzen) piroteknik üründür: CE ve kategori F1 işareti olmadan satılamaz.",
+   "sources": []
+  },
+  {
+   "id": "kindertag",
+   "name_de": "Internationaler Kindertag",
+   "name_tr": "Dünya Çocuk Günü (1 Haziran)",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 6,
+    "day": 1
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 15,
+   "lead_europe_weeks": 5,
+   "categories_tr": [
+    "Bebek ve çocuk"
+   ],
+   "keywords_de": [
+    "geschenk kinder klein",
+    "seifenblasen kinder",
+    "straßenkreide",
+    "wasserbomben",
+    "mitgebsel kindergeburtstag"
+   ],
+   "notes_tr": "Özellikle doğu eyaletlerinde kutlanır (20 Eylül'deki Weltkindertag'dan ayrıdır). Küçük hediyeler satılır; oyuncakta CE ve EN 71 zorunlu.",
+   "sources": []
+  },
+  {
+   "id": "abschluss_abiball",
+   "name_de": "Schulabschluss / Abiball",
+   "name_tr": "Mezuniyet / Abitur balosu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "06-01",
+    "to": "07-15"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 5,
+   "lead_china_weeks": 18,
+   "lead_europe_weeks": 8,
+   "categories_tr": [
+    "Parti ve kostüm",
+    "Hediye ve paketleme"
+   ],
+   "keywords_de": [
+    "abi 2027 deko",
+    "abschluss geschenk",
+    "geldgeschenk abitur",
+    "luftballons abi",
+    "schärpe abi",
+    "gästebuch abschluss"
+   ],
+   "notes_tr": "Abitur sonuçları ve balolar haziran-temmuz ortasındadır (eyalete göre değişir; tarih aralığı varsayımdır). Yıl yazılı ürünler sezon sonunda değersizdir: az stok alın.",
+   "sources": []
+  },
+  {
+   "id": "erkaeltungssaison",
+   "name_de": "Erkältungssaison",
+   "name_tr": "Soğuk algınlığı ve grip sezonu",
+   "type": "weather",
+   "when": {
+    "kind": "range",
+    "from": "10-01",
+    "to": "03-31"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 16,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Sağlık ve kişisel bakım",
+    "Isınma ve serinleme"
+   ],
+   "keywords_de": [
+    "fieberthermometer",
+    "inhalator",
+    "wärmflasche",
+    "taschentücher box",
+    "luftbefeuchter",
+    "nasendusche",
+    "halswärmer"
+   ],
+   "notes_tr": "Ekim-mart arası (varsayım); dalga genellikle aralık-şubatta doruk yapar. Ateş ölçer ve inhalatör tıbbi cihazdır (MDR, CE ve AB temsilcisi gerekir): belgesiz satmayın; sıcak su torbası ve boyun ısıtıcı daha kolaydır.",
+   "sources": []
+  },
+  {
+   "id": "backsaison",
+   "name_de": "Weihnachtsbäckerei / Backsaison",
+   "name_tr": "Noel kurabiyesi (pişirme) sezonu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "11-01",
+    "to": "12-23"
+   },
+   "states": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Mutfak"
+   ],
+   "keywords_de": [
+    "ausstechformen weihnachten",
+    "backmatte silikon",
+    "teigroller",
+    "plätzchendose",
+    "spritzbeutel set",
+    "backpinsel silikon",
+    "keksstempel"
+   ],
+   "notes_tr": "Kasım başından Noel'e kadar evde kurabiye (Plätzchen) pişirilir; tarih aralığı varsayımdır. Gıdayla temas eden ürünlerde LFGB / AB 1935/2004 uygunluk beyanı gerekir.",
+   "sources": []
+  }
+ ]
+}

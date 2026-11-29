@@ -1,0 +1,402 @@
+"""Ürün benzerliği: iki ilan AYNI satılabilir ürün mü?
+
+Satılacak ürün Amazon'daki ilanla birebir aynı olmalıdır. Yanlış eşleşme (farklı boy, adet, renk, koku, model, aksesuar)
+en kötü hatadır; kaçırılan eşleşme ondan çok daha az zararlıdır. Bu yüzden kural TUTUCUDUR:
+
+  100     barkod aynı
+  97-99   kimlik bilgileri uyuşuyor VE adlar aynı kelimelerden oluşuyor (sıra, çoğul, birim yazımı, dolgu kelimeleri önemsiz)
+  90-96   aynı; adlardan birinde fazladan kelime var ama model kodu iki tarafta da aynı
+  80-89   "muhtemelen aynı": çelişki yok ama adlardan birinde fazladan kelime var (çeşit, koku, sürüm olabilir) -> elle doğrula
+  < 80    farklı: paket adedi, ölçü, beden, renk, model, marka çelişiyor ya da adlarda farklı kelimeler var
+
+Eşik (varsayılan 90) altındaki hiçbir ilan kendiliğinden eşleşme sayılmaz."""
+import difflib
+import re
+import unicodedata
+
+MIN_DEFAULT = 90
+
+
+def low(t):
+    t = str(t or "").replace("İ", "i").replace("I", "i").replace("ı", "i").replace("\u2033", '"').replace("\u201d", '"').replace("\u00d7", "x").lower().replace("ß", "ss")
+    return "".join(ch for ch in unicodedata.normalize("NFKD", t) if not unicodedata.combining(ch))
+
+
+# kimlik taşımayan kelimeler (iki taraftan da atılır)
+_STOP = set("""the a an and or of for with in on to by from at new free shipping sale pack pk pcs pc piece pieces count ct lot bulk wholesale
+per each ea color colour style assorted item items brand original genuine official quality high best great
+gl bt bx fl ds sc np tf pkt btl
+der die das und oder mit fur von im auf zu aus ein eine einer stuck stk st er packung neu inkl inklusive je pro
+grosshandel restposten""".split()) - {"pro"}
+# adın sonuna eklenen, ürünü değiştirmeyen tanıtım kelimeleri (yalnızca bir tarafta olmaları sorun değil)
+_FILLER = set("""idea ideas perfect ideal durable reusable portable lightweight everyday daily use home kitchen office outdoor indoor
+made usa bpa safe dishwasher easy clean hour hours burn time up long lasting approx approximately about total product products
+geschenk geschenkidee ideal perfekt hochwertig langlebig wiederverwendbar zuhause kuche buro ca etwa insgesamt produkt
+oz ounce ml g kg lb inch inches cm mm fl""".split())
+# yalnızca bir tarafta ya da iki tarafta farklı olduğunda ürünün BAŞKA olduğunu gösteren kelimeler
+_DISC = set("""pro max plus lite mini ultra xl xxl air se fe neo s fc gen generation series edition ed version v2 v3 ii iii iv premium deluxe basic classic
+original light zero diet sugarfree decaf refill refills replacement bundle combo kit set case cover sleeve hulle tasche starter sampler sample travel
+kids kid child children junior youth adult adults men mens man women womens woman ladies girls boys girl boy unisex baby toddler
+herren damen kinder jungen madchen erwachsene left right links rechts front rear vorne hinten top bottom upper lower
+small medium large big klein mittel gross xs m l wide narrow slim tall short long regular
+softip steeltip aa aaa wired wireless corded cordless single double triple twin queen king full""".split())
+_SIZES = {"xxs": "xxs", "xs": "xs", "s": "s", "m": "m", "l": "l", "xl": "xl", "xxl": "xxl", "2xl": "xxl", "xxxl": "xxxl", "3xl": "xxxl", "4xl": "4xl",
+          "small": "s", "medium": "m", "large": "l", "klein": "s", "mittel": "m", "gross": "l"}
+_COLORS = {"black": "black", "schwarz": "black", "white": "white", "weiss": "white", "red": "red", "rot": "red", "blue": "blue", "blau": "blue",
+           "navy": "navy", "green": "green", "grun": "green", "yellow": "yellow", "gelb": "yellow", "pink": "pink", "rosa": "pink", "purple": "purple",
+           "lila": "purple", "violet": "purple", "violett": "purple", "orange": "orange", "brown": "brown", "braun": "brown", "grey": "gray",
+           "gray": "gray", "grau": "gray", "silver": "silver", "silber": "silver", "gold": "gold", "golden": "gold", "beige": "beige",
+           "clear": "clear", "transparent": "clear", "klar": "clear", "turquoise": "turquoise", "turkis": "turquoise", "teal": "teal",
+           "ivory": "ivory", "multicolor": "multi", "multicolour": "multi", "bunt": "multi", "bronze": "bronze", "copper": "copper", "kupfer": "copper",
+           "khaki": "khaki", "charcoal": "charcoal", "anthrazit": "charcoal", "sage": "sage", "aquamarine": "aquamarine", "seafoam": "seafoam",
+           "burgundy": "burgundy", "maroon": "maroon", "tan": "tan", "magenta": "magenta", "cyan": "cyan", "lavender": "lavender"}
+# aksesuar / yedek parça işaretleri: yalnızca bir ilanda varsa biri asıl ürün, diğeri parçası olabilir
+_ACC = ("replacement", "refill", "refills", "compatible", "ersatz", "nachfullpack", "nachfuller", "zubehor", "accessory", "accessories", "spare",
+        "case", "cover", "hulle", "tasche", "holder for", "lid for", "passend fur", "bundle", "sample", "probe", "tester", "travel size", "reisegrosse")
+_NUMW = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+         "twenty": 20, "twenty-four": 24, "dozen": 12, "single": 1, "pair": 2, "twin": 2, "double": 2, "triple": 3,
+         "zwei": 2, "drei": 3, "vier": 4, "funf": 5, "sechs": 6, "sieben": 7, "acht": 8, "neun": 9, "zehn": 10, "zwolf": 12, "paar": 2, "doppel": 2}
+_NUM = r"(\d+(?:[.,]\d+)?)"
+# birim -> (tür, taban birime çarpan): hacim ml, ağırlık g, uzunluk mm; diğerleri kendi türünde (GB, W, V, mAh…)
+_UNIT = {"ml": ("vol", 1), "cl": ("vol", 10), "l": ("vol", 1000), "liter": ("vol", 1000), "litre": ("vol", 1000), "ltr": ("vol", 1000),
+         "fl oz": ("vol", 29.5735), "floz": ("vol", 29.5735), "fl. oz": ("vol", 29.5735), "fl. oz.": ("vol", 29.5735), "gal": ("vol", 3785.41), "gallon": ("vol", 3785.41),
+         "qt": ("vol", 946.35), "quart": ("vol", 946.35), "pint": ("vol", 473.18), "pt": ("vol", 473.18),
+         "g": ("wt", 1), "gr": ("wt", 1), "gram": ("wt", 1), "grams": ("wt", 1), "kg": ("wt", 1000), "mg": ("mg", 1), "lb": ("wt", 453.592), "lbs": ("wt", 453.592),
+         "pound": ("wt", 453.592), "pounds": ("wt", 453.592), "oz": ("oz", 1), "ounce": ("oz", 1), "ounces": ("oz", 1),
+         "mm": ("len", 1), "cm": ("len", 10), "m": ("len", 1000), "in": ("len", 25.4), "inch": ("len", 25.4), "inches": ("len", 25.4), '"': ("len", 25.4),
+         "ft": ("len", 304.8), "feet": ("len", 304.8), "foot": ("len", 304.8), "zoll": ("len", 25.4), "yd": ("len", 914.4), "yard": ("len", 914.4), "yards": ("len", 914.4),
+         "gb": ("gb", 1), "tb": ("gb", 1000), "mb": ("gb", 0.001), "w": ("watt", 1), "watt": ("watt", 1), "watts": ("watt", 1), "kw": ("watt", 1000),
+         "v": ("volt", 1), "volt": ("volt", 1), "mah": ("mah", 1), "ah": ("mah", 1000), "iu": ("iu", 1), "ie": ("iu", 1), "mil": ("mil", 1), "tog": ("tog", 1),
+         "mcg": ("mcg", 1), "spf": ("spf", 1), "lsf": ("spf", 1), "k": ("kelvin", 1), "hz": ("hz", 1), "mp": ("mp", 1), "lm": ("lumen", 1), "lumen": ("lumen", 1)}
+_KINDS = ("vol", "wt", "len", "oz", "mg", "gb", "watt", "volt", "mah", "iu", "mil", "tog", "mcg", "spf", "kelvin", "hz", "mp", "lumen")
+_KLABEL = {"vol": ("hacim", "ml"), "wt": ("ağırlık", "g"), "len": ("uzunluk", "mm"), "oz": ("ölçü", "oz"), "mg": ("miktar", "mg"), "gb": ("kapasite", "GB"), "watt": ("güç", "W"),
+           "volt": ("voltaj", "V"), "mah": ("pil kapasitesi", "mAh"), "iu": ("birim", "IU"), "mil": ("kalınlık", "mil"), "tog": ("TOG", ""), "mcg": ("miktar", "mcg"),
+           "spf": ("koruma faktörü", ""), "kelvin": ("renk sıcaklığı", "K"), "hz": ("frekans", "Hz"), "mp": ("çözünürlük", "MP"), "lumen": ("ışık", "lm")}
+_U = "|".join(sorted((re.escape(u) for u in _UNIT), key=len, reverse=True))
+_UNIT_RE = re.compile(_NUM + r"\s*-?\s*(" + _U + r")(?![a-z0-9])")
+_CW = r"(?:pack|pk|pcs?|pieces?|count|ct|cnt|stuck|stk|st\b|er[\s-]?(?:set|pack|packung)?\b|teilig|tlg|rolls?|rollen|pairs?|paar|sheets?|blatt|bags?|beutel|bottles?|cans?|dosen|flaschen|units?|tabs?|tablets?|tabletten|caplets?|capsules?|kapseln|softgels?|boxes|tucher|bars?|riegel|wipes|x\b)"
+_COUNT_RES = [re.compile(p) for p in (
+    r"(?:pack|set|box|case|lot|bag|bundle|pkg|package)\s*(?:of|von|mit|a)\s*" + _NUM,              # pack of 6
+    _NUM + r"\s*-?\s*" + _CW,
+    r"\bx\s*" + _NUM + r"\b(?!\s*(?:" + _U + r")(?![a-z]))",                                        # x 3
+    _NUM + r"\s*(?:per|/)\s*(?:pack|box|case|pk)")]
+_MULT_RE = re.compile(_NUM + r"\s*(?:\"|in|inch|cm|mm)?\s*x\s*" + _NUM + r"\s*(" + _U + r")(?![a-z0-9])")
+_SIZE_RE = re.compile(r"(?:size|grosse|gr\.?|sz)\s*[:.]?\s*([a-z0-9.,/-]{1,6})")
+
+
+def _f(x):
+    return float(str(x).replace(",", "."))
+
+
+def features(title, brand="", upc=""):
+    """İlandan kimlik bilgilerini çıkarır."""
+    t = re.sub(r"['’`]s\b", "", low(title))               # Aiden's -> aiden (iyelik eki beden "S" sanılmasın)
+    _dec = lambda v: ("%.4f" % v).rstrip("0").rstrip(".")
+    t = re.sub(r"(\d{1,3}),(\d{3})(?!\d)", r"\1\2", t)                                             # 1,000 -> 1000
+    t = re.sub(r"(\d+)[-\s](\d+)/(\d+)(?!\d)", lambda m: _dec(int(m.group(1)) + int(m.group(2)) / max(1, int(m.group(3)))), t)      # 1-1/4 -> 1.25
+    t = re.sub(r"(?<![\d.])(\d+)/(\d+)(?=\s*(?:in\b|inch|\"|zoll|oz|cup))", lambda m: _dec(int(m.group(1)) / max(1, int(m.group(2)))), t)   # 3/4 inch -> 0.75
+    t = re.sub(r'"(?=[a-z])', '" ', t)                                                                 # 5/16"COMBINATION -> 5/16" COMBINATION
+    t = re.sub(r"(\d)0z(?![a-z0-9])", r"\1 oz", t)                                                     # 6.40Z (sıfırla yazılmış OZ) -> 6.4 oz
+    b = re.sub(r"[^a-z0-9]+", " ", re.sub(r"['’`]s\b", "", low(brand))).strip()
+    f = {"brand": b, "upc": re.sub(r"\D", "", str(upc or "")).lstrip("0"), "count": set(), "codes": set(), "colors": set(), "sizes": set()}
+    for k in _KINDS:
+        f[k] = set()
+    work = t
+    for m in _MULT_RE.finditer(t):
+        kind, k = _UNIT[m.group(3)]
+        if kind == "len":                                # 36" x 72": iki ölçü de uzunluk
+            f["len"].update((round(_f(m.group(1)) * k, 2), round(_f(m.group(2)) * k, 2)))
+        else:                                            # 6 x 330 ml: adet 6, hacim 330
+            f["count"].add(round(_f(m.group(1))))
+            f[kind].add(round(_f(m.group(2)) * k, 2))
+    work = _MULT_RE.sub(" ", work)
+    for m in _UNIT_RE.finditer(work):
+        kind, k = _UNIT[m.group(2)]
+        f[kind].add(round(_f(m.group(1)) * k, 2))
+    work = _UNIT_RE.sub(" ", work)
+    for rx in _COUNT_RES:
+        for m in rx.finditer(work):
+            n = _f(m.group(1))
+            if 1 <= n <= 10000 and n == int(n):
+                f["count"].add(int(n))
+        work = rx.sub(" ", work)
+    for w, n in _NUMW.items():
+        rx = re.compile(r"(?<![a-z0-9])%s[\s-]?(?:pack|pk|pieces?|set|er|count)(?![a-z])" % w)
+        bare = re.compile(r"(?<![a-z0-9])(?<!\d\s)%s(?![a-z])" % w) if w in ("pair", "paar", "dozen", "twin", "single", "double", "triple", "doppel") else None
+        if rx.search(work):
+            f["count"].add(n)
+            work = rx.sub(" ", work)
+        elif bare and bare.search(work) and not f["count"]:
+            f["count"].add(n)
+            work = bare.sub(" ", work)
+    for m in _SIZE_RE.finditer(work):                    # Size M, Größe 42, Gr. 4
+        f["sizes"].add(_SIZES.get(m.group(1), m.group(1)))
+    work = _SIZE_RE.sub(" ", work)
+    bw = set(b.split())
+    toks = re.findall(r"[a-z0-9]+(?:[-/.][a-z0-9]+)*", work)
+    words, nums, orig = [], [], {}
+    for w in toks:
+        plain = w.replace("-", "").replace("/", "").replace(".", "")
+        if any(c.isdigit() for c in plain) and any(c.isalpha() for c in plain):
+            if plain in _SIZES:
+                f["sizes"].add(_SIZES[plain])
+            elif re.fullmatch(r"\d+(st|nd|rd|th)", plain) or len(plain) < 4:
+                nums.append(plain)                       # 4th, v2, 9s: sürüm/nesil
+            else:
+                f["codes"].add(plain)                    # model / parça kodu: T491, BL610, 24-410
+            continue
+        if plain.isdigit() or re.fullmatch(r"[\d.]+", w):
+            (f["codes"] if len(plain) >= 4 else nums).append(plain) if len(plain) < 4 else f["codes"].add(plain)
+            continue
+        for part in re.split(r"[-/.]", w):
+            if part in _SIZES and part not in bw and (len(part) <= 3 or part in ("small", "medium", "large", "klein", "mittel", "gross")):
+                f["sizes"].add(_SIZES[part])
+                continue
+            if part in _COLORS and part not in bw:
+                f["colors"].add(_COLORS[part])
+            if part and part not in _STOP:                 # tek harfler de tutulur: "328 R" ile "328 D" farklı üründür
+                words.append(_stem(part))
+                orig.setdefault(_stem(part), part)
+    f["words"] = words
+    f["wset"] = set(words)
+    f["nums"] = set(nums)
+    f["orig"] = orig
+    f["norm"] = " ".join(words)
+    f["joined"] = {w.replace("-", ""): [_stem(x) for x in w.split("-") if x] for w in toks if "-" in w and w.replace("-", "").isalpha()}      # t-shirt -> tshirt
+    f["acc"] = {m for m in _ACC if re.search(r"(?<![a-z])%s(?![a-z])" % m, t)}
+    return f
+
+
+def _stem(w):
+    if len(w) > 4 and w.endswith("ies"):
+        return w[:-3] + "y"
+    if len(w) > 4 and w.endswith(("ses", "xes", "ches", "shes")):
+        return w[:-2]
+    if len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "us", "is")):
+        return w[:-1]
+    if len(w) > 5 and w.endswith("en"):
+        return w[:-2]
+    if len(w) > 5 and w.endswith("e"):
+        return w[:-1]
+    return w
+
+
+def _set_match(a, b, tol=0.04):
+    """İki ölçü kümesi uyuşuyor mu: aynı sayıda değer olmalı ve HER değer karşılığını bulmalı (36x72 ile 36x84, 1/2" ile 1/2"+1-1/16" uyuşmaz)."""
+    near = lambda x, s_: any(abs(x - y) <= tol * max(x, y, 1e-9) for y in s_)
+    return len(a) == len(b) and all(near(x, b) for x in a) and all(near(y, a) for y in b)
+
+
+def compare(a, b, min_score=MIN_DEFAULT):
+    """a, b: features() çıktısı. -> {'score': 0-100, 'verdict': 'same'|'close'|'possible'|'different', 'reasons': [...], 'agree': [...]}"""
+    reasons, agree, cap = [], [], 100
+    if a["upc"] and b["upc"] and len(a["upc"]) >= 8 and len(b["upc"]) >= 8:
+        if a["upc"] == b["upc"]:
+            return {"score": 100, "verdict": "same", "reasons": [], "agree": ["barkod aynı"]}
+        reasons.append("barkod farklı")
+        cap = min(cap, 60)
+    # marka
+    ba, bb = a["brand"], b["brand"]
+    brand_ok = False
+    if ba and bb:
+        if ba == bb or ba in bb or bb in ba or difflib.SequenceMatcher(None, ba, bb).ratio() >= 0.88:
+            brand_ok = True
+            agree.append("marka aynı")
+        elif not (set(ba.split()) & b["wset"] or set(bb.split()) & a["wset"] or ba.replace(" ", "") in b["norm"].replace(" ", "") or bb.replace(" ", "") in a["norm"].replace(" ", "")):
+            reasons.append(f"marka farklı ({ba} / {bb})")
+            cap = min(cap, 55)
+    elif ba or bb:
+        known, other = (ba, b) if ba else (bb, a)
+        if {_stem(w) for w in known.split()} <= other["wset"] or known.replace(" ", "") in other["norm"].replace(" ", ""):
+            brand_ok = True
+            agree.append("marka adın içinde geçiyor")
+        else:
+            reasons.append(f"marka yalnızca birinde belli ({known})")
+            cap = min(cap, 85)
+    # paket adedi ("1000 Perler Beads" gibi birimsiz yazılan sayı, karşıdaki adetle aynıysa adet sayılır)
+    ca, cb = set(a["count"]), set(b["count"])
+    acodes, bcodes = set(a["codes"]), set(b["codes"])
+    for mine, mc, oc in ((acodes, ca, cb), (bcodes, cb, ca)):
+        for x in [x for x in mine if x.isdigit() and int(x) in oc and not mc]:
+            mine.discard(x)
+            mc.add(int(x))
+    measure_ok = False
+    if ca and cb:
+        if ca == cb:
+            agree.append("adet aynı")
+            measure_ok = True
+        else:
+            reasons.append(f"paket adedi farklı ({_fmt(ca)} / {_fmt(cb)})")
+            cap = min(cap, 70)
+    elif (ca - {1}) or (cb - {1}):
+        reasons.append(f"paket adedi yalnızca birinde yazıyor ({_fmt(ca or cb)}): biri çoklu paket, diğeri tekli olabilir")
+        cap = min(cap, 78)
+    # ölçüler ve teknik değerler
+    oz_done = False
+    for kind in _KINDS:
+        if kind == "oz":
+            continue
+        label, unit = _KLABEL[kind]
+        xa, xb = a[kind], b[kind]
+        if xa and xb:
+            if _set_match(xa, xb, 0.015 if kind == "len" else 0.03):
+                agree.append(f"{label} aynı")
+                measure_ok = True
+                if kind in ("vol", "wt"):
+                    oz_done = True                       # 8 oz (250 ml) / 250 ml: ml uyuştu, oz ayrıca sorgulanmaz
+            else:
+                reasons.append(f"{label} farklı ({_fmt(xa)} / {_fmt(xb)} {unit})".strip())
+                cap = min(cap, 72)
+        elif (xa or xb) and not (kind in ("vol", "wt") and (a["oz"] or b["oz"])):
+            reasons.append(f"{label} yalnızca birinde yazıyor ({_fmt(xa or xb)} {unit})".strip())
+            cap = min(cap, 88)
+    if (a["oz"] or b["oz"]) and not oz_done:
+        if a["oz"] and b["oz"]:
+            if _set_match(a["oz"], b["oz"]):
+                agree.append("ölçü aynı (oz)")
+                measure_ok = True
+            else:
+                reasons.append(f"ölçü farklı ({_fmt(a['oz'])} / {_fmt(b['oz'])} oz)")
+                cap = min(cap, 72)
+        else:
+            f_oz, other = (a["oz"], b) if a["oz"] else (b["oz"], a)
+            if other["vol"] or other["wt"]:
+                if (other["vol"] and _set_match({round(x * 29.5735, 2) for x in f_oz}, other["vol"], 0.06)) or (other["wt"] and _set_match({round(x * 28.3495, 2) for x in f_oz}, other["wt"], 0.06)):
+                    agree.append("ölçü aynı (oz ↔ ml/g)")
+                    measure_ok = True
+                else:
+                    reasons.append(f"ölçü farklı ({_fmt(f_oz)} oz / {_fmt(other['vol'] or other['wt'])})")
+                    cap = min(cap, 72)
+            else:
+                reasons.append(f"ölçü yalnızca birinde yazıyor ({_fmt(f_oz)} oz)")
+                cap = min(cap, 88)
+    # beden
+    if a["sizes"] and b["sizes"]:
+        if a["sizes"] == b["sizes"]:
+            agree.append("beden aynı")
+        else:
+            reasons.append(f"beden farklı ({', '.join(sorted(a['sizes']))} / {', '.join(sorted(b['sizes']))})")
+            cap = min(cap, 72)
+    elif (a["sizes"] or b["sizes"]) and not measure_ok:
+        reasons.append(f"beden yalnızca birinde yazıyor ({', '.join(sorted(a['sizes'] or b['sizes']))})")
+        cap = min(cap, 86)
+    # model / parça kodu (birebir aynı olmalı: DW14 ile DW141 farklıdır)
+    code_ok = False
+    if acodes and bcodes:
+        if acodes & bcodes:
+            agree.append("model kodu aynı")
+            code_ok = True
+            if (acodes ^ bcodes) and len(acodes) == len(bcodes):
+                reasons.append(f"kodlardan biri farklı ({', '.join(sorted(acodes - bcodes)[:2])} / {', '.join(sorted(bcodes - acodes)[:2])})")
+                cap = min(cap, 75)
+                code_ok = False
+        else:
+            reasons.append(f"model kodu farklı ({', '.join(sorted(acodes)[:2])} / {', '.join(sorted(bcodes)[:2])})")
+            cap = min(cap, 68)
+    elif acodes or bcodes:
+        reasons.append(f"model/ürün kodu yalnızca birinde yazıyor ({', '.join(sorted(acodes or bcodes)[:2])})")
+        cap = min(cap, 88)
+    # sürüm / nesil / kısa sayılar (Series 8 / 9, 4th / 5th, No. 5)
+    if a["nums"] != b["nums"]:
+        if a["nums"] and b["nums"]:
+            reasons.append(f"sayı/sürüm farklı ({', '.join(sorted(a['nums'] - b['nums']) or sorted(a['nums']))} / {', '.join(sorted(b['nums'] - a['nums']) or sorted(b['nums']))})")
+            cap = min(cap, 75)
+        else:
+            reasons.append(f"sayı/sürüm yalnızca birinde yazıyor ({', '.join(sorted(a['nums'] or b['nums']))})")
+            cap = min(cap, 86)
+    # renk
+    if a["colors"] and b["colors"]:
+        if a["colors"] == b["colors"]:
+            agree.append("renk aynı")
+        else:
+            reasons.append(f"renk farklı ({', '.join(sorted(a['colors']))} / {', '.join(sorted(b['colors']))})")
+            cap = min(cap, 78)
+    elif a["colors"] or b["colors"]:
+        reasons.append(f"renk yalnızca birinde yazıyor ({', '.join(sorted(a['colors'] or b['colors']))})")
+        cap = min(cap, 88)
+    # aksesuar / yedek parça / takım
+    if a["acc"] != b["acc"]:
+        reasons.append(f"yalnızca birinde geçiyor: {', '.join(sorted(a['acc'] ^ b['acc'])[:3])} (biri aksesuar, yedek parça ya da takım olabilir)")
+        cap = min(cap, 75)
+    # ad: iki taraftaki eşleşmeyen kelimeler (marka kelimeleri ve renkler ayrıca değerlendirildi)
+    drop = set(ba.split()) | set(bb.split()) | {_stem(w) for w in (ba + " " + bb).split()}
+    la = [w for w in a["words"] if w not in drop] or a["words"]
+    lb = [w for w in b["words"] if w not in drop] or b["words"]
+    wa, wb = set(la), set(lb)
+
+    def unmatched(mine, lmine, fm, other, lother, fo):
+        bi = {x + y for x, y in zip(lother, lother[1:])}
+        out = set()
+        for w in mine:
+            if w in other or w in bi or w in fo["joined"]:
+                continue
+            if any(w in parts and j in other for j, parts in fm["joined"].items()):
+                continue                                 # t-shirt'ün parçası, karşıda "tshirt" var
+            if len(w) >= 5 and any(len(o) >= 5 and difflib.SequenceMatcher(None, w, o).ratio() >= 0.86 and w[:3] == o[:3] for o in other):
+                continue                                 # küçük yazım farkı (karamel / karamell)
+            out.add(w)
+        return out
+    ua = unmatched(wa, la, a, wb, lb, b)
+    ub = unmatched(wb, lb, b, wa, la, a)
+    colorw = set(_COLORS)
+    ua_c, ub_c = {w for w in ua if w not in _FILLER and w not in colorw}, {w for w in ub if w not in _FILLER and w not in colorw}
+    if measure_ok:                                       # ölçü zaten uyuşuyorsa "large/small" gibi boy kelimeleri fazlalıktır
+        ua_c -= {"larg", "large", "small", "medium", "big", "klein", "gross", "mittel"}
+        ub_c -= {"larg", "large", "small", "medium", "big", "klein", "gross", "mittel"}
+    disc = {_stem(w) for w in _DISC} | _DISC
+    o_ = {**a["orig"], **b["orig"]}
+    show = lambda ws, n=3: ", ".join(sorted(o_.get(w, w) for w in ws)[:n])
+    inter = len(wa & wb) + 0.0
+    overlap = (len(wa) - len(ua) + len(wb) - len(ub)) / max(1, len(wa) + len(wb))
+    if not wa or not wb:
+        name = 0
+    elif not ua_c and not ub_c:                          # aynı kelimeler (sıra, çoğul, dolgu kelimeleri dışında)
+        name = 97
+        generic = not brand_ok and not code_ok
+        if generic and not (measure_ok and min(len(wa), len(wb)) >= 3):
+            name = 85                                    # markasız, kodsuz, ölçüsüz genel ad: tek başına kanıt değil
+            reasons.append("marka, model kodu ya da ölçü ile doğrulanamadı (genel ad)")
+    elif ua_c and ub_c:                                  # iki tarafta da karşılığı olmayan kelime: çeşit/koku/model farkı
+        hard = (ua_c | ub_c) & disc or any(w.isdigit() for w in ua_c | ub_c)
+        name = min(72 if hard else 82, 40 + overlap * 50)
+        reasons.append(f"adlar farklı: {show(ua_c)} / {show(ub_c)}")
+    else:                                                # yalnızca bir tarafta fazladan kelime
+        extra = ua_c or ub_c
+        short = wb if ua_c else wa
+        if extra & disc:
+            name = 76
+            reasons.append(f"yalnızca birinde geçiyor: {show(extra & disc)} (farklı sürüm/boy/takım olabilir)")
+        elif code_ok:
+            name = 93                                    # model kodu iki tarafta aynı: fazladan kelimeler tanıtım metni
+        else:
+            name = 88 if (brand_ok and len(short) >= 2) else 84
+            reasons.append(f"yalnızca birinde geçen kelimeler: {show(extra, 4)} (çeşit, koku ya da sürüm olabilir; elle doğrula)")
+    score = name
+    if name >= 90:
+        score += min(2, sum(1 for x in agree if not x.startswith("marka")))
+    score = int(round(max(0, min(score, cap, 99))))
+    verdict = "same" if score >= 97 else "close" if score >= min_score else "possible" if score >= 80 else "different"
+    return {"score": score, "verdict": verdict, "reasons": reasons, "agree": agree}
+
+
+def _fmt(s):
+    return ", ".join(str(int(x)) if float(x) == int(x) else str(x) for x in sorted(s)[:3])
+
+
+def similarity(a, b, min_score=MIN_DEFAULT):
+    """a, b: {'title', 'brand', 'upc'} sözlükleri."""
+    return compare(features(a.get("title", ""), a.get("brand", ""), a.get("upc", "")), features(b.get("title", ""), b.get("brand", ""), b.get("upc", "")), min_score)
+
+
+def best(target, candidates, min_score=MIN_DEFAULT):
+    """Adaylar içinden hedefe en çok benzeyeni seçer. -> (aday ya da None, sonuç) ; sonuç['ok'] eşik geçildi mi"""
+    ft = features(target.get("title", ""), target.get("brand", ""), target.get("upc", ""))
+    top, top_r = None, None
+    for c in candidates:
+        r = compare(ft, features(c.get("title", ""), c.get("brand", ""), c.get("upc", "")), min_score)
+        if top_r is None or r["score"] > top_r["score"]:
+            top, top_r = c, r
+    if top_r is None:
+        return None, {"score": 0, "verdict": "different", "reasons": ["aday yok"], "agree": [], "ok": False}
+    top_r["ok"] = top_r["score"] >= min_score
+    return top, top_r

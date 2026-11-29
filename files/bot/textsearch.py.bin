@@ -1,0 +1,589 @@
+"""Ürün aramasında yazılan kelimeleri eşleştirmek: çoğul ekleri, tire/bitişik yazım, yazım yakınlığı.
+
+KURAL: arama seçili pazarın dilinde yapılır. ABD'de İngilizce, Almanya'da Almanca yazılır; bot çeviri yapmaz.
+Türkçe kelime ya da Türkçe harf yazılırsa bu fark edilir ve kullanıcıya pazarın dilindeki karşılığı ÖNERİLİR
+(aşağıdaki tablo yalnızca bu öneri için kullanılır), ama arama yazılan kelimeyle yapılır."""
+import difflib
+import re
+import unicodedata
+
+
+def low(t):
+    t = str(t or "").replace("İ", "i").replace("I", "i").replace("ı", "i").lower().replace("ß", "ss")
+    return "".join(ch for ch in unicodedata.normalize("NFKD", t) if not unicodedata.combining(ch))
+
+
+# Türkçe | İngilizce | Almanca  (virgülle birden çok karşılık)
+_TABLE = """
+mum | candle | kerze
+kopek | dog,puppy | hund,hunde,welpe
+kedi | cat,kitten | katze,katzen
+kus | bird | vogel
+balik | fish | fisch
+evcil | pet | haustier,heimtier
+mama | food,treat,kibble | futter,nahrung,snack
+oyuncak | toy | spielzeug,spiel
+tasma | collar,leash | halsband,leine
+yatak | bed | bett
+sise | bottle | flasche
+matara | bottle,flask | trinkflasche,flasche
+bardak | cup,glass,tumbler | becher,glas
+kupa | mug,cup | tasse,becher
+fincan | cup,mug | tasse
+tabak | plate,dish | teller
+kase | bowl | schale,schussel
+catal | fork | gabel
+kasik | spoon | loffel
+bicak | knife | messer
+tencere | pot | topf
+tava | pan,skillet | pfanne
+mutfak | kitchen | kuche
+banyo | bath,bathroom | bad,badezimmer
+havlu | towel | handtuch,tuch
+sabun | soap | seife
+sampuan | shampoo | shampoo
+krem | cream,lotion | creme,lotion
+losyon | lotion | lotion
+parfum | perfume,fragrance | parfum,duft
+koku | scent,fragrance | duft
+makyaj | makeup,cosmetic | make-up,kosmetik
+ruj | lipstick | lippenstift
+oje | nail polish,nail lacquer,gel polish | nagellack
+tirnak | nail | nagel
+sac | hair | haar
+tarak | comb | kamm
+firca | brush | burste,pinsel
+dis | tooth,dental | zahn
+cilt | skin | haut
+bakim | care | pflege
+temizlik | cleaning,cleaner | reinigung,reiniger
+deterjan | detergent | waschmittel
+sunger | sponge | schwamm
+bez | cloth,wipe | tuch
+cop | trash,garbage | mull
+poset | bag | beutel,tute
+canta | bag,tote | tasche
+cuzdan | wallet | geldborse,portemonnaie
+kemer | belt | gurtel
+sapka | hat,cap | mutze,hut,kappe
+eldiven | glove | handschuh
+corap | sock | socke
+ayakkabi | shoe | schuh
+terlik | slipper,sandal | hausschuh,sandale
+tisort | t-shirt,shirt | t-shirt,shirt
+gomlek | shirt | hemd
+pantolon | pant,trouser | hose
+elbise | dress | kleid
+ceket | jacket | jacke
+mont | jacket,parka | mantel,jacke,parka
+kazak | sweater | pullover
+atki | scarf | schal
+giyim | clothing,apparel | kleidung,bekleidung
+bebek | baby | baby
+cocuk | kid,child | kinder,kind
+biberon | baby bottle | babyflasche
+emzik | pacifier | schnuller
+bez bebek | doll | puppe
+oyun | game,play | spiel
+yapboz | puzzle | puzzle
+kitap | book | buch
+defter | notebook,journal | notizbuch,heft
+kalem | pen,pencil | stift,kugelschreiber
+kagit | paper | papier
+boya | paint,dye | farbe
+yapistirici | glue,adhesive | kleber
+bant | tape | klebeband,band
+makas | scissor | schere
+kirtasiye | stationery,office | schreibwaren,buro
+ofis | office | buro
+telefon | phone | handy,telefon,smartphone
+kilif | case,cover,sleeve | hulle,case
+sarj | charger,charging | ladegerat,lade
+kablo | cable,cord | kabel
+kulaklik | headphone,earbud,earphone,headset | kopfhorer
+hoparlor | speaker | lautsprecher
+bilgisayar | computer,laptop | computer,laptop
+klavye | keyboard | tastatur
+fare | mouse | maus
+pil | battery | batterie,akku
+lamba | lamp,light | lampe,leuchte
+ampul | bulb | gluhbirne,leuchtmittel
+isik | light | licht
+saat | watch,clock | uhr
+gozluk | glasses,sunglasses | brille
+taki | jewelry | schmuck
+kolye | necklace | kette,halskette
+kupe | earring | ohrring
+yuzuk | ring | ring
+bileklik | bracelet | armband
+anahtarlik | keychain | schlusselanhanger
+hediye | gift | geschenk
+susleme | decoration,decor | deko,dekoration
+dekor | decor,decoration | deko,dekoration
+cerceve | frame | rahmen
+ayna | mirror | spiegel
+vazo | vase | vase
+cicek | flower | blume
+bitki | plant | pflanze
+tohum | seed | samen
+bahce | garden | garten
+saksi | planter,pot | blumentopf,topf
+hali | rug,carpet | teppich
+perde | curtain | vorhang
+yastik | pillow,cushion | kissen
+battaniye | blanket,throw | decke
+carsaf | sheet,bedding | bettwasche,laken
+nevresim | bedding,duvet | bettwasche
+masa | table,desk | tisch
+sandalye | chair | stuhl
+raf | shelf | regal
+kutu | box | box,kiste,dose
+sepet | basket | korb
+saklama | storage,container | aufbewahrung
+kavanoz | jar | glas,dose
+termos | thermos,flask,tumbler | thermoskanne,thermo
+kahve | coffee | kaffee
+cay | tea | tee
+cikolata | chocolate | schokolade
+seker | candy,sugar | zucker,bonbon,sussigkeit
+sakiz | gum | kaugummi
+biskuvi | cookie,biscuit | keks
+cips | chip | chips
+atistirmalik | snack | snack
+baharat | spice,seasoning | gewurz
+sos | sauce | sosse,sauce
+bal | honey | honig
+yag | oil | ol
+zeytinyagi | olive oil | olivenol
+tuz | salt | salz
+icecek | drink,beverage | getrank
+su | water | wasser
+vitamin | vitamin | vitamin
+takviye | supplement | nahrungserganzung
+spor | sport,fitness | sport,fitness
+yoga | yoga | yoga
+mat | mat | matte
+top | ball | ball
+bisiklet | bike,bicycle | fahrrad
+kamp | camping,camp | camping
+cadir | tent | zelt
+olta | fishing | angel
+araba | car,auto | auto,kfz
+arac | car,vehicle,auto | auto,kfz,fahrzeug
+alet | tool | werkzeug
+tornavida | screwdriver | schraubendreher
+cekic | hammer | hammer
+vida | screw | schraube
+eldiven | glove | handschuh
+maske | mask | maske
+parti | party | party
+balon | balloon | ballon,luftballon
+dogum gunu | birthday | geburtstag
+yilbasi | christmas,holiday | weihnachten
+noel | christmas | weihnachten
+cadilar bayrami | halloween | halloween
+etiket | sticker,label | aufkleber,etikett
+ambalaj | packaging,packing | verpackung
+ahsap | wooden,wood | holz
+plastik | plastic | kunststoff,plastik
+cam | glass | glas
+metal | metal | metall
+celik | steel | stahl,edelstahl
+paslanmaz | stainless | edelstahl
+deri | leather | leder
+pamuk | cotton | baumwolle
+organik | organic | bio
+dogal | natural | natur
+buyuk | large,big | gross
+kucuk | small,mini | klein,mini
+siyah | black | schwarz
+beyaz | white | weiss
+kirmizi | red | rot
+mavi | blue | blau
+yesil | green | grun
+sari | yellow | gelb
+pembe | pink | rosa,pink
+mor | purple | lila
+kadin | women,woman,ladies | damen,frauen
+erkek | men,man | herren,manner
+set | set,kit | set
+paket | pack,bundle | packung,pack
+toptan | wholesale,bulk | grosshandel
+cizme | boots | stiefel
+bot | boots | stiefel
+sal | shawl,scarf | schal,tuch
+esarp | scarf | halstuch,schal
+pijama | pajamas | schlafanzug,pyjama
+bornoz | bathrobe | bademantel
+esofman | sweatpants,tracksuit | jogginghose,trainingsanzug
+tayt | leggings | leggings
+sutyen | bra | bh
+ic camasiri | underwear | unterwasche
+etek | skirt | rock
+yelek | vest | weste
+toka | hair clip,barrette | haarspange,haarklammer
+ortu | cover,tablecloth | decke,tischdecke
+masa ortusu | tablecloth | tischdecke
+takim | set | set
+bebek arabasi | stroller | kinderwagen
+mama sandalyesi | high chair | hochstuhl
+tiras bicagi | razor | rasierer
+gunes kremi | sunscreen | sonnencreme
+dus jeli | shower gel,body wash | duschgel
+sivi sabun | liquid soap,hand soap | flussigseife
+oyun hamuru | play dough,modeling clay | knete
+pelus ayi | teddy bear | teddybar
+servis | dinnerware,serving | geschirr
+yemek takimi | dinnerware | geschirr
+telefon kilifi | phone case | handyhulle
+avize | chandelier | kronleuchter
+salca | tomato paste | tomatenmark
+recel | jam | marmelade
+tahin | tahini | tahin
+deniz | sea,marine | meer
+kemik | bone | knochen
+mandal | clothespin,peg | wascheklammer
+dugme | button | knopf
+dantel | lace | spitze
+nakis | embroidery | stickerei
+pense | pliers | zange
+conta | gasket,seal | dichtung
+kordon | strap,band | armband,band
+saat kordonu | watch band,watch strap | uhrenarmband
+uyku tulumu | sleeping bag | schlafsack
+dambil | dumbbell | hantel
+kaykay | skateboard | skateboard
+fondoten | foundation | foundation
+allik | blush | rouge
+far | eyeshadow | lidschatten
+sac tokasi | hair clip | haarspange
+kus yemi | bird seed,bird food | vogelfutter
+futbol topu | soccer ball | fussball
+futbol | soccer,football | fussball
+yesil cay | green tea | gruner tee,gruntee
+kum | sand | sand
+fis | plug | stecker
+rende | grater | reibe
+minder | cushion | sitzkissen,kissen
+mikser | mixer | mixer
+firin | oven | backofen,ofen
+sofra | table,dining | tisch
+patik | booties | babyschuhe
+aksesuar | accessories,accessory | zubehor
+kapak | lid,cap | deckel
+pelus | plush,stuffed | plusch,kuscheltier
+kostum | costume | kostum
+sus | ornament,decoration | deko,anhanger
+sirt cantasi | backpack | rucksack
+cikartma | sticker,decal | sticker,aufkleber
+miknatis | magnet | magnet
+boncuk | bead | perle
+pecete | napkin | serviette
+tepsi | tray | tablett
+pipet | straw | strohhalm
+islak mendil | wipes | feuchttucher
+mendil | tissue,wipes | taschentuch,tucher
+dis macunu | toothpaste | zahnpasta,zahncreme
+dis fircasi | toothbrush | zahnburste
+bebek bezi | diaper | windel
+semsiye | umbrella | regenschirm,schirm
+bayrak | flag | flagge,fahne
+zincir | chain | kette
+kilit | lock | schloss
+ip | rope,string,cord | seil,schnur
+iplik | thread,yarn | garn
+kurdele | ribbon | schleife,geschenkband
+kumas | fabric | stoff
+kart | card | karte
+figur | figure,figurine | figur
+fener | flashlight,lantern | taschenlampe,laterne
+el feneri | flashlight | taschenlampe
+cakmak | lighter | feuerzeug
+aski | hanger,hook | kleiderbugel,haken
+kova | bucket | eimer
+kalip | mold,mould | backform,giessform
+tutsu | incense | raucherstabchen
+celenk | wreath | kranz
+tiras | razor,shaving | rasierer,rasier
+jilet | razor | rasierklinge,rasierer
+onluk | apron | schurze
+bardak altligi | coaster | untersetzer
+gunes gozlugu | sunglasses | sonnenbrille
+mayo | swimsuit,swimwear | badeanzug,bikini
+valiz | luggage,suitcase | koffer
+bavul | luggage,suitcase | koffer
+kedi kumu | cat litter | katzenstreu
+makarna | pasta,noodle | nudeln,pasta
+findik | hazelnut | haselnuss
+kuruyemis | nuts | nusse
+pirinc | rice | reis
+hayvan | animal | tier
+tutamak | handle,knob | griff
+kulp | handle,knob | griff
+su sisesi | water bottle | trinkflasche,wasserflasche
+mutfak havlusu | kitchen towel,tea towel,dish towel | geschirrtuch
+duvar saati | wall clock | wanduhr
+kol saati | wristwatch,watch | armbanduhr
+duvar | wall | wand
+peynir | cheese | kase
+ekmek | bread | brot
+sut | milk | milch
+meyve | fruit | frucht,obst
+oyun karti | playing cards | spielkarten
+resim | picture,painting | bild
+tablo | painting,canvas,wall art | bild,leinwand
+mumluk | candle holder,candlestick | kerzenhalter,kerzenstander
+kokulu mum | scented candle | duftkerze
+oda kokusu | air freshener,room spray,diffuser | raumduft,diffuser
+"""
+
+_SUFFIXES = ("larinin", "lerinin", "larin", "lerin", "lari", "leri", "lar", "ler", "nin", "nun", "sini", "sunu", "si", "su", "yi", "yu", "ni", "nu", "i", "u")
+_KEEP = {"top", "cam"}                                  # Türkçe karşılığı olsa da İngilizce anlamıyla da aranacaklar (tank top, webcam)
+_FILL = {"US": {"for", "and", "the", "with", "of", "icin", "ile", "adet", "tane"},
+         "DE": {"fur", "und", "mit", "der", "die", "das", "icin", "ile", "adet", "tane"}}
+
+
+def fold(t, market):
+    """Almanya: ä/ö/ü, ae/oe/ue olarak tutulur (Küche = Kueche, ama Kuchen DEĞİL; Müsli = Muesli). Diğer pazarlarda aksanlar atılır."""
+    if market == "DE":
+        t = str(t or "").replace("Ä", "ae").replace("Ö", "oe").replace("Ü", "ue").replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
+    return low(t)
+
+
+_UML = {low(w): w for w in """küche schüssel löffel bürste müll tüte geldbörse gürtel mütze büro hülle ladegerät kopfhörer glühbirne
+schlüsselanhänger bettwäsche süßigkeit gewürz soße öl olivenöl getränk nahrungsergänzung grün groß weiß männer großhandel zubehör plüsch
+kostüm anhänger feuchttücher tücher zahnbürste kleiderbügel gießform räucherstäbchen schürze nüsse käse kerzenständer parfüm unterwäsche
+flüssigseife teddybär handyhülle wäscheklammer fußball grüner grüntee türkis""".split()}
+
+
+def _build():
+    tr, en, de = {}, {}, {}
+    concepts = []
+    for line in _TABLE.strip().splitlines():
+        t, e, d = [[low(x).strip() for x in part.split(",") if x.strip()] for part in line.split("|")]
+        d = [fold(" ".join(_UML.get(w, w) for w in x.split()), "DE") for x in d]      # Almanca sütun: Küche -> kueche (aramayla aynı sadeleştirme)
+        idx = len(concepts)
+        concepts.append((t, e, d))
+        for w in t:
+            tr.setdefault(w, []).append(idx)
+        for w in e:
+            en.setdefault(w, []).append(idx)
+        for w in d:
+            de.setdefault(w, []).append(idx)
+    return concepts, tr, en, de
+
+
+_C, _TR, _EN, _DE = _build()
+_DISP = {fold(w, 'DE'): w for w in _UML.values()}
+
+
+def disp(a):
+    return " ".join(_DISP.get(w, w) for w in a.split())
+
+
+def _tr_stems(w):
+    """Türkçe ekleri atılmış adaylar (uzundan kısaya). En az 3 harf kalmalı: süsü -> süs olur, 'su' olmaz."""
+    out = []
+    for sfx in _SUFFIXES:
+        if w.endswith(sfx) and len(w) - len(sfx) >= (3 if len(sfx) > 1 else 4):
+            base = w[:-len(sfx)]
+            out.append(base)
+            if base[-1] in "gbd":                        # oyuncağı -> oyuncak, kitabı -> kitap, kağıdı -> kağıt
+                out.append(base[:-1] + {"g": "k", "b": "p", "d": "t"}[base[-1]])
+    return [w] + sorted(dict.fromkeys(out), key=len, reverse=True)
+
+
+def _de_stems(w):
+    """Almanca çoğul ekleri (yalnızca uzun kelimelerde; -er atılmaz: Becher, Messer kök değildir)."""
+    out = [w]
+    for sfx in ("en", "n", "s"):
+        if w.endswith(sfx) and len(w) - len(sfx) >= 5:
+            out.append(w[:-len(sfx)])
+    return list(dict.fromkeys(out))
+
+
+def _en_stems(w):
+    out = [w]
+    if len(w) > 4 and w.endswith("ies"):
+        out.append(w[:-3] + "y")
+    elif len(w) > 4 and w.endswith("ves"):
+        out += [w[:-3] + "f", w[:-3] + "fe"]             # knives -> knife, shelves -> shelf
+    elif len(w) > 4 and w.endswith(("ses", "xes", "zes", "ches", "shes")):
+        out.append(w[:-2])
+    elif len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "us", "is")):
+        out.append(w[:-1])
+    elif len(w) > 3 and w.endswith("y") and w[-2] not in "aeiou":
+        out.append(w[:-1] + "ies")                       # battery -> batteries
+    elif len(w) > 3 and w.endswith(("f", "fe")):
+        out.append((w[:-1] if w.endswith("f") else w[:-2]) + "ves")
+    return out
+
+
+TR_ONLY = "çğışı"                                        # yalnızca Türkçede olan harfler (ö, ü Almancada da var)
+
+
+_UNITS = {"ml", "l", "g", "kg", "oz", "cm", "mm", "m", "lb", "ct", "pk", "st"}
+
+
+def expand(query, market, vocab=None, force_other=False):
+    """Sorguyu kelime gruplarına açar; çeviri yapmaz. -> (gruplar, dil)
+    gruplar: [{'word': yazıldığı gibi, 'tok': sadeleştirilmiş, 'alts': [kelime + çoğul/tekil kökleri], 'plain': True}]
+    dil: {'words': [(türkçe yazılan, [pazarın dilinde karşılıklar])], 'other': [(diğer dilde yazılan, [karşılıklar])],
+          'chars': pazarın dilinde olmayan harf var mı, 'suggest': tamamı pazarın dilinde önerilen sorgu ya da None}
+    vocab: katalogdaki kelimeler {kelime: kaç üründe}; katalogda geçen kelime yabancı sayılmaz (set, top, sari, saat…).
+    force_other: sonuç çıkmadıysa, katalogda geçse bile diğer dildeki kelimeler için karşılık önerilir (Almanya'da "water bottle")."""
+    vocab = vocab or {}
+    fill = _FILL["DE" if market == "DE" else "US"]
+    raws = [t for t in re.split(r"[\s,;/]+", str(query or "")[:300].strip()) if low(t)]
+    raws = [t for t in raws if low(t) not in fill] or raws
+    merged = []
+    for t in raws:
+        prev = low(merged[-1]) if merged else ""
+        if merged and len(prev) == 1 and prev.isalpha():
+            merged[-1] = merged[-1] + "-" + t            # tek harf sonraki kelimeye bağlanır: "t shirt" -> "t-shirt"
+        elif merged and prev.replace(".", "").replace(",", "").isdigit() and low(t) in _UNITS:
+            merged[-1] = merged[-1] + " " + t            # sayı + birim tek kelime: "500 ml" = "500ml"
+        else:
+            merged.append(t)
+    raws = merged
+    toks = [fold(t, market) for t in raws]
+    ltoks = [low(t) for t in raws]                       # Türkçe sözlük aksansız tutulur (köpek -> kopek)
+    lang, other = (_DE, _EN) if market == "DE" else (_EN, _DE)
+    stems = _de_stems if market == "DE" else _en_stems
+    foreign_chars = TR_ONLY + ("" if market == "DE" else "öüäß")
+    in_cat = lambda w: vocab.get(w, 0) >= 1 or any(vocab.get(st, 0) >= 1 for st in stems(w))
+    groups = [{"word": r.lower(), "tok": w, "alts": stems(w), "plain": " " not in w} for r, w in zip(raws, toks)]
+    chars = any((ch in r.lower() or "İ" in r) and not in_cat(w) for r, w in zip(raws, toks) for ch in foreign_chars)
+    tr_words, oth_words, sugg, unknown, i = [], [], [], False, 0
+    mk_alts = lambda idxs: list(dict.fromkeys(x for ix in idxs for x in (_C[ix][2] if market == "DE" else _C[ix][1])))
+    while i < len(toks):                                 # yabancı dil tespiti (yalnızca uyarı ve öneri için; arama yazılanla yapılır)
+        hit = None
+        for n in (2, 1):
+            if i + n > len(toks):
+                continue
+            cands = [ltoks[i] + " " + st for st in _tr_stems(ltoks[i + 1])] if n == 2 else _tr_stems(ltoks[i])
+            for c in cands:
+                if c in _TR:
+                    hit = (n, _TR[c])
+                    break
+            if hit:
+                break
+        ws = toks[i:i + (hit[0] if hit else 1)]
+        native = lambda w: in_cat(w) or any(st in lang for st in stems(w))
+        common = lambda w: vocab.get(w, 0) >= 3 or any(st in lang for st in stems(w))   # Türkçe kelime için: katalogda 1-2 kez geçmesi yetmez (mum, saat)
+        if hit and any(ch in r.lower() for r in raws[i:i + hit[0]] for ch in "äßqwx"):
+            hit = None                                   # bu harfler Türkçede yok
+        if hit and (common(ws[0]) if hit[0] == 1 else all(common(w) for w in ws)):
+            hit = None                                   # pazarın dilinde de geçen kelime: Türkçe sayma
+        if hit:
+            alts = mk_alts(hit[1])
+            tr_words.append((" ".join(raws[i:i + hit[0]]).lower(), [disp(a) for a in alts[:3]]))
+            sugg.append(disp(alts[0]))
+            i += hit[0]
+            continue
+        w = toks[i]
+        oix = next((other[st] for st in (_en_stems(w) + _de_stems(w)) if st in other), None)
+        is_native = any(st in lang for st in stems(w))
+        if oix and not is_native and (force_other or market == "DE" or not in_cat(w)):   # Almanya'da İngilizce kelime, katalogda geçse de belirtilir
+            alts = mk_alts(oix)
+            oth_words.append((raws[i].lower(), [disp(a) for a in alts[:3]]))
+            sugg.append(disp(alts[0]))
+        else:
+            if not native(w):
+                unknown = True                           # ne pazarın dilinde ne sözlükte: öneri cümlesi kurulamaz
+            sugg.append((raws[i].lower(), disp(mk_alts(oix)[0]) if oix and not is_native and mk_alts(oix) else None))
+        i += 1
+    flagged = bool(tr_words or oth_words)             # bir kelime yabancıysa, karşılığı olan diğer kelimeler de pazarın diline çevrilerek önerilir
+    sugg = list(dict.fromkeys((x[1] if (flagged and x[1]) else x[0]) if isinstance(x, tuple) else x for x in sugg))
+    tr = {"words": tr_words, "other": oth_words, "chars": chars,
+          "suggest": " ".join(sugg) if (tr_words or oth_words) and not unknown else None}
+    return groups, tr
+
+
+def split_compound(tok):
+    """Almanca birleşik kelimeyi sözlükteki iki kelimeye ayırır: hundeleine -> hund + leine. Bulamazsa None."""
+    for k in range(3, len(tok) - 2):
+        a, b = tok[:k], tok[k:]
+        for a2 in (a, a[:-1] if a[-1:] in "ens" else a, a[:-2] if a.endswith("en") else a):
+            if len(a2) >= 3 and a2 in _DE and any(st in _DE for st in _de_stems(b)):
+                return a2, b
+    return None
+
+
+_DE_NOT_AFTER = {"ring": "p", "lade": "o", "leine": "k"}                # Spring-, Schokolade, kleine
+_DE_SPECIAL = {"reis": r"(?<![a-z0-9])reis(?!e)|(?<![p])reis(?![a-z0-9])"}  # Reis; Preis, Reise, reisenthel değil
+
+
+def _pattern(a, market):
+    body = r"[\s-]*".join(re.escape(x) for x in re.split(r"[\s-]+", a) if x)
+    if not body:
+        return None
+    if market == "DE":
+        if a in _DE_SPECIAL:
+            return _DE_SPECIAL[a]
+        if len(a) <= 3:                                  # kısa kelime yalnızca tek başına: öl, eis (control, Preis değil)
+            return r"(?<![a-z0-9])" + body + r"(?![a-z0-9])"
+        nb = "(?<!%s)" % _DE_NOT_AFTER[a] if a in _DE_NOT_AFTER else ""
+        end = r"%s%s(?:%s)?(?![a-z0-9])" % (nb, body, "e|en|n" if a.endswith("s") else "e|en|n|s")     # Glas -> Glases değil "Glass" de değil                                  # tek başına ya da birleşik kelimenin sonu (Kochtopf)
+        if len(a) < 5:
+            return end                                   # 4 harfli kelime birleşik kelimenin başı sayılmaz (Glas -> Glass olmasın)
+        return r"(?:(?<![a-z0-9])%s(?:(?:e|en|n|s)?(?![a-z0-9])|[a-z]{3,})|%s)" % (body, end)  # başı: ardından gerçek bir kelime gelmeli (Pfanne -> Pfannenwender; Pfanner değil)
+    if len(a) <= 4 and a.isalpha():                      # kısa kelime tam kelime olmalı: car -> cars, ama card/carpet değil
+        return r"(?<![a-z0-9])" + body + r"(?:e?s)?(?![a-z0-9])"
+    return r"(?<![a-z0-9])" + body                       # uzun kelime: kelime başı (candle -> candles, candleholder)
+
+
+def compile_groups(groups, market):
+    """Her grup için tek düzenli ifade (None: aranacak karşılık yok)."""
+    out = []
+    for g in groups:
+        parts = [x for x in (_pattern(a, market) for a in g["alts"]) if x]
+        out.append(re.compile("|".join(parts)) if parts else None)
+    return out
+
+
+def pair_patterns(groups, market):
+    """Yan yana yazılan iki düz kelime bitişik de geçebilir: tooth brush -> toothbrush. -> {i: regex} (i ve i+1. grubu birlikte karşılar)"""
+    out = {}
+    for i in range(len(groups) - 1):
+        a, b = groups[i], groups[i + 1]
+        if a.get("plain") and b.get("plain") and len(a["tok"]) >= 3 and len(b["tok"]) >= 3:
+            out[i] = re.compile((r"(?<![a-z0-9])" + re.escape(a["tok"]) + r"(?:e|es|en|n|s)?" + re.escape(b["tok"])) if market == "DE"
+                                else (r"(?<![a-z0-9])" + re.escape(a["tok"] + b["tok"])))      # hund spielzeug -> Hundespielzeug
+    return out
+
+
+def hay(title, brand, market="US"):
+    h = fold(f"{title} {brand}", market)
+    return h + " " + h.replace("-", "")                  # t-shirt, yazılan "tshirt" ile de bulunsun
+
+
+def suggest(word, vocab):
+    """Katalogda hiç geçmeyen kelime için en yakın katalog kelimesi (yazım hatası). vocab: {kelime: kaç üründe geçtiği}.
+    Sıkı tutulur: Türkçe bir kelimeyi alakasız bir İngilizce kelimeye çevirmektense hiç düzeltmemek iyidir."""
+    if len(word) < 5 or word in vocab or not word.isalpha():
+        return None
+    pool = [v for v in vocab if vocab[v] >= 3 and v[0] == word[0] and -1 <= len(v) - len(word) <= 2]
+    m = difflib.get_close_matches(word, pool, n=6, cutoff=0.8)
+    return max(m, key=lambda v: (difflib.SequenceMatcher(None, word, v).ratio(), vocab[v])) if m else None
+
+
+def score(h, groups, market="US"):
+    """İlgi puanı (grup başına): karşılık tam kelime ise 2, parça ise 1; yazılan kelimenin kendisi ve listede öndeki
+    karşılıklar (pazarın kendi dili) biraz daha yüksek sayılır."""
+    sc = 0.0
+    for g in groups:
+        best = 0.0
+        for k, a in enumerate(g["alts"]):
+            pen = 0.1 * min(k, 5)
+            body = r"[\s-]*".join(re.escape(x) for x in re.split(r"[\s-]+", a) if x)
+            if body and re.search(r"(?<![a-z0-9])" + body + r"(?:e?s|n|en)?(?![a-z0-9])", h):
+                best = max(best, 2 - pen)
+                break
+            if a in h:
+                best = max(best, 1 - pen)
+        sc += best
+    for a, b in zip(groups, groups[1:]):                 # yan yana yazılan iki kelime bitişik ya da art arda geçiyorsa öne al (tooth brush -> toothbrush)
+        if a.get("tok") and b.get("tok") and re.search(r"(?<![a-z0-9])" + re.escape(a["tok"]) + r"[\s-]?" + re.escape(b["tok"]), h):
+            sc += 1
+    return sc

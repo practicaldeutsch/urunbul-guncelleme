@@ -1,0 +1,43 @@
+"""SQLite: fiyat geçmişi + 'zaten bildirildi' takibi."""
+import sqlite3
+import time
+
+
+class DB:
+    def __init__(self, path="output/bot.db"):
+        self.c = sqlite3.connect(path, timeout=30)             # başka bir işlem yazarken hemen "database is locked" verme
+        self.c.execute("""CREATE TABLE IF NOT EXISTS seen(
+            source TEXT, sku TEXT, asin TEXT, cost REAL, price REAL,
+            profit REAL, verdict TEXT, ts REAL, PRIMARY KEY(source, sku))""")
+        self.c.execute("""CREATE TABLE IF NOT EXISTS history(
+            source TEXT, sku TEXT, asin TEXT, cost REAL, price REAL,
+            profit REAL, ts REAL)""")
+        self.c.commit()
+
+    def is_new_or_changed(self, deal) -> bool:
+        """Yeni fırsat ya da maliyet/fiyat/kâr %5'ten fazla değiştiyse True."""
+        l = deal.listing
+        row = self.c.execute("SELECT cost, price, profit, verdict FROM seen WHERE source=? AND sku=?",
+                             (deal.item.source, deal.item.sku)).fetchone()
+        price = l.buybox_price if l else None
+        if not row:
+            return True
+        cost0, price0, profit0, verdict0 = row
+        if verdict0 != deal.verdict:
+            return True
+
+        def moved(a, b):
+            if a in (None, 0) or b is None:
+                return a != b
+            return abs(a - b) / abs(a) > 0.05
+        return moved(cost0, deal.item.cost) or moved(price0, price) or moved(profit0, deal.net_profit)
+
+    def record(self, deal):
+        l = deal.listing
+        now = time.time()
+        args = (deal.item.source, deal.item.sku, l.asin if l else "", deal.item.cost,
+                l.buybox_price if l else None, deal.net_profit)
+        self.c.execute("INSERT INTO history VALUES(?,?,?,?,?,?,?)", (*args, now))
+        self.c.execute("INSERT OR REPLACE INTO seen VALUES(?,?,?,?,?,?,?,?)",
+                       (*args, deal.verdict, now))
+        self.c.commit()

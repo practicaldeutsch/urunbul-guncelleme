@@ -1,0 +1,162 @@
+"""ListingAgent: onaylanan fırsatlardan satış taslağı üretir ve Amazon'a yüklenecek dosyayı hazırlar.
+
+Bot hiçbir şeyi Amazon'da kendiliğinden yayınlamaz. Taslak + dosya üretir; yüklemeyi sen Seller Central'dan yaparsın.
+Mevcut bir ASIN'e teklif ekleme (wholesale yeniden satış) en yaygın yoldur: yeni ürün sayfası açmak gerekmez.
+"""
+import csv
+import io
+import json
+import os
+import re
+
+from .. import marketplaces
+
+OUT = "output"
+DRAFTS = os.path.join(OUT, "listing_drafts.json")
+BASE = os.path.dirname(os.path.dirname(__file__))
+
+# Pazar bazlı satış öncesi kontrol listesi. Kaynaklar KILAVUZ.md'de.
+CHECKLIST = {
+    "ALL": [
+        "Tedarikçiden resmi fatura iste (marka onayı ve hesap doğrulaması için istenebilir; yetkili distribütör faturası gerekebilir).",
+        "Ürünün kategorisi/markası için satış onayı gerekiyor mu Seller Central'da kontrol et.",
+        "Ürün sayfasındaki paket adedi tedarikçiyle aynı mı (PACK_CHECK uyarısı)?",
+        "Pil, sıvı, aerosol, kimyasal, mıknatıs içeren ürünler tehlikeli madde incelemesi gerektirebilir.",
+        "Başka markanın ürününü yeniden satarken GTIN muafiyeti geçerli değildir; üreticinin UPC/EAN'ı kullanılır.",
+    ],
+    "US": ["Ürünün yeni (item-condition = Yeni) olduğundan emin ol."],
+    "EU": [
+        "AB satışında vergi kaydı gerekir. Malı Almanya'da (FBA) tutacaksan Alman KDV numarası şarttır; vergi danışmanına teyit ettir.",
+        "ABD'den ithalatta EORI numarası, HS kodu, gümrük vergisi ve ithalat KDV'sini hesaba kat (Hesaplar > Pazar yeri maliyetleri).",
+        "AB sorumlu kişi (GPSR): ürün ve ambalajda sorumlu kişinin adı ve adresi olmalı; uyarılar alıcının dilinde olmalı.",
+        "CE işareti gereken ürünlerde (oyuncak, elektronik vb.) uygunluk belgesi hazır olsun; eksikse ilan kaldırılabilir.",
+        "Elektrikli/elektronik ürün ve pil için ilgili ülkede geri dönüşüm kaydı gerekebilir.",
+        "AB'de satılan ürünlerde EAN gerekir; ABD UPC'sinin kabul edilip edilmediği doğrulanamadı, ASIN eşleşmesini kontrol et.",
+    ],
+}
+_SPECIAL_REGIONS = {"DE": ["Almanya: ambalaj için LUCID kayıt numarası (EPR) ve dual sistem katılımı gerekir; yoksa ilanlar kapatılabilir.",
+                           "Almanya: elektrikli ürünlerde stiftung ear (WEEE) kaydı gerekir."]}
+
+
+def checklist(market):
+    m = marketplaces.get(market)
+    return CHECKLIST["ALL"] + CHECKLIST.get(m["code"], []) + (CHECKLIST["EU"] if m["region"] == "EU" else []) \
+        + _SPECIAL_REGIONS.get(m["code"], [])
+
+
+def _supplier_info():
+    try:
+        with open(os.path.join(BASE, "data", "suppliers_review.json"), encoding="utf-8") as f:
+            rev = {r["id"]: r for r in json.load(f)}
+        with open(os.path.join(BASE, "data", "suppliers_il.json"), encoding="utf-8") as f:
+            return {x["name"].strip().lower()[:60]: rev.get(x["id"], {}) for x in json.load(f)}
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+def row_key(r):
+    return f"{r.get('market', 'US')}|{r.get('source', '')}|{r.get('sku', '')}"
+
+
+def _sku(cfg, r):
+    pre = re.sub(r"[^A-Za-z0-9]", "", str(cfg.get("listing", {}).get("seller_prefix", "BOT")))[:6] or "BOT"
+    src = re.sub(r"[^A-Za-z0-9]", "", str(r.get("source", "")))[:8]
+    sku = re.sub(r"[^A-Za-z0-9._-]", "", str(r.get("sku", "")))[:16]
+    return f"{pre}-{src}-{sku}".strip("-")[:40]
+
+
+def build(cfg, rows, keys=None):
+    """Fırsat satırlarından (BUY/MAYBE + ASIN'i olan) satış taslağı üretir."""
+    L = cfg.get("listing", {})
+    mk = marketplaces.get(cfg)
+    fx = marketplaces.fx(cfg)
+    min_profit = cfg["profit"]["min_profit"] * fx
+    sup = _supplier_info()
+    out = []
+    for r in rows:
+        if keys is not None and row_key(r) not in keys:
+            continue
+        if r.get("verdict") not in ("BUY", "MAYBE") or not r.get("asin"):
+            continue
+        warn = []
+        flags = str(r.get("flags", ""))
+        for f, msg in (("RESTRICTED", "Satış izni gerekiyor (onay al)."), ("AMAZON_ON_LISTING", "Amazon kendisi satıyor, Buy Box'ı almak zor."),
+                       ("PACK_CHECK", "Paket adedi tedarikçi ile Amazon'da farklı olabilir, kontrol et."),
+                       ("BENCHMARK_ONLY", "Sadece kıyas verisi; tam eşleşme yok, satmadan önce ürünü doğrula."),
+                       ("FEE_ESTIMATED", "Amazon ücreti tahmini; Seller Central'da gerçek ücreti gör.")):
+            if f in flags:
+                warn.append(msg)
+        s = sup.get(str(r.get("source", "")).strip().lower()[:60], {})
+        if s.get("brand_gating_risk"):
+            warn.append("Tedarikçi marka sahibi olabilir; Amazon marka onayı ve fatura gerekebilir.")
+        if r.get("demo"):
+            warn.append("DEMO verisi: ASIN ve fiyatlar gerçek değil, dosyayı Amazon'a yükleme.")
+        bb = float(r.get("amazon_price") or 0)
+        landed, fees = float(r.get("landed_cost") or 0), float(r.get("fees") or 0)
+        floor = round((min_profit + fees + landed) * (1 + mk["vat"]), 2)
+        price = bb * (1 - float(L.get("undercut_pct", 0))) if L.get("price_strategy") == "undercut" else bb
+        price = round(max(price, floor) if L.get("min_margin_floor", True) else price, 2)
+        if floor > bb:
+            warn.append(f"Buy Box fiyatında kâr hedefi tutmuyor (en düşük kârlı fiyat {floor}).")
+        out.append({
+            "key": row_key(r), "market": mk["code"], "currency": mk["currency"], "sku": _sku(cfg, r), "asin": r["asin"],
+            "title": r.get("title", ""), "source": r.get("source", ""), "source_url": r.get("source_url", ""),
+            "buybox": bb, "price": price, "min_price": floor, "quantity": int(L.get("default_qty", 5)),
+            "condition": "new", "cost_usd": r.get("cost"), "net_profit": r.get("net_profit"), "roi_pct": r.get("roi_pct"),
+            "verdict": r["verdict"], "warnings": warn, "status": "draft"})
+    return out
+
+
+def load():
+    try:
+        with open(DRAFTS, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def save(drafts):
+    from ..config import atomic_write
+    atomic_write(DRAFTS, json.dumps(drafts, ensure_ascii=False, indent=1))
+
+
+def _cell(v):
+    v = str(v if v is not None else "")
+    return "'" + v if v[:1] in ("=", "+", "-", "@") else v
+
+
+def inventory_loader(drafts, market):
+    """Durumu "Hazır" olan taslaklardan, mevcut ASIN'e teklif ekleme dosyası (sekmeyle ayrılmış metin). Sütun adları Seller Central 'Fiyat ve Stok' / Inventory Loader düzenidir."""
+    mk = marketplaces.get(market)
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter="\t", lineterminator="\r\n")
+    w.writerow(["sku", "product-id", "product-id-type", "price", "item-condition", "quantity", "add-delete"])
+    for d in drafts:
+        if d.get("market") != mk["code"] or d.get("status") != "ready":
+            continue
+        price = f"{float(d['price']):.2f}"          # Amazon ondalık ayırıcı olarak nokta bekler; hesap yerel ayarına göre değişebilir, bkz. kılavuz
+        w.writerow([_cell(d["sku"]), d["asin"], 1, price, 11, int(d["quantity"]), "a"])
+    return buf.getvalue()
+
+
+def json_listings_feed(drafts, market, seller_id):
+    """JSON_LISTINGS_FEED (Amazon'un güncel yolu): mevcut ASIN'e yalnızca teklif ekler (LISTING_OFFER_ONLY).
+    DOĞRULANMADI: alan adları/değerler dokümandan derlendi; önce 1 ürünle dene, Amazon'un işlem raporunu oku."""
+    mk = marketplaces.get(market)
+    msgs = []
+    for d in drafts:
+        if d.get("market") != mk["code"] or d.get("status") != "ready":
+            continue
+        mid = mk["marketplace_id"]
+        msgs.append({
+            "messageId": len(msgs) + 1, "sku": d["sku"], "operationType": "UPDATE", "productType": "PRODUCT",
+            "requirements": "LISTING_OFFER_ONLY",
+            "attributes": {
+                "condition_type": [{"value": "new_new", "marketplace_id": mid}],
+                "merchant_suggested_asin": [{"value": d["asin"], "marketplace_id": mid}],
+                "purchasable_offer": [{"marketplace_id": mid, "currency": mk["currency"],
+                                       "our_price": [{"schedule": [{"value_with_tax": round(float(d["price"]), 2)}]}]}],
+                "fulfillment_availability": [{"fulfillment_channel_code": "DEFAULT", "quantity": int(d["quantity"])}]}})
+    return json.dumps({"header": {"sellerId": seller_id or "SATICI_ID_GIR", "version": "2.0", "issueLocale": "en_US"},
+                       "messages": msgs}, ensure_ascii=False, indent=1)

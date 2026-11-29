@@ -1,0 +1,1084 @@
+"""Tedarik bölümleri: Çin'den (teklif -> iniş maliyeti) ve Avrupa'dan (EAN'lı fiyat listesi) ürün seçimi.
+
+Botun işi burada adayları hesaplayıp sıralamaktır; hangi ürünün alınacağına kullanıcı karar verir ("Seçtim").
+Bütün tutarlar seçili pazarın para birimindedir (DE: EUR, US: USD); tekliflerdeki başka para birimleri kurla çevrilir.
+Amazon ücretleri bot/data/amazon_fees.json dosyasından okunur; dosya yoksa ya da bir değer boşsa yaklaşık yerleşik değerler kullanılır."""
+import contextlib
+import csv
+import io
+import json
+import os
+import re
+import sqlite3
+import threading
+import time
+import zipfile
+from xml.etree import ElementTree as ET
+
+PATH = os.path.join("output", "sourcing.db")
+HERE = os.path.dirname(os.path.abspath(__file__))
+_L = threading.RLock()
+MODES = ("cn", "eu")
+
+# ---------------------------------------------------------------- ayarlar
+DEFAULTS = {
+    "DE": {"fx": {"USD": 0.90, "CNY": 0.125, "EUR": 1.0, "GBP": 1.17}, "agent_pct": 0.05, "sea_per_cbm": 110.0, "sea_fixed": 250.0, "air_per_kg": 6.0,
+           "duty_pct": 0.065, "prep_unit": 0.30, "eu_ship_unit": 0.30, "ads_pct": 0.10, "return_pct": 0.03, "target_roi": 0.30, "no_cee": True, "peak": False},
+    "US": {"fx": {"USD": 1.0, "CNY": 0.14, "EUR": 1.11, "GBP": 1.30}, "agent_pct": 0.05, "sea_per_cbm": 90.0, "sea_fixed": 350.0, "air_per_kg": 6.0,
+           "duty_pct": 0.40, "prep_unit": 0.30, "eu_ship_unit": 0.30, "ads_pct": 0.10, "return_pct": 0.03, "target_roi": 0.30, "no_cee": False, "peak": False},
+}
+_NUMKEYS = ("agent_pct", "sea_per_cbm", "sea_fixed", "air_per_kg", "duty_pct", "prep_unit", "eu_ship_unit", "ads_pct", "return_pct", "target_roi")
+
+# Dosya yokken kullanılan yaklaşık ücretler (Kasım 2026 araştırmasındaki doğrulanmış küçük paket değerleri + kaba üst basamaklar).
+_FALLBACK = {
+    "DE": {"currency": "EUR", "vat": 0.19, "referral": {"default": {"pct": 0.15, "min": 0.30}, "categories": {
+        "Home": {"tiers": [{"up_to": 20, "pct": 0.08}, {"up_to": None, "pct": 0.15}], "min": 0.30, "tier_mode": "whole"},
+        "Kitchen": {"tiers": [{"up_to": None, "pct": 0.15}], "min": 0.30, "tier_mode": "whole"},
+        "Beauty, Health, Baby": {"tiers": [{"up_to": 10, "pct": 0.08}, {"up_to": None, "pct": 0.15}], "min": 0.30, "tier_mode": "whole"},
+        "Grocery, Pet": {"tiers": [{"up_to": 10, "pct": 0.05}, {"up_to": None, "pct": 0.15}], "min": 0.30, "tier_mode": "whole"}}},
+        "fba": {"surcharge_pct": 0.02, "no_cee_fee": 0.26, "low_price": {"threshold": 20, "threshold_special": 12, "special_categories": ["Kitchen", "Beauty, Health, Baby", "Grocery, Pet"]},
+                "tiers": [{"name": "Small parcel", "max_cm": [35, 25, 12], "max_g": 400, "bands": [{"up_to_g": 150, "fee": 3.25, "fee_low_price": 3.04, "fee_peak": 3.60}, {"up_to_g": 400, "fee": 3.39, "fee_low_price": 3.25, "fee_peak": 3.60}]},
+                          {"name": "Standard parcel", "max_cm": [45, 34, 26], "max_g": 12000, "bands": [{"up_to_g": 900, "fee": 4.20, "fee_low_price": None, "fee_peak": None}, {"up_to_g": 2000, "fee": 5.60, "fee_low_price": None, "fee_peak": None},
+                                                                                                         {"up_to_g": 5000, "fee": 6.90, "fee_low_price": None, "fee_peak": None}, {"up_to_g": 12000, "fee": 8.90, "fee_low_price": None, "fee_peak": None}]}]},
+        "approx": True},
+    "US": {"currency": "USD", "vat": 0.0, "referral": {"default": {"pct": 0.15, "min": 0.30}, "categories": {}},
+           "fba": {"surcharge_pct": 0.035, "no_cee_fee": 0, "low_price": {"threshold": 10, "threshold_special": 10, "special_categories": []},
+                   "tiers": [{"name": "Small standard", "max_cm": [38, 30, 1.9], "max_g": 454, "bands": [{"up_to_g": 227, "fee": 3.54, "fee_low_price": 2.66, "fee_peak": None}, {"up_to_g": 454, "fee": 3.90, "fee_low_price": 3.10, "fee_peak": None}]},
+                             {"name": "Large standard", "max_cm": [45, 35, 20], "max_g": 9072, "bands": [{"up_to_g": 454, "fee": 4.60, "fee_low_price": 3.80, "fee_peak": None}, {"up_to_g": 907, "fee": 5.60, "fee_low_price": 4.80, "fee_peak": None},
+                                                                                                        {"up_to_g": 1361, "fee": 6.30, "fee_low_price": 5.50, "fee_peak": None}, {"up_to_g": 9072, "fee": 8.50, "fee_low_price": None, "fee_peak": None}]}]},
+           "approx": True},
+}
+_FEES = {"at": 0, "data": None, "mtime": None}
+_VIEW = {}
+
+
+def fees():
+    """Ücret tablosu: dosya varsa ve okunabiliyorsa o, yoksa yerleşik yaklaşık değerler."""
+    if _FEES["data"] is not None and time.time() - _FEES["at"] < 5:
+        return _FEES["data"]
+    _FEES["at"] = time.time()
+    path = os.path.join(HERE, "data", "amazon_fees.json")
+    try:
+        mt = os.stat(path).st_mtime
+    except OSError:
+        mt = None
+    if _FEES["data"] is not None and _FEES["mtime"] == mt:
+        return _FEES["data"]
+    data = None
+    if mt:
+        try:
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+            if all(isinstance(d.get(m), dict) and (d[m].get("fba") or {}).get("tiers") for m in ("DE", "US")):
+                data = d
+        except (OSError, ValueError):
+            data = None
+    if data is None:
+        data = dict(_FALLBACK, updated="yerleşik yaklaşık değerler", sources=[])
+    _FEES.update(data=data, mtime=mt)
+    return data
+
+
+FEES_PATH = os.path.join(HERE, "data", "amazon_fees.json")
+
+
+def validate_fees(d):
+    """Yüklenen ücret tablosunu denetler; kurulmadan önce yapısı ve değer aralıkları doğrulanır. Hata varsa ValueError."""
+    if not isinstance(d, dict):
+        raise ValueError("Dosya bir ücret tablosu değil.")
+    for m in ("DE", "US"):
+        F = d.get(m)
+        if not isinstance(F, dict):
+            raise ValueError(f"{m} bölümü eksik.")
+        r, fb = F.get("referral"), F.get("fba")
+        if not isinstance(r, dict) or not isinstance(fb, dict):
+            raise ValueError(f"{m}: komisyon ya da FBA bölümü eksik.")
+        if not 0 <= _f(F.get("vat"), -1) < 0.5:
+            raise ValueError(f"{m}: KDV oranı geçersiz.")
+        if not 0 < _f((r.get("default") or {}).get("pct"), -1) < 0.6:
+            raise ValueError(f"{m}: varsayılan komisyon oranı geçersiz.")
+        cats = r.get("categories")
+        if not isinstance(cats, dict) or len(cats) > 200:
+            raise ValueError(f"{m}: kategori listesi geçersiz.")
+        for name, c in cats.items():
+            if not isinstance(c, dict) or not isinstance(c.get("tiers"), list) or not c["tiers"]:
+                raise ValueError(f"{m}: '{str(name)[:40]}' kategorisinin oranları eksik.")
+            for t in c["tiers"]:
+                if not isinstance(t, dict) or not 0 < _f(t.get("pct"), -1) < 0.6 or (t.get("up_to") is not None and not 0 < _f(t.get("up_to"), -1) < 100000):
+                    raise ValueError(f"{m}: '{str(name)[:40]}' kategorisinde geçersiz oran.")
+            if c.get("tier_mode") not in (None, "whole", "marginal"):
+                raise ValueError(f"{m}: '{str(name)[:40]}' kategorisinde geçersiz basamak türü.")
+        tiers = fb.get("tiers")
+        if not isinstance(tiers, list) or not tiers:
+            raise ValueError(f"{m}: FBA basamakları eksik.")
+        for t in tiers:
+            if not isinstance(t, dict) or not isinstance(t.get("bands"), list) or not t["bands"]:
+                raise ValueError(f"{m}: FBA basamağı eksik.")
+            for b in t["bands"]:
+                if not isinstance(b, dict) or not 0 < _f(b.get("up_to_g"), -1) < 100000 or not 0 < _f(b.get("fee"), -1) < 300:
+                    raise ValueError(f"{m}: '{str(t.get('name'))[:40]}' basamağında geçersiz ücret.")
+        if not 0 <= _f(fb.get("surcharge_pct"), 0) < 0.5:
+            raise ValueError(f"{m}: ek ücret oranı geçersiz.")
+    return True
+
+
+def install_fees(raw):
+    """Yeni ücret tablosunu kurar: doğrular, eskisini output/amazon_fees.yedek.json olarak saklar. -> yeni tablonun özeti"""
+    if len(raw) > 600_000:
+        raise ValueError("Dosya çok büyük; bu bir ücret tablosu olamaz.")
+    try:
+        d = json.loads(raw.decode("utf-8-sig"))
+    except (ValueError, UnicodeDecodeError, RecursionError):
+        raise ValueError("Dosya okunamadı: geçerli bir amazon_fees.json dosyası seç.")
+    validate_fees(d)
+    with _L:
+        try:
+            with open(FEES_PATH, "rb") as f:
+                old = f.read()
+            os.makedirs("output", exist_ok=True)
+            with open(os.path.join("output", "amazon_fees.yedek.json"), "wb") as f:
+                f.write(old)
+        except OSError:
+            pass
+        from .config import atomic_write
+        atomic_write(FEES_PATH, json.dumps(d, ensure_ascii=False, indent=1))
+        _FEES.update(data=None, at=0, mtime=None)
+        _VIEW.clear()
+    return fees_info()
+
+
+def peak_now(market, today=None):
+    """Ücret tablosundaki yoğun sezon aralığı (ör. 15 Ekim - 14 Ocak) bugünü kapsıyor mu."""
+    blk = fees().get(market) or {}
+    pk = blk.get("peak") or (blk.get("fba") or {}).get("peak") or {}
+    a, b = str(pk.get("from") or ""), str(pk.get("to") or "")
+    if not (re.fullmatch(r"\d\d-\d\d", a) and re.fullmatch(r"\d\d-\d\d", b)):
+        return False
+    t = time.strftime("%m-%d", time.localtime()) if today is None else today
+    return a <= t <= b if a <= b else (t >= a or t <= b)
+
+
+def fees_info():
+    """Ayarlar ekranı için: tablonun tarihi, yaşı, kaynakları ve duyurulmuş sonraki değişiklik."""
+    _FEES.update(at=0)
+    d = fees()
+    builtin = not os.path.exists(FEES_PATH) or d.get("updated") == "yerleşik yaklaşık değerler"
+    age = None
+    try:
+        age = max(0, int((time.time() - time.mktime(time.strptime(str(d.get("updated"))[:10], "%Y-%m-%d"))) // 86400))
+    except (ValueError, OverflowError):
+        pass
+    nxt = {}
+    for m in ("DE", "US"):
+        fb = (d.get(m) or {}).get("fba") or {}
+        nxt[m] = {"valid_from": str(fb.get("valid_from") or "")[:40], "next_change": str(fb.get("next_change") or "")[:160]}
+    return {"updated": str(d.get("updated") or "")[:40], "age_days": age, "builtin": builtin, "markets": nxt,
+            "sources": [{"what": str(x.get("what") or "")[:120], "url": str(x.get("url") or "")[:300], "official": bool(x.get("official"))}
+                        for x in (d.get("sources") or [])[:30] if isinstance(x, dict) and re.match(r"^https://", str(x.get("url") or ""))]}
+
+
+def categories(market):
+    f = fees().get(market) or _FALLBACK[market]
+    return sorted((f.get("referral") or {}).get("categories") or {})
+
+
+def _f(v, default=0.0):
+    try:
+        x = float(v)
+        return x if x == x and abs(x) < 1e12 else default
+    except (TypeError, ValueError):
+        return default
+
+
+def referral(market, category, price):
+    r = (fees().get(market) or _FALLBACK[market]).get("referral") or {}
+    c = (r.get("categories") or {}).get(category or "")
+    d = r.get("default") or {"pct": 0.15, "min": 0.30}
+    if not c or not c.get("tiers"):
+        return max(price * _f(d.get("pct"), 0.15), _f(d.get("min"), 0.30) if price > 0 else 0)
+    mn = 0.0 if "min" in c and c["min"] is None else _f(c.get("min"), _f(d.get("min"), 0.30))
+    tiers = c["tiers"]
+    if c.get("tier_mode") == "marginal":
+        fee, lo = 0.0, 0.0
+        for t in tiers:
+            hi = _f(t.get("up_to"), 0) if t.get("up_to") is not None else None
+            part = (min(price, hi) if hi is not None else price) - lo
+            if part > 0:
+                fee += part * _f(t.get("pct"), 0.15)
+            if hi is None or price <= hi:
+                break
+            lo = hi
+        return max(fee, mn if price > 0 else 0)
+    for t in tiers:
+        if t.get("up_to") is None or price <= _f(t.get("up_to")):
+            return max(price * _f(t.get("pct"), 0.15), mn if price > 0 else 0)
+    return max(price * _f(tiers[-1].get("pct"), 0.15), mn if price > 0 else 0)
+
+
+def _fits(d, mx):
+    mx = sorted([_f(x) for x in (mx or []) if x is not None], reverse=True)
+    return len(mx) != 3 or not d or not any(a > b + 1e-9 for a, b in zip(d, mx))
+
+
+def fba(market, weight_g, dims, price, category, P):
+    """FBA gönderim ücreti. -> (ücret, basamak adı, düşük fiyat tarifesi mi, tahmini mi)"""
+    F = (fees().get(market) or _FALLBACK[market])["fba"]
+    w = _f(weight_g) if _f(weight_g) > 0 else 300.0      # ağırlık bilinmiyorsa 300 g varsayılır (sonuç 'tahmini' işaretlenir)
+    d = sorted([_f(x) for x in (dims or []) if _f(x) > 0], reverse=True)
+    d = d if len(d) == 3 else []
+    approx = not d or not _f(weight_g) or bool(re.search(r"(?i)clothing|shoes|footwear|apparel", category or ""))   # giyimin ayrı tablosu dosyada yok
+    tiers = F.get("tiers") or []
+    pick = None
+    for t in tiers:
+        if t.get("max_g") is not None and w > _f(t.get("max_g")):
+            continue
+        if not d and re.search(r"(?i)envelope|small standard", t.get("name") or ""):     # ölçü bilinmiyorsa zarf / ince paket varsayılmaz
+            continue
+        if not _fits(d, t.get("max_cm")):
+            continue
+        pick = t
+        break
+    if d and pick is not None and not re.search(r"(?i)envelope|small standard", pick.get("name") or ""):
+        w = max(w, d[0] * d[1] * d[2] / 5.0)                 # paketlerde hacimsel ağırlık (cm³ / 5000 kg); bölen resmi tabloda doğrulanmadı
+    fee = None
+    if pick is None:                                         # standart basamaklara sığmıyor: büyük boy
+        for t in F.get("oversize_tiers") or []:
+            if (t.get("max_g") is None or w <= _f(t.get("max_g"))) and (t.get("max_cm") is None or _fits(d, t.get("max_cm"))):
+                extra = max(0.0, w - _f(t.get("base_up_to_g"))) / 1000.0
+                fee = _f(t.get("base_fee")) + extra * _f(t.get("per_extra_kg"))
+                pick = {"name": t.get("name"), "bands": []}
+                break
+    if pick is None:                                         # tabloda karşılığı yok (çok büyük / ağır): kaba tahmin, açıkça işaretlenir
+        kg = w / 1000.0
+        fee = (9.5 + 0.9 * kg) if market == "US" else (8.0 + 0.5 * kg)
+        pick = {"name": "tabloda yok (büyük/ağır ürün, kaba tahmin)", "bands": []}
+        approx = True
+    low = False
+    if fee is None:
+        bands = pick.get("bands") or [{}]
+        band = next((b for b in bands if w <= _f(b.get("up_to_g"), 1e12)), bands[-1])
+        lp = F.get("low_price") or {}
+        thr = _f(lp.get("threshold_special") if category in (lp.get("special_categories") or []) and lp.get("threshold_special") is not None else lp.get("threshold"), 0)
+        low = bool(price and thr and (price < thr if market == "US" else price <= thr) and band.get("fee_low_price") is not None
+                   and (lp.get("max_g") is None or w <= _f(lp.get("max_g"))) and _fits(d, lp.get("max_cm")))
+        peak = bool(P.get("peak")) or peak_now(market)
+        if market == "US" and price > 50 and band.get("fee_over_50") is not None:
+            fee = _f(band.get("fee_over_50_peak")) if peak and band.get("fee_over_50_peak") is not None else _f(band.get("fee_over_50"))
+        elif low:
+            fee = _f(band.get("fee_low_price_peak")) if peak and lp.get("peak_applies") and band.get("fee_low_price_peak") is not None else _f(band.get("fee_low_price"))
+        elif peak and band.get("fee_peak") is not None:
+            fee = _f(band.get("fee_peak"))
+        else:
+            fee = _f(band.get("fee"))
+        if band.get("extra_step_g") and band.get("base_up_to_g") is not None and w > _f(band.get("base_up_to_g")):     # ABD: 3 lb üstü her 4 oz için ek
+            steps = -(-(w - _f(band.get("base_up_to_g"))) // _f(band.get("extra_step_g"), 113.4))
+            fee += steps * _f(band.get("per_extra_step_fee"))
+    if not fee or fee <= 0:
+        fee, approx = (3.5 if w <= 500 else 5.5 if w <= 2000 else 8.5), True
+    fee *= 1 + _f(F.get("surcharge_pct"))
+    if P.get("no_cee") and market == "DE":
+        fee += _f(F.get("no_cee_fee"))
+    return round(fee, 2), pick.get("name") or "", low, approx or bool((fees().get(market) or {}).get("approx"))
+
+
+# ---------------------------------------------------------------- hesap
+def landed(it, P, market=""):
+    """Birim iniş maliyeti (pazar para biriminde, KDV hariç) ve dökümü."""
+    cur = str(it.get("cur") or "").upper() or None
+    fx = _f((P.get("fx") or {}).get(cur), 1.0) if cur else 1.0
+    unit = _f(it.get("cost")) * fx
+    if unit <= 0:
+        return None
+    qty = max(int(_f(it.get("qty")) or _f(it.get("moq")) or 1), 1)
+    kg = _f(it.get("weight_g")) / 1000.0
+    out = {"unit": round(unit, 4), "qty": qty}
+    if it.get("mode") == "cn":
+        agent = unit * _f(P.get("agent_pct"))
+        d = [_f(it.get(k)) for k in ("len_cm", "wid_cm", "hei_cm")]
+        est = not (kg and all(d))
+        kg = kg or 0.3                                       # ağırlık yoksa 300 g varsayılır (tahmini)
+        cbm = d[0] * d[1] * d[2] / 1e6 if all(d) else kg / 200.0                    # ölçü yoksa 200 kg/m³ yoğunluk varsayımı
+        if it.get("freight") == "air":
+            vol_kg = cbm * 167.0
+            freight = max(kg, vol_kg) * _f(P.get("air_per_kg"))
+        else:
+            freight = cbm * _f(P.get("sea_per_cbm")) + _f(P.get("sea_fixed")) / qty
+        duty_pct = _f(it.get("duty_pct"), -1)
+        if duty_pct < 0 or it.get("duty_pct") in (None, ""):
+            duty_pct = _f(P.get("duty_pct"))
+        duty = (unit if market == "US" else unit + freight) * duty_pct       # ABD gümrüğü mal bedeli (FOB) üzerinden, AB mal + navlun (CIF) üzerinden hesaplar
+        fixed = _f(it.get("fixed_costs")) / qty
+        out.update(agent=agent, freight=freight, duty=duty, duty_pct=duty_pct, fixed=fixed, prep=_f(P.get("prep_unit")),
+                   freight_est=est)
+        total = unit + agent + freight + duty + fixed + out["prep"]
+    else:
+        ship = _f(P.get("eu_ship_unit"))
+        out.update(ship=ship, prep=_f(P.get("prep_unit")))
+        total = unit + ship + out["prep"]
+    out["total"] = total
+    return {k: (round(v, 4) if isinstance(v, float) else v) for k, v in out.items()}
+
+
+def sale(market, it, price, P):
+    """Bir satış fiyatında Amazon tarafı: KDV, komisyon, FBA, reklam+iade payı ve kalan."""
+    F = fees().get(market) or _FALLBACK[market]
+    vat = _f(F.get("vat"))
+    net = price / (1 + vat)
+    ref = referral(market, it.get("category"), price)
+    fb, tier, low, approx = fba(market, it.get("weight_g"), [it.get("len_cm"), it.get("wid_cm"), it.get("hei_cm")], price, it.get("category"), P)
+    ads = price * (_f(P.get("ads_pct")) + _f(P.get("return_pct")))
+    return {"price": price, "net": net, "vat": price - net, "referral": ref, "fba": fb, "fba_tier": tier, "low_price": low, "fee_approx": approx, "ads": ads,
+            "left": net - ref - fb - ads}
+
+
+def evaluate(market, it, P):
+    """Bir adayın tam değerlendirmesi. Fiyat yoksa da 'gereken Amazon fiyatı' hesaplanır."""
+    L = landed(it, P, market)
+    tr = _f(P.get("target_roi"), 0.3)
+    r = {"landed": L, "target_roi": tr}
+    price = _f(it.get("amazon_price"))
+    if price > 0:
+        s0 = sale(market, it, price, P)
+        s = {k: (round(v, 2) if isinstance(v, float) else v) for k, v in s0.items()}
+        r["sale"] = s
+        s = dict(s, left=s0["left"])
+        r["sale"]["left"] = round(s0["left"], 2)
+        r["max_landed"] = int(s0["left"] / (1 + tr) * 100) / 100.0 if s0["left"] > 0 else 0.0     # hedef kâr için en çok iniş maliyeti (aşağı yuvarlanır)
+        if L:
+            profit = s["left"] - L["total"]
+            r.update(profit=round(profit, 2), roi=round(profit / L["total"], 3) if L["total"] > 0 else None,
+                     margin=round(profit / s["net"], 3) if s["net"] > 0 else None, hit=bool(L["total"] > 0 and profit / L["total"] >= tr - 0.0005),
+                     order_cost=round(L["total"] * L["qty"], 2) if L["qty"] > 1 else None, order_profit=round(profit * L["qty"], 2) if L["qty"] > 1 else None)
+            if it.get("mode") == "cn" and L["unit"] > 0:                      # hedef kâr için tedarikçiden en çok birim fiyat
+                r["max_unit"] = _max_unit(market, it, P, s["left"], tr)
+    if L:
+        r["need_price"] = _need_price(market, it, P, L["total"], tr)
+    r["approx"] = bool((r.get("sale") or {}).get("fee_approx") or (L or {}).get("freight_est"))
+    if _f(it.get("rrp")) > 0 and L:
+        s2 = sale(market, it, _f(it.get("rrp")), P)
+        r["rrp_roi"] = round((s2["left"] - L["total"]) / L["total"], 3) if L["total"] > 0 else None
+    return r
+
+
+def _breaks(market):
+    F = fees().get(market) or _FALLBACK[market]
+    pts = {10.0, 50.0}
+    for c in ((F.get("referral") or {}).get("categories") or {}).values():
+        for t in c.get("tiers") or []:
+            if t.get("up_to") is not None:
+                pts.add(_f(t["up_to"]))
+    lp = (F.get("fba") or {}).get("low_price") or {}
+    for k in ("threshold", "threshold_special"):
+        if lp.get(k) is not None:
+            pts.add(_f(lp[k]))
+    return sorted(x for x in pts if x > 0)
+
+
+def _need_price(market, it, P, total, tr):
+    """Hedef kârı veren en düşük Amazon fiyatı. Ücretler eşiklerde sıçrar; iki eşik arasında kalan tutar fiyatla artar,
+    bu yüzden her aralığın üst ucu denenir ve ilk uygun aralıkta ikiye bölerek en düşük fiyat bulunur."""
+    need = total * (1 + tr) * (1 - 1e-9)
+    ok = lambda p: sale(market, it, p, P)["left"] >= need
+    edges = [0.01]
+    for b in _breaks(market):
+        edges += [round(b - 0.01, 2), b, round(b + 0.01, 2)]
+    edges = sorted(set(e for e in edges if e > 0)) + [100000.0]
+    for lo, hi in zip(edges, edges[1:]):
+        if hi < total * 0.5:
+            continue
+        if ok(lo):
+            return round(lo, 2)
+        if not ok(hi):
+            continue
+        a, b = int(round(lo * 100)), int(round(hi * 100))          # kuruş cinsinden ikiye bölme: a uygun değil, b uygun
+        while b - a > 1:
+            m = (a + b) // 2
+            if ok(m / 100.0):
+                b = m
+            else:
+                a = m
+        return b / 100.0
+    return None
+
+
+def _max_unit(market, it, P, left, tr):
+    lo, hi = 0.0, max(left, 0.01) * 3
+    cur = str(it.get("cur") or "").upper() or None
+    fx = _f((P.get("fx") or {}).get(cur), 1.0) if cur else 1.0
+    if fx <= 0:
+        return None
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        L = landed(dict(it, cost=mid / fx), P, market)
+        if L and L["total"] * (1 + tr) <= left:
+            lo = mid
+        else:
+            hi = mid
+    return int(lo / fx * 100) / 100.0 if lo > 0 else 0.0          # aşağı yuvarlanır: yazılan fiyat hedefi tutsun
+
+
+# ---------------------------------------------------------------- depo
+COLS = ("market", "mode", "title", "supplier", "url", "brand", "ean", "sku", "cost", "cur", "moq", "qty", "weight_g", "len_cm", "wid_cm", "hei_cm", "category",
+        "amazon_price", "asin", "rrp", "duty_pct", "freight", "fixed_costs", "note", "pick", "list_name", "created", "updated")
+_TEXT = {"title": 300, "supplier": 120, "url": 500, "brand": 100, "ean": 14, "sku": 60, "cur": 3, "category": 80, "asin": 10, "freight": 3, "note": 500, "list_name": 120}
+_NUM = ("cost", "moq", "qty", "weight_g", "len_cm", "wid_cm", "hei_cm", "amazon_price", "rrp", "duty_pct", "fixed_costs")
+
+
+@contextlib.contextmanager
+def _conn():
+    os.makedirs("output", exist_ok=True)
+    c = sqlite3.connect(PATH, timeout=30)
+    c.row_factory = sqlite3.Row
+    c.executescript("CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY AUTOINCREMENT, " + ", ".join(
+        f"{k} {'TEXT' if k in _TEXT or k in ('market', 'mode') else 'REAL'}" for k in COLS) + ");"
+        "CREATE INDEX IF NOT EXISTS items_k ON items(market, mode, list_name);"
+        "CREATE TABLE IF NOT EXISTS params(market TEXT PRIMARY KEY, json TEXT);")
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
+
+
+def params(market):
+    P = json.loads(json.dumps(DEFAULTS.get(market, DEFAULTS["US"])))
+    with _L, _conn() as c:
+        r = c.execute("SELECT json FROM params WHERE market=?", (market,)).fetchone()
+    if r:
+        try:
+            s = json.loads(r["json"])
+            for k in _NUMKEYS:
+                if k in s:
+                    P[k] = _f(s[k], P[k])
+            for k in ("no_cee", "peak"):
+                if k in s:
+                    P[k] = bool(s[k])
+            for k, v in (s.get("fx") or {}).items():
+                if k in P["fx"] and _f(v) > 0:
+                    P["fx"][k] = _f(v)
+            P["fx_auto"] = bool(s.get("fx_auto", True))
+            P["fx_at"] = str(s.get("fx_at") or "")[:10]
+        except (ValueError, TypeError, AttributeError):
+            pass
+    P.setdefault("fx_auto", True)                            # kurlar her gün Avrupa Merkez Bankası'ndan alınır; kullanıcı kapatıp elle yazabilir
+    P.setdefault("fx_at", "")
+    return P
+
+
+def params_set(market, new):
+    P = params(market)
+    if not isinstance(new, dict):
+        raise ValueError("Ayarlar okunamadı.")
+    for k in _NUMKEYS:
+        if k in new:
+            v = _f(new[k], -1)
+            lim = 0.9 if k in ("ads_pct", "return_pct", "agent_pct") else 5 if k.endswith("_pct") or k == "target_roi" else 100000
+            if not 0 <= v <= lim:
+                raise ValueError(f"{k}: 0 ile {lim} arasında bir sayı olmalı.")
+            P[k] = v
+    for k in ("no_cee", "peak"):
+        if k in new:
+            P[k] = bool(new[k])
+    turned_on = False
+    if "fx_auto" in new:
+        turned_on = bool(new["fx_auto"]) and not P["fx_auto"]
+        P["fx_auto"] = bool(new["fx_auto"])
+    for k, v in (new.get("fx") or {}).items() if isinstance(new.get("fx"), dict) and not P["fx_auto"] else []:
+        if k in P["fx"]:
+            if not 0 < _f(v) < 1000:
+                raise ValueError(f"Kur ({k}) sıfırdan büyük olmalı.")
+            P["fx"][k] = _f(v)
+    P["fx"][{"DE": "EUR", "US": "USD"}.get(market, "USD")] = 1.0
+    if turned_on:
+        P["fx_at"] = ""                                      # elle yazılmış kur resmî kur gibi görünmesin
+    with _L, _conn() as c:
+        c.execute("INSERT OR REPLACE INTO params VALUES(?,?)", (market, json.dumps(P)))
+    if turned_on:
+        if _FX["rates"]:
+            fx_apply(_FX["day"], _FX["rates"])
+        else:                                                # bot yeni açıldı, kur bellekte yok: hemen indir; olmazsa bağlayıcı ilk fırsatta yeniler
+            from . import net
+            try:
+                fx_pull()
+            except Exception:
+                net._st("fx")["next_at"] = 0.0
+        P = params(market)
+    return P
+
+
+FX_URL = os.environ.get("BOT_FX_URL", "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml")
+_FX = {"rates": None, "day": ""}
+
+
+def fx_parse(raw):
+    """ECB günlük referans kurları (XML) -> (gün, {"USD": 1 EUR kaç USD, ...})."""
+    from xml.etree import ElementTree as ET
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError:
+        raise ValueError("Kur dosyası okunamadı.")
+    day, rates = "", {}
+    for el in root.iter():
+        kids = [k for k in el if k.attrib.get("currency") and k.attrib.get("rate")]
+        if el.attrib.get("time") and kids:                   # kurları taşıyan ilk gün (en yeni)
+            day = str(el.attrib["time"])[:10]
+            for k in kids:
+                v = _f(k.attrib["rate"])
+                if v > 0:
+                    rates[str(k.attrib["currency"]).upper()] = v
+            break
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) or not all(0.01 < rates.get(k, 0) < 1000 for k in ("USD", "CNY", "GBP")):
+        raise ValueError("Kur dosyasında beklenen para birimleri yok.")
+    return day, rates
+
+
+def fx_apply(day, rates):
+    """Resmî kurları, otomatik kur açık olan pazarların hesap ayarlarına yazar. -> değişen pazar sayısı"""
+    _FX.update(rates=dict(rates), day=day)
+    n = 0
+    for market, home in (("DE", "EUR"), ("US", "USD")):
+        P = params(market)
+        if not P["fx_auto"]:
+            continue
+        per_eur = dict(rates, EUR=1.0)                       # 1 EUR = kaç X
+        new = {k: round(per_eur[home] / per_eur[k], 5) for k in P["fx"] if k in per_eur}
+        new[home] = 1.0
+        if any(abs(new[k] - P["fx"].get(k, 0)) > 1e-9 for k in new) or P["fx_at"] != day:
+            P["fx"].update(new)
+            P["fx_at"] = day
+            with _L, _conn() as c:
+                c.execute("INSERT OR REPLACE INTO params VALUES(?,?)", (market, json.dumps(P)))
+            n += 1
+    return n
+
+
+FX_ALT = os.environ.get("BOT_FX_ALT", "https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD,CNY,GBP")
+
+
+def _fx_fresh(day):
+    """Hafta sonu ve banka tatillerinde son iş gününün kuru geçerlidir; bundan eskisi (önbellekten gelmiş bayat yanıt) kabul edilmez."""
+    try:
+        return 0 <= (time.time() - time.mktime(time.strptime(day, "%Y-%m-%d"))) / 86400 <= 7
+    except (ValueError, OverflowError):
+        return False
+
+
+def fx_pull():
+    """Avrupa Merkez Bankası'nın günlük referans kurları; ulaşılamazsa aynı kurları yayımlayan Frankfurter'dan."""
+    from . import net
+    src = "AMB"
+    try:
+        day, rates = fx_parse(net.http(FX_URL, source="fx", timeout=10, max_bytes=500_000, retries=2))
+        if not _fx_fresh(day):
+            raise ValueError("Kur dosyası eski tarihli.")
+    except net.Offline:
+        raise
+    except Exception:
+        try:
+            d = json.loads(net.http(FX_ALT, source="fx", timeout=10, max_bytes=100_000).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            raise ValueError("Güncel kur alınamadı.")
+        d = d if isinstance(d, dict) else {}
+        day, rates = str(d.get("date") or "")[:10], {str(k).upper(): _f(v) for k, v in (d.get("rates") or {}).items()}
+        if not _fx_fresh(day) or not all(0.01 < rates.get(k, 0) < 1000 for k in ("USD", "CNY", "GBP")):
+            raise ValueError("Güncel kur alınamadı.")
+        src = "AMB kurları, Frankfurter üzerinden"
+    fx_apply(day, rates)
+    return f"{day} ({src}): 1 EUR = {rates['USD']:.4f} USD = {rates['CNY']:.4f} CNY"
+
+
+def _ean_ok(s):
+    tot = sum(int(ch) * (3 if i % 2 == 0 else 1) for i, ch in enumerate(reversed(s[:-1])))
+    return (10 - tot % 10) % 10 == int(s[-1])
+
+
+def norm_ean(v):
+    """Barkodu rakamlara indirir; 8/12/13/14 haneli ve kontrol basamağı doğruysa döndürür, değilse ''.
+    Excel'in baştaki sıfırı sildiği 11/12 haneli değerler sıfır eklenerek denenir."""
+    t = str(v if v is not None else "").strip()
+    if re.fullmatch(r"\d+\.0+", t):
+        t = t.split(".")[0]
+    elif re.fullmatch(r"\d(\.\d+)?[eE]\+?\d{1,2}", t):          # Excel'in 4.006381333931E12 yazdığı barkod
+        t = "%.0f" % float(t)
+    s = re.sub(r"\D", "", t)
+    if not s or not s.strip("0"):
+        return ""
+    if len(s) in (8, 12, 13, 14) and _ean_ok(s):
+        return s
+    for n in (12, 13):
+        if len(s) < n and len(s) >= n - 2 and _ean_ok(s.zfill(n)):
+            return s.zfill(n)
+    return ""
+
+
+def num(v, decimal=None):
+    """Metinden sayı. decimal=',' ya da '.' verilirse o ondalık ayırıcı kabul edilir (fiyat listesi sütunları için);
+    verilmezse: iki ayırıcı varsa sondaki ondalıktır, tek virgül her zaman ondalıktır ('14,99', '0,125'), tek nokta ondalıktır.
+    Okunamazsa None."""
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return float(v) if v == v and abs(v) < 1e9 else None
+    t = str(v).strip()
+    if re.fullmatch(r"-?\d+(\.\d+)?[eE][+-]?\d{1,2}", t):
+        x = float(t)
+        return x if abs(x) < 1e9 else None
+    t = re.sub(r"[.,]\s*(-|–|—)+\s*$", "", t)                 # '12,-' / '5.-'
+    s = re.sub(r"[^\d,.\-]", "", t).rstrip(".,")
+    s = s[0] + s[1:].replace("-", "") if s else s
+    if not re.search(r"\d", s):
+        return None
+    if decimal in (",", "."):
+        other = "." if decimal == "," else ","
+        s = s.replace(other, "")
+        if s.count(decimal) > 1:
+            return None
+        s = s.replace(decimal, ".")
+    elif "," in s and "." in s:
+        s = s.replace(".", "").replace(",", ".") if s.rfind(",") > s.rfind(".") else s.replace(",", "")
+    elif "," in s:
+        s = s.replace(",", ".") if s.count(",") == 1 else s.replace(",", "")
+    elif s.count(".") > 1:
+        s = s.replace(".", "")
+    if not re.fullmatch(r"-?\d*\.?\d+|-?\d+\.", s):
+        return None
+    try:
+        x = float(s)
+        return x if abs(x) < 1e9 else None
+    except ValueError:
+        return None
+
+
+def column_decimal(values):
+    """Bir fiyat sütununun ondalık ayırıcısı: hücrelerin çoğu ',dd' ile bitiyorsa virgül, '.dd' ile bitiyorsa nokta."""
+    c = sum(1 for v in values if re.search(r",\d{1,2}\s*(€|eur|\$|usd)?\s*$", str(v), re.I))
+    p = sum(1 for v in values if re.search(r"\.\d{1,2}\s*(€|eur|\$|usd)?\s*$", str(v), re.I))
+    both_c = sum(1 for v in values if re.search(r"\..*,", str(v)))
+    both_p = sum(1 for v in values if re.search(r",.*\.", str(v)))
+    if c + both_c > p + both_p:
+        return ","
+    if p + both_p > c + both_c:
+        return "."
+    return None
+
+
+def clean(d, market, mode):
+    """İstemciden / dosyadan gelen alanları doğrular."""
+    if mode not in MODES:
+        raise ValueError("Bölüm tanınmadı.")
+    o = {"market": market, "mode": mode}
+    for k, n in _TEXT.items():
+        o[k] = re.sub(r"\s+", " ", str(d.get(k) or "")).strip()[:n]
+    for k in _NUM:
+        v = num(d.get(k))
+        o[k] = v if v is not None and 0 <= v < 1e7 else None
+    if d.get("duty_pct") not in (None, "") and o["duty_pct"] is not None and o["duty_pct"] > 3:
+        raise ValueError("Gümrük oranını ondalık yaz (ör. %6,5 için 0.065).")
+    o["ean"] = norm_ean(d.get("ean"))
+    o["asin"] = o["asin"].upper() if re.fullmatch(r"(?i)B0[A-Z0-9]{8}|[0-9]{9}[0-9X]", o["asin"]) else ""
+    o["url"] = o["url"] if re.match(r"^https?://[^\s\"'<>]+$", o["url"]) else ""
+    if o["cur"] and o["cur"].upper() not in ("USD", "EUR", "CNY", "GBP"):
+        raise ValueError(f"Para birimi desteklenmiyor: {o['cur'][:6]}. USD, EUR, CNY ya da GBP seç; başka para birimindeki fiyatı önce bunlardan birine çevir.")
+    o["cur"] = o["cur"].upper() or {"DE": "EUR", "US": "USD"}.get(market, "USD")
+    o["freight"] = "air" if o["freight"] == "air" else "sea"
+    o["pick"] = 1.0 if d.get("pick") in (True, 1, 1.0, "1", "true") else 0.0
+    return o
+
+
+def add(d, market, mode):
+    o = clean(d, market, mode)
+    o["list_name"] = ""
+    if not o["title"]:
+        raise ValueError("Ürün adı gerekli.")
+    now = time.time()
+    o.update(created=now, updated=now)
+    with _L, _conn() as c:
+        cur = c.execute(f"INSERT INTO items({', '.join(COLS)}) VALUES({', '.join('?' * len(COLS))})", [o.get(k) for k in COLS])
+        return cur.lastrowid
+
+
+def update(item_id, d, market):
+    """Yalnızca gönderilen alanları değiştirir."""
+    with _L, _conn() as c:
+        old = c.execute("SELECT * FROM items WHERE id=? AND market=?", (int(item_id), market)).fetchone()
+        if not old:
+            raise ValueError("Kayıt bulunamadı.")
+        merged = dict(old)
+        merged.update({k: v for k, v in d.items() if k in COLS and k not in ("market", "mode", "created", "updated", "list_name")})
+        o = clean(merged, market, old["mode"])
+        o.update(list_name=old["list_name"], created=old["created"], updated=time.time())
+        if not o["title"]:
+            raise ValueError("Ürün adı gerekli.")
+        c.execute("UPDATE items SET " + ", ".join(f"{k}=?" for k in COLS) + " WHERE id=?", [o.get(k) for k in COLS] + [int(item_id)])
+
+
+def delete(market, mode, ids=None, list_name=None):
+    with _L, _conn() as c:
+        if list_name is not None:
+            return c.execute("DELETE FROM items WHERE market=? AND mode=? AND list_name=?", (market, mode, list_name)).rowcount
+        n = 0
+        for i in ids or []:
+            n += c.execute("DELETE FROM items WHERE market=? AND mode=? AND id=?", (market, mode, int(i))).rowcount
+        return n
+
+
+def rows(market, mode):
+    with _L, _conn() as c:
+        return [dict(r) for r in c.execute("SELECT * FROM items WHERE market=? AND mode=? ORDER BY id DESC", (market, mode))]
+
+
+def lists(market, mode):
+    with _L, _conn() as c:
+        return [dict(r) for r in c.execute("SELECT list_name AS name, COUNT(*) AS n, MAX(created) AS at FROM items WHERE market=? AND mode=? AND list_name!='' GROUP BY list_name ORDER BY at DESC", (market, mode))]
+
+
+
+
+def view(market, mode, q="", sort="roi", only="", list_name="", page=1, per=100):
+    """Süzülmüş, hesaplanmış ve sıralanmış sayfa. Her satırın hesabı, satır değişmedikçe önbellekten gelir."""
+    P = params(market)
+    key = (market, mode, json.dumps(P, sort_keys=True), fees().get("updated"))
+    with _L:
+        hit = _VIEW.get((market, mode))
+        cache = hit[1] if hit and hit[0] == key else {}
+        allr, fresh = [], {}
+        for it in rows(market, mode):
+            c = cache.get(it["id"])
+            if not c or c[0] != it["updated"]:
+                c = (it["updated"], evaluate(market, it, P))
+            fresh[it["id"]] = c
+            it["calc"] = c[1]
+            allr.append(it)
+        _VIEW[(market, mode)] = (key, fresh)
+    words = [w for w in re.sub(r"\s+", " ", str(q or "").lower()).split(" ") if w][:8]
+    out = []
+    for it in allr:
+        c = it["calc"]
+        if list_name and it["list_name"] != list_name:
+            continue
+        if words:
+            hay = " ".join(str(it.get(k) or "") for k in ("title", "brand", "supplier", "ean", "sku", "asin", "note")).lower()
+            if not all(w in hay for w in words):
+                continue
+        if only == "pick" and not it["pick"]:
+            continue
+        if only == "hit" and not c.get("hit"):
+            continue
+        if only == "priced" and not it.get("amazon_price"):
+            continue
+        if only == "unpriced" and it.get("amazon_price"):
+            continue
+        out.append(it)
+    neg = -1e18
+    keyf = {"roi": lambda x: x["calc"].get("roi") if x["calc"].get("roi") is not None else neg,
+            "profit": lambda x: x["calc"].get("profit") if x["calc"].get("profit") is not None else neg,
+            "rrp": lambda x: x["calc"].get("rrp_roi") if x["calc"].get("rrp_roi") is not None else neg,
+            "need": lambda x: -(x["calc"].get("need_price") or 1e18),
+            "cost": lambda x: -((x["calc"].get("landed") or {}).get("total") or 1e18),
+            "new": lambda x: x["id"]}.get(sort, lambda x: x["id"])
+    out.sort(key=keyf, reverse=True)
+    n = len(out)
+    per = max(10, min(int(per or 100), 500))
+    page = max(1, min(int(page or 1), max(1, (n + per - 1) // per)))
+    return {"items": out[(page - 1) * per: page * per], "total": n, "all": len(allr), "page": page, "pages": max(1, (n + per - 1) // per), "per": per,
+            "summary": {"picked": sum(1 for x in allr if x["pick"]), "priced": sum(1 for x in allr if x.get("amazon_price")), "hit": sum(1 for x in allr if x["calc"].get("hit"))},
+            "params": P, "peak_now": peak_now(market), "lists": lists(market, mode), "categories": categories(market),
+            "fees": {"updated": fees().get("updated"), "approx": bool((fees().get(market) or {}).get("approx"))}}
+
+
+def one(market, item_id):
+    """Tek satırın güncel hesabı (satır içi düzenlemeden sonra tabloyu yeniden çizmeden göstermek için)."""
+    with _L, _conn() as c:
+        r = c.execute("SELECT * FROM items WHERE id=? AND market=?", (int(item_id), market)).fetchone()
+    if not r:
+        return None
+    it = dict(r)
+    it["calc"] = evaluate(market, it, params(market))
+    return it
+
+
+def picked_csv(market, mode):
+    P = params(market)
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";")
+    w.writerow(["Ürün", "Marka", "EAN", "Tedarikçi", "Bağlantı", "Birim alış", "Para birimi", "Adet", "İniş maliyeti (birim)", "Amazon fiyatı", "ASIN", "Net kâr (birim)", "ROI %", "Not", "Sermaye (adet x iniş maliyeti)"])
+    tot, per = 0.0, {}
+    for it in sorted((x for x in rows(market, mode) if x["pick"]), key=lambda x: (str(x["supplier"] or "~").lower(), str(x["title"]).lower())):   # tedarikçiye göre sıralı: sipariş listesi
+        c = evaluate(market, it, P)
+        q_ = int(it["qty"] or it["moq"] or 0)
+        cap = round(q_ * _f((c.get("landed") or {}).get("total")), 2) if q_ else ""
+        if cap != "":
+            tot += cap
+            per[it["supplier"] or "(tedarikçi yazılmamış)"] = per.get(it["supplier"] or "(tedarikçi yazılmamış)", 0.0) + cap
+        cell = lambda v: ("'" + v) if isinstance(v, str) and v and v[0] in "=+-@\t\r" else v          # Excel formül enjeksiyonuna karşı
+        cell0 = cell
+        cell = lambda v: str(round(v, 2)).replace(".", ",") if isinstance(v, float) else cell0(v)      # ';' ayraçlı dosyada ondalık virgül
+        w.writerow([cell(x) for x in (it["title"], it["brand"], it["ean"], it["supplier"], it["url"], it["cost"], it["cur"], int(it["qty"] or it["moq"] or 0) or "",
+                                      (c.get("landed") or {}).get("total", ""), it["amazon_price"] or "", it["asin"], c.get("profit", ""),
+                                      round(c["roi"] * 100) if c.get("roi") is not None else "", it["note"], cap)])
+    num = lambda v: str(round(v, 2)).replace(".", ",")
+    for k, v in per.items():
+        w.writerow(["TEDARİKÇİ TOPLAMI", "", "", ("'" + k) if k[:1] in "=+-@" else k] + [""] * 10 + [num(v)])
+    w.writerow(["GENEL TOPLAM (adedi yazılı satırlar)"] + [""] * 13 + [num(tot)])
+    return buf.getvalue()
+
+
+# ---------------------------------------------------------------- fiyat listesi içe aktarma (CSV / XLSX)
+SYN = {
+    "ean": ["ean", "gtin", "barcode", "barkod", "ean13", "ean-13", "eancode", "ean code", "ean-code", "strichcode", "upc", "ean/gtin", "gtin/ean"],
+    "cost": ["ek", "ek netto", "ek-preis", "ekpreis", "einkaufspreis", "netto", "nettopreis", "netto-preis", "preis netto", "händlerpreis", "haendlerpreis", "hek", "wholesale", "wholesale price",
+             "cost", "net price", "price", "preis", "unit price", "stückpreis", "stueckpreis", "prix", "prezzo", "prijs", "cena", "alış", "fiyat", "pvd", "distributor price"],
+    "title": ["title", "titel", "name", "product", "product name", "bezeichnung", "artikelbezeichnung", "artikelname", "artikeltext", "produktbezeichnung", "artikel", "beschreibung", "description", "produkt", "produktname", "ürün", "ürün adı", "naam", "nazwa", "nome"],
+    "brand": ["brand", "marke", "hersteller", "manufacturer", "marka", "merk", "marque", "marca"],
+    "sku": ["sku", "artnr", "art.nr", "art.-nr.", "art-nr", "artikelnummer", "artikelnr", "artikel-nr", "item no", "item number", "ref", "reference", "bestellnummer", "bestellnr", "stok kodu"],
+    "moq": ["moq", "ve", "vpe", "verpackungseinheit", "mindestbestellmenge", "mindestmenge", "min order", "minimum order", "case", "case qty", "case pack", "karton", "pack size", "ue", "min. adet"],
+    "rrp": ["uvp", "uvp brutto", "rrp", "msrp", "vk", "vk-preis", "verkaufspreis", "empf. vk", "pvp", "retail price", "retail", "psf"],
+    "weight_g": ["gewicht", "weight", "gewicht (g)", "weight (g)", "gewicht g", "weight g", "gramm", "grams", "ağırlık", "gewicht (kg)", "weight (kg)", "weight kg", "gewicht kg"],
+    "url": ["url", "link", "produktlink", "product url"],
+    "asin": ["asin"],
+}
+MAX_ROWS = 20000
+
+
+def _norm_h(h):
+    return re.sub(r"\s+", " ", str(h or "").strip().lower().replace("_", " ").replace("﻿", ""))
+
+
+_COST_BAD = r"incl|inkl|kdv dahil|uvp|\bvk\b|vk-|verkauf|retail|msrp|rrp|pvp|brutto|gross|list|liste|case|karton|rabatt|discount|street"
+_COST_GOOD = r"\bek\b|ek-|einkauf|netto|\bnet\b|cost|wholesale|händler|haendler|distributor|\bhek\b|dealer|your price|alış"
+
+
+def guess_mapping(headers):
+    """Sütun başlıklarından alan eşlemesi. Her alan için başlıklar puanlanır; en yüksek puanlı (ve henüz kullanılmamış) sütun seçilir.
+    Alış fiyatı, tavsiye satış fiyatıyla (UVP/VK/Retail) ya da koli fiyatıyla karışmasın diye ayrı kurallarla seçilir."""
+    hs = [_norm_h(h) for h in headers]
+    m, used = {}, set()
+
+    def best(field, score):
+        cand = [(score(h), -i, i) for i, h in enumerate(hs) if h and i not in used and len(h) <= 60]
+        cand = [c for c in cand if c[0] > 0]
+        if cand:
+            i = max(cand)[2]
+            m[field] = i
+            used.add(i)
+
+    def syn_score(field, bad=None, word=False):
+        syn = SYN[field]
+
+        def f(h):
+            if bad and re.search(bad, h):
+                return 0
+            if h in syn:
+                return 10
+            for s in syn:
+                if len(s) >= 3 and (re.search(r"(?<![a-zäöüß])" + re.escape(s) + r"(?![a-zäöüß])", h) if word or len(s) <= 4 else s in h):
+                    return 5
+            return 0
+        return f
+
+    best("ean", syn_score("ean"))
+    best("asin", syn_score("asin"))
+    best("sku", syn_score("sku"))
+    best("rrp", syn_score("rrp", bad=r"\bek\b|einkauf|netto|cost|wholesale"))
+    best("cost", lambda h: 0 if re.search(_COST_BAD, h) else 12 if re.search(_COST_GOOD, h) else 6 if h in SYN["cost"]
+         else 4 if re.search(r"preis|price|prix|prezzo|prijs|cena|fiyat", h) else 0)
+    best("title", syn_score("title", bad=r"lieferant|supplier|hersteller|manufacturer|marke|brand|nummer|number|\bnr\b|kategorie|category", word=True))
+    best("brand", syn_score("brand"))
+    best("moq", syn_score("moq", bad=r"preis|price|gewicht|weight"))
+    best("weight_g", syn_score("weight_g"))
+    best("url", syn_score("url", word=True))
+    return m
+
+
+def _read_csv(raw):
+    if raw[:4] == b"\xd0\xcf\x11\xe0":
+        raise ValueError("Bu eski biçim bir Excel dosyası (.xls). Excel'de 'Farklı kaydet' ile .xlsx ya da .csv olarak kaydedip yeniden dene.")
+    text = None
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        try:
+            text = raw.decode("utf-16")
+        except UnicodeDecodeError:
+            text = None
+    if text is None:
+        for enc in ("utf-8-sig", "cp1252"):
+            try:
+                text = raw.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+    if text is None:
+        text = raw.decode("latin-1", "replace")
+    if "\x00" in text[:2000]:
+        raise ValueError("Dosya bir metin tablosu değil. Fiyat listesini .xlsx ya da .csv olarak kaydedip yeniden dene.")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    lines = [l for l in text.split("\n") if l.strip()][:12]
+
+    def consistency(dl):                                  # ayraç: satırların çoğunda aynı sayıda (>0) geçen karakter
+        counts = [len(next(csv.reader([l], delimiter=dl))) - 1 for l in lines] or [0]
+        top = max(set(counts), key=counts.count)
+        return (counts.count(top) if top > 0 else 0, top)
+    delim = max((";", "\t", ",", "|"), key=consistency)
+    csv.field_size_limit(10_000_000)
+    return [r for r in csv.reader(io.StringIO(text, newline=""), delimiter=delim)]
+
+
+def parse_table(raw, name):
+    """CSV ya da XLSX dosyasını satır listesine çevirir. -> (başlıklar, satırlar, alınmayan satır sayısı)"""
+    import zlib
+    try:
+        table = _xlsx(raw) if raw[:2] == b"PK" else _read_csv(raw)
+    except ValueError:
+        raise
+    except (csv.Error, ET.ParseError, zipfile.BadZipFile, zlib.error, RuntimeError, KeyError, IndexError, UnicodeError, MemoryError, RecursionError, OverflowError) as e:
+        raise ValueError("Dosya okunamadı (" + type(e).__name__ + "). Excel'de açıp .xlsx ya da .csv olarak yeniden kaydet.")
+    table = [[("" if c is None else str(c)).strip()[:500] for c in r[:200]] for r in table if any(str(c or "").strip() for c in r)]
+    if len(table) < 2:
+        raise ValueError("Dosyada başlık satırı ve en az bir ürün satırı olmalı.")
+    # başlık satırı: ilk 15 satır içinde en çok alanı tanınan (ve en az iki hücresi dolu) satır
+    best = max(range(min(15, len(table))), key=lambda i: (len(guess_mapping(table[i])) if sum(1 for c in table[i] if c) >= 2 else 0, -i))
+    return table[best], table[best + 1: best + 1 + MAX_ROWS], max(0, len(table) - best - 1 - MAX_ROWS)
+
+
+def _xlsx(raw):
+    """Standart kitaplıkla .xlsx okuma: ilk sayfa, paylaşılan metinler, sayılar. Biçimlendirme ve formüller yok sayılır (formülün son değeri okunur)."""
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    try:
+        z = zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile:
+        raise ValueError("Dosya .xlsx olarak açılamadı. Excel'de 'Farklı kaydet' ile .xlsx ya da .csv olarak kaydedip yeniden dene.")
+    if sum(i.file_size for i in z.infolist()) > 300_000_000:
+        raise ValueError("Dosya çok büyük.")
+    names = z.namelist()
+    shared = []
+    if "xl/sharedStrings.xml" in names:
+        for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", ns):
+            shared.append("".join(t.text or "" for t in si.iter("{%s}t" % ns["m"])))
+    sheets = sorted((n for n in names if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n)), key=lambda n: int(re.search(r"(\d+)\.xml$", n).group(1)))
+    if not sheets:
+        raise ValueError("Dosyada çalışma sayfası bulunamadı.")
+    best_sheet = []
+    for sh in sheets[:8]:                                   # en az iki sütunlu ve iki satırlı ilk sayfa (kapak sayfası atlanır)
+        out = _sheet_rows(z.read(sh), ns, shared)
+        if sum(1 for r in out if sum(1 for c in r if str(c).strip()) >= 2) >= 2:
+            return out
+        if len(out) > len(best_sheet):
+            best_sheet = out
+    return best_sheet
+
+
+def _sheet_rows(xml, ns, shared):
+    out = []
+    for row in ET.fromstring(xml).iter("{%s}row" % ns["m"]):
+        cells = {}
+        for c in row.findall("m:c", ns):
+            ref = c.get("r") or ""
+            col = 0
+            for ch in re.sub(r"\d", "", ref):
+                col = col * 26 + (ord(ch.upper()) - 64)
+            col = (col - 1) if col else len(cells)
+            t = c.get("t")
+            v = c.find("m:v", ns)
+            if t == "s" and v is not None and (v.text or "").isdigit() and int(v.text) < len(shared):
+                val = shared[int(v.text)]
+            elif t == "inlineStr":
+                val = "".join(x.text or "" for x in c.iter("{%s}t" % ns["m"]))
+            else:
+                val = v.text if v is not None else ""
+                if val and re.fullmatch(r"-?\d+\.0+", val):
+                    val = val.split(".")[0]
+                elif val and re.fullmatch(r"-?\d+(\.\d+)?[eE][+-]?\d+", val):          # 4.006381333931E12 biçimindeki barkodlar
+                    val = ("%.0f" % float(val)) if abs(float(val)) >= 1e7 else repr(float(val))
+            if col < 200:
+                cells[col] = val
+        if cells:
+            out.append([cells.get(i, "") for i in range(max(cells) + 1)])
+        if len(out) > MAX_ROWS * 3:
+            break
+    return out
+
+
+def _weight_g(v, header, col_kg, dec):
+    t = str(v or "").strip().lower()
+    x = num(t, dec)
+    if x is None or x <= 0:
+        return None
+    if re.search(r"\d\s*kg\b", t) or (not re.search(r"\d\s*(g|gr|gramm)\b", t) and ("kg" in header or col_kg)):
+        return x * 1000
+    if re.search(r"\d\s*(lb|lbs)\b", t) or re.search(r"\blbs?\b|pound", header):
+        return x * 453.59
+    if re.search(r"\d\s*oz\b", t) or re.search(r"\boz\b|ounce", header):
+        return x * 28.35
+    return x
+
+
+def import_rows(market, headers, data, mapping, list_name, supplier, cur, category=""):
+    """Eşlemeye göre satırları Avrupa listesine ekler. Aynı ada sahip eski liste yenisiyle değiştirilir;
+    eski listede girilmiş Amazon fiyatı, seçim, not, kategori ve ASIN, EAN ya da ürün koduyla eşleşen satırlara taşınır."""
+    if "cost" not in mapping or ("ean" not in mapping and "title" not in mapping):
+        raise ValueError("En az alış fiyatı sütunu ve EAN ya da ürün adı sütunu seçilmeli.")
+    list_name = re.sub(r"\s+", " ", str(list_name or "")).strip()[:120] or "Liste"
+    category = category if category in categories(market) else ""
+    now = time.time()
+    good, skipped, bad_ean = [], 0, 0
+    get = lambda r, k: (r[mapping[k]] if k in mapping and mapping[k] < len(r) else "")
+    col = lambda k: [get(r, k) for r in data[:2000] if get(r, k)]
+    dec = {k: column_decimal(col(k)) for k in ("cost", "rrp", "weight_g")}
+    wh = _norm_h(headers[mapping["weight_g"]]) if "weight_g" in mapping and mapping["weight_g"] < len(headers) else ""
+    wv = sorted(x for x in (num(v, dec["weight_g"]) for v in col("weight_g")) if x and x > 0)
+    col_kg = bool(wv) and "kg" not in wh and not re.search(r"\bg\b|gramm|grams|\blbs?\b|\boz\b", wh) and wv[len(wv) // 2] < 5      # ortanca 5'ten küçükse kilogramdır
+    with _L, _conn() as c:
+        old = {}
+        for r in c.execute("SELECT * FROM items WHERE market=? AND mode='eu' AND list_name=?", (market, list_name)):
+            for k in ((("e", r["ean"]) if r["ean"] else None), (("s", r["sku"]) if r["sku"] else None)):
+                if k:
+                    old.setdefault(k, dict(r))
+    kept = 0
+    cur_col = next((i for i, h in enumerate(headers) if re.fullmatch(r"w(ä|ae|a)hrung|currency|cur|para birimi|devise|valuta", _norm_h(h) or "")), None)
+    cur0 = cur
+    for r in data:
+        cur = cur0
+        if cur_col is not None and cur_col < len(r) and str(r[cur_col]).strip():      # dosyanın kendi para birimi sütunu
+            cv = str(r[cur_col]).strip().upper().replace("€", "EUR").replace("$", "USD").replace("£", "GBP")
+            if cv not in ("USD", "EUR", "CNY", "GBP"):
+                skipped += 1                                 # desteklenmeyen para birimi: yanlış fiyatla almak yerine atla
+                continue
+            cur = cv
+        cost = num(get(r, "cost"), dec["cost"])
+        ean_raw = get(r, "ean")
+        ean = norm_ean(ean_raw)
+        title = get(r, "title")
+        if not cost or cost <= 0 or not (ean or title):
+            skipped += 1
+            continue
+        if ean_raw and not ean:
+            bad_ean += 1
+        d = {"title": title or ("EAN " + ean), "ean": ean, "cost": cost, "cur": cur, "supplier": supplier, "brand": get(r, "brand"), "sku": get(r, "sku"),
+             "moq": num(get(r, "moq")), "rrp": num(get(r, "rrp"), dec["rrp"]), "weight_g": _weight_g(get(r, "weight_g"), wh, col_kg, dec["weight_g"]),
+             "url": get(r, "url"), "asin": get(r, "asin"), "category": category}
+        o = clean(d, market, "eu")
+        prev = old.get(("e", o["ean"])) if o["ean"] else None
+        prev = prev or (old.get(("s", o["sku"])) if o["sku"] else None)
+        if prev:                                             # kullanıcının bu satırdaki emeği korunur
+            kept += 1
+            for k in ("amazon_price", "pick", "note"):
+                o[k] = prev[k]
+            for k in ("asin", "category", "weight_g", "len_cm", "wid_cm", "hei_cm"):
+                o[k] = o[k] or prev[k]
+        o.update(list_name=list_name, created=now, updated=now)
+        good.append([o.get(k) for k in COLS])
+    if not good:
+        raise ValueError("Hiçbir satır alınamadı: alış fiyatı ya da EAN/ürün adı okunamadı. Sütun eşlemesini kontrol et.")
+    with _L, _conn() as c:
+        replaced = c.execute("DELETE FROM items WHERE market=? AND mode='eu' AND list_name=?", (market, list_name)).rowcount
+        c.executemany(f"INSERT INTO items({', '.join(COLS)}) VALUES({', '.join('?' * len(COLS))})", good)
+    return {"added": len(good), "skipped": skipped, "bad_ean": bad_ean, "replaced": replaced, "kept": kept, "list": list_name,
+            "weight_kg": col_kg or "kg" in wh, "decimal": dec["cost"]}
+
+
+def preview_numbers(headers, data, mapping):
+    """Önizleme için: alış fiyatı sütununun ilk satırlarda nasıl okunduğu (yanlış ayırıcıyı kullanıcı görsün)."""
+    if "cost" not in mapping:
+        return []
+    vals = [r[mapping["cost"]] for r in data[:2000] if mapping["cost"] < len(r) and r[mapping["cost"]]]
+    dec = column_decimal(vals)
+    return [{"raw": v, "value": num(v, dec)} for v in vals[:5]]

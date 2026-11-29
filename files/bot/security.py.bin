@@ -1,0 +1,333 @@
+"""Güvenlik: dosya mührü ve giriş kayıtları.
+
+Dosya mührü
+    Botun program dosyalarının (bot/, ui.py, başlatıcı…) SHA-256 özetleri bir listeye yazılır ve bu liste kurucu parolasından
+    türetilen bir Ed25519 anahtarıyla imzalanır. Gizli anahtar hiçbir yere kaydedilmez; her seferinde paroladan yeniden üretilir.
+    Bot her açılışta ve çalışırken dosyaları mühürle karşılaştırır: bir dosya değişmiş, eklenmiş ya da silinmişse panel kilitlenir
+    ve değişiklik ancak kurucu parolasıyla onaylanabilir. Mührü parola bilmeden yeniden üretmek mümkün değildir.
+    Sınırı: bu bir değişiklik alarmı ve onay kilididir; bilgisayara tam erişimi olan biri denetim kodunun kendisini de silebilir.
+
+Giriş kayıtları
+    Her giriş denemesi (başarılı ya da başarısız) zamanı, IP adresi, cihazı ve — başka bir bilgisayardan geldiyse —
+    IP adresinden bulunan yaklaşık konumuyla kaydedilir."""
+import contextlib
+import hashlib
+import ipaddress
+import json
+import os
+import re
+import sqlite3
+import threading
+import time
+
+from . import ed25519
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PATH = os.path.join("output", "security.db")
+SEAL = os.path.join("output", "seal.json")
+TOP = ("bot", "ui.py", "main.py", "yayinla.py", "00_BASLAT_BOT.bat")       # mühürlenen program dosyaları
+SKIP_DIRS = {"__pycache__"}
+EXT = (".py", ".html", ".json", ".bat", ".js", ".css")
+ITER = 200_000
+GEO = os.environ.get("BOT_GEO_URL", "https://get.geojs.io/v1/ip/geo/{ip}.json")
+_L = threading.RLock()
+_CACHE = {"at": 0.0, "stamp": None, "status": None}
+
+
+# ---------------------------------------------------------------- depo
+@contextlib.contextmanager
+def _conn():
+    os.makedirs(os.path.dirname(PATH), exist_ok=True)
+    c = sqlite3.connect(PATH, timeout=15)
+    c.row_factory = sqlite3.Row
+    c.executescript(
+        "CREATE TABLE IF NOT EXISTS logins(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL, ok INTEGER, user TEXT, ip TEXT, kind TEXT, ua TEXT, device TEXT, geo TEXT, seen INTEGER DEFAULT 0);"
+        "CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL, kind TEXT, text TEXT);"
+        "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);")
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
+
+
+def event(kind, text):
+    try:
+        with _L, _conn() as c:
+            c.execute("INSERT INTO events(at, kind, text) VALUES(?,?,?)", (time.time(), kind, str(text)[:600]))
+            c.execute("DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 500)")
+    except sqlite3.Error:
+        pass
+
+
+# ---------------------------------------------------------------- dosya mührü
+def manifest():
+    """Program dosyalarının göreli yolu -> SHA-256."""
+    out = {}
+    for top in TOP:
+        p = os.path.join(ROOT, top)
+        if os.path.isfile(p):
+            files = [p]
+        else:
+            files = []
+            for root, dirs, names in os.walk(p):
+                dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+                files += [os.path.join(root, n) for n in names if n.lower().endswith(EXT)]
+        for f in files:
+            try:
+                with open(f, "rb") as fh:
+                    out[os.path.relpath(f, ROOT).replace(os.sep, "/")] = hashlib.sha256(fh.read()).hexdigest()
+            except OSError:
+                continue
+    return out
+
+
+def _stamp():
+    """Dosyalar değişti mi diye hızlı bakış: (dosya sayısı, en yeni değişiklik zamanı, toplam boyut)."""
+    n = m = size = 0
+    for top in TOP:
+        p = os.path.join(ROOT, top)
+        it = [(os.path.dirname(p), [], [os.path.basename(p)])] if os.path.isfile(p) else os.walk(p)
+        for root, dirs, names in it:
+            dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+            for name in names:
+                if name.lower().endswith(EXT):
+                    try:
+                        st = os.stat(os.path.join(root, name))
+                        n, m, size = n + 1, max(m, st.st_mtime_ns), size + st.st_size
+                    except OSError:
+                        pass
+    try:
+        sm = os.stat(SEAL).st_mtime_ns
+    except OSError:
+        sm = 0
+    return n, m, size, sm
+
+
+def _canon(files):
+    return json.dumps(files, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def _key(password, salt):
+    return hashlib.pbkdf2_hmac("sha256", str(password).encode("utf-8"), bytes.fromhex(salt), ITER, dklen=32)
+
+
+def _read():
+    try:
+        with open(SEAL, encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict) and isinstance(d.get("files"), dict) and all(isinstance(d.get(k), str) for k in ("salt", "pub", "sig")):
+            return d
+        return {"broken": True}
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return {"broken": True}
+
+
+def _pin(pub=None, clear=False):
+    """Geçerli mührün açık anahtarı ayrıca güvenlik veritabanında tutulur: mühür dosyası başka bir parolayla
+    baştan üretilip yerine konursa (dosya kendi içinde tutarlı görünse bile) fark edilir."""
+    try:
+        with _L, _conn() as c:
+            if clear:
+                c.execute("DELETE FROM kv WHERE k='seal_pub'")
+            elif pub is not None:
+                c.execute("INSERT OR REPLACE INTO kv VALUES('seal_pub', ?)", (pub,))
+            r = c.execute("SELECT v FROM kv WHERE k='seal_pub'").fetchone()
+        return r["v"] if r else None
+    except sqlite3.Error:
+        return None
+
+
+def _was_sealed():
+    """Mühür kurulmuş ve sahibi tarafından kaldırılmamış mı (mühür dosyası silinmişse alarm için)."""
+    return bool(_pin())
+
+
+def status(force=False):
+    """-> {"state": none | ok | changed | broken | missing, "modified", "added", "removed", "at", "files"}"""
+    if _client():                                        # dağıtım kopyası: dosyaları yayıncının imzalı güncellemesi korur, mühür kullanılmaz
+        return {"state": "none", "client": True}
+    now = time.time()
+    with _L:
+        st = _stamp()
+        if not force and _CACHE["status"] and _CACHE["stamp"] == st and now - _CACHE["at"] < 300:
+            return _CACHE["status"]
+        s = _read()
+        if s is None:
+            out = {"state": "missing" if _was_sealed() else "none"}
+        elif s.get("broken"):
+            out = {"state": "broken"}
+        else:
+            try:
+                good = ed25519.verify(bytes.fromhex(s["pub"]), _canon(s["files"]), bytes.fromhex(s["sig"]))
+            except Exception:
+                good = False
+            pinned = _pin()
+            if not good or (pinned and pinned != s["pub"]):
+                out = {"state": "broken"}
+            else:
+                cur = manifest()
+                old = s["files"]
+                mod = sorted(k for k in cur if k in old and cur[k] != old[k])
+                add = sorted(k for k in cur if k not in old)
+                rem = sorted(k for k in old if k not in cur)
+                out = {"state": "changed" if (mod or add or rem) else "ok", "modified": mod[:200], "added": add[:200], "removed": rem[:200],
+                       "at": s.get("at"), "files": len(old)}
+        prev = (_CACHE["status"] or {}).get("state")
+        if out["state"] in ("changed", "broken", "missing") and prev != out["state"]:
+            names = ", ".join((out.get("modified") or []) + (out.get("added") or []) + (out.get("removed") or []))[:400]
+            event("seal_alarm", {"changed": "Program dosyaları mühürden farklı: " + names, "broken": "Mühür dosyası bozulmuş ya da elle değiştirilmiş.",
+                                 "missing": "Mühür dosyası silinmiş."}[out["state"]])
+        _CACHE.update(at=now, stamp=st, status=out)
+        return out
+
+
+def _client():
+    from . import updater
+    return updater.client()
+
+
+def locked():
+    return status()["state"] in ("changed", "broken", "missing")
+
+
+def _check_pw(password):
+    pw = str(password or "")
+    if len(pw) < 8:
+        raise ValueError("Kurucu parolası en az 8 karakter olmalı.")
+    if pw.isdigit() or pw.lower() in ("password", "parola123", "12345678", "qwertyui"):
+        raise ValueError("Bu parola çok kolay tahmin edilir; harf ve rakam karışık bir parola seç.")
+    return pw
+
+
+def seal(password, new_password=None):
+    """Mührü kurar ya da bugünkü dosyalarla yeniler. Mühür varsa parola eskisiyle aynı olmalıdır (new_password ile değiştirilebilir)."""
+    if _client():
+        raise ValueError("Bu kopyada dosya mührü kullanılmaz: program dosyalarını yayıncının imzalı güncellemeleri korur.")
+    s = _read()
+    with _L:
+        pinned = _pin()
+        if s and not s.get("broken") and pinned and pinned != s["pub"]:
+            event("seal_denied", "Mühür dosyası başka bir anahtarla değiştirilmiş; onay reddedildi.")
+            raise ValueError("Mühür dosyası başkası tarafından yeniden üretilmiş. Onaylanamaz: dosyaları yedekten geri yükle; ardından output/seal.json ve output/security.db dosyalarını silip mührü yeniden kur.")
+        if s and not s.get("broken"):
+            if ed25519.public(_key(password, s["salt"])).hex() != s["pub"]:
+                event("seal_denied", "Mühür onayı için yanlış kurucu parolası girildi.")
+                time.sleep(1.0)
+                raise ValueError("Kurucu parolası yanlış.")
+            pw = _check_pw(new_password) if new_password else str(password)
+            first = False
+        else:
+            if s and s.get("broken") and _was_sealed():
+                raise ValueError("Mühür dosyası bozulmuş. Güvenlik için önce dosyaları yedekten geri yükle; yeni mühür kurmak için output/seal.json dosyasını silip botu yeniden başlat.")
+            pw = _check_pw(password)
+            first = True
+        salt = os.urandom(16).hex()
+        sk = _key(pw, salt)
+        files = manifest()
+        d = {"v": 1, "salt": salt, "iter": ITER, "pub": ed25519.public(sk).hex(), "sig": ed25519.sign(sk, _canon(files)).hex(), "at": time.time(), "files": files}
+        from .config import atomic_write
+        atomic_write(SEAL, json.dumps(d))
+        _pin(d["pub"])
+        event("seal_set", "Dosya mührü kuruldu." if first else "Dosya değişiklikleri kurucu parolasıyla onaylandı; mühür yenilendi.")
+        _CACHE.update(status=None)
+        return status(force=True)
+
+
+def unseal(password):
+    s = _read()
+    if not s or s.get("broken"):
+        raise ValueError("Kaldırılacak geçerli bir mühür yok.")
+    if ed25519.public(_key(password, s["salt"])).hex() != s["pub"]:
+        event("seal_denied", "Mührü kaldırmak için yanlış kurucu parolası girildi.")
+        time.sleep(1.0)
+        raise ValueError("Kurucu parolası yanlış.")
+    with _L:
+        os.remove(SEAL)
+        _pin(clear=True)
+        event("seal_removed", "Dosya mührü kurucu parolasıyla kaldırıldı.")
+        _CACHE.update(status=None)
+    return status(force=True)
+
+
+# ---------------------------------------------------------------- giriş kayıtları
+def ip_kind(ip):
+    try:
+        a = ipaddress.ip_address(str(ip).split("%")[0])
+    except ValueError:
+        return "remote"
+    if a.is_loopback:
+        return "local"
+    if a.is_private or a.is_link_local:
+        return "lan"
+    return "remote"
+
+
+def device(ua):
+    ua = str(ua or "")
+    os_ = ("Windows" if "Windows" in ua else "iPhone" if "iPhone" in ua else "iPad" if "iPad" in ua else "Android" if "Android" in ua else
+           "Mac" if "Mac OS X" in ua or "Macintosh" in ua else "Linux" if "Linux" in ua else "")
+    br = ("Edge" if "Edg/" in ua else "Opera" if "OPR/" in ua else "Chrome" if "Chrome/" in ua else "Firefox" if "Firefox/" in ua else
+          "Safari" if "Safari/" in ua else "")
+    return " · ".join(x for x in (os_, br) if x) or (ua[:40] if ua else "bilinmiyor")
+
+
+def _geo(row_id, ip):
+    """İnternetten gelen girişin yaklaşık yerini IP adresinden bulur (şehir düzeyinde; VPN kullanılıyorsa VPN'in yeri görünür)."""
+    try:
+        from . import net
+        d = json.loads(net.http(GEO.format(ip=ip), source="geo", timeout=8, retries=1, max_bytes=20_000).decode("utf-8"))
+        if not isinstance(d, dict):
+            return
+        g = {k: str(d.get(k) or "")[:80] for k in ("city", "region", "country", "country_code", "organization_name", "timezone", "latitude", "longitude")}
+        with _L, _conn() as c:
+            c.execute("UPDATE logins SET geo=? WHERE id=?", (json.dumps(g, ensure_ascii=False), row_id))
+    except Exception:
+        pass
+
+
+def record_login(ip, ua, ok, user=""):
+    kind = ip_kind(ip)
+    try:
+        with _L, _conn() as c:
+            cur = c.execute("INSERT INTO logins(at, ok, user, ip, kind, ua, device, geo, seen) VALUES(?,?,?,?,?,?,?,?,?)",
+                            (time.time(), 1 if ok else 0, re.sub(r"[^\w.@-]", "?", str(user or ""))[:40], str(ip)[:60], kind, str(ua or "")[:300], device(ua), "", 1 if kind == "local" else 0))
+            rid = cur.lastrowid
+            c.execute("DELETE FROM logins WHERE id NOT IN (SELECT id FROM logins ORDER BY id DESC LIMIT 2000)")
+    except sqlite3.Error:
+        return
+    if kind == "remote":
+        threading.Thread(target=_geo, args=(rid, str(ip)), daemon=True).start()
+    if kind != "local":
+        event("login_other", f"Başka bir bilgisayardan {'giriş yapıldı' if ok else 'başarısız giriş denemesi'}: {ip} ({device(ua)})")
+
+
+def overview(limit=200):
+    with _L, _conn() as c:
+        rows = [dict(r) for r in c.execute("SELECT * FROM logins ORDER BY id DESC LIMIT ?", (int(limit),))]
+        ev = [dict(r) for r in c.execute("SELECT at, kind, text FROM events ORDER BY id DESC LIMIT 60")]
+        unseen = c.execute("SELECT COUNT(*) FROM logins WHERE seen=0").fetchone()[0]
+        tot = c.execute("SELECT COUNT(*), SUM(ok=0), SUM(kind!='local') FROM logins").fetchone()
+    for r in rows:
+        try:
+            r["geo"] = json.loads(r["geo"]) if r["geo"] else None
+        except ValueError:
+            r["geo"] = None
+        r.pop("ua", None)
+    return {"logins": rows, "events": ev, "unseen": unseen, "total": tot[0] or 0, "failed": tot[1] or 0, "other": tot[2] or 0}
+
+
+def mark_seen():
+    with _L, _conn() as c:
+        c.execute("UPDATE logins SET seen=1 WHERE seen=0")
+
+
+def badge():
+    try:
+        with _L, _conn() as c:
+            n = c.execute("SELECT COUNT(*) FROM logins WHERE seen=0").fetchone()[0]
+    except sqlite3.Error:
+        n = 0
+    return n

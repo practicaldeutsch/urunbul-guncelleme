@@ -1,0 +1,72 @@
+"""ReportAgent: CSV + sıralanabilir HTML rapor + Telegram uyarısı."""
+from ..log import log
+import csv
+import html
+import json
+import urllib.parse
+import urllib.request
+
+
+class ReportAgent:
+    def __init__(self, cfg, outdir="output"):
+        self.cfg, self.out = cfg, outdir
+        self.a = cfg.get("alerts", {})
+
+    def write(self, deals):
+        ctx = {"market": self.cfg.get("marketplace", "US"), "currency": self.cfg.get("currency", "USD"), "demo": bool(self.cfg.get("demo"))}
+        rows = [{**d.to_row(), **ctx} for d in sorted(deals, key=lambda d: (-("BUY MAYBE".find(d.verdict) >= 0), -d.score))]
+        if not rows:
+            return
+        with open(f"{self.out}/deals.json", "w", encoding="utf-8") as f:
+            json.dump(rows, f, ensure_ascii=False)
+        with open(f"{self.out}/deals.csv", "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows({k: ("'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") else v)
+                         for k, v in r.items()} for r in rows)       # CSV/Excel formül enjeksiyonu
+        cols = list(rows[0])
+        th = "".join(f"<th onclick='s({i})'>{c}</th>" for i, c in enumerate(cols))
+        tr = ""
+        for r in rows:
+            cells = ""
+            for c in cols:
+                v = html.escape(str(r[c]))
+                if c in ("source_url", "amazon_url") and v and str(r[c]).lower().startswith(("http://", "https://")):
+                    v = f"<a href='{v}' target=_blank>link</a>"
+                cells += f"<td>{v}</td>"
+            tr += f"<tr class='{r['verdict']}'>{cells}</tr>"
+        page = f"""<!doctype html><meta charset=utf-8><title>Amazon Fırsatları</title>
+<style>body{{font:13px system-ui;margin:16px}}table{{border-collapse:collapse}}th,td{{border:1px solid #ddd;padding:4px 8px;white-space:nowrap}}
+th{{cursor:pointer;background:#f3f3f3;position:sticky;top:0}}.BUY{{background:#e7f8e7}}.MAYBE{{background:#fff8dc}}.SKIP{{color:#999}}</style>
+<h2>Amazon.com Sourcing Fırsatları ({len(rows)})</h2><input id=q placeholder="filtre" oninput="f()" style="margin-bottom:8px">
+<table id=t><tr>{th}</tr>{tr}</table>
+<script>
+function s(i){{var t=document.getElementById('t'),r=[].slice.call(t.rows,1),d=t.dataset['d'+i]!='1';t.dataset['d'+i]=d?'1':'0';
+r.sort(function(a,b){{var x=a.cells[i].innerText,y=b.cells[i].innerText,n=parseFloat(x)-parseFloat(y);
+return (isNaN(n)?x.localeCompare(y):n)*(d?1:-1)}});r.forEach(function(e){{t.appendChild(e)}})}}
+function f(){{var q=document.getElementById('q').value.toLowerCase();[].slice.call(document.getElementById('t').rows,1).forEach(function(r){{r.style.display=r.innerText.toLowerCase().includes(q)?'':'none'}})}}
+</script>"""
+        with open(f"{self.out}/deals.html", "w", encoding="utf-8") as f:
+            f.write(page)
+
+    def alert(self, deals):
+        want = set(self.a.get("only_verdicts", ["BUY"]))
+        sel = [d for d in deals if d.verdict in want]
+        if not sel:
+            return 0
+        tok, chat = self.a.get("telegram_bot_token"), self.a.get("telegram_chat_id")
+        for d in sorted(sel, key=lambda d: -d.score)[:15]:
+            l = d.listing
+            msg = (f"{d.verdict} • skor {d.score:.0f}\n{d.item.title[:90]}\n"
+                   f"Maliyet ${d.unit_cost_landed:.2f} → Amazon ${l.buybox_price:.2f}\n"
+                   f"Net ${d.net_profit:.2f} • ROI %{d.roi*100:.0f} • BSR {l.sales_rank} • ~{d.est_monthly_sales}/ay\n"
+                   f"https://www.amazon.com/dp/{l.asin}\n{d.item.url}")
+            if tok and chat:
+                data = urllib.parse.urlencode({"chat_id": chat, "text": msg}).encode()
+                try:
+                    urllib.request.urlopen(f"https://api.telegram.org/bot{tok}/sendMessage", data, timeout=15)
+                except Exception as e:
+                    log("[alert] telegram hatası:", e)
+            else:
+                log("\n[ALERT]\n" + msg)
+        return len(sel)

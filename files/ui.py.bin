@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Yerel kontrol panelini başlatır: python3 ui.py  ->  http://127.0.0.1:8765
+
+Bu dosya bir gözetmendir: asıl botu alt süreç olarak çalıştırır. Bot dosyaları güncellenince alt süreç 3 koduyla
+çıkar ve gözetmen onu yeniden başlatır; pencereyi kapatıp açmak gerekmez."""
+import argparse
+import os
+import subprocess
+import sys
+import time
+import webbrowser
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--child", action="store_true", help=argparse.SUPPRESS)
+    a = ap.parse_args()
+    os.makedirs("output", exist_ok=True)
+    os.makedirs("inbox", exist_ok=True)
+    if a.child:
+        from bot.server import serve
+        serve(a.port)
+        sys.exit(0)
+    # Tek gözetmen: başlatıcıya ikinci kez tıklanırsa yeni pencere eskisiyle kavga etmez, paneli açıp kapanır.
+    import socket
+    mutex = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        mutex.bind(("127.0.0.1", a.port + 10000))
+        mutex.listen(1)
+    except OSError:
+        print("  Bot zaten çalışıyor (başka bir bot penceresi açık). Panel tarayıcıda açılıyor; bu pencere kapanabilir.", flush=True)
+        try:
+            webbrowser.open(f"http://127.0.0.1:{a.port}")
+        except Exception:
+            pass
+        time.sleep(4)
+        sys.exit(0)
+
+    def free_port(port):
+        """Gözetmeni olmayan eski bir bot süreci portu tutuyorsa onu kapatır (Windows)."""
+        if os.name != "nt":
+            return False
+        try:
+            out = subprocess.run(["netstat", "-ano"], capture_output=True, text=True, timeout=15).stdout
+            pids = {ln.split()[-1] for ln in out.splitlines() if f":{port} " in ln and "LISTENING" in ln}
+            for pid in pids:
+                if pid.isdigit() and int(pid) != os.getpid():
+                    subprocess.run(["taskkill", "/F", "/PID", pid], capture_output=True, timeout=15)
+            return bool(pids)
+        except Exception:
+            return False
+    if not a.no_browser:
+        webbrowser.open(f"http://127.0.0.1:{a.port}")
+    env = dict(os.environ, BOT_LAUNCHER="1")
+    freed = False
+    fast = 0
+    busy = 0
+
+    def note(msg):                                        # gözetmen günlüğü: bot neden kapandı sorusunun yanıtı burada kalır
+        line = time.strftime("%Y-%m-%d %H:%M:%S ") + msg
+        print(line, flush=True)
+        try:
+            with open(os.path.join("output", "supervisor.log"), "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+        except OSError:
+            pass
+    note("gözetmen başladı")
+    import json
+    import re
+    import shutil
+    U_STATE, U_BACKUP = os.path.join("output", "update_state.json"), os.path.join("output", "update_backup")
+
+    def u_state():
+        try:
+            with open(U_STATE, encoding="utf-8") as f:
+                d = json.load(f)
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def u_rollback(why):
+        """Yeni sürümü yedekten geri alır. Bilerek bot/ içinden HİÇBİR ŞEY kullanmaz: bozuk bir güncelleme geri almayı da bozamasın."""
+        s = u_state()
+        if not s.get("to") or s.get("failed") == s.get("to"):
+            return False
+        root = os.path.dirname(os.path.abspath(__file__))
+        for rel in s.get("files") or []:
+            parts = str(rel).split("/")
+            if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./-]{0,180}", str(rel)) or any(x in ("", ".", "..") for x in parts):
+                continue
+            cur, b = os.path.join(root, *parts), os.path.join(U_BACKUP, *parts)
+            try:
+                if os.path.isfile(b):
+                    os.makedirs(os.path.dirname(cur) or ".", exist_ok=True)
+                    shutil.copy2(b, cur)
+                elif rel in (s.get("new_files") or []) and os.path.isfile(cur):
+                    os.remove(cur)
+            except OSError as e:
+                note(f"geri alınamadı {rel}: {e}")
+        s.update(pending=False, failed=s.get("to"), failed_at=time.time())
+        try:
+            with open(U_STATE + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(s, f, ensure_ascii=False)
+            os.replace(U_STATE + ".tmp", U_STATE)
+            os.remove(os.path.join("output", "update_files.json"))
+        except OSError:
+            pass
+        note(f"{s.get('to')} sürümü {why}; önceki sürüme ({s.get('from')}) dönüldü")
+        return True
+    late = 0
+    while True:
+        t = time.time()
+        s0 = u_state()
+        pend_to = s0.get("to") if s0.get("pending") else None       # bu açılış, az önce kurulan YENİ sürümün ilk çalışması mı? (hangi sürüm)
+        was_pending = bool(pend_to)
+        mine = lambda st_: bool(pend_to) and st_.get("pending") and st_.get("to") == pend_to   # bekleyen onay BU açılışın sürümüne mi ait
+        killed = False
+        try:
+            p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--child", "--port", str(a.port)], env=env)
+            while True:
+                try:
+                    rc = p.wait(timeout=20)
+                    break
+                except subprocess.TimeoutExpired:
+                    if was_pending and time.time() - t > float(os.environ.get("BOT_CONFIRM_WAIT") or 600) and mine(u_state()):   # açıldı ama kendini onaylayamadı (güncelleyicisi bozuk olabilir)
+                        p.kill()
+                        rc = p.wait()
+                        killed = True
+                        break
+        except KeyboardInterrupt:
+            try:
+                p.kill()
+            except Exception:
+                pass
+            break
+        note(f"bot süreci kapandı: kod {rc}, {int(time.time() - t)} sn çalıştı")
+        quick = time.time() - t < 45
+        st = u_state()
+        if rc != 4:                                      # port dolu olması sürümün suçu değildir: geri alma
+            if mine(st):                                 # yeni sürüm onaylanamadan kapandı: yedeğe dön
+                if u_rollback("onay veremeden durduruldu" if killed else "açılamadı"):
+                    late = 0
+                    continue
+            elif rc not in (0, 3) and st.get("to") and st.get("failed") != st.get("to") and time.time() - float(st.get("at") or 0) < 1800:
+                late += 1                                # yeni sürüm onaylandıktan sonra art arda çöküyor
+                if late >= 3 and u_rollback("kurulduktan kısa süre sonra art arda çöktü"):
+                    late = 0
+                    continue
+        if rc == 4:                                      # port dolu
+            busy += 1
+            if not freed:                                # tek gözetmen biziz: portu tutan, sahipsiz kalmış eski bir bot sürecidir
+                freed = True
+                if free_port(a.port):
+                    note("portu tutan eski bot süreci kapatıldı; yeniden başlatılıyor")
+                    time.sleep(2)
+                    continue
+            if env.get("BOT_WAIT_PORT") and busy <= 6:   # yeniden başlatma sırasında eski bağlantılar portu bir süre tutabilir: pencereyi kapatma, bekle
+                note("port henüz boşalmadı; 20 sn sonra yeniden denenecek")
+                time.sleep(20)
+                continue
+            note("port dolu: başka bir bot penceresi çalışıyor olabilir; gözetmen kapanıyor")
+            sys.exit(rc)
+        busy = 0
+        env["BOT_WAIT_PORT"] = "120"                     # bundan sonraki açılışlar yeniden başlatmadır: port için sabırlı ol
+        fast = fast + 1 if time.time() - t < 20 else 0
+        if rc != 3:                                      # beklenmedik kapanma: pencere açık kaldıkça bot da açık kalsın
+            print(time.strftime("%H:%M:%S") + f" Bot beklenmedik şekilde kapandı (kod {rc}); yeniden başlatılıyor…", flush=True)
+            if fast >= 5:
+                note("bot art arda kapanıyor; gözetmen durdu (output/server_error.log dosyasına bak)")
+                sys.exit(1)
+            time.sleep(2)
+            continue
+        if fast >= 5:                                    # sürekli hemen kapanıyorsa döngüye girme
+            note("bot art arda yeniden başlıyor; gözetmen durdu")
+            sys.exit(1)
+        print("Bot güncellendi, yeniden başlatılıyor…", flush=True)

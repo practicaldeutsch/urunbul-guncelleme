@@ -1,0 +1,958 @@
+"""Almanya trendleri: eyalet (Bundesland) ve ürün bazında günlük / haftalık / aylık eğilimler ve ürün fikirleri.
+
+Veri kaynakları (hepsi ücretsiz ve betik kullanımına açık; bot hiçbir siteyi kazımaz):
+- bot/data/de_states.json, de_events.json: derlenmiş bilgi tabanı (eyalet profilleri, sezon/etkinlik takvimi, Almanca arama terimleri)
+- OpenHolidays API: eyaletlere göre resmi tatiller ve okul tatilleri
+- Bright Sky (Alman Meteoroloji Servisi DWD açık verisi): eyalet başkentleri için 7-10 günlük hava tahmini (hava tetikleyicileri)
+- Google "şu an trend" RSS akışı (yalnız Almanya geneli): günün arama gündemi
+- Wikimedia Pageviews API: de.wikipedia günlük okunma sayıları (ürün terimi için günlük seri; günün en çok okunanları)
+- Google Trends: yalnızca kullanıcının indirdiği CSV dosyaları (zaman içinde ilgi, alt bölgeye göre ilgi)
+Ağ yanıtları output/germany.db içinde önbelleğe alınır; ağ yoksa son bilinen veri gösterilir."""
+import contextlib
+import csv
+import datetime as dt
+import io
+import json
+import math
+import os
+import re
+import sqlite3
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from . import net
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PATH = os.path.join("output", "germany.db")
+UA = "UrunKesfiBot/1.0 (yerel masaustu araci; kisisel kullanim)"
+_L = threading.RLock()
+CODES = ("BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH")
+BASE = {"holidays": "https://openholidaysapi.org", "meteo": "https://api.brightsky.dev", "gtrss": "https://trends.google.com", "eurostat": "https://ec.europa.eu", "wiki": "https://wikimedia.org", "wikisearch": "https://de.wikipedia.org"}
+for _k in list(BASE):                                       # testlerde sahte sunucuya yönlendirmek için
+    BASE[_k] = os.environ.get("BOT_DE_" + _k.upper(), BASE[_k])
+
+
+# ---------------------------------------------------------------- depo + önbellek
+@contextlib.contextmanager
+def _conn():
+    os.makedirs("output", exist_ok=True)
+    c = sqlite3.connect(PATH, timeout=30)
+    c.row_factory = sqlite3.Row
+    c.executescript("""
+        CREATE TABLE IF NOT EXISTS cache(key TEXT PRIMARY KEY, at REAL, body TEXT);
+        CREATE TABLE IF NOT EXISTS terms(id INTEGER PRIMARY KEY AUTOINCREMENT, term TEXT UNIQUE, article TEXT, note TEXT, created REAL);
+        CREATE TABLE IF NOT EXISTS series(term_id INTEGER, source TEXT, day TEXT, value REAL, PRIMARY KEY(term_id, source, day));
+        CREATE TABLE IF NOT EXISTS geo(term_id INTEGER, state TEXT, value REAL, at REAL, period TEXT, PRIMARY KEY(term_id, state));
+    """)
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
+
+
+BG_KEYS = {"oh": "holidays", "wx": "weather", "gtrss": "gtrss", "eurostat": "eurostat"}      # önbellek anahtarı -> bunu yenileyen bağlayıcı
+_FAIL = {}                                                   # anahtar -> (zaman, hata): kaynak çalışmıyorken her tıklamada yeniden beklenmesin
+
+
+def _cached(key, max_age, fetch):
+    """Önbellekli getirme. Süresi dolmuşsa yeniden dener; ağ hatasında eski veri (varsa) 'stale' işaretiyle döner.
+    Başarısız deneme 5 dakika hatırlanır; bu sürede kaynak yeniden denenmez."""
+    now = time.time()
+    with _L, _conn() as c:
+        r = c.execute("SELECT at, body FROM cache WHERE key=?", (key,)).fetchone()
+    if r and now - r["at"] < max_age:
+        return json.loads(r["body"]), r["at"], False
+    if r and key.split(":")[0] in BG_KEYS and net.enabled_safe(BG_KEYS[key.split(":")[0]]):
+        return json.loads(r["body"]), r["at"], now - r["at"] > 3 * max_age      # bu veriyi zamanlayıcı yeniler: sayfa eldekini bekletmeden gösterir
+    f = _FAIL.get(key)
+    if f and now - f[0] < 300:
+        if r:
+            return json.loads(r["body"]), r["at"], True
+        raise ValueError(f[1])
+    try:
+        _Q.on = True
+        try:
+            data = fetch()
+        finally:
+            _Q.on = False
+    except Exception as e:                                  # ağ / biçim hatası: eski veriye düş
+        msg = e.args[0] if isinstance(e, ValueError) and e.args and str(e.args[0]).startswith(("Bu adla", "Veri")) else _neterr(e)
+        _FAIL[key] = (now, msg)
+        if len(_FAIL) > 500:
+            _FAIL.clear()
+        if r:
+            return json.loads(r["body"]), r["at"], True
+        raise ValueError(msg)
+    _FAIL.pop(key, None)
+    with _L, _conn() as c:
+        c.execute("INSERT OR REPLACE INTO cache VALUES(?,?,?)", (key, now, json.dumps(data)))
+        c.execute("DELETE FROM cache WHERE at < ? AND key LIKE 'wikitop:%'", (now - 10 * 86400,))
+    return data, now, False
+
+
+def _neterr(e):
+    if isinstance(e, net.Throttled):                         # ortak Wikimedia bütçesi: bekleme süresi ya da sınır
+        return e.text
+    if isinstance(e, net.Offline):
+        return "Veri kaynağına ulaşılamadı. İnternet bağlantısını kontrol et."
+    if isinstance(e, urllib.error.HTTPError):
+        return f"Veri kaynağı hata verdi (HTTP {e.code})."
+    if isinstance(e, (urllib.error.URLError, TimeoutError, OSError)):
+        return "Veri kaynağına ulaşılamadı. İnternet bağlantısını kontrol et."
+    return "Veri kaynağının yanıtı okunamadı."
+
+
+_Q = threading.local()                                      # sayfa isteği içinden yapılan indirme: kısa bekle, yeniden deneme
+
+
+def _get_json(url, timeout=8, source="", soft=()):
+    quick = getattr(_Q, "on", False)
+    raw = net.http(url, source=source, timeout=min(timeout, 4) if quick else timeout, retries=0 if quick else 1, headers={"Accept": "application/json"}, soft=soft)
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        raise ValueError("Veri kaynağının yanıtı okunamadı.")
+
+
+def _store(key, data):
+    """Zamanlayıcının indirdiği veriyi önbelleğe yazar (sayfalar bunu okur)."""
+    _FAIL.pop(key, None)
+    with _L, _conn() as c:
+        c.execute("INSERT OR REPLACE INTO cache VALUES(?,?,?)", (key, time.time(), json.dumps(data)))
+
+
+# ---------------------------------------------------------------- bilgi tabanı
+_KB = {}
+
+
+def _load(name, key):
+    path = os.path.join(HERE, "data", name)
+    try:
+        mt = os.stat(path).st_mtime
+    except OSError:
+        return [], {}
+    hit = _KB.get(name)
+    if hit and hit[0] == mt:
+        return hit[1], hit[2]
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+        items = [x for x in d.get(key, []) if isinstance(x, dict)]
+        meta = {"updated": d.get("updated"), "sources": d.get("sources") or []}
+    except (OSError, ValueError):
+        items, meta = [], {}
+    _KB[name] = (mt, items, meta)
+    return items, meta
+
+
+def states():
+    items, _ = _load("de_states.json", "states")
+    return [s for s in items if s.get("code") in CODES]
+
+
+def events():
+    items, _ = _load("de_events.json", "events")
+    return [e for e in items if e.get("id") and isinstance(e.get("when"), dict)]
+
+
+def kb_meta():
+    return {"states": _load("de_states.json", "states")[1], "events": _load("de_events.json", "events")[1]}
+
+
+# ---------------------------------------------------------------- tarih motoru
+def easter(year):
+    """Gregoryen takvimde Paskalya Pazarı (Anonymous Gregorian algorithm)."""
+    a, b, c = year % 19, year // 100, year % 100
+    d, e = b // 4, b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    month = (h + l - 7 * m + 114) // 31
+    day = (h + l - 7 * m + 114) % 31 + 1
+    return dt.date(year, month, day)
+
+
+def _nth_weekday(year, month, weekday, n):
+    if n > 0:
+        d = dt.date(year, month, 1)
+        d += dt.timedelta(days=(weekday - d.weekday()) % 7 + 7 * (n - 1))
+    else:
+        d = dt.date(year + (month == 12), month % 12 + 1, 1) - dt.timedelta(days=1)
+        d -= dt.timedelta(days=(d.weekday() - weekday) % 7 + 7 * (-n - 1))
+    return d if d.month == month else None
+
+
+def _advent(year, n):
+    xmas = dt.date(year, 12, 25)
+    fourth = xmas - dt.timedelta(days=(xmas.weekday() + 1) % 7 or 7)         # Noel'den önceki son Pazar
+    return fourth - dt.timedelta(days=7 * (4 - n))
+
+
+def _black_friday(year):
+    return _nth_weekday(year, 11, 3, 4) + dt.timedelta(days=1)
+
+
+def _mmdd(year, s):
+    m = re.fullmatch(r"(\d{1,2})-(\d{1,2})", str(s or ""))
+    try:
+        return dt.date(year, int(m.group(1)), int(m.group(2))) if m else None
+    except ValueError:
+        return None
+
+
+SCHOOL_ALIASES = {      # eyaletler aynı tatile farklı ad verir
+    "winterferien": ("winterferien", "frühjahrsferien", "faschingsferien", "fastnachtsferien", "zeugnisferien"),
+    "osterferien": ("osterferien", "frühlingsferien"),
+    "pfingstferien": ("pfingstferien",), "sommerferien": ("sommerferien",), "herbstferien": ("herbstferien",), "weihnachtsferien": ("weihnachtsferien",),
+}
+
+
+def occurrences(when, year, school=None, state=None):
+    """Bir etkinliğin verilen yıldaki (başlangıç, bitiş) tarihleri. Okul tatilleri eyalete göre 'school' sözlüğünden gelir."""
+    k = when.get("kind")
+    try:
+        if when.get("year") and int(when["year"]) != year:      # tek seferlik etkinlik (ör. turnuva)
+            return []
+        if k == "fixed":
+            d = dt.date(year, int(when["month"]), int(when["day"]))
+            return [(d, d)]
+        if k == "easter_offset":
+            d = easter(year) + dt.timedelta(days=int(when.get("days") or 0))
+            return [(d, d)]
+        if k == "nth_weekday":
+            d = _nth_weekday(year, int(when["month"]), int(when["weekday"]), int(when.get("n") or 1))
+            return [(d, d)] if d else []
+        if k == "advent":
+            d = _advent(year, int(when.get("n") or 1))
+            return [(d, d)]
+        if k == "black_friday":
+            d = _black_friday(year)
+            return [(d, d)]
+        if k == "cyber_monday":
+            d = _black_friday(year) + dt.timedelta(days=3)
+            return [(d, d)]
+        if k == "range":
+            a, b = _mmdd(year, when.get("from")), _mmdd(year, when.get("to"))
+            if not a or not b:
+                return []
+            if b < a:                                       # yıl sonunu aşan sezon (ör. 11-15 .. 02-28)
+                b = _mmdd(year + 1, when.get("to"))
+            return [(a, b)]
+        if k == "school":
+            out = []
+            name = str(when.get("holiday") or "").lower()
+            if len(name) < 5:
+                return []
+            pool = [h for h in (school or {}).get(state or "", []) if h["start"].year == year and (h["end"] - h["start"]).days >= 2]
+            exact = [h for h in pool if h["name"].lower().startswith(name)]
+            for h in exact or [h for h in pool if h["name"].lower().startswith(SCHOOL_ALIASES.get(name, ()))]:
+                if True:
+                    d = h["start"] if when.get("edge") != "end" else h["end"]
+                    out.append((d, d))
+            return out
+    except (KeyError, ValueError, TypeError, OverflowError):
+        return []
+    return []
+
+
+def next_occurrence(when, today, school=None, state=None):
+    """Bugünden sonraki (ya da sürmekte olan) ilk gerçekleşme."""
+    best = None
+    for y in (today.year - 1, today.year, today.year + 1, today.year + 2):
+        for a, b in occurrences(when, y, school, state):
+            if b >= today and (best is None or a < best[0]):
+                best = (a, b)
+    return best
+
+
+# ---------------------------------------------------------------- tatiller (OpenHolidays)
+def _oh(kind, a, b):
+    q = urllib.parse.urlencode({"countryIsoCode": "DE", "languageIsoCode": "DE", "validFrom": a.isoformat(), "validTo": b.isoformat()})
+    data = _get_json(f"{BASE['holidays']}/{kind}?{q}", source="holidays")
+    out = []
+    for h in data if isinstance(data, list) else []:
+        try:
+            name = next((n.get("text") for n in h.get("name") or [] if n.get("language") == "DE"), None) or (h.get("name") or [{}])[0].get("text") or ""
+            subs = [str(s.get("code") or "")[3:5] for s in h.get("subdivisions") or [] if str(s.get("code") or "").startswith("DE-")]
+            if str(h.get("regionalScope") or "").lower() == "local":       # tek şehre özgü tatil (ör. Augsburg Friedensfest)
+                continue
+            out.append({"name": str(name)[:80], "start": str(h["startDate"])[:10], "end": str(h.get("endDate") or h["startDate"])[:10],
+                        "states": sorted(set(x for x in subs if x in CODES)), "nationwide": bool(h.get("nationwide"))})
+        except (KeyError, TypeError, AttributeError):
+            continue
+    if not out:
+        raise ValueError("boş yanıt")
+    return out
+
+
+def holidays(today=None):
+    """Önümüzdeki 14 ay: eyalete göre resmi tatiller ve okul tatilleri. -> (public, school, bilgi)"""
+    today = today or dt.date.today()
+    a, b = (today.replace(day=1) - dt.timedelta(days=1)).replace(day=1), today + dt.timedelta(days=430)       # geçen ayın başından
+    info = {"stale": False, "error": None, "at": None}
+    res = {}
+    for kind in ("PublicHolidays", "SchoolHolidays"):
+        try:
+            data, at, stale = _cached(f"oh:{kind}", 7 * 86400, lambda k=kind: _oh(k, a, b))
+            res[kind] = data
+            info["at"] = at
+            info["stale"] = info["stale"] or stale
+        except ValueError as e:
+            res[kind] = []
+            info["error"] = str(e)
+    conv = lambda L: [dict(h, start=dt.date.fromisoformat(h["start"]), end=dt.date.fromisoformat(h["end"])) for h in L]
+    public, school = conv(res["PublicHolidays"]), conv(res["SchoolHolidays"])
+    by_state = {c: sorted((h for h in school if c in h["states"] or h["nationwide"]), key=lambda h: h["start"]) for c in CODES}
+    return public, by_state, info
+
+
+# ---------------------------------------------------------------- hava (Bright Sky / DWD)
+def _meteo(lat, lon, today):
+    """Saatlik DWD tahminini güne indirger: en yüksek / en düşük sıcaklık, yağış toplamı, kar olarak düşen yağış (mm)."""
+    q = urllib.parse.urlencode({"lat": f"{lat:.2f}", "lon": f"{lon:.2f}", "date": today.isoformat(), "last_date": (today + dt.timedelta(days=10)).isoformat(), "tz": "Europe/Berlin"})
+    rows = _get_json(f"{BASE['meteo']}/weather?{q}", timeout=8, source="weather").get("weather") or []
+    days = {}
+    for r in rows:
+        d = str(r.get("timestamp") or "")[:10]
+        if len(d) != 10:
+            continue
+        x = days.setdefault(d, {"day": d, "t": [], "rain": 0.0, "snow": 0.0})
+        if isinstance(r.get("temperature"), (int, float)):
+            x["t"].append(r["temperature"])
+        p = r.get("precipitation")
+        if isinstance(p, (int, float)) and p > 0:
+            x["rain"] += p
+            if r.get("condition") == "snow" or r.get("icon") == "snow":
+                x["snow"] += p
+    out = [{"day": d, "tmax": max(x["t"]), "tmin": min(x["t"]), "rain": round(x["rain"], 1), "snow": round(x["snow"], 1)} for d, x in sorted(days.items()) if len(x["t"]) >= 6]
+    if not out:
+        raise ValueError("boş yanıt")
+    return out
+
+
+def weather(state, today=None):
+    """Eyalet başkenti için geçen 7 gün + 14 günlük tahmin ve bundan çıkan tetikleyiciler."""
+    today = today or dt.date.today()
+    s = next((x for x in states() if x["code"] == state), None)
+    if not s or s.get("lat") is None:
+        return None
+    try:
+        days, at, stale = _cached(f"wx:{state}", 6 * 3600, lambda: _meteo(float(s["lat"]), float(s["lon"]), today))
+    except ValueError as e:
+        return {"error": str(e)}
+    fut = [d for d in days if d["day"] >= today.isoformat()]
+    wk = fut[:7]
+    num = lambda L, k: [x[k] for x in L if isinstance(x.get(k), (int, float))]
+    out = {"city": s.get("capital"), "stale": stale, "days": fut[:14],
+           "tmax7": max(num(wk, "tmax"), default=None), "tmin7": min(num(wk, "tmin"), default=None),
+           "rain7": round(sum(num(wk, "rain")), 1) if num(wk, "rain") else None, "snow7": round(sum(num(wk, "snow")), 1) if num(wk, "snow") else None}
+    out["triggers"] = weather_triggers(out)
+    return out
+
+
+WEATHER_RULES = [
+    ("heat", lambda w: w["tmax7"] is not None and w["tmax7"] >= 30, "Sıcak dalgası (30 °C ve üzeri)", ["ventilator", "standventilator leise", "mobile klimaanlage", "kühlmatte hund", "planschbecken", "sonnenschirm balkon", "kühlakku"]),
+    ("warm", lambda w: w["tmax7"] is not None and 24 <= w["tmax7"] < 30, "Sıcak ve güneşli hafta", ["sonnencreme", "grillzubehör", "picknickdecke wasserdicht", "wasserspielzeug", "insektenschutz fenster"]),
+    ("frost", lambda w: w["tmin7"] is not None and w["tmin7"] <= -3, "Don (-3 °C ve altı)", ["eiskratzer", "scheibenfrostschutz", "wärmflasche", "thermounterwäsche", "handwärmer", "frostschutz pflanzen vlies", "heizlüfter"]),
+    ("snow", lambda w: w["snow7"] is not None and w["snow7"] >= 3, "Kar yağışı bekleniyor", ["schneeschieber", "schlitten", "streusalz", "schneeketten", "schneebesen auto", "winterstiefel kinder"]),
+    ("rain", lambda w: w["rain7"] is not None and w["rain7"] >= 35, "Çok yağışlı hafta", ["regenschirm sturmfest", "regenjacke", "gummistiefel", "regenhose kinder", "luftentfeuchter"]),
+]
+
+
+def weather_triggers(w):
+    return [{"id": i, "label": label, "keywords": kw} for i, test, label, kw in WEATHER_RULES if test(w)]
+
+
+# ---------------------------------------------------------------- takvim ve fikirler
+def _status(order_by, demand, today):
+    if order_by < today:
+        return "late" if demand >= today else "running"
+    return "now" if (order_by - today).days <= 14 else "soon" if (order_by - today).days <= 45 else "later"
+
+
+def calendar(state=None, today=None, horizon=400):
+    """Yaklaşan etkinlikler: tarih, talebin başladığı gün, Çin ve Avrupa için son sipariş günleri ve durum.
+    state verilirse yalnız o eyaleti ilgilendirenler; verilmezse hepsi (eyalet listesiyle)."""
+    today = today or dt.date.today()
+    public, school, info = holidays(today)
+    out = []
+    for e in events():
+        sts = [c for c in (e.get("states") or ["ALL"]) if c in CODES]
+        every = "ALL" in (e.get("states") or ["ALL"]) or not sts
+        if state and not every and state not in sts:
+            continue
+        w = e["when"]
+        if w.get("kind") == "school":
+            pool = [state] if state else (CODES if every else sts)
+            occ = [(c, next_occurrence(w, today, school, c)) for c in pool]
+            occ = [(c, o) for c, o in occ if o]
+            if not occ:
+                continue
+            first = min(occ, key=lambda x: x[1][0])
+            start, end = first[1]
+            per_state = {c: o[0].isoformat() for c, o in occ}
+        else:
+            o = next_occurrence(w, today)
+            if not o:
+                continue
+            start, end = o
+            per_state = None
+        if (start - today).days > horizon:
+            continue
+        dw = max(0, int(e.get("demand_starts_weeks_before") or 0))
+        demand = start - dt.timedelta(weeks=dw)
+        lc, le = int(e.get("lead_china_weeks") or 14), int(e.get("lead_europe_weeks") or 4)
+        oc, oe = start - dt.timedelta(weeks=max(lc, dw)), start - dt.timedelta(weeks=max(le, dw))      # süreler etkinlik gününden geriye sayılır (talep başlangıcını içerir)
+        out.append({"id": e["id"], "name_de": e.get("name_de") or "", "name_tr": e.get("name_tr") or "", "type": e.get("type") or "",
+                    "start": start.isoformat(), "end": end.isoformat(), "days": (start - today).days, "ongoing": start <= today <= end,
+                    "demand": demand.isoformat(), "order_china": oc.isoformat(), "order_europe": oe.isoformat(),
+                    "china": _status(oc, demand, today), "europe": _status(oe, demand, today),
+                    "states": ["ALL"] if every else sts, "per_state": per_state,
+                    "categories_tr": (e.get("categories_tr") or [])[:8], "keywords_de": (e.get("keywords_de") or [])[:16], "notes_tr": e.get("notes_tr") or ""})
+    out.sort(key=lambda x: x["start"])
+    return out, info
+
+
+def ideas(state=None, today=None):
+    """'Şimdi ne yapmalı': sipariş penceresi açık olan etkinlikler önce; her biri Almanca arama terimleriyle."""
+    cal, info = calendar(state, today, horizon=330)
+    rank = {"now": 0, "soon": 1, "late": 3, "running": 4, "later": 5}
+    out = []
+    for e in cal:
+        best = min(("china", "europe"), key=lambda k: rank[e[k]])
+        if e[best] in ("now", "soon") or (e["europe"] == "late" and e["days"] <= 21):
+            out.append(dict(e, focus=best))
+    out.sort(key=lambda e: (min(rank[e["china"]], rank[e["europe"]]), e["order_" + e["focus"]]))
+    return out[:40], info
+
+
+def overview(today=None):
+    """Eyalet tablosu: profil + sıradaki resmi tatil + okul tatili durumu (hava ayrı istenir, yavaş olabilir)."""
+    today = today or dt.date.today()
+    public, school, info = holidays(today)
+    out = []
+    for s in states():
+        c = s["code"]
+        nxt = next((h for h in sorted(public, key=lambda h: h["start"]) if h["end"] >= today and (h["nationwide"] or c in h["states"])), None)
+        sh = next((h for h in school.get(c, []) if h["end"] >= today), None)
+        out.append({**{k: s.get(k) for k in ("code", "name_de", "name_tr", "capital", "population", "share_pct", "purchasing_power_index", "gdp_per_capita_eur", "urban",
+                                             "climate_tr", "profile_tr", "strong_categories_tr", "catholic_holidays")},
+                    "next_holiday": {"name": nxt["name"], "start": nxt["start"].isoformat(), "days": (nxt["start"] - today).days} if nxt else None,
+                    "school": {"name": sh["name"], "start": sh["start"].isoformat(), "end": sh["end"].isoformat(), "now": sh["start"] <= today,
+                               "days": max(0, (sh["start"] - today).days)} if sh else None})
+    return out, info
+
+
+# ---------------------------------------------------------------- Wikimedia: ortak, nazik istek bütçesi
+# Wikipedia okunma sayıları (wikimedia.org) ve madde araması (de.wikipedia.org) aynı sağlayıcıdır ve aynı sınıra sayılır; bu yüzden botun Wikimedia'ya giden
+# bütün istekleri (terimler, ürün serileri, radar maddeleri, en çok okunanlar, madde araması) bot/net.py içindeki tek "wikimedia" kapısından geçer.
+# Sayılar bilinçli olarak düşük: Wikimedia 2026'da kimliği belirsiz istemcilere IP başına saatte 500 istek sınırı getirdi ve 429'da Retry-After'a uyulmasını istiyor;
+# biz saatte en çok 150, günde en çok 600 istek atarız, toplu indirmede 20 saniyede bir, sırayla.
+WIKI_BUDGET = "wikimedia"
+
+
+def wiki_budget(ua=None):
+    """Wikimedia bütçesini kaydeder / günceller. ua: User-Agent (sunucu sürüm ve varsa iletişim bilgisiyle verir)."""
+    gap, pace, hourly, daily, wait, cool = 2.0, 20.0, 150, 600, 8.0, 60.0
+    if os.environ.get("BOT_ALLOW_LOCAL") == "1" and BASE["wiki"].startswith("http://127.0.0.1"):       # yalnız sahte sunucuya karşı testte
+        try:
+            if os.environ.get("BOT_WIKI_BUDGET"):            # "aralık,tempo,saatlik,günlük[,en kısa dinlenme]"
+                v = [float(x) for x in os.environ["BOT_WIKI_BUDGET"].split(",")]
+                gap, pace, hourly, daily = v[0], v[1], int(v[2]), int(v[3])
+                cool = v[4] if len(v) > 4 else cool
+            elif os.environ.get("BOT_DE_RADAR_GAP"):
+                gap = max(0.0, float(os.environ["BOT_DE_RADAR_GAP"]))
+                pace, hourly, daily, cool = gap, 0, 0, 1.0
+        except (ValueError, IndexError):
+            pass
+    return net.budget(WIKI_BUDGET, [BASE["wiki"] + "/api/rest_v1/", BASE["wikisearch"] + "/w/api.php"], gap=gap, gap_max=max(gap, 120.0), pace=pace, hourly=hourly, daily=daily,
+                      max_wait=wait, headers={"User-Agent": ua} if ua else None, label="Wikimedia", cool=cool)
+
+
+wiki_budget()
+TOP_HOOK = [None]                                            # en çok okunanlar listesi indiğinde çağrılır: fn(gün, {madde: okunma}); radar, izlediği maddelerin o günkü değerini buradan alır (ek istek yok)
+
+
+# ---------------------------------------------------------------- ürün terimleri: Wikipedia günlük okunma
+def wiki_suggest(term):
+    q = urllib.parse.urlencode({"action": "opensearch", "search": term, "limit": 6, "namespace": 0, "format": "json", "redirects": "resolve"})
+    d = _get_json(f"{BASE['wikisearch']}/w/api.php?{q}", source="wiki")
+    return [str(x)[:120] for x in (d[1] if isinstance(d, list) and len(d) > 1 else [])][:6]
+
+
+def _wiki_series(article, a, b):
+    path = urllib.parse.quote(article.replace(" ", "_"), safe="")
+    try:
+        d = _get_json(f"{BASE['wiki']}/api/rest_v1/metrics/pageviews/per-article/de.wikipedia/all-access/user/{path}/daily/{a:%Y%m%d}/{b:%Y%m%d}", source="wiki", soft=(404,))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            raise ValueError("Bu adla Wikipedia maddesi yok ya da okunma verisi yok. Terim için başka bir madde seç.")
+        raise
+    out = {f"{x['timestamp'][:4]}-{x['timestamp'][4:6]}-{x['timestamp'][6:8]}": float(x["views"]) for x in d.get("items") or [] if "timestamp" in x and "views" in x}
+    if not out:
+        raise ValueError("Bu adla Wikipedia maddesi yok ya da okunma verisi yok. Terim için başka bir madde seç.")
+    return out
+
+
+def _wiki_top(day):
+    d = _get_json(f"{BASE['wiki']}/api/rest_v1/metrics/pageviews/top/de.wikipedia/all-access/{day:%Y/%m/%d}", source="wikitop", soft=(404,))
+    arts = ((d.get("items") or [{}])[0].get("articles") or [])
+    skip = re.compile(r"^(Wikipedia:|Spezial:|Datei:|Portal:|Hauptseite$|Benutzer:|Kategorie:|Hilfe:|Special:)")
+    if TOP_HOOK[0]:                                          # listenin tamamı (1000 madde) yalnız burada, izlenen maddeler için kullanılır; saklanan liste yine ilk 100'dür
+        try:
+            TOP_HOOK[0](day, {str(x["article"]).replace("_", " "): float(x["views"]) for x in arts if isinstance(x, dict) and "article" in x and "views" in x})
+        except Exception:
+            pass
+    return [{"article": str(x["article"]).replace("_", " ")[:120], "views": int(x["views"]), "rank": int(x.get("rank") or 0)} for x in arts
+            if "article" in x and "views" in x and not skip.match(str(x["article"]))][:100] or _empty()
+
+
+def _empty():
+    raise ValueError("boş yanıt")
+
+
+def wiki_top(today=None):
+    """de.wikipedia'da dünün en çok okunan maddeleri (Almanya'da o gün neyin merak edildiğinin işareti)."""
+    today = today or dt.date.today()
+    err = "Liste alınamadı."
+    for back in (1, 2, 3):
+        day = today - dt.timedelta(days=back)
+        try:
+            data, at, stale = _cached(f"wikitop:{day.isoformat()}", 400 * 86400, lambda d=day: _wiki_top(d))
+            if data:
+                return {"day": day.isoformat(), "items": data, "stale": stale}
+        except ValueError as e:
+            err = str(e)
+            if "ulaşılamadı" in err:                        # ağ yok: öbür günleri de denemenin anlamı yok
+                break
+    return {"day": None, "items": [], "error": err}
+
+
+def _gtrss():
+    from xml.etree import ElementTree as ET
+    quick = getattr(_Q, "on", False)
+    try:
+        root = ET.fromstring(net.http(f"{BASE['gtrss']}/trending/rss?geo=DE", source="gtrss", timeout=4 if quick else 8, retries=0 if quick else 1, max_bytes=2_000_000))
+    except ET.ParseError:
+        raise ValueError("Veri kaynağının yanıtı okunamadı.")
+    ns = "{https://trends.google.com/trending/rss}"
+    out = []
+    for it in root.iter("item"):
+        title = (it.findtext("title") or "").strip()
+        if not title:
+            continue
+        news = it.find(ns + "news_item")
+        out.append({"title": title[:100], "traffic": (it.findtext(ns + "approx_traffic") or "").strip()[:12],
+                    "news": ((news.findtext(ns + "news_item_title") if news is not None else "") or "").strip()[:160]})
+    if not out:
+        raise ValueError("boş yanıt")
+    return out[:30]
+
+
+def google_hot():
+    """Google'ın Almanya geneli 'şu an trend' akışı (RSS). Çoğu haber ve spor; ürünle ilgili olanı kullanıcı seçer. Kaynak: Google Trends."""
+    try:
+        data, at, stale = _cached("gtrss", 6 * 3600, _gtrss)
+        return {"items": data, "at": at, "stale": stale}
+    except ValueError as e:
+        return {"items": [], "error": str(e)}
+
+
+def _eurostat():
+    """Eurostat sts_trtu_m: Almanya'da postayla / internetten perakende (NACE G47.91) aylık ciro endeksi (2021 = 100), mevsim düzeltmesiz."""
+    q = urllib.parse.urlencode({"format": "JSON", "geo": "DE", "nace_r2": "G4791", "s_adj": "NSA", "unit": "I21", "indic_bt": "NETTUR", "sinceTimePeriod": "2023-01"})
+    d = _get_json(f"{BASE['eurostat']}/eurostat/api/dissemination/statistics/1.0/data/sts_trtu_m?{q}", timeout=12, source="eurostat")
+    idx = (((d.get("dimension") or {}).get("time") or {}).get("category") or {}).get("index") or {}
+    val = d.get("value") or {}
+    out = {}
+    for period, i in idx.items():
+        v = val.get(str(i)) if isinstance(val, dict) else (val[i] if isinstance(val, list) and i < len(val) else None)
+        if isinstance(v, (int, float)) and re.fullmatch(r"\d{4}-\d{2}", str(period)):
+            out[str(period)] = float(v)
+    if len(out) < 6:
+        raise ValueError("boş yanıt")
+    return out
+
+
+def retail_index(month):
+    """Bir takvim ayı için çevrim içi perakendenin mevsimselliği: o ayın endeksi, önceki 12 ayın ortalamasına göre. Kaynak: Eurostat."""
+    try:
+        data, at, stale = _cached("eurostat:g4791", 7 * 86400, _eurostat)
+    except ValueError as e:
+        return {"error": str(e)}
+    hit = max((p for p in data if int(p[5:7]) == month), default=None)
+    if not hit:
+        return {"error": "Bu ay için veri yok."}
+    ps = sorted(data)
+    i = ps.index(hit)
+    win = [data[p] for p in ps[max(0, i - 11): i + 1]]
+    avg = sum(win) / len(win)
+    return {"period": hit, "index": data[hit], "avg12": round(avg, 1), "vs_avg": round(data[hit] / avg - 1, 3) if avg else None, "last": ps[-1], "stale": stale,
+            "series": [{"p": p, "v": data[p]} for p in ps[-24:]]}
+
+
+def term_add(term, article=""):
+    term = re.sub(r"\s+", " ", term.replace("\x00", "") if isinstance(term, str) else "").strip()[:80]
+    if len(term) < 2:
+        raise ValueError("Bir ürün ya da arama terimi yaz (Almanca).")
+    with _L, _conn() as c:
+        if c.execute("SELECT COUNT(*) FROM terms").fetchone()[0] >= 200:
+            raise ValueError("En çok 200 terim izlenebilir. Önce kullanmadıklarını sil.")
+        if c.execute("SELECT 1 FROM terms WHERE lower(term)=lower(?)", (term,)).fetchone():
+            raise ValueError("Bu terim zaten izleniyor.")
+        try:
+            cur = c.execute("INSERT INTO terms(term, article, note, created) VALUES(?,?,?,?)", (term, str(article or "")[:120], "", time.time()))
+        except sqlite3.IntegrityError:
+            raise ValueError("Bu terim zaten izleniyor.")
+        return cur.lastrowid
+
+
+def term_set(term_id, article):
+    with _L, _conn() as c:
+        if not c.execute("UPDATE terms SET article=? WHERE id=?", (str(article or "")[:120], int(term_id))).rowcount:
+            raise ValueError("Terim bulunamadı.")
+        c.execute("DELETE FROM series WHERE term_id=? AND source='wiki'", (int(term_id),))
+        c.execute("DELETE FROM cache WHERE key=?", (f"wiki:{int(term_id)}",))
+
+
+def term_del(term_id):
+    with _L, _conn() as c:
+        for t in ("series", "geo"):
+            c.execute(f"DELETE FROM {t} WHERE term_id=?", (int(term_id),))
+        c.execute("DELETE FROM terms WHERE id=?", (int(term_id),))
+        c.execute("DELETE FROM cache WHERE key=?", (f"wiki:{int(term_id)}",))
+    _FAIL.pop(f"wiki:{int(term_id)}", None)
+
+
+def term_refresh(term_id, today=None):
+    """Bir terimin Wikipedia serisini (son 400 gün) günde en çok bir kez yeniler."""
+    today = today or dt.date.today()
+    with _L, _conn() as c:
+        t = c.execute("SELECT * FROM terms WHERE id=?", (int(term_id),)).fetchone()
+    if not t:
+        raise ValueError("Terim bulunamadı.")
+    if not t["article"]:
+        return {"ok": False, "why": "Wikipedia maddesi seçilmedi."}
+    a, b = today - dt.timedelta(days=400), today - dt.timedelta(days=1)
+    try:
+        data, at, stale = _cached(f"wiki:{t['id']}", 20 * 3600, lambda: _wiki_series(t["article"], a, b))
+    except ValueError as e:
+        return {"ok": False, "why": str(e)}
+    with _L, _conn() as c:
+        c.executemany("INSERT OR REPLACE INTO series VALUES(?,?,?,?)", [(t["id"], "wiki", d, v) for d, v in data.items()])
+    return {"ok": True, "n": len(data), "stale": stale}
+
+
+def _avg(vals):
+    return sum(vals) / len(vals) if vals else None
+
+
+def _chg(cur, prev):
+    return round((cur - prev) / prev, 3) if cur is not None and prev else None
+
+
+def trend_stats(points, today, sparse=False):
+    """Günlük seri -> günlük / haftalık / aylık değişim ve geçen yılın aynı dönemine göre değişim.
+    points: {gün(YYYY-MM-DD): değer}. Haftalık: son 7 gün ort. / önceki 7 gün; aylık: son 28 / önceki 28."""
+    if not points:
+        return {}
+    last = max(points)
+    end = dt.date.fromisoformat(last)
+    win = lambda a, b: [points[d] for d in ((end - dt.timedelta(days=i)).isoformat() for i in range(a, b)) if d in points]
+    w0, w1, m0, m1 = win(0, 7), win(7, 14), win(0, 28), win(28, 56)
+    nw, nm = (1, 2) if sparse else (4, 14)                   # Google dosyaları çoğunlukla haftalıktır: daha az nokta yeter
+    y = win(364, 378)                                         # geçen yılın aynı 14 günü
+    out = {"last_day": last, "last": points[last], "age_days": (today - end).days,
+           "day": _chg(points[last], points.get((end - dt.timedelta(days=1)).isoformat())),
+           "day_vs_week": _chg(points[last], _avg(win(1, 8))),
+           "week": _chg(_avg(w0), _avg(w1)) if len(w0) >= nw and len(w1) >= nw else None,
+           "month": _chg(_avg(m0), _avg(m1)) if len(m0) >= nm and len(m1) >= nm else None,
+           "year": _chg(_avg(win(0, 14)), _avg(y)) if len(y) >= (2 if sparse else 7) and win(0, 14) else None,
+           "avg7": round(_avg(w0), 1) if w0 else None, "avg28": round(_avg(m0), 1) if m0 else None, "n": len(points)}
+    wk, mo = out["week"], out["month"]
+    if sparse and mo is None and len(points) >= 2:            # aylık dosya: son nokta / önceki nokta
+        ds = sorted(points)
+        mo = out["month"] = _chg(points[ds[-1]], points[ds[-2]])
+    if out["age_days"] > (45 if sparse else 10) or (wk is None and mo is None):
+        out["signal"] = None                                  # veri eski ya da yetersiz: eğilim söylenmez
+    elif not sparse and (out["avg28"] or out["avg7"] or 0) < 30:
+        out["signal"] = "low"                                 # günde 30'dan az okunma: yüzdeler gürültüdür
+    elif (mo is not None and mo <= -0.2) or (wk is not None and wk <= -0.2 and (mo is None or mo <= 0.05)):
+        out["signal"] = "falling"
+    elif (mo is not None and mo >= 0.25 and (wk is None or wk > -0.1)) or (wk is not None and wk >= 0.25 and (mo is None or mo >= 0)):
+        out["signal"] = "rising"
+    else:
+        out["signal"] = "flat"
+    return out
+
+
+def weekly(points):
+    """Günlük değerleri ISO haftalarına toplar (grafikte haftalık / aylık görünüm için)."""
+    wk, mo = {}, {}
+    for d, v in points.items():
+        day = dt.date.fromisoformat(d)
+        y, w, _ = day.isocalendar()
+        wk.setdefault((y, w), []).append(v)
+        mo.setdefault(d[:7], []).append(v)
+    week_start = lambda y, w: dt.date.fromisocalendar(y, w, 1).isoformat()
+    return ([{"day": week_start(y, w), "v": round(_avg(v), 1), "n": len(v)} for (y, w), v in sorted(wk.items())],
+            [{"day": m + "-01", "v": round(_avg(v), 1), "n": len(v)} for m, v in sorted(mo.items())])
+
+
+def _okday(d):
+    try:
+        dt.date.fromisoformat(str(d))
+        return True
+    except ValueError:
+        return False
+
+
+def terms(today=None):
+    today = today or dt.date.today()
+    with _L, _conn() as c:
+        ts = [dict(r) for r in c.execute("SELECT * FROM terms ORDER BY id DESC")]
+        for t in ts:
+            ser = {}
+            for r in c.execute("SELECT source, day, value FROM series WHERE term_id=?", (t["id"],)):
+                if _okday(r["day"]) and isinstance(r["value"], (int, float)) and math.isfinite(r["value"]):
+                    ser.setdefault(r["source"], {})[r["day"]] = r["value"]
+            t["wiki"] = trend_stats(ser.get("wiki") or {}, today)
+            t["google"] = trend_stats(ser.get("google") or {}, today, sparse=True)
+            geo = [dict(r) for r in c.execute("SELECT state, value, at, period FROM geo WHERE term_id=? ORDER BY value DESC", (t["id"],))]
+            t["geo_top"] = geo[:3]
+            t["geo_n"] = len(geo)
+    return ts
+
+
+def term_detail(term_id, today=None):
+    today = today or dt.date.today()
+    with _L, _conn() as c:
+        t = c.execute("SELECT * FROM terms WHERE id=?", (int(term_id),)).fetchone()
+        if not t:
+            raise ValueError("Terim bulunamadı.")
+        t = dict(t)
+        out = {"term": t, "series": {}}
+        for src in ("wiki", "google"):
+            pts = {r["day"]: r["value"] for r in c.execute("SELECT day, value FROM series WHERE term_id=? AND source=? ORDER BY day", (t["id"], src))
+                   if _okday(r["day"]) and isinstance(r["value"], (int, float)) and math.isfinite(r["value"])}
+            if pts:
+                wk, mo = weekly(pts)
+                out["series"][src] = {"daily": [{"day": d, "v": v} for d, v in sorted(pts.items())][-120:], "weekly": wk[-60:], "monthly": mo[-24:], "stats": trend_stats(pts, today, sparse=src == "google")}
+        out["geo"] = [dict(r) for r in c.execute("SELECT state, value, at, period FROM geo WHERE term_id=? ORDER BY value DESC", (t["id"],))]
+    return out
+
+
+# ---------------------------------------------------------------- Google Trends CSV (kullanıcının indirdiği dosyalar)
+STATE_NAMES = {
+    "BW": ["baden-württemberg", "baden-wurttemberg", "baden württemberg"], "BY": ["bayern", "bavaria"], "BE": ["berlin"], "BB": ["brandenburg"], "HB": ["bremen"],
+    "HH": ["hamburg"], "HE": ["hessen", "hesse"], "MV": ["mecklenburg-vorpommern", "mecklenburg-western pomerania", "mecklenburg vorpommern"],
+    "NI": ["niedersachsen", "lower saxony"], "NW": ["nordrhein-westfalen", "north rhine-westphalia", "nordrhein westfalen"],
+    "RP": ["rheinland-pfalz", "rhineland-palatinate", "rheinland pfalz"], "SL": ["saarland"], "SN": ["sachsen", "saxony"],
+    "ST": ["sachsen-anhalt", "saxony-anhalt", "sachsen anhalt"], "SH": ["schleswig-holstein", "schleswig holstein"], "TH": ["thüringen", "thuringia", "thuringen"],
+}
+_NAME2CODE = {n: c for c, names in STATE_NAMES.items() for n in names}
+_NAME2CODE.update({n.replace("ü", "ue"): c for n, c in list(_NAME2CODE.items()) if "ü" in n})
+
+
+def _decode(raw):
+    encs = ("utf-16", "utf-8-sig", "cp1252") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00" in raw[:200] else ("utf-8-sig", "cp1252")
+    for enc in encs:
+        try:
+            t = raw.decode(enc)
+            if "\x00" not in t:
+                return t
+        except UnicodeError:
+            continue
+    return raw.decode("latin-1", "replace")
+
+
+def _gnum(v):
+    v = str(v or "").strip().replace(" ", "").replace("%", "")
+    if v.startswith("<"):
+        return 0.5
+    try:
+        x = float(v.replace(",", "."))
+    except ValueError:
+        return None
+    return x if math.isfinite(x) and 0 <= x <= 100 else None           # Google Trends ölçeği 0-100'dür
+
+
+def parse_trends_csv(raw, want=""):
+    """Google Trends'ten indirilen CSV: 'zaman içinde ilgi' (multiTimeline) ya da 'alt bölgeye göre ilgi' (geoMap).
+    -> {"kind": "time", "term", "points": {gün: değer}, "period"} | {"kind": "geo", "term", "states": {kod: değer}, "period"}"""
+    if len(raw) > 2_000_000:
+        raise ValueError("Dosya çok büyük; bu bir Google Trends dosyası olamaz.")
+    text = _decode(raw).replace("\r\n", "\n").replace("\r", "\n")
+    lines = [l for l in text.split("\n")]
+    delim = ";" if sum(l.count(";") for l in lines[:12]) > sum(l.count(",") for l in lines[:12]) else ","
+    try:
+        rows = [r for r in csv.reader(io.StringIO("\n".join(lines)), delimiter=delim) if any(c.strip() for c in r)]
+    except csv.Error:
+        raise ValueError("Dosya okunamadı. Google Trends'ten indirilen CSV dosyasını seç.")
+    hi = next((i for i, r in enumerate(rows) if len(r) >= 2 and r[1].strip()), None)
+    if hi is None or hi + 1 >= len(rows):
+        raise ValueError("Dosyada veri bulunamadı. Google Trends'te grafiğin sağ üstündeki indirme düğmesiyle alınan CSV dosyasını seç.")
+    head = rows[hi]
+    cols = []
+    for i in range(1, len(head)):
+        m = re.match(r"^(.*?):\s*\((.*)\)\s*$", head[i].strip())
+        if head[i].strip() and not re.match(r"(?i)ispartial", head[i].strip()):
+            cols.append((i, (m.group(1) if m else head[i]).strip(), (m.group(2).strip() if m else "")))
+    if not cols:
+        raise ValueError("Dosyada veri sütunu bulunamadı.")
+    ci, term, period = cols[0]
+    if len(cols) > 1:                                        # karşılaştırmalı dosya: izlenen terimin sütunu alınır
+        hit = [c for c in cols if c[1].lower() == str(want or "").lower()]
+        if not hit:
+            raise ValueError("Dosyada birden çok terim var (" + ", ".join(c[1] for c in cols)[:120] + ") ve hiçbiri bu terimle aynı değil. Google Trends'te yalnız bu terimi arayıp dosyayı yeniden indir.")
+        ci, term, period = hit[0]
+    data = [[r[0]] + [r[ci] if ci < len(r) else ""] for r in rows[hi + 1:]]
+    first = data[0][0].strip()
+    if re.match(r"^\d{4}-\d{2}(-\d{2})?", first):
+        pts = {}
+        for r in data:
+            d = r[0].strip()[:10]
+            v = _gnum(r[1]) if len(r) > 1 else None
+            if v is None:
+                continue
+            if re.fullmatch(r"\d{4}-\d{2}", d):
+                d += "-01"
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) or not _okday(d):
+                continue
+            pts[d] = max(pts.get(d, 0), v)
+        if len(pts) < 2:
+            raise ValueError("Dosyada tarihli veri bulunamadı.")
+        return {"kind": "time", "term": term[:80], "points": pts, "period": period[:80]}
+    sts = {}
+    for r in data:
+        code = _NAME2CODE.get(__import__("unicodedata").normalize("NFC", r[0]).strip().lower())
+        v = _gnum(r[1]) if len(r) > 1 else None
+        if code and v is not None:
+            sts[code] = v
+    if len(sts) < 8 or len(sts) < len(data) / 2:               # şehir ya da ülke dosyası değil, eyalet dosyası olmalı
+        raise ValueError("Dosya tanınmadı. 'Zaman içinde ilgi' ya da 'Alt bölgeye göre ilgi' (Almanya, eyaletler) CSV dosyası olmalı.")
+    return {"kind": "geo", "term": term[:80], "states": sts, "period": period[:80]}
+
+
+def trends_import(term_id, raw):
+    with _L, _conn() as c:
+        t = c.execute("SELECT * FROM terms WHERE id=?", (int(term_id),)).fetchone()
+    if not t:
+        raise ValueError("Terim bulunamadı.")
+    p = parse_trends_csv(raw, t["term"])
+    if p["kind"] == "time" and p["period"] and p["period"].lower() not in ("deutschland", "germany", "almanya"):
+        raise ValueError(f"Bu dosya Almanya geneli değil ({p['period'][:40]}). Google Trends'te bölgeyi Almanya seçip yeniden indir.")
+    with _L, _conn() as c:
+        if p["kind"] == "time":
+            c.execute("DELETE FROM series WHERE term_id=? AND source='google'", (t["id"],))
+            c.executemany("INSERT OR REPLACE INTO series VALUES(?,?,?,?)", [(t["id"], "google", d, v) for d, v in p["points"].items()])
+        else:
+            c.execute("DELETE FROM geo WHERE term_id=?", (t["id"],))
+            c.executemany("INSERT OR REPLACE INTO geo VALUES(?,?,?,?,?)", [(t["id"], s, v, time.time(), p["period"]) for s, v in p["states"].items()])
+    return {"kind": p["kind"], "file_term": p["term"], "match": p["term"].lower().strip() == t["term"].lower(), "n": len(p.get("points") or p.get("states")), "period": p["period"]}
+
+
+# ---------------------------------------------------------------- bağlayıcılar (zamanlayıcı bunları çağırır; hata olursa exception verir)
+def pull_holidays(today=None):
+    today = today or dt.date.today()
+    a, b = (today.replace(day=1) - dt.timedelta(days=1)).replace(day=1), today + dt.timedelta(days=430)
+    n = 0
+    for kind in ("PublicHolidays", "SchoolHolidays"):
+        data = _oh(kind, a, b)
+        _store(f"oh:{kind}", data)
+        n += len(data)
+    return f"{n} tatil kaydı"
+
+
+def pull_weather(today=None):
+    today = today or dt.date.today()
+    ok, last = 0, None
+    todo = [s for s in states() if s.get("lat") is not None]
+    for s in todo:
+        try:
+            _store(f"wx:{s['code']}", _meteo(float(s["lat"]), float(s["lon"]), today))
+            ok += 1
+        except net.Offline:
+            raise
+        except Exception as e:
+            last = e
+            if ok == 0 and s is todo[min(2, len(todo) - 1)]:  # ilk üç eyalet de alınamadı: kaynak çalışmıyor, gerisini deneme
+                break
+        time.sleep(0.15)
+    if ok == 0:
+        raise last or ValueError("boş yanıt")
+    if ok < len(todo) * 0.75:                                # çoğu alınamadı: sağlam sayma, kısa süre sonra yeniden denensin
+        raise ValueError(f"Yalnızca {ok}/{len(todo)} eyaletin tahmini alınabildi.")
+    return f"{ok}/{len(todo)} eyaletin tahmini"
+
+
+def pull_wikitop(today=None):
+    today = today or dt.date.today()
+    last = None
+    with _L, _conn() as c:
+        have = {r["key"][8:] for r in c.execute("SELECT key FROM cache WHERE key LIKE 'wikitop:%'")}
+    for back in (1, 2, 3):
+        day = today - dt.timedelta(days=back)
+        if day.isoformat() in have:                          # bir günün listesi değişmez: eldeki liste yeniden indirilmez (Wikimedia'ya gereksiz istek gitmesin)
+            return f"{day:%d.%m.} günü listesi" + (" (dünkü liste henüz yayımlanmadı)" if back > 1 else "")
+        try:
+            _store(f"wikitop:{day.isoformat()}", _wiki_top(day))
+            return f"{day:%d.%m.} günü listesi"
+        except net.Offline:
+            raise
+        except Exception as e:                              # dünün listesi henüz yayımlanmamış olabilir: bir önceki gün denenir
+            last = e
+    raise last
+
+
+def pull_gtrss():
+    data = _gtrss()
+    _store("gtrss", data)
+    return f"{len(data)} başlık"
+
+
+def pull_eurostat():
+    data = _eurostat()
+    _store("eurostat:g4791", data)
+    return f"son ay {max(data)}"
+
+
+def refresh_all(today=None, limit=200):
+    """Zamanlayıcı için: izlenen terimlerin Wikipedia serilerini yeniler (terim başına günde bir istek)."""
+    now = time.time()
+    with _L, _conn() as c:
+        ids = [r["id"] for r in c.execute("SELECT id FROM terms WHERE article!='' ORDER BY id DESC LIMIT ?", (limit,))]
+        at = {r["key"]: r["at"] for r in c.execute("SELECT key, at FROM cache WHERE key LIKE 'wiki:%'")}
+    n = 0
+    for i in ids:
+        if now - (at.get(f"wiki:{i}") or 0) < 20 * 3600 or now - _TERM_BAD.get(i, 0) < 86400:      # bugün alındı ya da bugün "madde yok" yanıtı geldi: istek gerekmez
+            continue
+        if net.budget_take(WIKI_BUDGET) > 0:                 # ortak Wikimedia bütçesinde sıra yok: beklemeden çık, kalan terimler sonraki turlarda alınır
+            break
+        try:
+            if term_refresh(i, today).get("ok"):
+                n += 1
+            else:
+                _TERM_BAD[i] = now
+        except ValueError:
+            _TERM_BAD[i] = now
+    return n
+
+
+_TERM_BAD = {}                                               # terim -> son başarısız deneme (madde yok / veri yok): aynı gün yeniden istenmez
+
+
+def terms_pending():
+    """Wikipedia serisi bugün yenilenmemiş izlenen terim sayısı."""
+    now = time.time()
+    with _L, _conn() as c:
+        ids = [r["id"] for r in c.execute("SELECT id FROM terms WHERE article!=''")]
+        at = {r["key"]: r["at"] for r in c.execute("SELECT key, at FROM cache WHERE key LIKE 'wiki:%'")}
+    return sum(1 for i in ids if now - (at.get(f"wiki:{i}") or 0) >= 20 * 3600 and now - _TERM_BAD.get(i, 0) >= 86400)

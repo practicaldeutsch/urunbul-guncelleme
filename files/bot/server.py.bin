@@ -1,0 +1,2768 @@
+"""Yerel kontrol paneli. Sadece 127.0.0.1'e bağlanır; token + Host kontrolü ile korunur."""
+import glob
+import json
+import math
+import datetime
+import hmac
+import os
+import re
+import secrets
+import statistics
+import subprocess
+import sys
+import threading
+import unicodedata
+import time
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from . import similar, textsearch, auth, config, marketplaces
+from .agents.audit import audit, apply_fix
+from .log import log, tail
+from .orchestrator import Orchestrator
+
+VERSION = "2026.11.29-18"
+TOKEN = secrets.token_urlsafe(24)
+SESS = auth.Sessions()
+HERE = os.path.dirname(__file__)
+CRAWL = {"running": False, "done": 0, "total": 0, "only": None, "last_end": 0.0,
+         "errors": 0, "left": 0, "cut": "", "started": 0.0, "stop": False, "last": None}   # last: son biten taramanın özeti (done/total/errors/left/cut/secs)
+_CRAWL_T = [None]                                        # çalışan tarama iş parçacığı (öldüyse "sürüyor" işareti temizlenir)
+STATE ={"running": False, "done": 0, "total": 0, "only": None, "rows": [], "error": ""}
+LOCK = threading.Lock()
+MAX_UPLOAD = 20 * 1024 * 1024
+ERRLOG_MAX = 1024 * 1024                                 # output/server_error.log bu boyutu geçince server_error.log.1'e taşınır
+_ERRLOG_LOCK = threading.Lock()
+
+LOGIN_HTML = """<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Giriş</title>
+<style>body{font:16px system-ui,sans-serif;background:#e4e9ed;display:grid;place-items:center;min-height:100vh;margin:0}
+form{background:#fff;border:1px solid #c5ced6;padding:28px;width:min(340px,92vw)}h1{font-size:22px;margin:0 0 16px}label{display:block;margin:12px 0 4px}
+input{width:100%;box-sizing:border-box;padding:10px;font:inherit;border:1px solid #131c27}button{margin-top:18px;width:100%;padding:11px;font:inherit;font-weight:600;background:#f5c518;border:1px solid #f5c518;cursor:pointer}
+#err{color:#b3261e;min-height:1.4em;margin-top:10px}</style>
+<form id="f"><h1>Ürün Bul: giriş</h1><label for="u">Kullanıcı adı</label><input id="u" autocomplete="username" autofocus required>
+<label for="p">Parola</label><input id="p" type="password" autocomplete="current-password" required><div id="err" role="alert"></div><button>Giriş yap</button><!--NOTE--></form>
+<script>document.getElementById("f").addEventListener("submit",async e=>{e.preventDefault();const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},
+body:JSON.stringify({user:document.getElementById("u").value,password:document.getElementById("p").value})});const j=await r.json().catch(()=>({}));
+if(r.ok)go();else document.getElementById("err").textContent=j.error||"Giriş yapılamadı"});
+function go(){location.replace("/?t="+Date.now()+location.hash)}
+/* Amazon sekmesinden açılan sayfada oturum çerezi ilk istekte gönderilmez (SameSite=Strict); oturum zaten açıksa sayfayı kendi adresimizden yeniden yükle. */
+if(location.hash.indexOf("#yakala=")===0&&!/[?&]t=/.test(location.search))fetch("/",{credentials:"same-origin"}).then(r=>r.text()).then(t=>{if(t.indexOf('id="main"')>=0)go()}).catch(()=>{})</script></html>"""
+
+
+def _suppliers(cfg):
+    """Illinois tedarikçi rehberi + ajan inceleme sonuçları + takip durumu."""
+    d = os.path.join(HERE, "data")
+    def load(n):
+        try:
+            with open(os.path.join(d, n), encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return []
+    base = load("suppliers_il.json")
+    rev = {r["id"]: r for r in load("suppliers_review.json") if isinstance(r, dict) and "id" in r}
+    tracked = {x.get("supplier_id"): x["id"] for x in cfg["sources"]["sites"] if x.get("supplier_id")}
+    out = []
+    for b in base:
+        r = rev.get(b["id"], {})
+        out.append({**b, **{k: r.get(k) for k in ("platform", "reachable", "prices_public", "wholesale_url", "amazon_categories",
+                    "products_json", "sellable_fit", "brand_gating_risk", "note")},
+                    "reviewed": bool(r), "tracked_site": tracked.get(b["id"], "")})
+    return out
+
+
+def _track_suppliers(cfg, ids):
+    have = {x.get("supplier_id") for x in cfg["sources"]["sites"] if x.get("supplier_id")}
+    added = 0
+    by_id = {x["id"]: x for x in _suppliers(cfg)}
+    for i in ids:
+        sp = by_id.get(i)
+        if not sp or i in have:
+            continue
+        shop = sp.get("platform") == "shopify" and sp.get("products_json")
+        url = sp["url"] if shop else (sp.get("wholesale_url") or sp["url"])
+        cfg["sources"]["sites"].append({
+            "id": "", "name": sp["name"][:60], "enabled": False, "supplier_id": i, "platform": "shopify" if shop else (sp.get("platform") or ""),
+            "note": (sp.get("note") or "")[:200], "start_urls": [url], "product_link_regex": "/products?/", "max_pages": 30,
+            "delay_seconds": 3, "cookie": "", "test": None, "price_kind": "retail" if shop else "wholesale",
+            "amazon_categories": sp.get("amazon_categories") or sp.get("pre_categories") or []})
+        added += 1
+    return added
+
+
+def _errtxt(e, who="Keepa"):
+    """Dış servis hatasını kullanıcıya Türkçe ve anlaşılır söyler (ham 'urlopen error …' metni yerine)."""
+    import urllib.error
+    if isinstance(e, (urllib.error.URLError, OSError, TimeoutError)):
+        from . import net
+        return f"{who}: {net.errtext(e)} İnternet bağlantını denetleyip yeniden dene."
+    return f"{e}"[:300] or "İşlem tamamlanamadı."
+
+
+def _linked(cfg):
+    sp = cfg["sp_api"]
+    return bool(sp.get("client_id") and sp.get("client_secret") and sp.get("refresh_token") and sp.get("seller_id"))
+
+
+_ROWS_CACHE = {}                                        # pazar -> {"key", "rows", "at"}; pazar değiştirince baştan kurulmasın
+
+
+_ROWS_LOCK = threading.Lock()
+
+
+_ROWS_BG, _ROWS_BG_L = set(), threading.Lock()
+
+
+def _rows(cfg):
+    """Aynı anda gelen istekler listeyi ayrı ayrı kurmasın: biri kurar, diğerleri bekleyip önbellekten alır.
+    Eldeki liste eskidiyse (katalog değişti) istek bekletilmez: eski liste hemen verilir, yenisi arka planda kurulur.
+    (Liste 5-15 saniyede kurulur; eskiden her tarama sonrası ilk istekler bu kadar bekliyor, arkalarında kuyruk oluşuyordu.)"""
+    mkt = cfg.get("marketplace", "US")
+    hit = _ROWS_CACHE.get(mkt)
+    if hit and hit["rows"] and hit["key"]:
+        from . import catalog, history as _h
+        catalog.configure(cfg)
+        try:
+            key = (catalog.PATH, os.stat(catalog.PATH).st_mtime_ns, _h.REV[0])
+        except OSError:
+            key = None
+        if key and key[0] == hit["key"][0]:
+            if key != hit["key"] and not (CRAWL["running"] and time.time() - hit["at"] < 90):
+                with _ROWS_BG_L:
+                    start = mkt not in _ROWS_BG
+                    _ROWS_BG.add(mkt)
+                if start:
+                    threading.Thread(target=_rows_bg, args=(dict(cfg), mkt), daemon=True, name="rows-" + mkt).start()
+            return hit["rows"]
+    with _ROWS_LOCK:
+        return _rows_build(cfg)
+
+
+def _rows_bg(cfg, mkt):
+    try:
+        with _ROWS_LOCK:
+            _rows_build(cfg)
+    except Exception as e:
+        log(f"[katalog] ürün listesi yenilenemedi: {type(e).__name__}: {e}")
+    finally:
+        with _ROWS_BG_L:
+            _ROWS_BG.discard(mkt)
+
+
+def _rows_build(cfg):
+    """Katalogdaki ürünler (her ürün için en ucuz site), kategori ve indirim yüzdesiyle. Katalog dosyası değişene dek önbellekten."""
+    from . import catalog
+    from .agents.source import CatalogSource
+    catalog.configure(cfg)
+    mkt = cfg.get("marketplace", "US")
+    try:
+        from . import history as _h
+        key = (catalog.PATH, os.stat(catalog.PATH).st_mtime_ns, _h.REV[0])     # takip listesi değişince liste baştan kurulmaz
+    except OSError:
+        key = None
+    hit = _ROWS_CACHE.get(mkt)
+    if hit and key and hit["key"] == key:
+        return hit["rows"]
+    if hit and hit["rows"] and CRAWL["running"] and time.time() - hit["at"] < 90:
+        return hit["rows"]                               # tarama sürerken katalog sürekli değişir: her istekte baştan kurma
+    from .agents.source import _norm, clean_title
+    out = []
+    alnum = lambda t: re.sub(r"[^a-z0-9]", "", str(t or "").lower())
+    from .agents.crawl import all_sites
+    kinds = {x["name"]: x.get("kind", "") for x in all_sites(cfg) if x["market"] == cfg.get("marketplace", "US")}
+    from . import history
+    try:
+        hs = history.stats(cfg.get("marketplace", "US"))
+    except Exception:
+        hs = {}
+    nowt = time.time()
+    for it in CatalogSource(cfg).fetch():
+        was = it.compare_at
+        if not (math.isfinite(was) and it.cost < was <= 20 * it.cost):      # saçma eski fiyat (ör. 999) indirim sayılmaz
+            was = 0
+        if was:
+            ratio = was / it.cost
+            if (ratio >= 1.95 and abs(ratio - round(ratio)) <= 0.01 * ratio) or (1 - it.cost / was) > 0.70:
+                was = 0                                  # eski fiyat fiyatın tam katı (koli fiyatı) ya da %70'ten büyük "indirim": güvenilmez
+        title = clean_title(it.title, it.source)
+        brand = re.sub(r"\s*(\*\*|\{P\}|\(P\))\s*$", "", it.brand or "").strip()
+        bn, sn = alnum(brand), alnum(it.source)
+        own = (not bn) or bn in ("mystore",) or (len(bn) >= 4 and (bn in sn or sn in bn))
+        words = re.sub(r"\(.*?\)|\b\d+ ?(pc|pk|pcs|pack|ct|count)\b|final sale( only)?|discontinued|\|", " ", title, flags=re.I)
+        aq = re.sub(r"\s{2,}", " ", (("" if own or bn in alnum(title) else brand + " ") + words)).strip()[:120]
+        vw = [w for w in re.findall(r"[a-zäöüß]+", title.lower()) if w not in ("pack", "pcs", "pc", "set", "of", "inch", "er", "the", "x")]
+        vk = (it.source, bn, round(it.cost, 2), " ".join(vw[:3]))
+        kind = kinds.get(it.source, "")
+        mkt_ = cfg.get("marketplace", "US")
+        cat = config.category_of_title(title, mkt_) or config.category_of(it.category_hint) or "Diğer"
+        # gen: generic = markasız/toptancı malı; maker = satıcının kendi markası (üretici olabilir); brand = başka firmanın markası
+        gen = "brand" if (not own or kind == "retail") else ("maker" if (bn and bn not in ("mystore",)) or kind == "brand" else "unknown")
+        risk = [k for k, _, rx in _RISK_RX if rx.search(title)]
+        if re.match(r"^UN\d{4}$", brand or "") and "hazmat" not in risk:
+            risk.append("hazmat")                        # marka alanında UN numarası: tehlikeli madde
+        # Almanya'da marka ve perakende siteleri fiyatı KDV dahil gösterir; maliyet hesabı KDV hariç fiyatla yapılır
+        cost_net = round(it.cost / 1.19, 4) if (mkt_ == "DE" and kind in ("brand", "retail")) else it.cost
+        hk = f"{it.site_key}|{it.sku}"
+        h = hs.get(hk) or {}
+
+        def chg(ref):                                    # gözlenen değişim yüzdesi (eksi = düşüş); o kadar eski kayıt yoksa None
+            return round((it.cost - ref) / ref * 100, 1) if ref and abs(it.cost - ref) > 0.004 else (0 if ref else None)
+        is_new = bool(h) and h["first"] > h["site_first"] + 6 * 3600        # sitenin ilk kaydından sonra eklenen ürün
+        out.append({"hk": hk, "first": h.get("first"), "is_new": is_new, "d1": chg(h.get("p1")), "d7": chg(h.get("p7")), "d30": chg(h.get("p30")),
+                    "lo": h.get("lo"), "hi": h.get("hi"), "nchg": h.get("n", 0), "prev": h.get("prev"), "chg_at": h.get("chg_at"), "back_at": h.get("back_at"),
+                    "avg30": h.get("avg30"), "avg90": h.get("avg90"), "oos30": h.get("oos30", 0), "oos90": h.get("oos90", 0), "days": h.get("days", 0),
+                    "dav30": chg(h.get("avg30")), "dav90": chg(h.get("avg90")),       # ortalamaya göre fark % (Keepa'daki "ortalamanın altında")
+                    "at_low": bool(h) and h.get("n", 0) >= 1 and it.cost <= h.get("lo", 0) + 0.004,
+                    "gen": gen, "kind": kind, "risk": risk, "reg": _REG_CATS.get(cat, ""), "cost_net": cost_net,
+                    "weight_g": it.weight_g,
+                    "title": title, "brand": brand, "upc": it.upc, "cost": it.cost, "was": was,
+                    "pct": min(95, round((1 - it.cost / was) * 100)) if was else 0, "source": it.source, "url": it.url or "",
+                    "price_kind": it.price_kind, "alts": it.alts, "image": it.image, "own": own, "aq": aq, "vk": "|".join(map(str, vk)),
+                    "cat": cat,
+                    "akey": ("u:" + it.upc.zfill(14)) if it.upc else ("t:" + _norm(it.title) + "|" + _norm(it.brand))[:300]})
+    from collections import Counter                       # tüm siteye aynı oranda yapıştırılmış "indirim" gerçek fırsat değildir
+    per_src, same = Counter(r["source"] for r in out), Counter((r["source"], r["pct"]) for r in out if r["pct"])
+    blanket = {k for k, n in same.items() if per_src[k[0]] >= 20 and n > 0.6 * per_src[k[0]]}
+    for r in out:
+        if r["pct"] and (r["source"], r["pct"]) in blanket:
+            r["was"], r["pct"] = 0, 0
+    _ROWS_CACHE[mkt] = {"key": key, "rows": out, "at": time.time()}
+    return out
+
+
+def _plp(cfg):
+    """Seçili pazarın private label / kâr ölçütleri (eksik alanlar varsayılanla tamamlanır)."""
+    mk = cfg.get("marketplace", "US")
+    return {**config.DEFAULTS["pl"]["US"], **((cfg.get("pl") or {}).get(mk) or {})}
+
+
+def _calc(cfg):
+    """Kâr hesabının katsayıları: seçili pazarın kendi ölçütlerinden. Alış fiyatı pazarın para birimindedir (kur/gümrük yok)."""
+    mk, P = marketplaces.get(cfg), _plp(cfg)
+    return {"market": mk["code"], "name": mk.get("label") or mk.get("name"), "domain": mk["domain"], "currency": mk["currency"],
+            "vat": mk["vat"], "fx": 1.0, "tax": 0, "extra": float(P["ship_per_unit"]), "duty": 0,
+            "fee_pct": float(P["fee_pct"]) + float(P.get("ads_pct", 0)) + float(P.get("return_pct", 0)), "fee_fixed": float(P["fee_fixed"]),
+            "min_roi": float(P["min_roi"]), "min_margin": float(P["min_margin"])}
+
+
+_RISK = [   # (etiket, Türkçe ad, başlıkta aranan kelimeler: İngilizce + Almanca), iki pazarda aynı kurallar
+    ("hazmat", "tehlikeli madde (pil, sprey, yanıcı)", r"batter(y|ies)|batterie|\bakku|lithium|aerosol|\bspray|flammable|brennbar|lighter\b|feuerzeug|nail polish|nagellack|perfume|parfum|bleach|butane|\bgas\b"),
+    ("fragile", "kırılabilir (cam, seramik)", r"\bglass|\bglas\b|gläser|ceramic|keramik|porcelain|porzellan|mirror|spiegel|crystal|kristall"),
+    ("licensed", "lisanslı karakter / marka (private label olmaz)", r"disney|marvel|\bnfl\b|\bnba\b|\bmlb\b|funko|harry potter|star wars|pok[eé]mon|barbie|\blego\b|paw patrol|peppa|hello kitty|minecraft|nintendo|frozen\b|spider-?man|batman"),
+    ("seasonal", "mevsimlik", r"christmas|xmas|halloween|easter|valentine|weihnacht|ostern|advent|silvester|karneval|fasching|nikolaus"),
+    ("sizes", "beden/numara çeşitleri", r"\b(xs|xxl|xl)\b|\bsize\b|größe|\bgr\.\s?\d"),
+    ("electronics", "elektronik (FCC / CE, WEEE)", r"\busb\b|charger|ladegerät|ladekabel|bluetooth|\bled\b|kopfhörer|headphone|speaker|lautsprecher|netzteil|adapter"),
+]
+_RISK_RX = [(k, n, re.compile(rx, re.I)) for k, n, rx in _RISK]
+_REG_CATS = {"Grocery & Gourmet Food": "gıda", "Health & Household": "sağlık / takviye", "Beauty & Personal Care": "kozmetik",
+             "Toys & Games": "oyuncak", "Baby": "bebek ürünü"}
+
+
+def _pl_eval(r, P, vat):
+    """Bir ürünün private label uygunluğu: yalnızca tedarikçi tarafındaki veriden. -> {score, verdict, need, why[]}"""
+    landed = r["cost_net"] + float(P["ship_per_unit"])
+    var = float(P["fee_pct"]) + float(P.get("ads_pct", 0)) + float(P.get("return_pct", 0))    # satış fiyatına oranlı giderler
+    d_roi = 1 / (1 + vat) - var
+    d_m = (1 - float(P["min_margin"])) / (1 + vat) - var
+    need = None
+    if d_roi > 0 and d_m > 0:
+        need = max((float(P["fee_fixed"]) + landed * (1 + float(P["min_roi"]))) / d_roi, (float(P["fee_fixed"]) + landed) / d_m,
+                   3 * landed * (1 + vat))               # üçte bir kuralı: maliyet, satış fiyatının en çok üçte biri
+    score, why, fail = 100, [], False
+    if r["gen"] == "brand":
+        score -= 60
+        why.append("başka firmanın markalı ürünü")
+        fail = fail or bool(P["generic_only"])
+    elif r["gen"] == "maker":
+        score -= 10
+        why.append("satıcının kendi markası: üreticiyse kendi markanla üretim sor")
+    else:
+        score -= 10
+        why.append("marka bilgisi yok: markasız mı, sayfasından kontrol et")
+    if need is None or need > float(P["price_max"]):
+        score -= 40
+        fail = True
+        why.append("maliyet hedef fiyat bandına göre yüksek")
+    elif r["cost_net"] < 0.08 * float(P["price_min"]):
+        score -= 25
+        why.append("çok ucuz: tek başına bu fiyat bandında satılmaz, set / çoklu paket düşün")
+    elif need < float(P["price_min"]):
+        why.append("bandın altında bile kârlı")
+    for k in r["risk"]:
+        score -= 10
+        if P.get("skip_" + k) or (k == "licensed" and P["generic_only"]):
+            fail = True
+    if r["reg"]:
+        score -= 10
+        if P.get("skip_regulated"):
+            fail = True
+    w, mw = r.get("weight_g") or 0, float(P.get("max_weight_g") or 0)
+    if w and mw and w > mw:
+        score -= 30
+        fail = True
+        why.append(f"ağır ({int(w)} g)")
+    names = dict((k, n) for k, n, _ in _RISK)
+    why += [names[k] for k in r["risk"]] + (["düzenlemeye tabi: " + r["reg"]] if r["reg"] else [])
+    score = max(0, score)
+    return {"score": score, "verdict": "no" if fail else ("ok" if score >= 70 else "check"), "need": round(need, 2) if need else None, "why": why}
+
+
+def _src_stamp():
+    d = os.path.dirname(__file__)
+    m = 0
+    for root, _, files in os.walk(d):
+        for f in files:
+            if f.endswith(".py"):
+                try:
+                    m = max(m, os.stat(os.path.join(root, f)).st_mtime_ns)
+                except OSError:
+                    pass
+    return m
+
+
+_STAMP0 = _src_stamp()
+_SRV = {"srv": None}
+_RESTART_SINCE = [0.0]                                   # dosyaların değiştiği ilk kez ne zaman görüldü
+
+
+def _restart_if_updated():
+    """Bot dosyaları güncellendiyse (yeni sürüm kopyalandıysa) kendini yeniden başlatır; kullanıcı pencereyi kapatmak zorunda kalmaz."""
+    if _src_stamp() == _STAMP0:
+        return
+    _RESTART_SINCE[0] = _RESTART_SINCE[0] or time.time()
+    with LOCK:
+        if CRAWL["running"] and not CRAWL["stop"]:
+            CRAWL["stop"] = True                         # site taraması birkaç saniyede bırakılır; kalan siteler yeniden başlayınca en eskiden sürer
+            log("[güncelleme] yeni sürüm bulundu: site taraması durduruluyor")
+    for _ in range(45):                                  # taramanın durmasını kısa süre bekle
+        if not CRAWL["running"]:
+            break
+        time.sleep(1)
+    with LOCK:
+        busy = CRAWL["running"] or STATE["running"]
+    if busy and time.time() - _RESTART_SINCE[0] < BUSY_WAIT_MAX:
+        return                                           # süren iş (ör. kâr analizi) bitsin; en çok BUSY_WAIT_MAX sn beklenir, sonra yine de yeniden başlar
+    time.sleep(3)                                        # kopyalama bitsin
+    log("[güncelleme] yeni sürüm bulundu, bot yeniden başlıyor…")
+    try:
+        if _SRV["srv"]:
+            _SRV["srv"].socket.close()
+    except Exception:
+        pass
+    if os.environ.get("BOT_LAUNCHER") == "1":
+        os._exit(3)                                      # başlatıcı (.bat) botu yeniden çalıştırır
+    args = [x for x in sys.argv if x != "--no-browser"] + ["--no-browser"]
+    subprocess.Popen([sys.executable] + args)
+    os._exit(0)
+
+
+def _low(t):
+    """Türkçe büyük/küçük harf farkını yok sayan küçültme (İ, I, ı -> i)."""
+    t = str(t or "").replace("İ", "i").replace("I", "i").replace("ı", "i").lower().replace("ß", "ss")
+    return "".join(ch for ch in unicodedata.normalize("NFKD", t) if not unicodedata.combining(ch))      # ü -> u, é -> e
+
+
+_HAY = {}
+
+
+def _hays(mkt, rows):
+    """Her ürünün aranacak metni (ad + marka, küçük harf); katalog değişene kadar saklanır."""
+    c = _HAY.get(mkt)
+    if not c or c[0] is not rows:
+        c = (rows, [textsearch.hay(r["title"], r["brand"], mkt) for r in rows], {})
+        _HAY[mkt] = c
+    return c[1]
+
+
+def _vocab(mkt, hays):
+    c = _HAY[mkt][2]
+    if "v" not in c:
+        v = {}
+        for h in hays:
+            for w in set(re.findall(r"[a-z]{2,}", h)):
+                v[w] = v.get(w, 0) + 1
+        c["v"] = v
+    return c["v"]
+
+
+ASIN_RE = re.compile(r"^[A-Z0-9]{10}$")
+
+
+def _mk(cfg, b):
+    """İstekle gelen pazar kodu geçerliyse onu, değilse ayardaki pazarı kullan (pazar değişirken yanlış pazara yazılmasın)."""
+    return cfg.get("marketplace", "US")                     # pazar yalnızca isteğin geldiği bölümden (X-Market) belirlenir; gövdedeki değer dikkate alınmaz
+
+
+def _minsim(cfg):
+    try:
+        return max(50, min(100, int(float((cfg.get("match") or {}).get("min_similarity", 90)))))
+    except (TypeError, ValueError):
+        return 90
+
+
+def _amazon_match(cfg, mk, upc, title, brand, asin=""):
+    """Keepa'dan aday ilanları alır, tedarikçi ürününe EN BENZER olanı seçer. Eşik (varsayılan %90) geçilmezse eşleşme sayılmaz;
+    en yakın aday yine de 'nearest' olarak döner ki kullanıcı görsün. Barkodla tek sonuç ya da elle girilen ASIN kesin kabul edilir
+    ama benzerlik puanı yine hesaplanıp gösterilir."""
+    from .agents import keepa
+    key = (cfg.get("keepa") or {}).get("api_key", "")
+    r = keepa.lookup(key, mk, upc, title, asin)
+    if not r.get("found"):
+        return r
+    cands = r.pop("candidates", None) or [dict(r)]
+    ms = _minsim(cfg)
+    top, res = similar.best({"title": title, "brand": brand}, [{"title": c.get("title", ""), "brand": c.get("brand", ""), "_c": c} for c in cands], ms)
+    c = (top or {}).get("_c") or cands[0]
+    by = r.get("by")
+    out = {**c, "found": True, "tokens_left": r.get("tokens_left"), "by": by, "sim": res["score"], "sim_reasons": res["reasons"], "sim_agree": res["agree"],
+           "min_sim": ms, "candidates_n": len(cands)}
+    if by == "asin" or (by == "code" and len(cands) == 1):
+        out["exact"] = True                              # ASIN'i kullanıcı verdi / barkod tek ilana gidiyor
+        out["match"] = "same" if res["score"] >= ms else "check"      # ad çok farklıysa (çoklu paket ilanı olabilir) uyar
+    elif res["score"] >= ms:
+        out["exact"] = False
+        out["match"] = res["verdict"]
+    else:
+        out.update(found=False, exact=False, match="none", nearest={"asin": c.get("asin"), "title": c.get("title"), "brand": c.get("brand"), "price": c.get("price")})
+    return out
+
+
+_SIMIDX = {}
+
+
+def _simidx(cfg):
+    """Katalog ürünlerinin kimlik bilgileri ve kelime dizini (pazar başına, katalog değişene kadar saklanır)."""
+    mkt = cfg.get("marketplace", "US")
+    rows = _rows(cfg)
+    c = _SIMIDX.get(mkt)
+    if not c or c[0] is not rows:
+        feats = [similar.features(r["title"], r["brand"], r["upc"]) for r in rows]
+        inv = {}
+        for i, f in enumerate(feats):
+            for w in f["wset"] | f["codes"]:
+                inv.setdefault(w, []).append(i)
+        c = (rows, feats, inv, {r["hk"]: i for i, r in enumerate(rows)})
+        _SIMIDX[mkt] = c
+    return c
+
+
+def _sim_candidates(cfg, f, skip=None, floor=55, top=400):
+    """Verilen ürüne (features) katalogda en çok benzeyenler: [(puan sonucu, katalog satırı)] puana göre sıralı.
+    Önce en ayırt edici ortak kelimelerle aday seçilir, sonra her aday kimlik bilgileriyle puanlanır."""
+    rows, feats, inv, _pos = _simidx(cfg)
+    if f["upc"] and len(f["upc"]) >= 8:                  # barkod varsa doğrudan
+        hit = [(similar.compare(f, feats[j]), rows[j]) for j in range(len(rows)) if j != skip and feats[j]["upc"] == f["upc"]]
+        if hit:
+            return hit
+    score = {}
+    keys = sorted((w for w in f["wset"] | f["codes"] if w in inv), key=lambda w: len(inv[w]))[:8]
+    for w in keys:
+        if len(inv[w]) > 4000:
+            continue
+        for j in inv[w]:
+            if j != skip:
+                score[j] = score.get(j, 0) + 1
+    need = 2 if len(keys) >= 3 else 1
+    cand = sorted((j for j, n in score.items() if n >= need), key=lambda j: -score[j])[:top]
+    ms, out = _minsim(cfg), []
+    for j in cand:
+        r = similar.compare(f, feats[j], ms)
+        if r["score"] >= floor:
+            out.append((r, rows[j]))
+    out.sort(key=lambda x: (-x[0]["score"], x[1]["cost"]))
+    return out
+
+
+def _similar_rows(cfg, hk, limit=8):
+    """Katalogda (aynı pazarda) verilen ürüne en benzer ürünler: başka sitedeki aynısı ya da en yakınları."""
+    rows, feats, inv, pos = _simidx(cfg)
+    i = pos.get(hk)
+    if i is None:
+        return None
+    ms = _minsim(cfg)
+    out = [{"hk": x["hk"], "title": x["title"], "brand": x["brand"], "source": x["source"], "cost": x["cost"], "url": x["url"], "image": x.get("image", ""),
+            "same_site": x["source"] == rows[i]["source"], "score": r["score"], "verdict": r["verdict"], "reasons": r["reasons"], "agree": r["agree"]}
+           for r, x in _sim_candidates(cfg, feats[i], skip=i)]
+    ok = [x for x in out if x["score"] >= ms]
+    return {"min": ms, "matches": ok[:limit], "nearest": [x for x in out if x["score"] < ms][:5], "base": {"title": rows[i]["title"], "source": rows[i]["source"], "cost": rows[i]["cost"]}}
+
+
+_BS_CACHE = {}
+
+
+def _amz_match(cfg, title, brand, price, upc=""):
+    """Bir Amazon ürünü için katalogdaki aynı (ya da en yakın) ürün ve Amazon fiyatına göre kâr. Çok satanlar ile aynı kural."""
+    k = _calc(cfg)
+    ms, den = _minsim(cfg), 1 / (1 + k["vat"]) - k["fee_pct"]
+    if not title:
+        return None, None
+    cands = _sim_candidates(cfg, similar.features(title, brand, upc), floor=70, top=250)
+    if not cands:
+        return None, None
+    r, x = cands[0]
+    same = [c for c in cands if c[0]["score"] >= ms]
+    if same:
+        r, x = min(same, key=lambda c: c[1]["cost_net"])
+    landed = x["cost_net"] + k["extra"]
+    m = {"hk": x["hk"], "title": x["title"], "brand": x["brand"], "source": x["source"], "cost": x["cost"], "cost_net": x["cost_net"], "url": x["url"],
+         "score": r["score"], "verdict": r["verdict"], "reasons": r["reasons"], "agree": r["agree"], "n_same": len(same), "landed": round(landed, 2)}
+    if price:
+        net = price / (1 + k["vat"]) - price * k["fee_pct"] - k["fee_fixed"] - landed
+        m.update(net=round(net, 2), roi=round(net / landed, 3) if landed else 0, margin=round(net / (price / (1 + k["vat"])), 3), cheaper=round((1 - x["cost"] / price) * 100),
+                 hit=bool(landed and net / landed >= k["min_roi"] and net / (price / (1 + k["vat"])) >= k["min_margin"]))
+    return m, (round((k["fee_fixed"] + landed) / den, 2) if den > 0 else None)
+
+
+def _capture(cfg, payload):
+    from . import amazon
+    try:
+        r = _capture_do(cfg, payload)
+        amazon.log_capture("OK " + json.dumps({k: r.get(k) for k in ("type", "market", "asin", "status", "price", "bsr", "missing", "n", "added", "name") if r.get(k) is not None}, ensure_ascii=False)
+                           + " dil=" + str((payload or {}).get("lang"))[:8] + " ceviri=" + str(bool((payload or {}).get("translated"))) + " konum=" + str((payload or {}).get("loc"))[:30])
+        return r
+    except ValueError as e:
+        p = payload if isinstance(payload, dict) else {}
+        amazon.log_capture("HATA " + str(e)[:120] + " host=" + str(p.get("host"))[:40] + " tür=" + str(p.get("type"))[:20] + " url=" + str(p.get("url"))[:120])
+        raise
+
+
+def _capture_do(cfg, payload):
+    """Kullanıcının tarayıcısındaki "Bota gönder" yer iminden gelen sayfa verisi. Pazar, sayfanın alan adından belirlenir."""
+    from . import amazon, bestsellers
+    if not isinstance(payload, dict):
+        raise ValueError("Veri okunamadı.")
+    if not hmac.compare_digest(str(payload.get("k") or ""), amazon.capture_key()):
+        raise ValueError("Bu veri bu botun yer iminden gelmedi. Yer imini \"Amazon arşivim\" bölümünden yeniden ekle.")
+    mk = amazon.market_of_host(payload.get("host"))
+    if not mk or mk not in marketplaces.ENABLED:
+        raise ValueError("Bu sayfa amazon.com ya da amazon.de sayfası değil.")
+    if payload.get("type") == "product":
+        p = amazon.clean_product(payload["product"]) if isinstance(payload.get("product"), dict) else None
+        if not p or not p["title"]:
+            raise ValueError("Ürün bilgisi okunamadı. Ürün sayfası tam yüklendikten sonra yeniden dene.")
+        st = amazon.record(mk, p, keep_title=bool(payload.get("translated")))
+        amazon.set_bought(mk, p["asin"], p.get("bought"))
+        return {"type": "product", "market": mk, "asin": p["asin"], "title": p["title"], "status": st, "price": p["price"], "bsr": p["bsr"],
+                "missing": [n for n, v in (("fiyat", p["price"]), ("satış sırası", p["bsr"])) if v is None]}
+    if payload.get("type") == "bestsellers":
+        raw = [x for x in (payload.get("items") if isinstance(payload.get("items"), list) else []) if isinstance(x, dict)][:200]
+        try:
+            off = (max(1, min(10, int(payload.get("page") or 1))) - 1) * 50
+        except (TypeError, ValueError, OverflowError):
+            off = 0
+        its = [amazon.clean_list_item(x, n) for n, x in enumerate(raw, 1)]
+        if off and max(x["rank"] for x in its) <= 50:     # sıra rozeti okunamadıysa sayfa numarasından hesapla
+            its = [dict(x, rank=x["rank"] + off) for x in its]
+        its = [x for x in its if x["title"] or x["asin"]]
+        if len(its) < 3:
+            raise ValueError("Bu sayfada çok satanlar listesi bulunamadı.")
+        name = re.sub(r"^(Best Sellers in|Bestseller in|Amazon Best Sellers:?|Amazon Bestseller:?)\s*", "", re.sub(r"\s+", " ", str(payload.get("name") or "")).strip(), flags=re.I)[:120] or "Best Sellers"
+        cat = bestsellers.slug(name)
+        lo_, hi_ = min(x["rank"] for x in its), max(x["rank"] for x in its)
+        page2 = lo_ > 50
+        if page2 or hi_ <= 50:                           # tek sayfa geldi: listenin öbür yarısı korunur
+            have = {x["asin"] for x in its if x["asin"]}
+            keep = [dict(x, asin=x["asin"] if not x["asin"].startswith("t:") else "") for x in bestsellers.items(mk, cat)
+                    if x["asin"] not in have and ((x["rank"] <= 50) if page2 else (x["rank"] > 50))]
+            its = (keep + its) if page2 else (its + keep)
+        url = str(payload.get("url") or "")[:300]
+        n = bestsellers.save_list(mk, cat, name, "browser", its, url if re.match(r"^https://www\.amazon\.(com|de)/[^\s\"'<>]*$", url) else "")
+        known = amazon.known(mk)
+        for x in its:                                    # arşivde zaten izlenen ürünlerin fiyatı listeden de güncellenir
+            if x["asin"] in known and x["price"]:
+                amazon.record(mk, {"asin": x["asin"], "title": "", "brand": "", "image": "", "price": x["price"], "bsr": None, "bsr_cat": "",
+                                   "rating": x["rating"], "reviews": x["reviews"], "offers": None})
+        return {"type": "bestsellers", "market": mk, "cat": cat, "name": name, "n": n, "page2": page2, "few": len(raw) < 45, "noprice": not any(x["price"] for x in its)}
+    if payload.get("type") == "search":                  # arama sonuç sayfası: görünen ürünlerin fiyat/puan/yorum bilgisi
+        raw = [x for x in (payload.get("items") if isinstance(payload.get("items"), list) else []) if isinstance(x, dict)][:120]
+        n = added = 0
+        for x in raw:
+            c = amazon.clean_list_item(x, 1)
+            if not c["asin"] or not c["title"]:
+                continue
+            st = amazon.record(mk, {"asin": c["asin"], "title": c["title"], "brand": "", "image": c["image"], "price": c["price"], "bsr": None, "bsr_cat": "",
+                                    "rating": c["rating"], "reviews": c["reviews"], "offers": None}, keep_title=True)
+            amazon.set_bought(mk, c["asin"], c.get("bought"))
+            n += 1
+            added += st == "new"
+        if not n:
+            raise ValueError("Bu sayfada ürün bulunamadı.")
+        return {"type": "search", "market": mk, "n": n, "added": added, "noprice": not any(amazon.parse_price(x.get("price")) for x in raw)}
+    raise ValueError("Bu sayfa türü tanınmadı.")
+
+
+_AMZ_CACHE = {}
+DE_NEXT = [0]
+_DEP = {"key": None, "data": None, "at": 0}
+_DEP_LOCK = threading.Lock()
+
+
+def _de_matcher(kw, vocab):
+    """Almanca bir arama terimi için: metin -> bütün kelimeler geçiyor mu? (katalog aramasıyla aynı kurallar)"""
+    groups, _ = textsearch.expand(kw, "DE", vocab)
+    if not groups:
+        return None
+    res = textsearch.compile_groups(groups, "DE")
+    pairs = textsearch.pair_patterns(groups, "DE")
+    if any(x is None for x in res):
+        return None
+
+    def ok(h):
+        hit = [bool(x.search(h)) for x in res]
+        for j, px in pairs.items():
+            if not (hit[j] and hit[j + 1]) and px.search(h):
+                hit[j] = hit[j + 1] = True
+        return all(hit)
+    return ok
+
+
+def _de_products(cfg, fresh=False):
+    """Almanya ürün listesi: bilgi tabanı + katalog örnekleri + kayıtlı çok satanlar + yüklenen hacimler. 10 dakika önbellekte tutulur."""
+    from . import bestsellers, de_products, sourcing
+    cfgd = dict(cfg, marketplace="DE")
+    if not fresh and _DEP["data"] is not None:
+        # Liste 8-13 saniyede kurulur. Eldeki liste eskidiyse sayfa bekletilmez: eski liste hemen verilir, yenisi arka planda hazırlanır.
+        if _DEP_LOCK.acquire(blocking=False):
+            try:
+                key = (id(_rows(cfgd)), time.strftime("%Y-%m-%d"), json.dumps(de_products.volume_info(), sort_keys=True))
+                current = _DEP["key"] == key and time.time() - _DEP["at"] < 600
+            finally:
+                _DEP_LOCK.release()
+            if not current and not _DEP.get("bg"):
+                _DEP["bg"] = True
+
+                def bg():
+                    try:
+                        _de_products(cfg, fresh=True)
+                    except Exception as e:
+                        log(f"[almanya] ürün listesi yenilenemedi: {type(e).__name__}: {e}")
+                    finally:
+                        _DEP["bg"] = False
+                threading.Thread(target=bg, daemon=True, name="de-products").start()
+        return _DEP["data"]
+    with _DEP_LOCK:
+        base = _rows(cfgd)
+        key = (id(base), time.strftime("%Y-%m-%d"), json.dumps(de_products.volume_info(), sort_keys=True))
+        if not fresh and _DEP["key"] == key and time.time() - _DEP["at"] < 600:
+            return _DEP["data"]
+        hays = _hays("DE", base)
+        vocab = _vocab("DE", hays)
+        items, _meta = de_products.products()
+        bsrows = []
+        for c in bestsellers.cats("DE"):
+            for it in bestsellers.items("DE", c["cat_id"]):
+                if it.get("title"):
+                    bsrows.append((textsearch.hay(it["title"], "", "DE"), it, c["name"]))
+        P = sourcing.params("DE")
+        cat_hits, bs_hits = {}, {}
+        for p in items:
+            ok = _de_matcher(p["keyword_de"], vocab)
+            if not ok:
+                continue
+            idx = [i for i, h in enumerate(hays) if ok(h)]
+            if idx:
+                rs = sorted((base[i] for i in idx), key=lambda r: r["cost"])
+                costs = [r["cost"] for r in rs if r["cost"] > 0]
+                ex = [{"title": r["title"][:140], "cost": r["cost"], "source": r["source"], "url": r["url"] if str(r.get("url") or "").startswith("http") else "", "hk": r["hk"]} for r in rs[:4]]
+                h = {"n": len(rs), "min": costs[0] if costs else None, "median": round(statistics.median(costs), 2) if costs else None, "examples": ex, "sources": len({r["source"] for r in rs})}
+                if p["price_band_eur"] and costs:                # kaba kâr işareti: en ucuz katalog fiyatı (perakende, KDV dahil) ile fiyat bandının ortası
+                    price = round(sum(p["price_band_eur"]) / 2, 2)
+                    ev = sourcing.evaluate("DE", {"mode": "eu", "cost": rs[0]["cost_net"], "cur": "EUR", "amazon_price": price, "category": p["amazon_category"], "weight_g": p["weight_g_est"]}, P)
+                    h["hint"] = {"price": price, "roi": ev.get("roi"), "profit": ev.get("profit"), "need_price": ev.get("need_price")}
+                cat_hits[p["id"]] = h
+            b = [(it, cn) for hh, it, cn in bsrows if ok(hh)]
+            if b:
+                it, cn = min(b, key=lambda x: x[0]["rank"])
+                bs_hits[p["id"]] = {"n": len(b), "best_rank": it["rank"], "list": cn, "title": it["title"][:120], "price": it.get("price"), "asin": it["asin"] if not str(it["asin"]).startswith("t:") else ""}
+        data = de_products.build(cat_hits, bs_hits)
+        data["catalog_size"] = len(base)
+        data["bs_lists"] = len(bestsellers.cats("DE"))
+        _DEP.update(key=key, data=data, at=time.time())
+        return data
+
+
+def _amz_view(cfg):
+    """Arşivdeki ürünler + katalog eşleşmesi. Eşleştirme pahalıdır; ürün, katalog ve ayarlar değişmedikçe önbellekten gelir."""
+    from . import amazon
+    mk = cfg.get("marketplace", "US")
+    base = (id(_rows(cfg)), _minsim(cfg), json.dumps(_calc(cfg), sort_keys=True))
+    if _AMZ_CACHE.get("base") != (mk, base):
+        _AMZ_CACHE.clear()
+        _AMZ_CACHE["base"] = (mk, base)
+    out = []
+    for p_ in amazon.products(mk)[:1500]:
+        key = (p_["title"], p_["brand"], p_["price"])
+        hit = _AMZ_CACHE.get(p_["asin"])
+        if not hit or hit[0] != key:
+            hit = (key, _amz_match(cfg, p_["title"], p_["brand"], p_["price"]))
+            _AMZ_CACHE[p_["asin"]] = hit
+        m, be = hit[1]
+        out.append({**p_, "match": m, "be": be})
+    return out
+BS_NEXT = [0.0]                                          # zamanlayıcı bu andan önce Keepa'yı yeniden denemez
+BS_COST = 150                                            # bir kategoriyi yenilemenin jeton bedeli: liste 50 + 100 ürün
+
+
+def _bs_keepa_cats(cfg, refresh=False):
+    """Pazarın Keepa kök kategorileri; 30 gün diskte saklanır (1 jeton)."""
+    from .agents import keepa
+    mk = cfg.get("marketplace", "US")
+    path = os.path.join("output", f"keepa_cats_{mk}.json")
+    try:
+        if not refresh and time.time() - os.stat(path).st_mtime < 30 * 86400:
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+    except (OSError, ValueError):
+        pass
+    cats, _left = keepa.root_categories((cfg.get("keepa") or {}).get("api_key", ""), mk)
+    if cats:
+        os.makedirs("output", exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(cats, f, ensure_ascii=False)
+    return cats
+
+
+def _bs_refresh(cfg, mk, cat_id, name):
+    """Bir kategoriyi Keepa'dan yeniler. Jeton yetmiyorsa hiçbir şey harcamadan hata döner. -> {'ok', 'n', 'tokens_left'} | {'error', 'wait_min'}"""
+    from . import bestsellers
+    from .agents import keepa
+    key = (cfg.get("keepa") or {}).get("api_key", "")
+    if not key:
+        return {"error": "Keepa anahtarı yok (Ayarlar)."}
+    try:
+        t = keepa.tokens(key)
+    except Exception:
+        t = {}                                           # jeton durumu okunamadıysa isteği yine de dene; Keepa yetersizse kendi hatasını verir
+    if isinstance(t.get("left"), (int, float)) and t["left"] < BS_COST:
+        rate = t.get("refill_rate") or 0
+        wait = int((BS_COST - t["left"]) / rate) + 1 if rate else None
+        return {"error": f"Keepa jetonu yetmiyor: {int(t['left'])} var, {BS_COST} gerekli." + (f" Yaklaşık {wait} dakika sonra yeniden dene." if wait else ""), "wait_min": wait, "tokens_left": t["left"]}
+    r = keepa.bestsellers(key, mk, cat_id[2:] if cat_id.startswith("k:") else cat_id, 100)
+    if not r["items"]:
+        return {"error": "Keepa bu kategori için çok satanlar listesi döndürmedi.", "tokens_left": r.get("tokens_left")}
+    n = bestsellers.save_list(mk, cat_id, name, "keepa", r["items"], note=f"Keepa listesinde {r['total']} ürün; ilk {len(r['items'])} alındı")
+    return {"ok": True, "n": n, "tokens_left": r.get("tokens_left"), "last_update": r.get("last_update")}
+
+
+def _bs_view(cfg, cat_id):
+    """Bir Çok Satanlar listesini katalogla eşleştirir: her Amazon ürünü için katalogdaki aynı (ya da en yakın) ürün, benzerlik puanı
+    ve Amazon fiyatına göre kâr. Amazon fiyatı listede olduğu için burada kâr gerçekten hesaplanır."""
+    from . import bestsellers
+    mkt = cfg.get("marketplace", "US")
+    its = bestsellers.items(mkt, cat_id)
+    rows = _rows(cfg)
+    k = _calc(cfg)
+    key = (mkt, cat_id, id(rows), its[0]["fetched_at"] if its else 0, _minsim(cfg), json.dumps(k, sort_keys=True))
+    hit = _BS_CACHE.get((mkt, cat_id))
+    if hit and hit[0] == key:
+        return hit[1]
+    ms, den = _minsim(cfg), 1 / (1 + k["vat"]) - k["fee_pct"]
+    first_fetch = all(it["prev_rank"] is None for it in its)
+    out = []
+    for it in its:
+        landed = 0.0
+        f = similar.features(it["title"], it["brand"], it["upc"])
+        cands = _sim_candidates(cfg, f, floor=70, top=250) if it["title"] else []
+        m = None
+        if cands:
+            r, x = cands[0]
+            same = [c for c in cands if c[0]["score"] >= ms]
+            if same:                                     # aynı ürünü satanlar içinde en ucuzu
+                r, x = min(same, key=lambda c: c[1]["cost_net"])
+            landed = x["cost_net"] + k["extra"]
+            m = {"hk": x["hk"], "title": x["title"], "brand": x["brand"], "source": x["source"], "cost": x["cost"], "cost_net": x["cost_net"], "url": x["url"],
+                 "price_kind": x.get("price_kind"), "score": r["score"], "verdict": r["verdict"], "reasons": r["reasons"], "agree": r["agree"],
+                 "n_same": len(same), "landed": round(landed, 2)}
+            p = it["price"]
+            if p:
+                net = p / (1 + k["vat"]) - p * k["fee_pct"] - k["fee_fixed"] - landed
+                m.update(net=round(net, 2), roi=round(net / landed, 3) if landed else 0, margin=round(net / (p / (1 + k["vat"])), 3),
+                         cheaper=round((1 - x["cost"] / p) * 100) if p else None,
+                         hit=bool(net / landed >= k["min_roi"] and net / (p / (1 + k["vat"])) >= k["min_margin"]) if landed else False)
+        d = {kk: it[kk] for kk in ("asin", "rank", "prev_rank", "title", "brand", "price", "rating", "reviews", "image", "monthly_sold", "first_seen", "fetched_at")}
+        d["asin"] = d["asin"] if re.fullmatch(bestsellers.ASIN, d["asin"] or "") else ""
+        d["is_new"] = (not first_fetch) and it["prev_rank"] is None      # listenin ilk alınışında her ürün "yeni" sayılmaz
+        d["be"] = round((k["fee_fixed"] + landed) / den, 2) if den > 0 and m else None      # yuvarlanmamış maliyetle
+        d["match"] = m
+        out.append(d)
+    _BS_CACHE[(mkt, cat_id)] = (key, out)
+    return out
+
+
+def _with_asin(cfg, rows):
+    """Satırlara seçili pazardaki ASIN eşleşmesini ekler (önbellekteki satırlar değiştirilmez)."""
+    from . import catalog
+    catalog.configure(cfg)
+    m = catalog.asin_map(cfg.get("marketplace", "US"))
+    out = []
+    for r in rows:
+        a = m.get(r["akey"])
+        out.append({**r, "asin": a["asin"], "asin_exact": bool(a["exact"]), "asin_sim": a.get("sim")} if a else r)
+    return out
+
+
+def _qnum(qs, k, d):
+    try:
+        v = float(str(qs.get(k, [d])[0]).replace(",", "."))
+        return v if math.isfinite(v) else float(d)
+    except ValueError:
+        return float(d)
+
+
+def _qset(qs, k):
+    return {c for c in (qs.get(k, [""])[0] or "").split("||") if c}
+
+
+def _collapse(rows):
+    """Çeşitleri topla: aynı site + marka + fiyat + adın ilk iki kelimesi tek satır olur, kalanlar 'variants' sayısına eklenir."""
+    first, keep = {}, []
+    for r in rows:
+        f = first.get(r["vk"])
+        if f is None:
+            f = dict(r, variants=0)
+            first[r["vk"]] = f
+            keep.append(f)
+        else:
+            f["variants"] += 1
+    return keep
+
+
+def _search(cfg, qs, per_default=50):
+    """Detaylı arama: yüklü sitelerin kataloğunda ad, marka, kategori, fiyat, indirim, site, barkod süzgeçleri."""
+    base = _rows(cfg)
+    rows = _with_asin(cfg, base)
+    qraw = (qs.get("q", [""])[0] or "").strip().upper()
+    if ASIN_RE.match(qraw) and any(ch.isdigit() for ch in qraw):     # ASIN ile arama: o ASIN'e eşleşmiş ürünler
+        hit = [r for r in rows if r.get("asin") == qraw]
+        if hit:                                          # eşleşme yoksa normal ad araması yapılır (model numarası olabilir)
+            return {"items": hit[:50], "total": len(hit), "page": 0, "per": 50, "asin_query": qraw}
+    qd = re.sub(r"[\s-]", "", qraw)
+    if re.fullmatch(r"\d{8,14}", qd):                    # barkod (EAN / UPC) ile arama: baştaki sıfırlar önemsenmez
+        k = qd.lstrip("0")
+        hit = [r for r in rows if r.get("upc") and re.sub(r"\D", "", str(r["upc"])).lstrip("0") == k]
+        if hit:
+            hit = [dict(r) for r in hit[:50]]
+            _fee_need(cfg, hit)
+            return {"items": hit, "total": len(hit), "page": 0, "per": 50, "barcode_query": qd}
+    only_asin = qs.get("asin", [""])[0] == "1"
+    hide_own = qs.get("own", [""])[0] == "1"
+    drop, dwin = _qnum(qs, "drop", 0), {"1": "d1", "7": "d7", "30": "d30"}.get(qs.get("dropdays", ["7"])[0], "d7")
+    newdays, backdays, nowt = _qnum(qs, "newdays", 0), _qnum(qs, "backdays", 0), time.time()
+    below, bwin = _qnum(qs, "below", 0), {"30": "dav30", "90": "dav90"}.get(qs.get("belowdays", ["30"])[0], "dav30")   # ortalamanın en az %X altında
+    atlow, maxoos, minchg, mindays = qs.get("atlow", [""])[0] == "1", _qnum(qs, "maxoos", -1), _qnum(qs, "minchg", 0), _qnum(qs, "mindays", 0)
+    mkt = cfg.get("marketplace", "US")
+    hays = _hays(mkt, base)
+    vocab = _vocab(mkt, hays)
+    groups, trinfo = textsearch.expand(qs.get("q", [""])[0], mkt, vocab)
+    ngroups, _ = textsearch.expand(qs.get("not", [""])[0], mkt, vocab)
+    nres = [x for x in textsearch.compile_groups(ngroups, mkt) if x]
+    brand = _low(qs.get("brand", [""])[0]).strip()
+    cats, sites = _qset(qs, "cats"), _qset(qs, "sites")
+    lo, hi, disc = _qnum(qs, "min", 0), _qnum(qs, "max", 1e12), _qnum(qs, "disc", 0)
+    upc, multi = qs.get("upc", [""])[0] == "1", qs.get("multi", [""])[0] == "1"
+    info = {}
+    # 1) Yazılan kelimeler: hepsi geçenler; yoksa Almanca birleşik kelime ayrılır / yazım düzeltilir; 3+ kelimede biri eksik olanlar
+    if groups:
+        def match(gs):
+            res = textsearch.compile_groups(gs, mkt)
+            pairs = textsearch.pair_patterns(gs, mkt)
+            cnt = [0] * len(hays)
+            for i, h in enumerate(hays):
+                ok = [bool(x and x.search(h)) for x in res]
+                for j, px in pairs.items():
+                    if not (ok[j] and ok[j + 1]) and px.search(h):
+                        ok[j] = ok[j + 1] = True
+                cnt[i] = sum(ok)
+            return cnt
+        foreign = {w_ for a_, _b in trinfo["words"] + trinfo["other"] for w_ in a_.split()}
+        dym, any_fix = [], False
+        stems_ = textsearch._de_stems if mkt == "DE" else textsearch._en_stems
+        for g in groups:                                 # yazım hatası: kelime (ve kökleri) katalogda hiç yoksa en yakın katalog kelimesi ÖNERİLİR
+            raw, sg = g["word"], None
+            if g["plain"] and raw not in foreign and not any(vocab.get(st_) for st_ in stems_(g["tok"])) and not any(ch in raw for ch in "çğışıöü"):
+                sg = textsearch.suggest(g["tok"], vocab)
+                if sg:                                   # kelimenin kendisi zaten birkaç üründe geçiyorsa (birleşik kelime parçası: Preis) önerme
+                    rx = textsearch.compile_groups([g], mkt)[0]
+                    if rx and sum(1 for h in hays if rx.search(h)) >= 3:
+                        sg = None
+            any_fix = any_fix or bool(sg)
+            dym.append(sg or raw)
+        cnt = match(groups)
+        need = len(groups)
+        if need not in cnt and mkt == "DE":              # Hundeleine -> hund + leine
+            g3, changed = [], False
+            for g in groups:
+                sp = textsearch.split_compound(g["tok"]) if g["plain"] else None
+                if sp:
+                    changed = True
+                    g3 += [{"word": x, "alts": textsearch._de_stems(x), "plain": True, "tok": x} for x in sp]
+                else:
+                    g3.append(g)
+            if changed:
+                c3 = match(g3)
+                if len(g3) in c3:
+                    groups, cnt, need = g3, c3, len(g3)
+                    info["split"] = [g["word"] for g in g3]
+        if any_fix:
+            info["didyoumean"] = " ".join(dym)[:120]     # kendiliğinden uygulanmaz; kullanıcı düğmeyle seçer
+        if need not in cnt and not (trinfo["words"] or trinfo["other"]):
+            _g, tr2 = textsearch.expand(qs.get("q", [""])[0], mkt, vocab, force_other=True)
+            if tr2["other"]:
+                trinfo = tr2                             # sonuç yok ve kelimeler diğer pazarın dilinde: karşılığını öner
+        if need not in cnt:
+            best = max(cnt) if cnt else 0
+            if need >= 3 and best >= need - 1:
+                info["relaxed"] = {"matched": best, "of": need}   # 3+ kelimede biri eksik olanlar da gösterilir
+                need = best
+            else:                                        # katalogda bu birleşim yok: her kelime tek başına kaç üründe geçiyor
+                each = textsearch.compile_groups(groups, mkt)
+                info["word_hits"] = [{"word": g["word"], "q": g["word"],
+                                      "n": sum(1 for h in hays if x and x.search(h))} for g, x in zip(groups, each)]
+        if trinfo["words"] or trinfo["chars"] or trinfo["other"]:   # arama pazarın dilinde yapılır: başka dilde yazıldıysa uyar, karşılığını öner
+            info["lang"] = {"turkish": [{"from": a_, "to": b_} for a_, b_ in trinfo["words"]], "other": [{"from": a_, "to": b_} for a_, b_ in trinfo["other"]],
+                            "chars": trinfo["chars"], "suggest": trinfo["suggest"]}
+        info["amazon_q"] = (trinfo["suggest"] or info.get("didyoumean") or " ".join(g["word"] for g in groups))[:120]
+        cand = [(r, hays[i]) for i, r in enumerate(rows) if cnt[i] >= need and (need > 0)]
+    else:
+        cand = list(zip(rows, hays))
+    info["text_total"] = None
+    out = []
+    for r, hay in cand:
+        if hide_own and r["own"]:
+            continue
+        if nres and any(x.search(hay) for x in nres):
+            continue
+        if brand and brand not in _low(r["brand"]):
+            continue
+        if cats and r["cat"] not in cats:
+            continue
+        if sites and r["source"] not in sites and not any(a["source"] in sites for a in r["alts"]):
+            continue
+        if not (lo <= r["cost"] <= hi) or r["pct"] < disc:
+            continue
+        if (upc and not r["upc"]) or (multi and not r["alts"]) or (only_asin and not r.get("asin")):
+            continue
+        if drop and not (r[dwin] is not None and r[dwin] <= -drop):
+            continue
+        if drop and r[dwin] <= -70 and (r["chg_at"] or 0) > nowt - 7200:
+            continue                                     # %70'ten büyük düşüş çoğu zaman site hatasıdır: sonraki taramada doğrulanana kadar fırsat sayma
+        if below and not (r[bwin] is not None and r[bwin] <= -below):
+            continue
+        if atlow and not r["at_low"]:
+            continue
+        if maxoos >= 0 and qs.get("maxoos", [""])[0] != "" and r["oos90"] > maxoos:
+            continue
+        if minchg and r["nchg"] < minchg:
+            continue
+        if mindays and (r["days"] or 0) < mindays:
+            continue
+        if newdays and not (r["is_new"] and r["first"] >= nowt - newdays * 86400):
+            continue
+        if backdays and not (r["back_at"] and r["back_at"] >= nowt - backdays * 86400):
+            continue
+        out.append(dict(r, _rel=textsearch.score(hay, groups, mkt)) if groups else r)
+    plmid = (float(_plp(cfg)["price_min"]) + float(_plp(cfg)["price_max"])) / 2
+    plmode = qs.get("pl", [""])[0]                      # "1" = değerlendir, "ok" = yalnızca uygunlar, "okcheck" = uygun + incele
+    if plmode:
+        P, vat = _plp(cfg), marketplaces.get(cfg)["vat"]
+        out = [dict(r, pl=_pl_eval(r, P, vat)) for r in out]
+        if plmode == "ok":
+            out = [r for r in out if r["pl"]["verdict"] == "ok"]
+        elif plmode == "okcheck":
+            out = [r for r in out if r["pl"]["verdict"] != "no"]
+    filtered = len(out) < len(cand)                     # kelime dışındaki süzgeçler (fiyat, kategori, PL…) ürün eledi mi
+    sort = qs.get("sort", ["rel"])[0]
+    key = {"cheap": lambda r: r["cost"], "rel": lambda r: (-r.get("_rel", 0), r["cost"]), "exp": lambda r: -r["cost"], "disc": lambda r: (-r["pct"], r["cost"]),
+           "drop": lambda r: (r[dwin] if r[dwin] is not None else 0, r["cost"]),
+           "new": lambda r: -(r["first"] or 0),
+           "below": lambda r: (r[bwin] if r[bwin] is not None else 0, r["cost"]),
+           "chg": lambda r: (-r["nchg"], r["cost"]),
+           "pl": lambda r: (-(r.get("pl") or {}).get("score", 0), abs(((r.get("pl") or {}).get("need") or 1e9) - plmid)),
+           "name": lambda r: re.sub(r"^[^a-z0-9]+", "", _low(r["title"]))}.get(sort, lambda r: r["cost"])
+    out.sort(key=key)
+    if qs.get("div", [""])[0] == "1":
+        out = _collapse(out)
+    if groups:
+        info["text_total"] = (len(_collapse([r for r, _ in cand])) if qs.get("div", [""])[0] == "1" else len(cand)) if filtered else len(out)
+    per = max(10, min(int(_qnum(qs, "per", per_default)), 300))
+    page = max(0, min(int(min(_qnum(qs, "page", 0), 1e9)), (len(out) - 1) // per if out else 0))
+    items = [{k: v for k, v in r.items() if k != "_rel"} for r in out[page * per:(page + 1) * per]]
+    _fee_need(cfg, items)
+    return {"items": items, "total": len(out), "page": page, "per": per, **{k: v for k, v in info.items() if v is not None}}
+
+
+def _home(cfg, qs):
+    from . import catalog
+    rows = _rows(cfg)
+    lo, hi, per, dmin = _qnum(qs, "min", 0.5), _qnum(qs, "max", 3.0), max(1, min(int(_qnum(qs, "per", 8)), 60)), _qnum(qs, "disc", 30)
+
+    def pick(rs, n, cap):                            # çeşit: bir siteden en fazla cap ürün öne alınır
+        first, rest, seen = [], [], {}
+        for r in rs:
+            seen[r["source"]] = seen.get(r["source"], 0) + 1
+            (first if seen[r["source"]] <= cap else rest).append(r)
+        return (first + rest)[:n]
+    disc = sorted([r for r in _collapse(rows) if r["pct"] >= dmin], key=lambda r: (r["pct"] >= 80, -r["pct"], r["cost"]))   # %80+ şüpheli: sona
+    groups = {}
+    for r in sorted(_collapse(rows), key=lambda r: r["cost"]):
+        if lo <= r["cost"] <= hi:
+            groups.setdefault(r["cat"], []).append(r)
+    order = list(config.CATEGORIES) + ["Diğer"]
+    cats = [{"name": n, "items": _with_asin(cfg, pick(groups[n], per, 2)), "count": len(groups[n])} for n in order if n in groups]
+    catalog.configure(cfg)
+    from .agents.crawl import all_sites
+    mkeys = {x["key"] for x in all_sites(cfg) if x["market"] == cfg.get("marketplace", "US")}
+    st = {k: v for k, v in catalog.sites().items() if k in mkeys}
+    for k in mkeys - set(st):
+        st[k] = {}
+    mins = int(cfg.get("auto_refresh_minutes", 60) or 0)
+    last = max([x.get("updated_at") or 0 for x in st.values()] or [0])
+    with LOCK:
+        running = CRAWL["running"]
+    info = {"products": len(rows), "sites_ok": sum(1 for x in st.values() if x.get("status") == "ok"), "sites_total": len(st),
+            "last_scan": last, "interval_min": mins, "next_scan": (last + mins * 60) if mins and last else 0,
+            "running": running, "discount_count": len(disc), "discount_min": dmin}
+    dsc = _with_asin(cfg, pick(disc, 40, 4))
+    _fee_need(cfg, [dict_ for c_ in cats for dict_ in (c_.get("items") or [])] + dsc)
+    return {"categories": cats, "total": sum(len(v) for v in groups.values()), "min": lo, "max": hi,
+            "discounts": dsc, "info": info}
+
+
+_CAT_DE = {"Kitchen & Dining": "Kitchen", "Home & Kitchen": "Home products", "Health & Household": "Beauty, Health & Personal Care", "Beauty & Personal Care": "Beauty, Health & Personal Care",
+           "Tools & Home Improvement": "Tools & DIY", "Grocery & Gourmet Food": "Grocery & Gourmet", "Patio, Lawn & Garden": "Lawn & Garden", "Automotive": "Automotive & Powersports",
+           "Arts, Crafts & Sewing": "Everything else", "Electronics": "Consumer Electronics", "Clothing, Shoes & Jewelry": "Clothing & Accessories"}      # katalog kategorisi -> amazon.de ücret tablosu adı
+
+
+def _fee_need(cfg, items):
+    """Katalog satırlarına, tedarik sayfalarıyla AYNI ücret tablosundan hesaplanan "hedef ROI için gereken Amazon fiyatı"nı ekler
+    (arama ve tedarik sayfaları aynı sonucu göstersin diye)."""
+    try:                                                 # tedarikçinin erişim / sipariş koşulu notu: karar verilen satırda görünsün
+        notes = {x["name"]: x.get("note", "") for x in all_sites(cfg) if x.get("note")}
+        for r in items:
+            n = notes.get(r.get("source"))
+            if n:
+                r["snote"] = n[:300]
+    except Exception:
+        pass
+    try:
+        from . import sourcing
+        mk = cfg.get("marketplace", "US")
+        P = sourcing.params(mk)
+        names = set(sourcing.categories(mk))
+        home = "EUR" if mk == "DE" else "USD"
+        for r in items:
+            try:
+                cat = r.get("cat") or ""
+                if cat not in names:
+                    cat = _CAT_DE.get(cat, "") if mk == "DE" else ""
+                c = r.get("cost_net") or r.get("cost")
+                if not c or c <= 0:
+                    continue
+                ev = sourcing.evaluate(mk, {"mode": "eu", "cost": c, "cur": home, "category": cat if cat in names else "", "weight_g": r.get("weight_g") or None}, P)
+                if ev.get("need_price"):
+                    r["fee_need"] = ev["need_price"]
+                    r["fee_roi"] = P.get("target_roi")
+                    r["fee_est"] = not r.get("weight_g")
+            except Exception:
+                continue
+    except Exception as e:
+        log(f"[ücret] HATA: {e}")
+    return items
+
+
+def updater_client_with_auth():
+    from . import license as lic
+    return lic.enabled()
+
+
+def _lic_status():
+    from . import license as lic
+    return lic.status() if lic.enabled() else None
+
+
+def _is_client():
+    from . import updater
+    return updater.client()
+
+
+def _board(cfg):
+    """Ana sayfanın günlük iş fişi: bugün yapılacaklar, aday listelerinin durumu, sezon ve kur bilgisi."""
+    from . import sourcing
+    mk = cfg.get("marketplace", "US")
+    today = datetime.date.today()
+    P = sourcing.params(mk)
+    home = {"DE": "EUR", "US": "USD"}.get(mk, "USD")
+    out = {"market": mk, "today": today.isoformat(), "weekday": today.weekday(), "peak": sourcing.peak_now(mk), "target_roi": P.get("target_roi"),
+           "fx": {k: v for k, v in (P.get("fx") or {}).items() if k != home}, "fx_at": P.get("fx_at") or "", "fx_auto": bool(P.get("fx_auto")), "tasks": [], "cands": {}}
+    for mode in ("cn", "eu"):
+        try:
+            v = sourcing.view(mk, mode, sort="roi", per=300)
+            its = v["items"]
+            best = [x for x in its if x.get("amazon_price") and (x["calc"].get("roi") is not None)][:3]
+            out["cands"][mode] = {"all": v["all"], "priced": v["summary"]["priced"], "hit": v["summary"]["hit"], "picked": v["summary"]["picked"],
+                                  "unpriced": sum(1 for x in its if not x.get("amazon_price")),
+                                  "best": [{"title": x["title"][:70], "roi": x["calc"].get("roi"), "profit": x["calc"].get("profit"), "hit": bool(x["calc"].get("hit")), "pick": bool(x.get("pick"))} for x in best]}
+        except Exception as e:
+            out["cands"][mode] = {"error": str(e)[:120]}
+    try:
+        out["default_login"] = bool(auth.verify(cfg, auth.DEFAULT_USER, auth.DEFAULT_PASS)) and not updater_client_with_auth()
+    except Exception:
+        pass
+    try:
+        rows = _rows(cfg)
+        out["cover"] = {"n": len(rows), "barcode": sum(1 for r in rows if r.get("upc")), "other_brand": sum(1 for r in rows if not r.get("own")),
+                        "wholesale": sum(1 for r in rows if r.get("price_kind") == "wholesale")}
+    except Exception as e:
+        out["cover"] = {"error": str(e)[:120]}
+    if mk == "DE":
+        try:
+            from . import germany
+            ideas, _info = germany.ideas()
+            for e in ideas[:4]:
+                f = e["focus"]
+                od = datetime.date.fromisoformat(str(e["order_" + f])[:10])
+                out["tasks"].append({"name": e.get("name_tr") or e.get("name_de"), "focus": f, "status": e[f], "order_by": od.isoformat(), "days_left": (od - today).days,
+                                     "event_in": e.get("days"), "kw": (e.get("keywords_de") or [])[:3]})
+        except Exception as e:
+            out["tasks_error"] = str(e)[:120]
+    return out
+
+
+def _deal_rows():
+    with LOCK:
+        rows = list(STATE["rows"]) if (STATE["only"] != "discover" and STATE["rows"]) else None
+    if rows is None:
+        try:
+            with open("output/deals.json", encoding="utf-8") as f:
+                rows = json.load(f)
+        except (OSError, ValueError):
+            rows = []
+    if not config.load().get("demo"):
+        rows = [r for r in rows if not r.get("demo")]
+    return rows
+
+
+def _crawl(only):
+    # Her şey try içinde: ayar dosyası okunamasa ya da modül yüklenemese bile "tarama sürüyor" işareti takılı kalmaz.
+    cfg, ag = {}, None
+    try:
+        from .agents.crawl import CrawlAgent
+        cfg = config.load()
+
+        def prog(d, t, _n):
+            with LOCK:
+                CRAWL.update(done=d, total=t, errors=ag.info["errors"] if ag else 0, left=max(0, t - d))
+        ag = CrawlAgent(cfg, on_progress=prog, stop=lambda: CRAWL["stop"])
+        ag.run(only)
+    except Exception as e:
+        log(f"[tarama] HATA: {type(e).__name__}: {e}")
+    finally:
+        with LOCK:
+            if ag is not None and (only is None or str(only).startswith("market:")):   # tek sitenin taraması genel özetin yerine geçmez
+                CRAWL["last"] = {k: ag.info.get(k) for k in ("done", "total", "errors", "left", "cut", "secs")}
+            CRAWL.update(running=False, last_end=time.time(), stop=False, cut=(ag.info.get("cut") or "") if ag else "error")
+        try:
+            from . import history
+            hits = history.check_watches()
+            a = cfg.get("alerts") or {}
+            if hits:
+                log(f"[takip] {len(hits)} ürün hedef fiyata indi")
+            if hits and a.get("telegram_bot_token") and a.get("telegram_chat_id"):
+                for h in hits[:10]:
+                    msg = f"Hedef fiyata indi: {h['title']}\n{h['source']}: {h['new']:.2f} (hedef {h['target']:.2f})\n{h['url']}"
+                    data = urllib.parse.urlencode({"chat_id": a["telegram_chat_id"], "text": msg}).encode()
+                    urllib.request.urlopen(f"https://api.telegram.org/bot{a['telegram_bot_token']}/sendMessage", data, timeout=15)
+        except Exception as e:
+            log(f"[takip] HATA: {e}")
+
+
+def _start_crawl(only=None):
+    with LOCK:
+        if CRAWL["running"]:
+            return False
+        CRAWL.update(running=True, done=0, total=0, only=only, errors=0, left=0, cut="", started=time.time(), stop=False)
+    t = threading.Thread(target=_crawl, args=(only,), daemon=True, name="crawl")
+    _CRAWL_T[0] = t
+    t.start()
+    return True
+
+
+def _crawl_text():
+    """Bağlantılar / Siteler sayfasındaki tarama satırı: sürerken gerçek ilerleme, bitince son taramanın özeti."""
+    with LOCK:
+        c = dict(CRAWL)
+    if c["running"]:
+        if not c["total"]:
+            return "tarama başlıyor"
+        return f"tarama sürüyor: {c['done']} / {c['total']} site, {c['errors']} hata" + (" (durduruluyor)" if c["stop"] else "")
+    l = c.get("last") or {}
+    if not l.get("total"):
+        return ""
+    why = {"budget": "süre sınırında durdu", "stopped": "güncelleme için durduruldu", "offline": "internet yokken durdu"}.get(l.get("cut") or "", "")
+    return (f"son tarama {why}: " if why else "son tarama: ") + f"{l['done']} / {l['total']} site, {l['errors']} hata" + \
+        (f"; kalan {l['left']} site sıradaki taramada" if l.get("left") else "")
+
+
+def _crawl_watchdog():
+    """Tarama iş parçacığı beklenmedik biçimde öldüyse işaret temizlenir: sonraki taramalar ve güncellemeler beklemede kalmaz."""
+    t = _CRAWL_T[0]
+    with LOCK:
+        if CRAWL["running"] and t is not None and not t.is_alive():
+            CRAWL.update(running=False, last_end=time.time(), stop=False, cut="error")
+            log("[tarama] tarama beklenmedik biçimde sonlanmış: durum sıfırlandı")
+
+
+UPD = {"last": None, "checked": 0.0, "busy": False, "wait_since": 0.0}
+BUSY_WAIT_MAX = 300                                      # güncelleme / yeniden başlatma, süren bir iş yüzünden en çok bu kadar (sn) bekler
+SEAL_FREE = ("/api/net", "/api/ticker", "/api/logout", "/api/status", "/api/guide")        # panel kilitliyken de yanıtlanan uçlar
+
+
+def _update(cfg, do_apply):
+    """Güncellemeyi denetler; do_apply ise ve tarama yoksa kurar (ardından bot kendini yeniden başlatır)."""
+    from . import updater
+    with LOCK:
+        if UPD["busy"]:
+            return UPD["last"] or {"ok": False, "error": "Denetim sürüyor."}
+        UPD["busy"] = True
+        crawling = CRAWL["running"] or STATE["running"]
+        if not crawling:
+            UPD["wait_since"] = 0.0
+        elif do_apply and UPD.get("wait_since") and time.time() - UPD["wait_since"] > BUSY_WAIT_MAX:
+            crawling = False                             # yeterince beklendi: süren iş güncellemeyi daha fazla tutamaz
+    try:
+        r = updater.apply(cfg, VERSION, log) if (do_apply and not crawling) else updater.check(cfg, VERSION)
+        r.pop("_files", None)
+        if do_apply and crawling and r.get("available"):
+            r["waiting"] = True                          # tarama birkaç saniyede durdurulur; zamanlayıcı ardından kurar
+            with LOCK:
+                UPD["wait_since"] = UPD.get("wait_since") or time.time()
+                if CRAWL["running"] and not CRAWL["stop"]:
+                    CRAWL["stop"] = True                 # site taraması kaldığı yerden sonra sürer (en eski siteden başlar)
+                    log("[güncelleme] yeni sürüm var: site taraması durduruluyor, ardından kurulacak")
+        UPD["last"], UPD["checked"] = r, time.time()
+        return r
+    finally:
+        UPD["busy"] = False
+
+
+def _scheduler():
+    """Siteleri her auto_refresh_minutes dakikada bir (varsayılan 60) kendiliğinden yeniler. 0 = kapalı."""
+    from . import catalog
+    time.sleep(5)
+    try:
+        from . import history
+        catalog.configure(config.load())
+        n = history.seed_from_catalog()
+        if n:
+            log(f"[geçmiş] fiyat takibi başladı: {n} ürünün bugünkü fiyatı başlangıç olarak kaydedildi")
+    except Exception as e:
+        log(f"[geçmiş] HATA: {e}")
+
+    def warm():                                          # açılışta ürün listelerini arka planda hazırla: ilk sayfa 5-15 sn beklemesin
+        for m in marketplaces.ENABLED:
+            try:
+                _rows(marketplaces.sync(json.loads(json.dumps(dict(config.load(), marketplace=m)))))
+            except Exception as e:
+                log(f"[katalog] açılış hazırlığı ({m}): {type(e).__name__}: {e}")
+        try:
+            if "DE" in marketplaces.ENABLED:
+                _de_products(config.load())              # Almanya ürün listesi (8-13 sn): ilk açan sayfa beklemesin
+        except Exception as e:
+            log(f"[almanya] açılış hazırlığı: {type(e).__name__}: {e}")
+    threading.Thread(target=warm, daemon=True, name="warm").start()
+    t0 = time.time()
+    while True:
+        try:
+            _crawl_watchdog()
+        except Exception:
+            pass
+        try:
+            from . import updater
+            if time.time() - t0 > 90:
+                if updater.read_state().get("pending"):
+                    updater.selftest()                          # güncelleyici çalışmıyorsa onaylama: gözetmen geri alır
+                updater.confirm(VERSION)                        # yeni sürüm 90 sn sorunsuz çalıştı: kalıcı
+            ucfg = config.load()
+            up = ucfg.get("update") or {}
+            every = max(1, float(up.get("hours", 6) or 6)) * 3600
+            waiting = (UPD["last"] or {}).get("waiting")
+            if updater.auto(ucfg) and updater.base_url(ucfg) and waiting:      # düzenli denetimi "güncelleme" bağlayıcısı yapar; burada yalnızca taramanın bitmesini bekleyen kurulum
+                _update(ucfg, True)
+            if not CRAWL["running"]:                     # Çok satanlar: günü gelen bir kategoriyi yenile (dakikada en çok bir; jeton yetmezse bekler)
+                from . import bestsellers
+                bcfg = config.load()
+                if (bcfg.get("keepa") or {}).get("api_key") and time.time() >= BS_NEXT[0]:
+                    todo = bestsellers.due(24)
+                    if todo:
+                        mk_, cat_, name_ = todo[0]
+                        try:
+                            r = _bs_refresh({**bcfg, "marketplace": mk_}, mk_, cat_, name_)
+                            if r.get("ok"):
+                                log(f"[çok satanlar] {mk_} · {name_}: {r['n']} ürün yenilendi (kalan jeton {r.get('tokens_left')})")
+                            else:
+                                BS_NEXT[0] = time.time() + 60 * max(1, min(int(r.get("wait_min") or 30), 120))
+                                log(f"[çok satanlar] {mk_} · {name_}: {r.get('error')}")
+                        except Exception as e:
+                            BS_NEXT[0] = time.time() + 1800
+                            log(f"[çok satanlar] HATA: {e}")
+            try:
+                from . import security
+                security.status()                            # dosya değişikliği olduysa olay kaydına hemen düşsün
+            except Exception:
+                pass
+            _restart_if_updated()
+            cfg = config.load()
+            try:
+                mins = int(float(cfg.get("auto_refresh_minutes", 60) or 0))
+            except (TypeError, ValueError):
+                mins = 60
+            catalog.configure(cfg)
+            gap = mins * 60
+            if ((CRAWL.get("last") or {}).get("left") or 0) > 0 and (CRAWL.get("last") or {}).get("cut") in ("budget", "stopped"):
+                gap = min(gap, 300)                      # son tarama süre sınırında kaldı: kalan siteler için 5 dakika sonra sürdür
+                since = CRAWL["last_end"]
+            else:
+                since = max(CRAWL["last_end"], catalog.last_update())
+            if mins > 0 and not (UPD["last"] or {}).get("waiting") and time.time() - since >= gap:
+                if _start_crawl():
+                    log(f"[zamanlayıcı] otomatik tarama başladı (her {mins} dakikada bir; bir tarama en çok 15 dakika sürer, kalan siteler sıradakinde)")
+        except Exception as e:
+            log(f"[zamanlayıcı] HATA: {e}")
+        time.sleep(60)
+
+
+# ---------------------------------------------------------------- bağlantı merkezi: bağlayıcılar
+def _net_setup():
+    from . import net, germany, de_products, sourcing, updater, catalog, bestsellers
+    net.set_logger(log)
+    H6, DAY = 6 * 3600, 86400
+
+    def upd_need():
+        return None if updater.base_url(config.load()) else "Güncelleme adresi girilmedi. Ayarlar sayfasındaki \"Bot güncellemesi\" bölümüne adresi yazınca bot yeni sürümleri ve ücret tablosunu kendisi indirir."
+
+    def upd_run():
+        c = config.load()
+        from . import updater as _u
+        r = _update(c, _u.auto(c))
+        if r.get("error"):
+            raise ValueError(str(r["error"]))
+        if r.get("applied"):
+            return f"sürüm {r.get('version')} kuruldu"
+        return f"yeni sürüm var: {r.get('version')}" if r.get("available") else f"sürüm {VERSION} güncel"
+
+    def fees_probe():
+        f = sourcing.fees_info()
+        out = {"msg": f"tablo tarihi {f['updated']}" + (" (yerleşik yaklaşık değerler)" if f["builtin"] else ""), "state": "ok"}
+        nxt = ", ".join(f"{'amazon.de' if m == 'DE' else 'amazon.com'} {v['next_change'][:10]}" for m, v in f["markets"].items() if re.match(r"\d{4}-\d{2}-\d{2}", v.get("next_change") or ""))
+        if f["builtin"] or (f["age_days"] or 0) > 120:
+            out.update(state="stale", err="Tablo 4 aydan eski olabilir: Ayarlar sayfasından yenile." if not f["builtin"] else "Ücret dosyası yok: yaklaşık değerler kullanılıyor.")
+        elif nxt:
+            out["msg"] += " · duyurulan ücret değişikliği: " + nxt[:120]
+        return out
+
+    def wiki_run():
+        a = germany.refresh_all()
+        b = de_products.wiki_refresh()
+        left = de_products.wiki_pending()
+        err = de_products._WIKI_ERR[0]
+        if b == 0 and left and err is not None:
+            raise err
+        msg = f"{a} terim, {b} ürün yenilendi"
+        if left:                                             # kaynak yavaşlattı: kalanlar 10 dakika sonra sürer
+            raise net.Partial(msg + f"; kalan {left} ürün 10 dakika sonra" + (f" ({net.errtext(err)})" if err is not None else ""), 600)
+        return msg
+
+    def list_run():
+        lst = _de_products(config.load(), fresh=True)       # günlük liste dondurulur (sıra değişimi için)
+        t = datetime.date.today()
+        extra = ""
+        if t.day >= 20:                                      # ayın 20'sinden sonra gelecek ayın raporu hazırlanır ve saklanır
+            nxt = de_products.month_key((t.replace(day=1) + datetime.timedelta(days=32)).replace(day=1))
+            if not de_products.report_load(nxt):
+                de_products.report_save(de_products.report(nxt, lst))
+                extra = f"; {nxt} raporu saklandı"
+        return f"{len(lst.get('items') or [])} ürün sıralandı" + extra
+
+    def sites_need():
+        catalog.configure(config.load())
+        return None if catalog.sites() else "Henüz tedarikçi sitesi taranmadı (Siteler sayfası)."
+
+    def sites_probe():
+        try:
+            mins = int(float(config.load().get("auto_refresh_minutes", 60) or 0))
+        except (TypeError, ValueError):
+            mins = 60
+        catalog.configure(config.load())
+        st = catalog.sites()
+        good = sum(1 for v in st.values() if str(v.get("status") or "") == "ok")
+        ct = _crawl_text()                                   # sürerken: "tarama sürüyor: 312 / 572 site, 14 hata"; bitince son taramanın özeti
+        out = {"last_ok": max(CRAWL["last_end"], catalog.last_update() or 0), "every": mins * 60,
+               "msg": (ct if CRAWL["running"] else f"{catalog.count()} ürün · {len(st)} sitenin {good} tanesinden ürün alınıyor" + (f" · {ct}" if ct else ""))}
+        if mins <= 0:
+            out["state"] = "off"
+        return out
+
+    def sites_run():
+        return "tarama başladı" if _start_crawl() else "tarama zaten sürüyor"
+
+    def keepa_need():
+        return None if (config.load().get("keepa") or {}).get("api_key") else "Keepa anahtarı girilmedi (isteğe bağlı, ücretli). Anahtar olmadan çok satanlar listesi elle kaydedilir."
+
+    R = net.register
+    from . import ticker
+    R("ticker", "Canlı kur şeridi", "Canlı kurlar", "Sağ üstteki gram altın, dolar ve euro (lira karşılığı). Bir sayfa açıkken birkaç saniyede bir yenilenir; kaynak kapalıysa günlük resmî kura düşer.",
+      fn=ticker.pull, probe=ticker.probe, provider="Truncgil Finans (serbest piyasa); yedek: Avrupa Merkez Bankası + gold-api.com")
+    from . import bridge
+
+    def bridge_probe():
+        st = bridge.status()
+        a = st["amazon"].get("DE") or {}
+        msg = (f"{st['browser']} bulundu" if st["found"] else "Chrome ya da Edge bulunamadı") + (" · pencere açık" if st["running"] else " · pencere kapalı") + \
+              (f" · Amazon konumu: {a.get('loc')}" if a.get("loc") else "") + f" · bu saat {st['hour']}/{st['hourly']} sayfa"
+        return {"msg": msg, "state": "error" if not st["found"] else "off" if not st["running"] else "ok", "err": st["pause_why"] or st["err"]}
+    R("bridge", "Chrome köprüsü", "Canlı veri", "Bot, bilgisayardaki Chrome'u ayrı bir profille kendisi açar ve senin istediğin ürünün Amazon sayfasını okur. Eklenti gerekmez; yalnızca sen bir ürün için istediğinde çalışır.",
+      probe=bridge_probe, provider="bu bilgisayardaki Chrome / Edge")
+    R("update", "Bot güncellemesi", "Bot", "Botun yeni sürümlerini, bilgi tabanlarını ve Amazon ücret tablosunu senin belirlediğin adresten indirir; imzası doğrulanmayan paket kurulmaz.",
+      every=lambda: 3600 if _is_client() else max(1, float((config.load().get("update") or {}).get("hours", 6) or 6)) * 3600, fn=upd_run, needs=upd_need, provider="senin güncelleme adresin")
+    R("fees", "Amazon ücret tablosu", "Bot", "Komisyon ve FBA ücretleri. Bot Amazon sayfalarını okumaz; tablo bot güncellemesiyle ya da Ayarlar'dan dosya yükleyerek yenilenir.",
+      probe=fees_probe, provider="bot güncellemesi")
+    R("fx", "Döviz kurları", "Tedarik hesabı", "EUR, USD, CNY ve GBP kurları. Çin'den ve Avrupa'dan tedarik hesaplarındaki kurlar her gün resmî kurla yenilenir.",
+      every=H6, fn=sourcing.fx_pull, provider="Avrupa Merkez Bankası", min_every=3600)
+    R("sites", "Tedarikçi siteleri", "Tedarik hesabı", "Eklediğin toptancı sitelerindeki ürün ve fiyatlar.", fn=sites_run, needs=sites_need, probe=sites_probe, provider="eklediğin siteler")
+    R("holidays", "Resmî ve okul tatilleri", "Almanya trendleri", "16 eyaletin resmî tatilleri ve okul tatilleri; takvim ve sipariş tarihleri bunlardan hesaplanır.",
+      every=3 * DAY, fn=germany.pull_holidays, provider="OpenHolidays", min_every=DAY, market="DE")
+    R("weather", "Hava tahmini", "Almanya trendleri", "16 eyalet başkentinin 10 günlük tahmini; don, kar, sıcak dalgası gibi tetikleyiciler.",
+      every=H6, fn=germany.pull_weather, provider="Bright Sky (Alman Meteoroloji Servisi)", min_every=3600, market="DE")
+    R("gtrss", "Google'da şu an trend olanlar", "Almanya trendleri", "Almanya genelinde o an en çok aranan başlıklar.", every=2 * 3600, fn=germany.pull_gtrss,
+      provider="Google Trends (RSS)", min_every=1800, market="DE")
+    R("wikitop", "Wikipedia'da en çok okunanlar", "Almanya trendleri", "Almanca Wikipedia'da dünün en çok okunan maddeleri.", every=H6, fn=germany.pull_wikitop,
+      provider="Wikimedia", min_every=3600, market="DE")
+    R("wiki", "Terim ve ürün ilgisi", "Almanya trendleri", "İzlediğin terimlerin ve ürün listesindeki ürünlerin günlük okunma serileri.", every=H6, fn=wiki_run,
+      provider="Wikimedia", min_every=3600, market="DE")
+    R("eurostat", "İnternet perakende endeksi", "Almanya trendleri", "Almanya'da internetten perakendenin aylık ciro endeksi; aylık rapordaki mevsimsellik.", every=3 * DAY,
+      fn=germany.pull_eurostat, provider="Eurostat", min_every=DAY, market="DE")
+    R("delist", "Günlük ürün listesi ve aylık rapor", "Almanya trendleri", "Eldeki verilerle ürün listesini yeniden sıralar, günün sırasını kaydeder; ayın 20'sinden sonra gelecek ayın raporunu saklar.",
+      every=H6, fn=list_run, provider="botun kendi hesabı", min_every=3600, market="DE", local=True)
+    # --- de_radar begin
+    from . import de_radar
+
+    def radar_kw(cfg):
+        """Ürün kartı olmayan radar terimlerinin katalog eşleşmesi (ürün listesiyle aynı arama kuralları)."""
+        base = _rows(dict(cfg, marketplace="DE"))
+        hays = _hays("DE", base)
+        vocab = _vocab("DE", hays)
+        out = {}
+        for kw in de_radar.keyword_terms():
+            ok = _de_matcher(kw, vocab)
+            rs = sorted((base[i] for i, h in enumerate(hays) if ok(h)), key=lambda r: r["cost"]) if ok else []
+            costs = [r["cost"] for r in rs if r["cost"] > 0]
+            out[kw] = {"n": len(rs), "min": costs[0] if costs else None,
+                       "examples": [{"title": r["title"][:140], "source": r["source"], "url": r["url"] if str(r.get("url") or "").startswith("http") else ""} for r in rs[:1]]}
+        return out
+
+    radar_list = {"at": 0.0, "sig": None, "listing": None, "kw": None}
+
+    def radar_run(today=None):
+        """Radar hesabı. Ürün listesi ve katalog eşleşmesi 5 dakika yeniden kullanılır; site taraması sürerken (katalog sürekli değiştiği için liste her seferinde
+        baştan kurulur, canlıda 43 sn sürdü) 3 saate kadar: böylece hesap tarama bitmesini beklemez ve zamanlayıcıyı / sayfaları tutmaz."""
+        cfg = config.load()
+        with LOCK:
+            crawling = CRAWL["running"]
+        sig = (time.strftime("%Y-%m-%d"), json.dumps(de_products.volume_info(), sort_keys=True))
+        if not (radar_list["listing"] and radar_list["sig"] == sig and time.time() - radar_list["at"] < (3 * 3600 if crawling else 300)):
+            radar_list.update(listing=_de_products(cfg), kw=radar_kw(cfg), at=time.time(), sig=sig)
+        return de_radar.recompute(radar_list["listing"], today=today, kw_catalog=radar_list["kw"])
+    de_radar.set_builder(radar_run)
+    # Wikimedia'ya giden bütün istekler (terimler, ürün serileri, radar maddeleri, en çok okunanlar, madde araması) tek bütçeden ve aynı kimlikle gider.
+    # Wikimedia kimlik başlığında iletişim bilgisi ister: config.json içine "wikimedia_contact" (e-posta ya da web adresi) yazılırsa başlığa eklenir; yazılmazsa kişisel bilgi gönderilmez.
+    radar_contact = re.sub(r"[^\x20-\x7e]|[()]", "", str(config.load().get("wikimedia_contact") or os.environ.get("BOT_WIKI_CONTACT") or ""))[:120].strip()
+    de_radar.UA[0] = f"UrunKesfiBot/{VERSION} ({radar_contact or 'yerel masaustu araci; kisisel kullanim; sirali ve aralikli istek'}) python-urllib"
+    germany.wiki_budget(ua=de_radar.UA[0])
+    de_radar.keeper_start()                                  # radar hesabını zamanlayıcıdan bağımsız taze tutan bekçi (en geç 3 saatte bir ve yeni veri gelince)
+    # Aynı akış, aynı aralık; tek fark her başlığın yayın saatinin de saklanması (akıştaki 72 saatten eski başlıklar radar puanına girmesin diye).
+    R("gtrss", "Google'da şu an trend olanlar", "Almanya trendleri", "Almanya genelinde o an en çok aranan başlıklar.", every=2 * 3600, fn=de_radar.pull_gtrss,
+      provider="Google Trends (RSS)", min_every=1800, market="DE")
+    R("deradar_wiki", "Radar: ürün ve etkinlik ilgisi", "Almanya trendleri", "Radar listesindeki ürün ve etkinliklerin günlük Wikipedia okunma sayıları. Önce gösterilen rafların maddeleri; "
+      "Wikimedia'ya saatte en çok 150, günde en çok 600 istek, 20 saniyede bir.",
+      every=H6, fn=de_radar.pull_wiki_tick, provider="Wikimedia", min_every=H6, market="DE")
+    R("deradar_eurostat", "Radar: kategori perakende endeksleri", "Almanya trendleri", "Kategori gruplarının aylık perakende ciro endeksi; sezon puanının yavaş çarpanı.",
+      every=3 * DAY, fn=de_radar.pull_eurostat, provider="Eurostat", min_every=DAY, market="DE")
+    R("deradar", "Talep radarı", "Almanya trendleri", "Eldeki işaretlerle sezon raflarını ve tarih uyarılarını yeniden hesaplar.",
+      every=3 * 3600, fn=radar_run, provider="botun kendi hesabı", min_every=3600, market="DE", local=True)
+    # --- de_radar end
+    R("keepa", "Amazon çok satanlar (Keepa)", "Amazon", "Keepa anahtarın varsa çok satanlar listeleri günde bir yenilenir.", needs=keepa_need,
+      probe=lambda: {"msg": "listeler günde bir yenilenir"}, provider="Keepa (ücretli)")
+
+
+def _net_loop():
+    from . import net
+    time.sleep(8)
+    while True:
+        try:
+            net.tick()
+        except Exception as e:
+            log(f"[bağlantı] HATA: {e}")
+        time.sleep(30)
+
+
+def _us_cfg():
+    """Kâr analizi / keşif hattı yalnızca Amerika pazarı bölümüne aittir: kayıtlı pazar ne olursa olsun amazon.com ile çalışır."""
+    return marketplaces.sync(json.loads(json.dumps(dict(config.load(), marketplace="US"))))
+
+
+def _run(only):
+    cfg = _us_cfg()
+    with LOCK:
+        STATE.update(done=0, total=0, only=only, rows=[], error="")
+
+    def on_deal(d):
+        with LOCK:
+            STATE["done"] += 1
+            STATE["rows"].append({**d.to_row(), "demo": bool(cfg.get("demo")), "currency": cfg.get("currency", "USD"), "market": cfg.get("marketplace", "US")})
+
+    def on_total(n):
+        with LOCK:
+            STATE["total"] = n
+    try:
+        Orchestrator(cfg, on_deal=on_deal, on_total=on_total).run_once(only)
+    except Exception as e:                               # arayüzde göster
+        log(f"[run] HATA: {e}")
+        with LOCK:
+            STATE["error"] = str(e)
+    finally:
+        with LOCK:
+            STATE["running"] = False
+
+
+def _run_discover():
+    cfg = _us_cfg()
+    with LOCK:
+        STATE.update(done=0, total=0, only="discover", rows=[], error="")
+
+    def on_total(n):
+        with LOCK:
+            STATE["total"] = n
+
+    def on_row(r):
+        with LOCK:
+            STATE["done"] += 1
+            STATE["rows"].append(r)
+    try:
+        from .agents.discover import DiscoveryAgent
+        rows = DiscoveryAgent(cfg, on_total=on_total, on_row=on_row).run()
+        with open("output/discovery.json", "w", encoding="utf-8") as f:
+            json.dump(rows, f, ensure_ascii=False)
+    except Exception as e:
+        log(f"[keşif] HATA: {e}")
+        with LOCK:
+            STATE["error"] = str(e)
+    finally:
+        with LOCK:
+            STATE["running"] = False
+
+
+def _inbox():
+    return config.load()["sources"].get("csv_inbox", "inbox")
+
+
+class H(BaseHTTPRequestHandler):
+    def handle(self):
+        try:
+            super().handle()
+        except ConnectionError:                          # tarayıcı sekmesi kapandı / sayfa yenilendi: hata değil
+            pass
+
+    def log_message(self, *a):
+        pass
+
+    def _ok_host(self):
+        host = (self.headers.get("Host") or "").split(":")[0]
+        return host in ("127.0.0.1", "localhost")      # DNS rebinding koruması
+
+    def _send(self, code, body, ctype="application/json"):
+        if not isinstance(body, bytes):
+            body = json.dumps(body, ensure_ascii=False, allow_nan=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        if getattr(self, "_cookie", None):
+            self.send_header("Set-Cookie", self._cookie)
+            self._cookie = None
+        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https:; "
+                         "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+        try:
+            self.end_headers()                               # başlıklar da burada sokete yazılır
+            self.wfile.write(body)
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True                     # tarayıcı sekmesi yanıtı beklemeden kapandı / yenilendi (WinError 10053/10054): sessizce geç
+
+    def _sealed(self):
+        """Program dosyaları mühürden farklıysa panel kilitlidir: kurucu parolasıyla onaylanana dek istekler yanıtlanmaz."""
+        from . import security
+        try:
+            st = security.status()
+        except Exception as e:
+            log(f"[güvenlik] HATA: {e}")
+            return False
+        if st["state"] in ("changed", "broken", "missing"):
+            self._send(423, {"error": "Program dosyaları değişmiş: kurucu parolasıyla onaylanmadan panel kullanılamaz.", "seal": st})
+            return True
+        return False
+
+    def _mcfg(self, cfg):
+        """Sekmenin gönderdiği pazar (X-Market) ayardakinden farklıysa bu istek o pazarla yanıtlanır: iki sekme birbirini bozmaz."""
+        m = (self.headers.get("X-Market") or "").upper()
+        if m in marketplaces.ENABLED and m != cfg.get("marketplace"):
+            stored = cfg.get("marketplace")
+            cfg = marketplaces.sync(json.loads(json.dumps(dict(cfg, marketplace=m))))
+            cfg["_stored_market"] = stored                   # config.save bu isteğe özel pazarı diske yazmasın
+        return cfg
+
+    def _sid(self):
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == "sid":
+                return v
+        return ""
+
+    def _guard(self, api=True):
+        if not self._ok_host():
+            self._send(403, {"error": "host"})
+            return False
+        if api and not SESS.valid(self._sid()):
+            self._send(401, {"error": "Oturum gerekli: sayfayı yenileyip giriş yap."})
+            return False
+        if api and not secrets.compare_digest(self.headers.get("X-Token") or "", TOKEN):
+            self._send(403, {"error": "token"})
+            return False
+        return True
+
+    def _fail(self, e):
+        import sqlite3
+        import traceback
+        if isinstance(e, (ConnectionError, TimeoutError)):  # tarayıcı bağlantıyı bıraktı (sekme kapandı / sayfa yenilendi; Windows'ta WinError 10053/10054): hata değil
+            self.close_connection = True
+            return
+        tb = traceback.format_exc()
+        log("[sunucu] HATA:", tb)
+        try:
+            os.makedirs("output", exist_ok=True)
+            p = os.path.join("output", "server_error.log")
+            with _ERRLOG_LOCK:
+                try:                                         # dosya sınırsız büyümesin: 1 MB'ı geçince bir önceki dosyaya (.1) taşınır
+                    if os.path.getsize(p) > ERRLOG_MAX:
+                        os.replace(p, p + ".1")
+                except OSError:
+                    pass
+                with open(p, "a", encoding="utf-8") as f:
+                    f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + str(self.path)[:300] + "\n" + tb + "\n")
+        except OSError:
+            pass
+        try:
+            if isinstance(e, PermissionError) or (isinstance(e, sqlite3.OperationalError) and "locked" in str(e)):
+                self._send(503, {"error": "Bir dosya şu an başka bir program (ör. antivirüs ya da yedekleme) tarafından kullanılıyor; işlem yapılamadı. Birkaç saniye sonra yeniden dene."})
+            else:
+                self._send(500, {"error": f"Sunucu hatası: {type(e).__name__}: {e}"[:400]})
+        except Exception:
+            pass
+
+    def do_GET(self):
+        try:
+            self._do_GET()
+        except Exception as e:
+            self._fail(e)
+
+    def do_OPTIONS(self):
+        org = self.headers.get("Origin") or ""           # yalnızca tarayıcı eklentisinin ön isteği yanıtlanır
+        if self.path == "/api/capture_ext" and self._ok_host() and org.startswith(("chrome-extension://", "moz-extension://")):
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Origin", org)
+            self.send_header("Access-Control-Allow-Methods", "POST")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Capture-Key")
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
+        self.send_response(403)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_POST(self):
+        try:
+            self._do_POST()
+        except Exception as e:
+            self._fail(e)
+
+    def _do_GET(self):
+        u = urllib.parse.urlparse(self.path)
+        if u.path == "/":
+            if not self._guard(False):
+                return
+            if not SESS.valid(self._sid()):
+                from . import license as lic
+                note = ('<p style="font-size:13px;color:#4a5560;margin:14px 0 0">Bu kopya yayıncının verdiği kullanıcı adı ve parolayla açılır. Bot açıldığında ve çalışırken yayıncıya '
+                        'şu bilgileri gönderir: bilgisayar adı, işletim sistemi, bot sürümü, kullanıcı adı; yayıncı IP adresini ve yaklaşık konumu da görür.'
+                        + (f'<br><b style="color:#b3261e">{lic.ST["msg"]}</b>' if lic.ST.get("msg") else "") + '</p>') if lic.enabled() else ""
+                return self._send(200, LOGIN_HTML.replace("<!--NOTE-->", note).encode(), "text/html")
+            with open(os.path.join(HERE, "ui", "index.html"), encoding="utf-8") as f:
+                html = f.read().replace("__TOKEN__", TOKEN)
+            return self._send(200, html.encode(), "text/html")
+        if not self._guard():
+            return
+        if u.path == "/api/security":
+            from . import security
+            return self._send(200, {"seal": security.status(), **security.overview(), "default_login": auth.is_default(config.load()), "listen": "127.0.0.1", "version": VERSION})
+        if u.path not in SEAL_FREE and self._sealed():
+            return
+        cfg = self._mcfg(config.load())
+        if u.path == "/api/config":
+            return self._send(200, {"config": config.masked(cfg), "categories": list(config.CATEGORIES), "markets": [marketplaces.MARKETS[c] for c in marketplaces.ENABLED], "version": VERSION,  "calc": _calc(cfg), "plp": _plp(cfg), "default_login": auth.is_default(cfg), "keepa_linked": bool((cfg.get("keepa") or {}).get("api_key")), "linked": bool(cfg["sp_api"].get("client_id") and cfg["sp_api"].get("client_secret") and cfg["sp_api"].get("refresh_token") and cfg["sp_api"].get("seller_id"))})
+        if u.path == "/api/bs":
+            from . import bestsellers
+            mk = cfg.get("marketplace", "US")
+            cs = bestsellers.cats(mk)
+            q = urllib.parse.parse_qs(u.query)
+            cat = q.get("cat", [""])[0][:80] or (cs[0]["cat_id"] if cs else "")
+            items_ = _bs_view(cfg, cat) if cat and any(c["cat_id"] == cat for c in cs) else []
+            ms = _minsim(cfg)
+            return self._send(200, {"cats": cs, "cat": cat, "items": items_, "min_sim": ms, "keepa": bool((cfg.get("keepa") or {}).get("api_key")),
+                                    "summary": {"n": len(items_), "same": sum(1 for x in items_ if x["match"] and x["match"]["score"] >= ms),
+                                                "possible": sum(1 for x in items_ if x["match"] and 80 <= x["match"]["score"] < ms),
+                                                "profit": sum(1 for x in items_ if x["match"] and x["match"]["score"] >= ms and x["match"].get("hit"))}})
+        if u.path == "/api/src":
+            from . import sourcing
+            q = urllib.parse.parse_qs(u.query)
+            g = lambda k, d="": q.get(k, [d])[0][:200]
+            if g("mode") not in sourcing.MODES:
+                return self._send(400, {"error": "Bölüm tanınmadı."})
+            try:
+                page = int(g("page", "1") or 1)
+            except ValueError:
+                page = 1
+            v = sourcing.view(cfg.get("marketplace", "US"), g("mode"), g("q"), g("sort", "roi"), g("only"), g("list"), page)
+            v["keepa"] = bool((cfg.get("keepa") or {}).get("api_key"))
+            return self._send(200, v)
+        # --- de_radar begin
+        if u.path in ("/api/de_radar", "/api/de_radar_item", "/api/de_alerts"):       # Talep radarı: son kaydedilen hesabı okur, ağa çıkmaz
+            from . import de_radar
+            q = urllib.parse.parse_qs(u.query)
+            g = lambda k, d="": q.get(k, [d])[0][:120]
+            try:
+                st = g("state").upper()
+                st = st if st in de_radar.CODES else None
+                tp = de_radar.param_day(g("today"))          # yalnız testte (BOT_ALLOW_LOCAL=1): istenen güne göre yeniden hesapla
+                if tp and de_radar.built_day() != tp.isoformat():
+                    de_radar.rebuild(tp)
+                elif not tp:
+                    de_radar.auto_refresh()                  # ilk açılış ya da gün değişti: arka planda tek bir hesap başlar (10 dakikada en çok bir deneme), istek beklemez
+                if u.path == "/api/de_alerts":
+                    return self._send(200, de_radar.alerts(st, tp))
+                if u.path == "/api/de_radar_item":
+                    return self._send(200, de_radar.item(g("id"), g("event") or None, st, tp))
+                return self._send(200, de_radar.get(st, g("event") or None, int(g("limit")) if re.fullmatch(r"[0-9]{1,3}", g("limit")) else 8, tp))
+            except (ValueError, OverflowError) as e:
+                return self._send(400, {"error": str(e) or "Geçersiz istek."})
+        # --- de_radar end
+        if u.path in ("/api/de_products", "/api/de_product", "/api/de_report", "/api/de_reports"):
+            from . import de_products
+            q = urllib.parse.parse_qs(u.query)
+            g = lambda k, d="": q.get(k, [d])[0][:120]
+            try:
+                if u.path == "/api/de_reports":
+                    return self._send(200, {"saved": de_products.report_list()})
+                if u.path == "/api/de_report":
+                    month = g("month")
+                    if g("saved") == "1":
+                        rep = de_products.report_load(month)
+                        if not rep:
+                            return self._send(404, {"error": "Bu ay için kayıtlı rapor yok."})
+                        return self._send(200, rep)
+                    return self._send(200, de_products.report(month, _de_products(cfg)))
+                data = _de_products(cfg, fresh=g("fresh") == "1")
+                if u.path == "/api/de_product":
+                    r = next((x for x in data["items"] if x["id"] == g("id")), None)
+                    if not r:
+                        return self._send(404, {"error": "Ürün bulunamadı."})
+                    return self._send(200, {"product": r, "series": de_products.wiki_series(r["id"])})
+                return self._send(200, data)
+            except (ValueError, OverflowError) as e:
+                return self._send(400, {"error": str(e) or "Geçersiz istek."})
+        if u.path in ("/api/de", "/api/de_weather", "/api/de_terms", "/api/de_term", "/api/de_top"):
+            from . import germany
+            q = urllib.parse.parse_qs(u.query)
+            g = lambda k, d="": q.get(k, [d])[0][:120]
+            st = g("state").upper()
+            st = st if st in germany.CODES else None
+            try:
+                if u.path == "/api/de":
+                    v = g("view", "ideas")
+                    if v == "states":
+                        rows_, info = germany.overview()
+                        return self._send(200, {"states": rows_, "info": info, "kb": germany.kb_meta()})
+                    if v == "calendar":
+                        cal, info = germany.calendar(st)
+                        return self._send(200, {"events": cal, "info": info, "state": st})
+                    ide, info = germany.ideas(st)
+                    return self._send(200, {"ideas": ide, "info": info, "state": st, "weather": germany.weather(st) if st else None,
+                                            "states": [{"code": x["code"], "name_tr": x.get("name_tr"), "name_de": x.get("name_de")} for x in germany.states()]})
+                if u.path == "/api/de_weather":
+                    codes = [st] if st else list(germany.CODES)        # 16 başkent aynı anda sorulur (sırayla sorulsa kaynak yavaşken sayfa beklerdi)
+                    from concurrent.futures import ThreadPoolExecutor
+                    with ThreadPoolExecutor(max_workers=8) as ex:
+                        res = list(ex.map(lambda c: germany.weather(c), codes))
+                    return self._send(200, {"weather": dict(zip(codes, res))})
+                if u.path == "/api/de_terms":
+                    return self._send(200, {"terms": germany.terms()})
+                if u.path == "/api/de_term":
+                    return self._send(200, germany.term_detail(int(g("id")) if re.fullmatch(r"[0-9]{1,15}", g("id")) else 0))
+                if u.path == "/api/de_top":
+                    return self._send(200, {**germany.wiki_top(), "google": germany.google_hot()})
+            except (ValueError, OverflowError) as e:
+                return self._send(400, {"error": str(e) or "Geçersiz istek."})
+            return self._send(404, {"error": "yok"})
+        if u.path == "/api/fees":
+            from . import sourcing, updater
+            return self._send(200, {**sourcing.fees_info(), "update_url": bool(updater.base_url(cfg))})
+        if u.path == "/api/src_csv":
+            from . import sourcing
+            mode = urllib.parse.parse_qs(u.query).get("mode", [""])[0]
+            if mode not in sourcing.MODES:
+                return self._send(400, {"error": "Bölüm tanınmadı."})
+            return self._send(200, sourcing.picked_csv(cfg.get("marketplace", "US"), mode).encode("utf-8-sig"), "text/csv")
+        if u.path == "/api/amz":
+            from . import amazon
+            return self._send(200, {"items": _amz_view(cfg), "min_sim": _minsim(cfg)})
+        if u.path == "/api/amz_series":
+            from . import amazon
+            asin = urllib.parse.parse_qs(u.query).get("asin", [""])[0].strip().upper()
+            p_, ser = amazon.series(cfg.get("marketplace", "US"), asin)
+            if not p_:
+                return self._send(404, {"error": "Bu ürün arşivde yok."})
+            return self._send(200, {"product": p_, "series": ser, "now": time.time()})
+        if u.path == "/api/bs_keepa":
+            from .agents import keepa
+            if not (cfg.get("keepa") or {}).get("api_key"):
+                return self._send(400, {"error": "Keepa anahtarı yok (Ayarlar)."})
+            q = urllib.parse.parse_qs(u.query)
+            term = q.get("term", [""])[0].strip()[:80]
+            try:
+                if term:
+                    if any(len(w) < 3 for w in term.split()):
+                        return self._send(400, {"error": "Her kelime en az 3 harf olmalı."})
+                    found, left = keepa.category_search(cfg["keepa"]["api_key"], cfg.get("marketplace", "US"), term)
+                    return self._send(200, {"cats": found, "tokens_left": left, "cost": BS_COST})
+                try:
+                    tk_ = keepa.tokens(cfg["keepa"]["api_key"])
+                except Exception:
+                    tk_ = {}
+                return self._send(200, {"cats": _bs_keepa_cats(cfg), "tokens_left": tk_.get("left"), "refill_rate": tk_.get("refill_rate"), "cost": BS_COST})
+            except Exception as e:
+                return self._send(502, {"error": _errtxt(e)})
+        if u.path == "/api/similar":
+            hk = urllib.parse.parse_qs(u.query).get("hk", [""])[0][:200]
+            r = _similar_rows(cfg, hk)
+            return self._send(200, r) if r else self._send(404, {"error": "Ürün katalogda bulunamadı."})
+        if u.path == "/api/update":
+            from . import updater
+            st = updater.read_state()
+            return self._send(200, {"version": VERSION, "url": updater.base_url(cfg), "auto": updater.auto(cfg), "client": updater.client(), "fixed_url": bool(updater.client() and updater.release().get("url")),
+                                    "has_key": bool(updater.release().get("pubkey")), "last": UPD["last"], "checked": UPD["checked"],
+                                    "state": {k: st.get(k) for k in ("from", "to", "at", "failed", "failed_at", "pending")}})
+        if u.path == "/api/board":
+            return self._send(200, _board(cfg))
+        if u.path == "/api/admin":
+            from . import license as lic
+            if _is_client():
+                return self._send(403, {"error": "Yönetici paneli yalnızca yayıncının botunda bulunur."})
+            c = lic.admin_conf()
+            out = {"url": c["url"], "has_key": bool(c["key"]), "auth_url": lic.auth_url()}
+            if c["url"] and c["key"]:
+                try:
+                    out["data"] = lic.admin_call("/v1/admin/overview")
+                except ValueError as e:
+                    out["error"] = str(e)
+            return self._send(200, out)
+        if u.path == "/api/bridge":
+            from . import bridge
+            return self._send(200, bridge.status())
+        if u.path == "/api/ticker":
+            from . import ticker
+            return self._send(200, ticker.get())
+        if u.path == "/api/net":
+            from . import net, updater
+            from . import security
+            return self._send(200, {**net.status(), "version": VERSION, "update_url": bool(updater.base_url(cfg)), "seal": security.status()["state"], "client": _is_client(), "lic": _lic_status(), "sec_unseen": security.badge()})
+        if u.path == "/api/status":
+            with LOCK:
+                s = {k: STATE[k] for k in ("running", "done", "total", "only", "error")}
+            s["log"] = tail(40)
+            return self._send(200, s)
+        if u.path == "/api/deals":
+            with LOCK:
+                rows = list(STATE["rows"]) if (STATE["running"] or STATE["rows"]) else None
+            if rows is None:
+                try:
+                    with open("output/deals.json", encoding="utf-8") as f:
+                        rows = json.load(f)
+                except (OSError, ValueError):
+                    rows = []
+            return self._send(200, {"rows": rows})
+        if u.path == "/api/discover":
+            with LOCK:
+                rows = list(STATE["rows"]) if (STATE["only"] == "discover" and (STATE["running"] or STATE["rows"])) else None
+            if rows is None:
+                try:
+                    with open("output/discovery.json", encoding="utf-8") as f:
+                        rows = json.load(f)
+                except (OSError, ValueError):
+                    rows = []
+            return self._send(200, {"rows": rows})
+        if u.path == "/api/discover_csv":
+            import csv, io
+            with LOCK:
+                rows = list(STATE["rows"]) if (STATE["only"] == "discover" and STATE["rows"]) else None
+            if rows is None:
+                try:
+                    with open("output/discovery.json", encoding="utf-8") as f:
+                        rows = json.load(f)
+                except (OSError, ValueError):
+                    rows = []
+            if not rows:
+                return self._send(404, {"error": "Dışa aktarılacak sonuç yok."})
+            buf = io.StringIO()
+            w = csv.DictWriter(buf, fieldnames=list(rows[0]))
+            w.writeheader()
+            for r in rows:                              # Excel formül enjeksiyonuna karşı
+                w.writerow({k: ("'" + v if isinstance(v, str) and v[:1] in "=+-@" else v) for k, v in r.items()})
+            return self._send(200, buf.getvalue().encode("utf-8-sig"), "text/csv")
+        if u.path == "/api/audit":
+            return self._send(200, {"findings": audit(cfg)})
+        if u.path in ("/api/home", "/api/catalog_list", "/api/search"):
+            qs = urllib.parse.parse_qs(u.query)
+            if u.path == "/api/home":
+                return self._send(200, _home(cfg, qs))
+            res = _search(cfg, qs, 300 if u.path == "/api/catalog_list" else 50)
+            return self._send(200, res)
+        if u.path == "/api/history":
+            from . import history
+            hk = urllib.parse.parse_qs(u.query).get("hk", [""])[0]
+            row = next((r for r in _rows(cfg) if r["hk"] == hk), None)
+            row = _with_asin(cfg, [row])[0] if row else None
+            w = next((x for x in history.watches(cfg.get("marketplace", "US")) if x["hk"] == hk), None)
+            return self._send(200, {"series": history.series(hk)[-500:], "row": row, "watch": w, "now": time.time()})
+        if u.path == "/api/amazon_history":
+            from .agents import keepa
+            q = urllib.parse.parse_qs(u.query)
+            asin = q.get("asin", [""])[0].strip().upper()
+            key = (cfg.get("keepa") or {}).get("api_key", "")
+            if not key:
+                return self._send(400, {"error": "Amazon fiyat geçmişi için Keepa anahtarı gerekir (Ayarlar)."})
+            if not ASIN_RE.match(asin):
+                return self._send(400, {"error": "Geçerli bir ASIN gerekli (10 karakter)."})
+            try:
+                return self._send(200, {**keepa.history(key, cfg.get("marketplace", "US"), asin), "now": time.time()})
+            except Exception as e:
+                return self._send(502, {"error": _errtxt(e)})
+        if u.path == "/api/track":
+            from . import history
+            mk = cfg.get("marketplace", "US")
+            al = history.alerts(mk)
+            return self._send(200, {"watches": history.watches(mk), "alerts": al, "unseen": sum(1 for a in al if not a["seen"])})
+        if u.path == "/api/sites":
+            from . import catalog
+            from .agents.crawl import all_sites
+            catalog.configure(cfg)
+            st = catalog.sites()
+            rows = [{"key": x["key"], "name": x["name"], "url": x["url"], "builtin": x["builtin"], "status": st.get(x["key"], {}).get("status", ""),
+                     "n": st.get(x["key"], {}).get("n_products", 0), "msg": st.get(x["key"], {}).get("msg", ""),
+                     "at": st.get(x["key"], {}).get("updated_at", 0), "note": x.get("note", ""), "kind": x.get("kind", "")}
+                    for x in all_sites(cfg) if x["market"] == cfg.get("marketplace", "US")]
+            with LOCK:
+                cr = dict(CRAWL)
+            cr["text"] = _crawl_text()
+            return self._send(200, {"sites": rows, "crawl": cr, "products": len(_rows(cfg)), "sources": sorted({r["source"] for r in _rows(cfg)}, key=str.lower)})
+        if u.path == "/api/listing":
+            from .agents import listing
+            return self._send(200, {"drafts": listing.load(), "checklist": listing.checklist(cfg)})
+        if u.path == "/api/listing_export":
+            from .agents import listing
+            if urllib.parse.parse_qs(u.query).get("format", [""])[0] == "json":
+                txt = listing.json_listings_feed(listing.load(), cfg["marketplace"], cfg["sp_api"].get("seller_id", ""))
+            else:
+                txt = listing.inventory_loader(listing.load(), cfg["marketplace"])
+            return self._send(200, txt.encode("utf-8"), "text/plain")
+        if u.path == "/api/guide":
+            gp = os.path.join(os.path.dirname(HERE), "KILAVUZ.md")
+            try:
+                with open(gp, encoding="utf-8") as f:
+                    return self._send(200, {"text": f.read()})
+            except OSError:
+                return self._send(200, {"text": "Kılavuz dosyası (KILAVUZ.md) bulunamadı."})
+        if u.path == "/api/suppliers":
+            return self._send(200, {"suppliers": _suppliers(cfg)})
+        if u.path == "/api/inbox":
+            ps = sorted(glob.glob(os.path.join(_inbox(), "*.csv"))) + sorted(
+                glob.glob(os.path.join(_inbox(), "alibaba", "*.html")) + glob.glob(os.path.join(_inbox(), "alibaba", "*.json")))
+            files = [{"name": os.path.basename(p), "kb": round(os.path.getsize(p) / 1024, 1),
+                      "kind": "alibaba" if os.sep + "alibaba" + os.sep in p else "csv"} for p in ps]
+            return self._send(200, {"files": files})
+        self._send(404, {"error": "yok"})
+
+    def _json_body(self):
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            d = json.loads(self.rfile.read(min(max(n, 0), 10_000)) or b"{}")
+            return d if isinstance(d, dict) else {}
+        except (ValueError, TypeError):
+            return {}
+
+    def _do_POST(self):
+        if urllib.parse.urlparse(self.path).path == "/api/login":
+            if not self._guard(False):
+                return
+            org = self.headers.get("Origin")
+            if org and urllib.parse.urlparse(org).netloc != (self.headers.get("Host") or ""):
+                return self._send(403, {"error": "origin"})      # başka site giriş denemesi yapıp kilitleyemesin
+            b = self._json_body()
+            if SESS.locked():
+                return self._send(429, {"error": "Çok fazla hatalı deneme. Bir dakika bekle."})
+            from . import license as lic
+            lic_msg = ""
+            if lic.enabled():                               # dağıtım kopyası: kullanıcıyı yayıncının sunucusu doğrular
+                ok_, lic_msg, _off = lic.login(b.get("user", ""), b.get("password", ""))
+            else:
+                ok_ = auth.verify(config.load(), b.get("user", ""), b.get("password", ""))
+            try:
+                from . import security
+                security.record_login(self.client_address[0], self.headers.get("User-Agent"), ok_, b.get("user", ""))
+            except Exception as e:
+                log(f"[güvenlik] HATA: {e}")
+            if ok_:
+                sid = SESS.create()
+                self._cookie = f"sid={sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age={auth.Sessions.TTL}"
+                return self._send(200, {"ok": True})
+            SESS.fail()
+            time.sleep(0.6)
+            return self._send(401, {"error": lic_msg or "Kullanıcı adı ya da parola yanlış."})
+        if urllib.parse.urlparse(self.path).path == "/api/capture_ext":
+            # Tarayıcı eklentisinden gelen sayfa verisi: oturum çerezi yerine kuruluma özel anahtarla doğrulanır. Web sayfaları bu başlığı gönderemez.
+            return self._send(410, {"error": "Amazon arşivi bölümü kaldırıldı."})
+            from . import amazon
+            if not self._ok_host():
+                return self._send(403, {"error": "host"})
+            org = self.headers.get("Origin") or ""
+            if org.startswith("http"):
+                return self._send(403, {"error": "origin"})
+            key = self.headers.get("X-Capture-Key") or ""
+            if not hmac.compare_digest(key, amazon.capture_key()):
+                return self._send(403, {"error": "Eklenti bu bota bağlı değil."})
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = -1
+            if not 0 < n <= 400_000:
+                return self._send(400, {"error": "Veri okunamadı."})
+            try:
+                b = json.loads(self.rfile.read(n))
+                payload = b.get("payload") if isinstance(b, dict) else None
+                if isinstance(payload, dict):
+                    payload["k"] = key
+                return self._send(200, _capture(config.load(), payload))
+            except ValueError as e:
+                return self._send(400, {"error": str(e) or "Veri okunamadı."})
+        if not self._guard():
+            return
+        if urllib.parse.urlparse(self.path).path in ("/api/seal", "/api/unseal", "/api/security_seen"):
+            from . import security
+            b = self._json_body()
+            pth = urllib.parse.urlparse(self.path).path
+            try:
+                if pth == "/api/security_seen":
+                    security.mark_seen()
+                    return self._send(200, {"ok": True})
+                if SESS.locked():
+                    return self._send(429, {"error": "Çok fazla hatalı deneme. Bir dakika bekle."})
+                pw = b.get("password") if isinstance(b.get("password"), str) else ""
+                npw = b.get("new_password") if isinstance(b.get("new_password"), str) and b.get("new_password") else None
+                st = security.seal(pw, npw) if pth == "/api/seal" else security.unseal(pw)
+                return self._send(200, {"ok": True, "seal": st})
+            except ValueError as e:
+                if "yanlış" in str(e):
+                    SESS.fail()
+                return self._send(400, {"error": str(e)})
+        if urllib.parse.urlparse(self.path).path not in SEAL_FREE and self._sealed():
+            return
+        if urllib.parse.urlparse(self.path).path == "/api/logout":
+            SESS.drop(self._sid())
+            self._cookie = "sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"
+            return self._send(200, {"ok": True})
+        if urllib.parse.urlparse(self.path).path == "/api/auth_change":
+            b = self._json_body()
+            cfg = config.load()
+            user, pw = str(b.get("user", "")).strip(), str(b.get("password", ""))
+            if not auth.verify(cfg, b.get("current_user", ""), b.get("current_password", "")):
+                return self._send(403, {"error": "Mevcut kullanıcı adı ya da parola yanlış."})
+            if not user or len(user) > 40 or len(pw) < 6 or len(pw) > 100:
+                return self._send(400, {"error": "Kullanıcı adı boş olamaz (en çok 40 karakter), parola 6-100 karakter olmalı."})
+            cfg["auth"] = auth.new_credentials(user, pw)
+            config.save(cfg)
+            sid = self._sid()
+            for k in [k for k in SESS.s if k != sid]:           # diğer açık oturumları kapat
+                SESS.drop(k)
+            return self._send(200, {"ok": True})
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self._send(400, {"error": "Content-Length geçersiz"})
+        if n < 0:
+            return self._send(400, {"error": "Content-Length geçersiz"})
+        if n > MAX_UPLOAD:
+            left = n if n <= 10 * MAX_UPLOAD else 0          # gövdeyi (belleğe almadan) oku ki tarayıcı "bağlantı koptu" yerine bu iletiyi görsün
+            while left > 0:
+                chunk = self.rfile.read(min(1 << 16, left))
+                if not chunk:
+                    break
+                left -= len(chunk)
+            self.close_connection = True
+            return self._send(413, {"error": "Dosya çok büyük (en fazla 20 MB). Dosyayı bölerek ya da gereksiz sütunları silerek yeniden dene."})
+        raw = self.rfile.read(n)
+        try:
+            self._post(urllib.parse.urlparse(self.path), raw)
+        except (ValueError, KeyError, TypeError, AttributeError, OverflowError) as e:    # bozuk JSON / şema
+            msg = str(e) if isinstance(e, ValueError) and str(e).startswith("İstek okunamadı") else \
+                "Geçersiz istek: beklenen bir alan eksik ya da türü yanlış" + (f" ({e.args[0]})" if isinstance(e, KeyError) and e.args and isinstance(e.args[0], str) and len(e.args[0]) < 40 else "") + "."
+            self._send(400, {"error": msg})
+
+    def _post(self, u, raw):
+        def body():
+            def no_const(name):                              # NaN / Infinity geçerli JSON değildir; kayda girerse sonraki yanıtlar üretilemez
+                raise ValueError(name)
+            try:
+                d = json.loads(raw or b"{}", parse_constant=no_const)
+            except (ValueError, RecursionError):
+                raise ValueError("İstek okunamadı: gönderilen veri geçerli JSON değil.") from None
+            if not isinstance(d, dict):
+                raise ValueError("İstek okunamadı: bir JSON nesnesi ({…}) bekleniyor.")
+            return d
+        cfg = config.load()
+        if u.path != "/api/config":
+            cfg = self._mcfg(cfg)
+        if u.path == "/api/config":
+            b_ = {k: v for k, v in body().items() if not str(k).startswith("_")}
+            if not set(b_) <= {"marketplace", "market_chosen"}:      # kayıtlı pazarı yalnızca açık bölüm geçişi değiştirir; ayar kaydı değiştirmez
+                for k in ("marketplace", "marketplace_id", "currency"):
+                    b_.pop(k, None)
+                if isinstance(b_.get("sp_api"), dict):
+                    b_["sp_api"] = {k: v for k, v in b_["sp_api"].items() if k != "endpoint"}
+            mk_ = (self.headers.get("X-Market") or "").upper()
+            if isinstance(b_.get("pl"), dict) and mk_ in marketplaces.ENABLED:      # bir bölüm öbür bölümün kâr ölçütlerinin üstüne yazamaz
+                b_["pl"] = {**{k: v for k, v in (cfg.get("pl") or {}).items() if k != mk_}, **({mk_: b_["pl"][mk_]} if mk_ in b_["pl"] else {})}
+            new = config.apply_update(cfg, b_)
+            config.save(new)
+            return self._send(200, {"ok": True})
+        if u.path in ("/api/run", "/api/discover_run") and not cfg.get("demo") and not _linked(cfg):
+            return self._send(400, {"error": "Önce Ayarlar sekmesinde Amazon bağlantısını kur."})
+        if u.path == "/api/track_set":
+            from . import history
+            b = body()
+            hk = str(b.get("hk") or "")[:200]
+            row = next((r for r in _rows(cfg) if r["hk"] == hk), None)
+            if not row:
+                return self._send(404, {"error": "Ürün katalogda bulunamadı."})
+            if b.get("target") in (None, ""):
+                history.watch_set(hk, "", "", "", None, 0)
+                return self._send(200, {"ok": True, "removed": True})
+            try:
+                t = float(str(b["target"]).replace(",", "."))
+            except ValueError:
+                t = 0
+            if not (t > 0 and math.isfinite(t)):
+                return self._send(400, {"error": "Hedef fiyat için sıfırdan büyük bir sayı yaz (örn: 4,50)."})
+            history.watch_set(hk, row["title"], row["source"], row["url"], t, row["cost"])
+            return self._send(200, {"ok": True})
+        if u.path == "/api/bs_import":
+            from . import bestsellers
+            b = body()
+            mk = _mk(cfg, b)
+            raw = str(b.get("text") or "")[:3_000_000]
+            if not raw.strip():
+                return self._send(400, {"error": "Önce Best Sellers sayfasının metnini ya da kaydedilmiş HTML'ini yapıştır."})
+            is_html = "<" in raw and ("data-asin" in raw or "<div" in raw or "<html" in raw.lower())
+            its = bestsellers.parse_html(raw) if is_html else bestsellers.parse_text(raw)
+            name = str(b.get("name") or "").strip()[:120] or (bestsellers.page_title(raw) if is_html else "")
+            if not name or not bestsellers.slug(name):
+                return self._send(400, {"error": "Kategori adını yaz (örn: Kitchen & Dining)."})
+            if len(its) < 3:
+                return self._send(400, {"error": "Bu içerikte Best Sellers listesi bulunamadı. Amazon'da kategorinin Best Sellers sayfasını aç, sayfanın tamamını seçip kopyala (Ctrl+A, Ctrl+C) ve buraya yapıştır."})
+            cur = marketplaces.get({**cfg, "marketplace": mk})["currency"]
+            parsed_n = list(its)
+            if b.get("append"):                          # 2. sayfa (51-100): var olan listeye eklenir
+                base_n = len(bestsellers.items(mk, bestsellers.slug(name)))
+                top_rank = max((x["rank"] for x in bestsellers.items(mk, bestsellers.slug(name))), default=0)
+                if its and min(x["rank"] for x in its) <= top_rank:    # rozet yoksa sıra, var olan listenin en yüksek sırasından devam eder
+                    its = [dict(x, rank=x["rank"] + top_rank) for x in its]
+                old = bestsellers.items(mk, bestsellers.slug(name))
+                have = {x["asin"] for x in its if x["asin"]} | {x["title"].lower()[:120] for x in its}
+                its = [dict(x, asin=x["asin"] if not x["asin"].startswith("t:") else "") for x in old
+                       if x["asin"] not in have and x["title"].lower()[:120] not in have] + its
+            n = bestsellers.save_list(mk, bestsellers.slug(name), name, "html" if is_html else "text", its)
+            warn = "Sayfada 50'den az ürün bulundu: Amazon ürünleri sayfa aşağı kaydırıldıkça yükler. Sayfanın sonuna kadar inip yeniden kopyala." if 3 <= len(parsed_n) < 45 else ""
+            return self._send(200, {"ok": True, "n": n, "warn": warn, "cat": bestsellers.slug(name), "name": name, "with_asin": sum(1 for x in its if x["asin"]),
+                                    "with_price": sum(1 for x in its if x["price"]), "currency": cur})
+        if u.path == "/api/capture":
+            return self._send(410, {"error": "Amazon arşivi bölümü kaldırıldı."})
+            try:
+                return self._send(200, _capture(cfg, body().get("payload")))
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+        if u.path == "/api/amz_del":
+            from . import amazon
+            b = body()
+            amazon.delete(_mk(cfg, b), str(b.get("asin") or "").strip().upper()[:10])
+            return self._send(200, {"ok": True})
+        if u.path == "/api/bs_refresh":
+            from . import bestsellers
+            b = body()
+            mk = _mk(cfg, b)
+            cat, name = str(b.get("cat") or "")[:80], str(b.get("name") or "").strip()[:120]
+            if b.get("keepa_id"):                        # yeni kategori ekleniyor
+                kid = re.sub(r"[^A-Za-z0-9 &,'-]", "", str(b["keepa_id"]))[:60]
+                if not kid or not name:
+                    return self._send(400, {"error": "Kategori seç."})
+                cat = "k:" + kid
+            else:
+                cur = next((c for c in bestsellers.cats(mk) if c["cat_id"] == cat), None)
+                if not cur or cur["source"] != "keepa":
+                    return self._send(400, {"error": "Bu liste Keepa'dan gelmedi; sayfayı yeniden yapıştırarak yenile."})
+                name = cur["name"]
+            try:
+                r = _bs_refresh({**cfg, "marketplace": mk}, mk, cat, name)
+            except Exception as e:
+                return self._send(502, {"error": _errtxt(e)})
+            if r.get("ok") and b.get("keepa_id"):
+                bestsellers.set_auto(mk, cat, True)      # Keepa'dan eklenen liste varsayılan olarak her gün yenilenir
+            return self._send(200 if r.get("ok") else 400, {**r, "cat": cat})
+        if u.path == "/api/bs_cat":
+            from . import bestsellers
+            b = body()
+            mk, cat = _mk(cfg, b), str(b.get("cat") or "")[:80]
+            if b.get("delete"):
+                bestsellers.delete(mk, cat)
+            elif "auto" in b:
+                bestsellers.set_auto(mk, cat, bool(b.get("auto")))
+            return self._send(200, {"ok": True})
+        if u.path == "/api/similarity":
+            b = body()
+            a_, b_ = b.get("a") or {}, b.get("b") or {}
+            cut = lambda d: {"title": str(d.get("title") or "")[:400], "brand": str(d.get("brand") or "")[:100], "upc": str(d.get("upc") or "")[:20]}
+            if not str(a_.get("title") or "").strip() or not str(b_.get("title") or "").strip():
+                return self._send(400, {"error": "İki ürünün de adı gerekli."})
+            ms = _minsim(cfg)
+            r = similar.similarity(cut(a_), cut(b_), ms)
+            return self._send(200, {**r, "min": ms, "ok": r["score"] >= ms})
+        if u.path == "/api/update_check":
+            return self._send(200, _update(cfg, bool(body().get("apply"))))
+        if u.path == "/api/alerts_seen":
+            from . import history
+            history.alerts_seen(cfg.get("marketplace", "US"))
+            return self._send(200, {"ok": True})
+        if u.path == "/api/asin_set":
+            from . import catalog
+            b = body()
+            akey, asin = str(b.get("akey") or "")[:300], str(b.get("asin") or "").strip().upper()
+            if not akey or (asin and not ASIN_RE.match(asin)):
+                return self._send(400, {"error": "ASIN 10 karakter olmalı (harf ve rakam), örn: B08N5WRWNW."})
+            catalog.configure(cfg)
+            sim = b.get("sim")
+            catalog.asin_set(akey, _mk(cfg, b), asin, str(b.get("title") or ""), 0 if b.get("exact") is False else 1,
+                             int(sim) if isinstance(sim, (int, float)) and 0 <= sim <= 100 else None)
+            return self._send(200, {"ok": True, "asin": asin})
+        if u.path == "/api/asin_find":
+            from . import catalog
+            from .agents import keepa
+            key = (cfg.get("keepa") or {}).get("api_key", "")
+            if not key:
+                return self._send(400, {"error": "ASIN'i otomatik bulmak için Keepa anahtarı gerekir (Ayarlar). Anahtar yokken ASIN'i Fiyat karşılaştırma ekranında elle yazabilirsin."})
+            b = body()
+            items = [i for i in (b.get("items") or []) if isinstance(i, dict) and i.get("akey")][:10]
+            catalog.configure(cfg)
+            mk, found, left, rejected = _mk(cfg, b), [], None, []
+            try:
+                for i in items:
+                    r = _amazon_match(cfg, mk, str(i.get("upc") or ""), str(i.get("title") or ""), str(i.get("brand") or ""))
+                    left = r.get("tokens_left", left)
+                    if r.get("found") and r.get("asin"):   # yalnızca eşiği geçen (ya da barkodla kesin) eşleşme kaydedilir
+                        catalog.asin_set(str(i["akey"])[:300], mk, r["asin"], r.get("title") or "", 1 if r.get("exact") else 0, r.get("sim"))
+                        found.append({"akey": i["akey"], "asin": r["asin"], "exact": bool(r.get("exact")), "price": r.get("price"), "title": r.get("title"), "sim": r.get("sim")})
+                    elif r.get("nearest"):
+                        rejected.append({"akey": i["akey"], "title": i.get("title"), "nearest": r["nearest"], "sim": r.get("sim"), "reasons": r.get("sim_reasons")})
+            except Exception as e:
+                return self._send(200, {"found": found, "rejected": rejected, "asked": len(items), "tokens_left": left, "error": f"{e}"[:300]})
+            return self._send(200, {"found": found, "rejected": rejected, "asked": len(items), "tokens_left": left, "min_sim": _minsim(cfg)})
+        if u.path == "/api/amazon_price":
+            from .agents import keepa
+            b = body()
+            key = (cfg.get("keepa") or {}).get("api_key", "")
+            if not key:
+                return self._send(400, {"error": "Keepa anahtarı yok. Amazon fiyatını elle yaz ya da Ayarlar'a Keepa anahtarını gir."})
+            try:
+                asin = str(b.get("asin") or "").strip().upper()
+                return self._send(200, _amazon_match(cfg, _mk(cfg, b), str(b.get("upc") or ""), str(b.get("title") or ""), str(b.get("brand") or ""),
+                                                     asin if ASIN_RE.match(asin) else ""))
+            except Exception as e:
+                return self._send(502, {"error": _errtxt(e)})
+        if u.path == "/api/finder":
+            from .agents import keepa
+            f = body()
+            key = (cfg.get("keepa") or {}).get("api_key", "")
+            if not key:
+                return self._send(400, {"error": "Keepa anahtarı yok. Ayarlar sekmesine gir."})
+            try:
+                res = keepa.finder(key, cfg.get("marketplace", "US"), f, config.CATEGORY_NODES, int(f.get("limit") or 20))
+            except Exception as e:
+                return self._send(502, {"error": _errtxt(e)})
+            res.pop("selection", None)
+            return self._send(200, res)
+        if u.path == "/api/run":
+            only = body().get("only")
+            if only is not None and not isinstance(only, str):
+                raise ValueError("only")
+            with LOCK:                                   # kontrol + işaretleme atomik (çift tıklama yarışı)
+                if STATE["running"]:
+                    return self._send(409, {"error": "Tarama zaten çalışıyor."})
+                STATE["running"] = True
+            threading.Thread(target=_run, args=(only,), daemon=True).start()
+            return self._send(200, {"ok": True})
+        if u.path == "/api/crawl_run":
+            only = body().get("only")
+            if only is not None and not isinstance(only, str):
+                raise ValueError("only")
+            if not _start_crawl(only):
+                return self._send(409, {"error": "Tarama zaten çalışıyor."})
+            return self._send(200, {"ok": True})
+        if u.path == "/api/site_add":
+            from .agents.source import url_is_public
+            url = str(body().get("url", "")).strip()
+            if url and "://" not in url:
+                url = "https://" + url
+            if not url.lower().startswith(("http://", "https://")) or not url_is_public(url):
+                return self._send(400, {"error": "Geçerli bir site adresi gir (https://...)."})
+            host = urllib.parse.urlparse(url).netloc.lower()
+            if not re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?", host):
+                return self._send(400, {"error": "Bu bir site adresi değil. Örnek: https://www.ornek-toptanci.de"})
+            if any(urllib.parse.urlparse(x["start_urls"][0]).netloc.lower() == host for x in cfg["sources"]["sites"] if x.get("start_urls")):
+                return self._send(409, {"error": "Bu site zaten ekli."})
+            de = cfg.get("marketplace") == "DE"
+            cfg["sources"]["sites"].append({"id": "", "name": host.removeprefix("www."), "enabled": True, "start_urls": [url], "market": "DE" if de else "US",
+                                            "product_link_regex": "/products?/", "max_pages": 12, "delay_seconds": 2, "cookie": "", "test": None})
+            config._fix_sites(cfg["sources"]["sites"])
+            config.save(cfg)
+            key = ("x" if de else "u") + cfg["sources"]["sites"][-1]["id"]
+            return self._send(200, {"ok": True, "key": key, "queued": _start_crawl(key)})   # tarama sürüyorsa yeni site sıradaki taramada ilk sıradadır (hiç taranmamış)
+        if u.path == "/api/listing_build":
+            from .agents import listing
+            keys = body().get("keys")
+            if not isinstance(keys, list) or len(keys) > 500 or not all(isinstance(x, str) for x in keys):
+                return self._send(400, {"error": "Geçersiz liste."})
+            new = listing.build(cfg, _deal_rows(), set(keys))
+            have = {d["key"]: d for d in listing.load()}
+            for d in new:
+                if d["key"] not in have:
+                    have[d["key"]] = d
+            listing.save(list(have.values()))
+            return self._send(200, {"ok": True, "added": len(new)})
+        if u.path == "/api/listing_update":
+            from .agents import listing
+            b = body()
+            drafts = listing.load()
+            d = next((x for x in drafts if x["key"] == b.get("key")), None)
+            if not d:
+                return self._send(404, {"error": "Taslak bulunamadı."})
+            if b.get("remove"):
+                drafts.remove(d)
+            else:
+                try:
+                    if "price" in b:
+                        d["price"] = round(max(0.01, float(b["price"])), 2)
+                    if "quantity" in b:
+                        d["quantity"] = max(1, min(int(b["quantity"]), 100000))
+                except (TypeError, ValueError):
+                    return self._send(400, {"error": "Geçersiz sayı."})
+                if "sku" in b:
+                    sku = re.sub(r"[^A-Za-z0-9._-]", "", str(b["sku"]))[:40]
+                    if sku:
+                        d["sku"] = sku
+                if b.get("status") in ("draft", "ready", "skip"):
+                    d["status"] = b["status"]
+            listing.save(drafts)
+            return self._send(200, {"ok": True})
+        if u.path == "/api/supplier_track":
+            ids = body().get("ids")
+            if not isinstance(ids, list) or len(ids) > 400 or not all(isinstance(x, int) for x in ids):
+                return self._send(400, {"error": "Geçersiz liste."})
+            n = _track_suppliers(cfg, ids)
+            config._fix_sites(cfg["sources"]["sites"])
+            config.save(cfg)
+            return self._send(200, {"ok": True, "added": n})
+        if u.path == "/api/site_test":
+            from .agents.source import JsonLdSource, ShopifySource
+            sid = str(body().get("id", ""))
+            site = next((x for x in cfg["sources"]["sites"] if x["id"] == sid), None)
+            if not site:
+                return self._send(404, {"error": "Site bulunamadı."})
+            if not site.get("start_urls"):
+                return self._send(400, {"error": "Önce bir başlangıç adresi gir ve kaydet."})
+            res = (ShopifySource if site.get("platform") == "shopify" else JsonLdSource)(site).probe()
+            site["test"] = {"verdict": res["verdict"], "msg": res["msg"], "at": time.strftime("%Y-%m-%d %H:%M"),
+                            "products": res["products"], "robots": res["robots"], "sample": res["sample"]}
+            config.save(cfg)
+            return self._send(200, {"ok": True, "result": site["test"]})
+        if u.path == "/api/discover_run":
+            with LOCK:
+                if STATE["running"]:
+                    return self._send(409, {"error": "Bir işlem zaten çalışıyor."})
+                STATE["running"] = True
+            threading.Thread(target=_run_discover, daemon=True).start()
+            return self._send(200, {"ok": True})
+        if u.path == "/api/fix":
+            key = body()["fix"]
+            config.save(apply_fix(cfg, key))
+            return self._send(200, {"ok": True})
+        if u.path == "/api/test_amazon":
+            from .agents.amazon import SPAPI
+            try:
+                SPAPI(cfg)._token()
+                return self._send(200, {"ok": True, "msg": "Amazon yetkilendirmesi başarılı."})
+            except Exception as e:
+                return self._send(200, {"ok": False, "msg": f"Bağlanılamadı: {e}"})
+        # --- de_radar begin
+        if u.path in ("/api/de_alert_set", "/api/de_radar_refresh"):
+            from . import de_radar
+            try:
+                if u.path == "/api/de_radar_refresh":
+                    return self._send(200, {"started": True} if de_radar.refresh_start() else {"started": False, "busy": True})
+                b = body()
+                st = str(b.get("state") or "").upper()
+                return self._send(200, de_radar.alert_set(b["ids"] if isinstance(b.get("ids"), list) else b.get("id"), str(b.get("action") or "")[:20], b.get("days", 3),
+                                                          st if st in de_radar.CODES else None))
+            except (ValueError, OverflowError) as e:
+                return self._send(400, {"error": str(e) or "Geçersiz istek."})
+        # --- de_radar end
+        if u.path in ("/api/de_volume_import", "/api/de_volume_clear", "/api/de_report_save"):
+            from . import de_products
+            try:
+                if u.path == "/api/de_volume_import":
+                    if not raw:
+                        raise ValueError("Dosya boş.")
+                    name = os.path.basename(urllib.parse.parse_qs(u.query).get("name", ["rapor"])[0])[:120]
+                    return self._send(200, de_products.volume_import(raw, name))
+                b = body()
+                if u.path == "/api/de_volume_clear":
+                    return self._send(200, {"deleted": de_products.volume_clear(str(b.get("source") or "")[:20])})
+                mon = str(b.get("month") or "")[:7]
+                if not re.fullmatch(r"(20\d{2}|2100)-(0[1-9]|1[0-2])", mon):   # ay geçersizse pahalı liste hesabına girmeden hemen reddet
+                    raise ValueError("Ay tanınmadı.")
+                rep = de_products.report(mon, _de_products(cfg, fresh=True))
+                de_products.report_save(rep)
+                return self._send(200, {"ok": True, "month": rep["month"]})
+            except (ValueError, OverflowError) as e:
+                return self._send(400, {"error": str(e) or "Geçersiz istek."})
+        if u.path in ("/api/de_trends_import", "/api/de_suggest", "/api/de_term_add", "/api/de_term_set", "/api/de_term_del", "/api/de_term_refresh"):
+            from . import germany
+            try:
+                if u.path == "/api/de_trends_import":
+                    tid = urllib.parse.parse_qs(u.query).get("id", ["0"])[0]
+                    if not raw:
+                        raise ValueError("Dosya boş.")
+                    return self._send(200, germany.trends_import(int(tid) if re.fullmatch(r"[0-9]{1,15}", tid) else 0, raw))
+                b = body()
+                tid = b.get("id")
+                tid = int(tid) if isinstance(tid, (int, float)) and not isinstance(tid, bool) and 0 < tid < 2 ** 53 else 0
+                if u.path == "/api/de_suggest":
+                    term = str(b.get("term") or "").strip()[:80]
+                    try:
+                        return self._send(200, {"suggest": germany.wiki_suggest(term) if len(term) >= 2 else []})
+                    except Exception as e:
+                        return self._send(200, {"suggest": [], "error": germany._neterr(e)})
+                if u.path == "/api/de_term_add":
+                    nid = germany.term_add(b.get("term"), b.get("article") or "")
+                    r = germany.term_refresh(nid) if b.get("article") else {"ok": False}
+                    return self._send(200, {"id": nid, "refresh": r})
+                if u.path == "/api/de_term_set":
+                    germany.term_set(tid, str(b.get("article") or ""))
+                    return self._send(200, {"ok": True, "refresh": germany.term_refresh(tid)})
+                if u.path == "/api/de_term_del":
+                    germany.term_del(tid)
+                    return self._send(200, {"ok": True})
+                if u.path == "/api/de_term_refresh":
+                    return self._send(200, germany.term_refresh(tid))
+            except (ValueError, OverflowError) as e:
+                return self._send(400, {"error": str(e) or "Geçersiz istek."})
+            return self._send(404, {"error": "yok"})
+        if u.path.startswith("/api/bridge_"):
+            from . import bridge, sourcing
+            b = body()
+            mk = cfg.get("marketplace", "US")
+            try:
+                if u.path == "/api/bridge_start":
+                    bridge.start()
+                    return self._send(200, bridge.open_amazon(mk))
+                if u.path == "/api/bridge_stop":
+                    bridge.stop()
+                    return self._send(200, bridge.status())
+                if u.path == "/api/bridge_zip":
+                    if "zip" in b:
+                        bridge.set_zip_setting(mk, b.get("zip"))
+                    return self._send(200, bridge.apply_zip(mk) if b.get("apply") else bridge.status())
+                if u.path == "/api/bridge_lookup":
+                    it = None
+                    if b.get("id") is not None:
+                        iid = b.get("id")
+                        if isinstance(iid, bool) or not isinstance(iid, (int, float)) or not 0 < iid < 2 ** 53:
+                            raise ValueError("Kayıt bulunamadı.")
+                        it = sourcing.one(mk, int(iid))
+                        if not it:
+                            raise ValueError("Kayıt bulunamadı.")
+                    r = bridge.lookup(mk, asin=(it or b).get("asin") or "", ean=(it or b).get("ean") or "", q=(it or {}).get("title") or str(b.get("q") or ""))
+                    if it and r.get("found"):
+                        f = {}
+                        if r.get("price_num") and (r.get("exact") or r.get("how") == "asin"):      # yalnızca birebir eşleşmede fiyat kendiliğinden yazılır
+                            f["amazon_price"] = r["price_num"]
+                        if r.get("asin") and not it.get("asin") and (r.get("exact") or r.get("how") == "asin"):
+                            f["asin"] = r["asin"]
+                        if f:
+                            sourcing.update(int(it["id"]), f, mk)
+                            r["applied"] = sorted(f)
+                        r["item"] = sourcing.one(mk, int(it["id"]))
+                    return self._send(200, r)
+            except (bridge.BridgeError, ValueError) as e:
+                return self._send(400, {"error": str(e) or "Köprü çalışmadı.", "status": bridge.status()})
+            except Exception as e:
+                log(f"[köprü] HATA: {type(e).__name__}: {e}")
+                return self._send(400, {"error": "Köprü tarayıcıyla konuşamadı. Köprü penceresini kapatıp yeniden açmayı dene.", "status": bridge.status()})
+            return self._send(404, {"error": "yok"})
+        if u.path in ("/api/admin_set", "/api/admin_user", "/api/admin_user_delete", "/api/admin_device"):
+            from . import license as lic
+            if _is_client():
+                return self._send(403, {"error": "Yönetici paneli yalnızca yayıncının botunda bulunur."})
+            b = body()
+            try:
+                if u.path == "/api/admin_set":
+                    lic.admin_set(b.get("url"), b.get("key"))
+                    return self._send(200, {"ok": True})
+                allow = {"/api/admin_user": ("user", "password", "enabled", "note", "max_devices"), "/api/admin_user_delete": ("user",), "/api/admin_device": ("id", "blocked", "forget")}[u.path]
+                req = {k: b[k] for k in allow if k in b and b[k] is not None and b[k] != ""}
+                return self._send(200, lic.admin_call("/v1" + u.path[4:].replace("_", "/", 1), req))
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+        if u.path in ("/api/net_run", "/api/net_set"):
+            from . import net
+            b = body()
+            try:
+                if u.path == "/api/net_set":
+                    hrs = b.get("hours")
+                    if hrs is not None and (isinstance(hrs, bool) or not isinstance(hrs, (int, float))):
+                        raise ValueError("Aralık sayı olmalı.")
+                    if "enabled" in b and not isinstance(b["enabled"], bool):
+                        raise ValueError("Geçersiz istek.")
+                    if str(b.get("id") or "") == "update" and b.get("enabled") is False and _is_client():
+                        raise ValueError("Bu kopyada güncelleme denetimi kapatılamaz.")
+                    net.set_pref(str(b.get("id") or ""), on=b.get("enabled"), every=hrs * 3600 if hrs is not None else None)
+                    return self._send(200, {"ok": True})
+                if b.get("all"):
+                    threading.Thread(target=net.run_all, daemon=True).start()
+                    return self._send(200, {"ok": True, "started": True})
+                sid = str(b.get("id") or "")
+                if sid not in net._REG:
+                    raise ValueError("Bağlayıcı tanınmadı.")
+                if not net._REG[sid]["fn"]:
+                    raise ValueError("Bu bağlayıcı elle yenilenmez.")
+                why = net._REG[sid]["needs"]() if net._REG[sid]["needs"] else None
+                if why:
+                    raise ValueError(why)
+                threading.Thread(target=net.run, args=(sid, True), daemon=True).start()
+                return self._send(200, {"ok": True, "started": True})
+            except (ValueError, TypeError) as e:
+                return self._send(400, {"error": str(e) or "Geçersiz istek."})
+        if u.path == "/api/fees_install":
+            from . import sourcing
+            try:
+                return self._send(200, {"ok": True, **sourcing.install_fees(raw)})
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+        if u.path == "/api/fees_refresh":
+            # Güncel ücret tablosu yalnızca güncelleme adresinden indirilebilir (bot Amazon sayfalarını kendisi okumaz).
+            from . import sourcing, updater
+            before = sourcing.fees_info()
+            if not updater.base_url(cfg):
+                return self._send(200, {**before, "update_url": False, "changed": False, "need_file": True})
+            r = _update(cfg, True)
+            after = sourcing.fees_info()
+            return self._send(200, {**after, "update_url": True, "changed": after["updated"] != before["updated"], "update": {k: r.get(k) for k in ("error", "applied", "version", "current")} if isinstance(r, dict) else {}})
+        if u.path == "/api/src_from_catalog":
+            # Katalogdaki bir ürünü tek tıkla yerel tedarik adayı yapar (DE: Avrupa'dan, US: ABD'den).
+            from . import sourcing
+            mk = cfg.get("marketplace", "US")
+            hk = str(body().get("hk") or "")[:200]
+            row = next((r for r in _rows(cfg) if r["hk"] == hk), None)
+            if not row:
+                return self._send(404, {"error": "Ürün katalogda bulunamadı (liste yenilenmiş olabilir; sayfayı yenile)."})
+            names = set(sourcing.categories(mk))
+            cat = row.get("cat") or ""
+            if cat not in names:
+                cat = _CAT_DE.get(cat, "") if mk == "DE" else ""
+                cat = cat if cat in names else ""
+            url = row.get("url") or ""
+            old = next((x for x in sourcing.rows(mk, "eu") if (url and x.get("url") == url and x.get("supplier") == row.get("source"))
+                        or (row.get("upc") and x.get("ean") == sourcing.norm_ean(row.get("upc")) and x.get("supplier") == row.get("source"))), None)
+            retail = row.get("price_kind") == "retail"
+            try:
+                if old:
+                    iid, existed = old["id"], True
+                else:
+                    iid = sourcing.add({"title": row.get("title"), "brand": row.get("brand"), "ean": row.get("upc"), "cost": row.get("cost_net") or row.get("cost"),
+                                        "cur": cfg.get("currency") or ("EUR" if mk == "DE" else "USD"), "supplier": row.get("source"), "url": url,
+                                        "weight_g": row.get("weight_g") or None, "category": cat,
+                                        "note": ("Perakende fiyatı: gerçek toptan fiyat için tedarikçiden teklif al. " if retail else "") + "Katalogdan eklendi " + time.strftime("%d.%m.%Y")}, mk, "eu")
+                    existed = False
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            it = sourcing.one(mk, int(iid))
+            return self._send(200, {"ok": True, "id": iid, "existed": existed, "retail": retail, "need_price": (it or {}).get("calc", {}).get("need_price"),
+                                    "target_roi": sourcing.params(mk).get("target_roi")})
+        if u.path.startswith("/api/src_"):
+            from . import sourcing
+            mk = cfg.get("marketplace", "US")
+            try:
+                if u.path == "/api/src_import":
+                    q = urllib.parse.parse_qs(u.query)
+                    g = lambda k, d="": q.get(k, [d])[0]
+                    name = os.path.basename(g("name", "liste.csv"))[:120]
+                    if not raw:
+                        raise ValueError("Dosya boş.")
+                    headers, data, cut = sourcing.parse_table(raw, name)
+                    if g("preview") == "1":
+                        return self._send(200, {"headers": headers[:60], "sample": [r[:60] for r in data[:5]], "rows": len(data), "cut": cut,
+                                                "mapping": (mp0 := sourcing.guess_mapping(headers)), "fields": list(sourcing.SYN),
+                                                "numbers": sourcing.preview_numbers(headers, data, mp0), "categories": sourcing.categories(mk)})
+                    mp = json.loads(g("mapping", "{}"))
+                    if not isinstance(mp, dict):
+                        raise ValueError("Sütun eşlemesi okunamadı.")
+                    mp = {k: int(v) for k, v in mp.items() if k in sourcing.SYN and isinstance(v, int) and not isinstance(v, bool) and 0 <= v < len(headers)}
+                    cur = g("cur", "EUR" if mk == "DE" else "USD").upper()
+                    if cur not in ("EUR", "USD", "GBP", "CNY"):
+                        raise ValueError("Para birimi tanınmadı.")
+                    r = sourcing.import_rows(mk, headers, data, mp, g("list") or name.rpartition(".")[0], g("supplier")[:120], cur, g("category")[:80])
+                    r["cut"] = cut
+                    return self._send(200, r)
+                b = body()
+                mode = b.get("mode")
+                if u.path == "/api/src_params":
+                    return self._send(200, {"params": sourcing.params_set(mk, b.get("params"))})
+                if mode not in sourcing.MODES:
+                    raise ValueError("Bölüm tanınmadı.")
+                if u.path == "/api/src_add":
+                    if not isinstance(b.get("item"), dict):
+                        raise ValueError("Ürün bilgisi okunamadı.")
+                    return self._send(200, {"id": sourcing.add(b["item"], mk, mode)})
+                if u.path == "/api/src_set":
+                    if not isinstance(b.get("fields"), dict):
+                        raise ValueError("Alanlar okunamadı.")
+                    iid = b.get("id")
+                    if isinstance(iid, bool) or not isinstance(iid, (int, float)) or not 0 < iid < 2 ** 53:
+                        raise ValueError("Kayıt bulunamadı.")
+                    sourcing.update(int(iid), {k: v for k, v in b["fields"].items() if k != "list_name"}, mk)
+                    return self._send(200, {"ok": True, "item": sourcing.one(mk, int(iid))})
+                if u.path == "/api/src_del":
+                    if b.get("list") is not None:
+                        return self._send(200, {"deleted": sourcing.delete(mk, mode, list_name=str(b["list"])[:120])})
+                    ids = [int(x) for x in (b.get("ids") if isinstance(b.get("ids"), list) else [])[:5000] if isinstance(x, (int, float)) and not isinstance(x, bool) and 0 < x < 2 ** 53]
+                    return self._send(200, {"deleted": sourcing.delete(mk, mode, ids=ids)})
+                if u.path == "/api/src_keepa":
+                    from .agents import keepa
+                    key = (cfg.get("keepa") or {}).get("api_key", "")
+                    if not key:
+                        raise ValueError("Amazon fiyatını kendiliğinden getirmek için Keepa anahtarı gerekir (Ayarlar). Anahtar yoksa fiyatı elle yaz.")
+                    ids = {int(x) for x in (b.get("ids") if isinstance(b.get("ids"), list) else [])[:20] if isinstance(x, (int, float)) and not isinstance(x, bool) and 0 < x < 2 ** 53}
+                    done, miss, left = 0, 0, None
+                    for it in sourcing.rows(mk, mode):
+                        if it["id"] not in ids or not (it["ean"] or it["asin"]):
+                            continue
+                        try:
+                            r = keepa.lookup(key, mk, it["ean"], it["title"], it["asin"])
+                        except Exception as e:
+                            return self._send(502, {"error": f"Keepa: {e}"[:200], "done": done})
+                        left = r.get("tokens_left", left)
+                        if r.get("found") and r.get("price"):
+                            sourcing.update(it["id"], {"amazon_price": r["price"], "asin": r.get("asin") or it["asin"]}, mk)
+                            done += 1
+                        else:
+                            miss += 1
+                    return self._send(200, {"done": done, "miss": miss, "tokens_left": left})
+            except (ValueError, OverflowError) as e:
+                return self._send(400, {"error": str(e) or "Geçersiz istek."})
+            return self._send(404, {"error": "yok"})
+        if u.path == "/api/upload":
+            q = urllib.parse.parse_qs(u.query)
+            name = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename((q.get("name") or ["liste.csv"])[0])).lstrip(".")[:100]
+            ext = name.lower().rpartition(".")[2] if "." in name else ""
+            if ext not in ("csv", "html", "json"):
+                return self._send(400, {"error": "Sadece .csv, .html veya .json yüklenebilir."})
+            if re.fullmatch(r"(?i)(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?", name):   # Windows'un aygıt adları dosya adı olamaz
+                name = "_" + name
+            folder = _inbox() if ext == "csv" else os.path.join(_inbox(), "alibaba")
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, name), "wb") as f:
+                f.write(raw)
+            return self._send(200, {"ok": True, "name": name})
+        if u.path == "/api/inbox_delete":
+            name = os.path.basename(str(body()["name"]))
+            ext = name.lower().rpartition(".")[2] if "." in name else ""
+            if ext in ("csv", "html", "json"):             # klasör uzantıdan belli: yüklemeyle aynı kural
+                p = os.path.join(_inbox() if ext == "csv" else os.path.join(_inbox(), "alibaba"), name)
+                if os.path.isfile(p):
+                    os.remove(p)
+            return self._send(200, {"ok": True})
+        self._send(404, {"error": "yok"})
+
+
+class _Srv(ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"                # Windows'ta aynı porta iki bot sessizce bağlanmasın
+    daemon_threads = True
+
+
+def serve(port=8765):
+    srv = None
+    try:
+        tries = max(15, int(os.environ.get("BOT_WAIT_PORT") or 15))
+    except ValueError:
+        tries = 15
+    for i in range(tries):                               # yeniden başlatmada eski süreç portu bırakana dek bekle
+        try:
+            srv = _Srv(("127.0.0.1", port), H)
+            break
+        except OSError:
+            time.sleep(1)
+    if srv is None:
+        log(f"HATA: {port} portu dolu. Bot zaten çalışıyor olabilir: eski bot penceresini kapatıp yeniden dene.")
+        raise SystemExit(4)
+    _SRV["srv"] = srv
+    threading.Thread(target=_scheduler, daemon=True).start()
+    try:
+        _net_setup()
+        threading.Thread(target=_net_loop, daemon=True).start()
+        try:                                             # dağıtım kopyası: yayıncının sunucusuna "açıldım / çalışıyorum" bilgisi
+            from . import license as lic
+            if updater_client_with_auth():
+                lic.on_revoke(lambda: (SESS.s.clear(), SESS._save()))
+                threading.Thread(target=lic.loop, daemon=True).start()
+                import atexit
+                atexit.register(lambda: lic.ping("stop"))
+        except Exception as e:
+            log(f"[kimlik] HATA: {e}")
+    except Exception as e:
+        log(f"[bağlantı] HATA: {e}")
+    log(f"Kontrol paneli: http://127.0.0.1:{port}  (sürüm {VERSION})")
+    srv.serve_forever()

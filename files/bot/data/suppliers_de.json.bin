@@ -1,0 +1,2126 @@
+[
+ {
+  "id": 1,
+  "name": "RESTPOSTEN.de (GKS Handelssysteme GmbH)",
+  "url": "https://www.restposten.de",
+  "kind": "marketplace",
+  "cats": "Home & Kitchen, Health & Household, Toys & Games, Electronics, Grocery & Gourmet Food, Tools & Home Improvement, Pet Supplies, Office Products, Clothing, Shoes & Jewelry",
+  "platform": "unknown",
+  "note": "B2B pazaryeri. Almanya'nın en büyük posten pazaryeri; fiyatlar girişsiz görünür (KDV hariç), satıcı iletişimi için üyelik gerekir, ilan başına minimum adet var."
+ },
+ {
+  "id": 2,
+  "name": "grosshandel.eu (GKS Handelssysteme GmbH)",
+  "url": "https://www.grosshandel.eu",
+  "kind": "marketplace",
+  "cats": "Home & Kitchen, Toys & Games, Electronics, Grocery & Gourmet Food, Tools & Home Improvement, Patio, Lawn & Garden, Sports & Outdoors, Clothing, Shoes & Jewelry",
+  "platform": "unknown",
+  "note": "B2B pazaryeri. Restposten.de'nin kardeş toptan pazaryeri; fiyatlar girişsiz görünür, bazı işlemler için üyelik ve ilan bazlı minimum adet gerekir."
+ },
+ {
+  "id": 3,
+  "name": "Restposten24 GmbH",
+  "url": "https://www.restposten24.de",
+  "kind": "marketplace",
+  "cats": "Clothing, Shoes & Jewelry, Electronics, Home & Kitchen, Patio, Lawn & Garden, Sports & Outdoors, Grocery & Gourmet Food",
+  "platform": "other",
+  "note": "B2B pazaryeri. Binlerce satıcının stok fazlası ilanlarını toplayan pazaryeri; fiyatlar açık, alım-satım için kayıt gerekir."
+ },
+ {
+  "id": 4,
+  "name": "zentrada",
+  "url": "https://www.zentrada.de",
+  "kind": "marketplace",
+  "cats": "Home & Kitchen, Health & Household, Beauty & Personal Care, Toys & Games, Office Products",
+  "platform": "unknown",
+  "note": "B2B pazaryeri. Avrupa çapında B2B toptan pazaryeri (ev, drogerie, oyuncak vb.); site robots ile otomatik erişimi engelliyor, fiyatlar için üyelik beklenir."
+ },
+ {
+  "id": 5,
+  "name": "B2B-Grosshaendleradressen.de",
+  "url": "https://www.b2b-grosshaendleradressen.de",
+  "kind": "marketplace",
+  "cats": "Home & Kitchen, Tools & Home Improvement, Beauty & Personal Care, Sports & Outdoors, Electronics, Office Products",
+  "platform": "unknown",
+  "note": "B2B pazaryeri. Rest/Sonderposten ilan pazaryeri; ilanlarda EUR fiyatlar açık, satıcılarla doğrudan iletişim kurulur, işletmeci bilgisi doğrulanamadı."
+ },
+ {
+  "id": 6,
+  "name": "KALATEX Warenvertriebs GmbH",
+  "url": "https://www.kalatex.shop",
+  "kind": "restposten",
+  "cats": "Home & Kitchen, Health & Household, Beauty & Personal Care, Toys & Games, Office Products, Patio, Lawn & Garden, Sports & Outdoors, Pet Supplies, Tools & Home Improvement, Electronics",
+  "platform": "unknown",
+  "note": "Stok fazlası / iade ürünleri. Gera merkezli Sonderposten toptancısı; fiyatlar yalnızca kayıt sonrası görünür, Gewerbeanmeldung yüklemek zorunlu. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 7,
+  "name": "G. Wurm GmbH + Co. KG",
+  "url": "https://wurm.com",
+  "kind": "wholesale",
+  "cats": "Home & Kitchen, Patio, Lawn & Garden, Arts, Crafts & Sewing",
+  "platform": "shopware",
+  "note": "Toptancı. Köln merkezli dekor/hediyelik toptancısı; fiyat giriş sonrası, yalnızca ticari müşteri, minimum sipariş 285 EUR."
+ },
+ {
+  "id": 8,
+  "name": "verkaufsland",
+  "url": "https://verkaufsland.de",
+  "kind": "wholesale",
+  "cats": "Home & Kitchen, Health & Household, Electronics, Toys & Games, Office Products, Tools & Home Improvement, Sports & Outdoors, Clothing, Shoes & Jewelry",
+  "platform": "woocommerce",
+  "note": "Toptancı. Ev, drogerie, tekstil ve elektronik B2B toptancısı; fiyatlar ücretsiz kayıt sonrası, Gewerbenachweis gerekli (Store API demo ürün döndürdü). Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 9,
+  "name": "AC Grosshandel e.K.",
+  "url": "https://shop.acgrosshandel.de",
+  "kind": "restposten",
+  "cats": "Home & Kitchen, Toys & Games, Electronics, Clothing, Shoes & Jewelry",
+  "platform": "woocommerce",
+  "note": "Stok fazlası / iade ürünleri. Herne'de restposten ve iade paletleri; fiyat giriş sonrası, yalnızca B2B, minimum sipariş 300 EUR net."
+ },
+ {
+  "id": 10,
+  "name": "HL-Handelsgesellschaft mbH (HL Großhandel)",
+  "url": "https://www.hl-grosshandel.com",
+  "kind": "wholesale",
+  "cats": "Toys & Games, Home & Kitchen, Office Products, Clothing, Shoes & Jewelry",
+  "platform": "other",
+  "note": "Toptancı. Oyuncak, LEGO, merchandise, ev ve kırtasiye toptancısı (plentymarkets); fiyat görünürlüğü ana sayfadan doğrulanamadı, bayi girişi var."
+ },
+ {
+  "id": 11,
+  "name": "ak tronic Software & Services GmbH",
+  "url": "https://aktronic.shop",
+  "kind": "distributor",
+  "cats": "Toys & Games, Electronics",
+  "platform": "shopware",
+  "note": "Distribütör. Video oyunu, merchandise, koleksiyon kartı ve oyuncak distribütörü; bayi kaydı gerekli, minimum sipariş adedi yok."
+ },
+ {
+  "id": 12,
+  "name": "small foot GmbH & Co. KG (B2B)",
+  "url": "https://b2b.small-foot.de",
+  "kind": "distributor",
+  "cats": "Toys & Games, Baby",
+  "platform": "shopware",
+  "note": "Distribütör. Bremen merkezli ahşap oyuncak üreticisinin B2B mağazası; fiyatlar bayi kaydı sonrası görünür. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 13,
+  "name": "RG Toys (Rüdiger Gerhardt)",
+  "url": "https://www.ruedigergerhardt.de",
+  "kind": "wholesale",
+  "cats": "Toys & Games, Grocery & Gourmet Food",
+  "platform": "shopware",
+  "note": "Toptancı. Kiefersfelden'de oyuncak, peluş, koleksiyon kartı ve şekerleme toptancısı; bayi girişi ile sipariş, fiyat görünürlüğü belirsiz."
+ },
+ {
+  "id": 14,
+  "name": "Lochner UG (haftungsbeschränkt)",
+  "url": "https://www.lochner-grosshandel.com",
+  "kind": "wholesale",
+  "cats": "Toys & Games, Office Products, Home & Kitchen",
+  "platform": "other",
+  "note": "Toptancı. Schifferstadt'ta oyuncak ve lisanslı ürün toptancısı (plentymarkets); kayıtsız ziyaretçiye fiyat 0,00 EUR gösterilir, sitede test modu uyarısı var. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 15,
+  "name": "Fantasie4Kids (F4K)",
+  "url": "https://www.f4k.de",
+  "kind": "wholesale",
+  "cats": "Toys & Games",
+  "platform": "unknown",
+  "note": "Toptancı. Oyuncak toptancısı olarak arama sonucunda listelendi; site otomatik erişime hata verdi, bilgiler doğrulanamadı."
+ },
+ {
+  "id": 16,
+  "name": "Glow Up (B2B)",
+  "url": "https://www.glowup.de",
+  "kind": "retail",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Dikkat: sitede görünen fiyatlar tüketici fiyatıdır (KDV dahil), toptan fiyat değildir. Gerçek B2B fiyat listesi Gewerbenachweis ya da USt-IdNr. ile başvurunca 2 iş günü içinde gönderiliyor; ön ödeme. (28.11.2026'da doğrulandı)"
+ },
+ {
+  "id": 17,
+  "name": "Fantasia Beauty (Fantasia R. Espig KG)",
+  "url": "https://www.fantasia-beauty.de",
+  "kind": "distributor",
+  "cats": "Beauty & Personal Care",
+  "platform": "unknown",
+  "note": "Distribütör. Kozmetik aksesuarı ithalatçısı (ayna, fırça, tarak, manikür); B2B mağazası shop.fantasia-beauty.de üzerinde, ücretsiz bayi hesabı gerekli. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 18,
+  "name": "monPARFUM (B2B)",
+  "url": "https://monparfum.de",
+  "kind": "wholesale",
+  "cats": "Beauty & Personal Care",
+  "platform": "unknown",
+  "note": "Toptancı. Parfüm ve kozmetik toptan satışı; yalnızca yeniden satıcılara, fiyat ve stok başvuru onayından sonra görünür. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 19,
+  "name": "Stockist24",
+  "url": "https://www.stockist24.com",
+  "kind": "wholesale",
+  "cats": "Beauty & Personal Care",
+  "platform": "other",
+  "note": "Toptancı. Parfüm ve kozmetik B2B tedarikçisi; fiyatlar girişsiz görünür, 1 adetten paket, Gewerbekonto açılabilir."
+ },
+ {
+  "id": 20,
+  "name": "Rotus GmbH",
+  "url": "https://www.rotusgmbh.de",
+  "kind": "restposten",
+  "cats": "Toys & Games, Electronics, Home & Kitchen, Beauty & Personal Care",
+  "platform": "unknown",
+  "note": "Stok fazlası / iade ürünleri. Markalı ürün ve restposten B2B toptancısı (mağaza shop.rotusgmbh.de); Gewerbenachweis yükleme şart, minimum sipariş 500 EUR net. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 21,
+  "name": "ATS Export UG",
+  "url": "https://www.atsexport.de",
+  "kind": "restposten",
+  "cats": "Home & Kitchen, Clothing, Shoes & Jewelry, Electronics, Tools & Home Improvement",
+  "platform": "woocommerce",
+  "note": "Stok fazlası / iade ürünleri. Wolnzach (Bavyera) restposten, iade ve palet ticareti; fiyatlar kayıt sonrası, yalnızca ticari müşteri. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 22,
+  "name": "Salzmann Restwaren GmbH",
+  "url": "https://salzmann-restwaren.de",
+  "kind": "restposten",
+  "cats": "Home & Kitchen, Clothing, Shoes & Jewelry, Electronics, Toys & Games, Beauty & Personal Care, Baby, Pet Supplies, Automotive, Sports & Outdoors, Patio, Lawn & Garden",
+  "platform": "unknown",
+  "note": "Stok fazlası / iade ürünleri. Tanna'da büyük restposten toptancısı; net fiyatlar girişsiz görünür, yalnızca B2B, çoğu ürün palet/yüksek adet bazında. (28.11.2026: yalnızca ticari müşteri; fiyatlar 'ab' başlangıç fiyatı, çoğu ürün karışık lot ya da stokta yok; tek model + orijinal kutulu lotları ana sayfada ara.)"
+ },
+ {
+  "id": 23,
+  "name": "Retouren Großhandel",
+  "url": "https://retourengrosshandel.com",
+  "kind": "restposten",
+  "cats": "Toys & Games, Home & Kitchen, Electronics, Tools & Home Improvement, Clothing, Shoes & Jewelry",
+  "platform": "unknown",
+  "note": "Stok fazlası / iade ürünleri. Marktsteft'te iade paletleri ve mystery box; fiyatlar açık (ör. deneme kutusu 250 EUR + KDV), tek paletten başlanabilir."
+ },
+ {
+  "id": 24,
+  "name": "Retourenking",
+  "url": "https://retourenking.de",
+  "kind": "restposten",
+  "cats": "Electronics, Home & Kitchen, Tools & Home Improvement, Sports & Outdoors, Toys & Games, Pet Supplies",
+  "platform": "unknown",
+  "note": "Stok fazlası / iade ürünleri. Birkenfeld'de iade ürünleri, mystery box ve palet satışı; fiyatlar girişsiz görünür, bayi kaydı opsiyonel, 99 EUR üzeri kargo ücretsiz."
+ },
+ {
+  "id": 25,
+  "name": "Retouren.io",
+  "url": "https://www.retouren.io",
+  "kind": "restposten",
+  "cats": "Home & Kitchen, Clothing, Shoes & Jewelry, Sports & Outdoors, Tools & Home Improvement",
+  "platform": "unknown",
+  "note": "Stok fazlası / iade ürünleri. İade, B-ware ve palet B2B toptancısı; toptan fiyatlar ücretsiz bayi kaydı sonrası, minimum 1 palet, firma adresi sayfada doğrulanamadı. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 26,
+  "name": "Elektronik Sale (retoure-paletten.de)",
+  "url": "https://retoure-paletten.de",
+  "kind": "restposten",
+  "cats": "Home & Kitchen, Electronics, Beauty & Personal Care, Toys & Games, Tools & Home Improvement, Office Products",
+  "platform": "unknown",
+  "note": "Stok fazlası / iade ürünleri. Pfakofen (Regensburg yakını) Amazon iade paletleri; ticari yeniden satıcılara yönelik, palet başı kargo 90 EUR net."
+ },
+ {
+  "id": 27,
+  "name": "Deine Retourenpalette24 (DR24)",
+  "url": "https://deine-retourenpalette24.de",
+  "kind": "restposten",
+  "cats": "Electronics, Toys & Games, Home & Kitchen, Patio, Lawn & Garden, Tools & Home Improvement",
+  "platform": "shopify",
+  "note": "Stok fazlası / iade ürünleri. Oldenburg'da Amazon yeni ürün/iade paletleri ve Secret Pack'ler; fiyatlar açık, depo ziyareti yalnızca randevuyla."
+ },
+ {
+  "id": 28,
+  "name": "RetourenDirekt (Auctum GmbH)",
+  "url": "https://retourendirekt.de",
+  "kind": "restposten",
+  "cats": "Home & Kitchen, Baby, Patio, Lawn & Garden, Electronics, Clothing, Shoes & Jewelry",
+  "platform": "other",
+  "note": "Stok fazlası / iade ürünleri. Schorfheide'de Amazon/Shein iadeleri ve tekil lotlar; adet fiyatları girişsiz görünür, yalnızca ticari alıcılar."
+ },
+ {
+  "id": 29,
+  "name": "TechnikRetouren (ElectroPallets Großhandel)",
+  "url": "https://technikretouren.de",
+  "kind": "restposten",
+  "cats": "Electronics, Home & Kitchen, Beauty & Personal Care",
+  "platform": "other",
+  "note": "Stok fazlası / iade ürünleri. Berlin'de teknoloji iade paletleri; net/brüt palet fiyatları açık, sipariş e-posta ve proforma fatura ile, yalnızca ticari alıcı."
+ },
+ {
+  "id": 30,
+  "name": "Zoobedarf24.de",
+  "url": "https://www.zoobedarf24.de",
+  "kind": "wholesale",
+  "cats": "Pet Supplies",
+  "platform": "other",
+  "note": "Toptancı. Evcil hayvan ürünleri toptancısı (modified eCommerce); misafire fiyat gösterilmez, yalnızca ticari satış, minimum sipariş yok. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 31,
+  "name": "TRIXIE Heimtierbedarf GmbH & Co. KG",
+  "url": "https://www.trixie.de",
+  "kind": "distributor",
+  "cats": "Pet Supplies",
+  "platform": "unknown",
+  "note": "Distribütör. Tarp merkezli 6.000+ ürünlü evcil hayvan markası/toptancısı; fiyat ve sipariş yalnızca B2B bayi girişiyle."
+ },
+ {
+  "id": 32,
+  "name": "Kerbl Pet (Albert Kerbl GmbH)",
+  "url": "https://kerbl.pet",
+  "kind": "distributor",
+  "cats": "Pet Supplies",
+  "platform": "unknown",
+  "note": "Distribütör. Köpek, kedi ve kemirgen ürünleri üreticisi/toptancısı; sipariş kerbl.com B2B mağazasından kayıtla, minimum sipariş tutarı yok."
+ },
+ {
+  "id": 33,
+  "name": "HHC Großhandel",
+  "url": "https://hhc-grosshandel.com",
+  "kind": "wholesale",
+  "cats": "Grocery & Gourmet Food, Health & Household",
+  "platform": "jtl",
+  "note": "Toptancı. Hamburg kiosk toptancısı (şekerleme, içecek, trend ürün, vape); fiyat giriş sonrası, firma bilgisiyle kayıt, 18+ ürünler içerir."
+ },
+ {
+  "id": 34,
+  "name": "Allinone Trade GmbH",
+  "url": "https://allinonetrade.de",
+  "kind": "wholesale",
+  "cats": "Grocery & Gourmet Food, Toys & Games",
+  "platform": "jtl",
+  "note": "Toptancı. Berlin şekerleme, atıştırmalık ve içecek toptancısı; bayi fiyatları hesap onayından sonra, minimum sipariş yok. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 35,
+  "name": "Suesswaren-Grosshandel.de (Horst Loeper GmbH)",
+  "url": "https://suesswaren-grosshandel.de",
+  "kind": "wholesale",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "magento",
+  "note": "Toptancı. Giesen'de şekerleme toptancısı; fiyatlar hesap onayından sonra, Gewerbenachweis faks/e-posta ile gönderilmeli. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 36,
+  "name": "World of Sweets GmbH",
+  "url": "https://www.worldofsweets.de",
+  "kind": "wholesale",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "other",
+  "note": "Toptancı. Büyük şekerleme ve atıştırmalık tedarikçisi (OXID izleri); işletmelere minimum sipariş tutarı olmadan teslimat, ana sayfada ürün fiyatı görünmedi."
+ },
+ {
+  "id": 37,
+  "name": "Sugar Brands GmbH",
+  "url": "https://sugarbrands.de",
+  "kind": "wholesale",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "shopify",
+  "note": "Toptancı. Şekerleme, atıştırmalık ve içecek toptancısı; yalnızca ticari müşteri, B2B formu ile onay, minimum sipariş yok, 1.499 € üstü kargo ücretsiz. Fiyatlar giriş yapınca görünür; katalogdaki fiyat sayfa verisinden okunur ve koli fiyatı olabilir (ör. 24x97g): sipariş öncesi doğrula. Son kullanma tarihine bak (ithal ürünlerde kısa olabiliyor)."
+ },
+ {
+  "id": 38,
+  "name": "OEZ Sweets (OEZ Trade GmbH)",
+  "url": "https://oezsweets.de",
+  "kind": "wholesale",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "jtl",
+  "note": "Toptancı. Bielefeld şekerleme, atıştırmalık ve ithal ürün toptancısı; bayi fiyatları hesap onayından sonra, minimum sipariş yok. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 39,
+  "name": "Peanutbuttershop (Großhandel)",
+  "url": "https://peanutbuttershop.de",
+  "kind": "wholesale",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "unknown",
+  "note": "Toptancı. Amerikan şekerleme ve atıştırmalıkları toptan programı; site otomatik erişime kapalıydı, koşullar doğrulanamadı."
+ },
+ {
+  "id": 40,
+  "name": "SportnahrungDirekt.com",
+  "url": "https://www.sportnahrungdirekt.com",
+  "kind": "wholesale",
+  "cats": "Health & Household, Sports & Outdoors, Grocery & Gourmet Food",
+  "platform": "jtl",
+  "note": "Toptancı. Kassel'de sporcu gıdası B2B toptancısı; fiyatlar girişsiz görünür, bayi hesabı ile özel koşullar."
+ },
+ {
+  "id": 41,
+  "name": "Ehgoo Großhandel (Depha GmbH)",
+  "url": "https://ehgoo.de",
+  "kind": "wholesale",
+  "cats": "Baby, Health & Household, Beauty & Personal Care, Grocery & Gourmet Food, Home & Kitchen, Pet Supplies",
+  "platform": "woocommerce",
+  "note": "Toptancı. Bebek, drogerie, gıda ve mutfak markalı ürün toptancısı; fiyat yalnızca müşterilere, kayıt ücretsiz ve Gewerbe belgesi istenmez, minimum sipariş 500 EUR. Fiyatlar giriş yapınca görünür. (28.11.2026: fiyatlar yalnızca kayıtlı müşteriye görünüyor, KDV hariç; en az sipariş tutarı 500 €; teslim 1-2 hafta; kayıt için Gewerbenachweis istenmiyor.)"
+ },
+ {
+  "id": 42,
+  "name": "EDEKA Foodservice Handelshof",
+  "url": "https://www.handelshof.de",
+  "kind": "wholesale",
+  "cats": "Grocery & Gourmet Food, Office Products, Health & Household",
+  "platform": "unknown",
+  "note": "Toptancı. Cash & carry toptan marketler zinciri (Köln merkez); alışveriş için Gewerbenachweis karşılığı müşteri kartı şart, çevrimiçi fiyat yok. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 43,
+  "name": "magoffice",
+  "url": "https://www.magoffice.de",
+  "kind": "wholesale",
+  "cats": "Office Products",
+  "platform": "unknown",
+  "note": "Toptancı. Toptancı ve bayilere büro malzemesi tedarikçisi olarak listelendi; site otomatik erişime kapalıydı, doğrulanamadı."
+ },
+ {
+  "id": 44,
+  "name": "Partygrosshandel",
+  "url": "https://www.partygrosshandel.de",
+  "kind": "wholesale",
+  "cats": "Toys & Games, Home & Kitchen, Arts, Crafts & Sewing, Grocery & Gourmet Food",
+  "platform": "shopware",
+  "note": "Toptancı. Parti, balon ve doğum günü dekoru toptancısı; fiyatlar girişsiz görünür, minimum sipariş adedi yok, kayıtla bayi fiyatları."
+ },
+ {
+  "id": 45,
+  "name": "Happygoods GmbH",
+  "url": "https://happygoods.de",
+  "kind": "wholesale",
+  "cats": "Toys & Games, Home & Kitchen",
+  "platform": "unknown",
+  "note": "Toptancı. Parti malzemeleri, pinyata ve balon toptancısı; sayfada fiyat yok, yeniden satıcılar için iletişimle sipariş."
+ },
+ {
+  "id": 46,
+  "name": "BOLTZE Gruppe GmbH",
+  "url": "https://www.boltze.com",
+  "kind": "distributor",
+  "cats": "Home & Kitchen, Patio, Lawn & Garden",
+  "platform": "unknown",
+  "note": "Distribütör. Hamburg yakını Braak'ta büyük dekor/ev aksesuarı ithalatçısı; fiyat ve sipariş my.BOLTZE B2B portalına kayıtla. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 47,
+  "name": "H. U. Scheulen GmbH & Co. KG",
+  "url": "https://www.scheulen.de",
+  "kind": "wholesale",
+  "cats": "Home & Kitchen, Patio, Lawn & Garden, Arts, Crafts & Sewing",
+  "platform": "shopware",
+  "note": "Toptancı. Mönchengladbach çiçekçi malzemesi ve dekor toptancısı; fiyatlı kataloglar yalnızca kayıtlı bayilere, yeni müşteri başvurusu gerekir. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 48,
+  "name": "Gremegro GmbH",
+  "url": "https://www.gremegro.com",
+  "kind": "wholesale",
+  "cats": "Home & Kitchen, Patio, Lawn & Garden, Tools & Home Improvement",
+  "platform": "shopware",
+  "note": "Toptancı. Gronau'da dekorasyon, bahçe ve antika aksesuar toptancısı; fiyatlar hesap onayından sonra, minimum sipariş 75 EUR. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 49,
+  "name": "IKO-Import Klaus Otte GmbH",
+  "url": "https://www.iko-import.de",
+  "kind": "distributor",
+  "cats": "Home & Kitchen, Patio, Lawn & Garden, Toys & Games, Office Products",
+  "platform": "other",
+  "note": "Distribütör. Neunkirchen'de hediyelik ve dekor ithalatçısı (DSISoft mağaza); fiyatlar yalnızca kayıtlı kullanıcıya, USt-ID veya Gewerbeschein şart. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 50,
+  "name": "Halbach Seidenbänder GmbH",
+  "url": "https://halbach-shop.com",
+  "kind": "distributor",
+  "cats": "Arts, Crafts & Sewing, Home & Kitchen",
+  "platform": "shopware",
+  "note": "Distribütör. Remscheid'de kurdele, kumaş, dekor ve hediye paketleme üreticisi/toptancısı; yalnızca ticari müşteri, fiyatlar net."
+ },
+ {
+  "id": 51,
+  "name": "Verdancia Manufaktur (B2B)",
+  "url": "https://b2b.verdancia.de",
+  "kind": "distributor",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Distribütör. Nürnberg'de el yapımı soya mumu kokulu mum üreticisi; fiyatlar onaylı iş müşterilerine, minimum sipariş tutarı yok. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 52,
+  "name": "Kerzen HECK (HECK Kerzengrosshandel)",
+  "url": "https://www.b2b-kerzen.de",
+  "kind": "wholesale",
+  "cats": "Home & Kitchen",
+  "platform": "jtl",
+  "note": "Toptancı. Jüchen'de mum toptancısı; fiyatlar kayıt ve onay sonrası, minimum sipariş tutarı yok. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 53,
+  "name": "Kerzen Pfeilstetter (B2B)",
+  "url": "https://b2b.kerzen-pfeilstetter.de",
+  "kind": "distributor",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Distribütör. Rosenheim yakını mum manufaktürünün bayi mağazası; fiyatlar onay sonrası, Gewerbeanmeldung veya USt-IdNr. istenebilir. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 54,
+  "name": "OBizZone GmbH",
+  "url": "https://www.obizzone.de",
+  "kind": "wholesale",
+  "cats": "Electronics",
+  "platform": "woocommerce",
+  "note": "Toptancı. Frankfurt telefon aksesuarı toptancısı (kılıf, şarj, kablo, kulaklık); fiyat giriş sonrası, 1000 EUR net üzeri kargo ücretsiz."
+ },
+ {
+  "id": 55,
+  "name": "Talksky GmbH",
+  "url": "https://www.talksky.de",
+  "kind": "wholesale",
+  "cats": "Electronics",
+  "platform": "shopware",
+  "note": "Toptancı. Akıllı telefon/tablet aksesuarı ve yedek parça toptancısı; fiyatlar ve işlevler için giriş gerekli."
+ },
+ {
+  "id": 56,
+  "name": "handyhuellen-24.de (B2B)",
+  "url": "https://www.handyhuellen-24.de",
+  "kind": "wholesale",
+  "cats": "Electronics",
+  "platform": "magento",
+  "note": "Toptancı. Leipzig telefon kılıfı ve ekran koruyucu satıcısı; perakende fiyatlar açık, B2B/iş müşterisi programı ayrı (handyhuellen-b2b.de buraya yönlenir)."
+ },
+ {
+  "id": 57,
+  "name": "PHIXI (Sapka GmbH)",
+  "url": "https://phixi.de",
+  "kind": "distributor",
+  "cats": "Electronics",
+  "platform": "other",
+  "note": "Distribütör. Kendi markalı telefon aksesuarları (kablo, şarj, powerbank) toptan/perakende; fiyatlar girişsiz görünür, kayıtla indirim."
+ },
+ {
+  "id": 58,
+  "name": "Ayaan Trading GmbH",
+  "url": "https://www.ayaantrading.de",
+  "kind": "distributor",
+  "cats": "Electronics",
+  "platform": "unknown",
+  "note": "Distribütör. Tüketici elektroniği B2B distribütörü olarak listelendi; site otomatik erişime hata verdi, doğrulanamadı."
+ },
+ {
+  "id": 59,
+  "name": "MAG GmbH (mag-kabel.de)",
+  "url": "https://www.mag-kabel.de",
+  "kind": "distributor",
+  "cats": "Electronics",
+  "platform": "other",
+  "note": "Distribütör. Lengede'de kablo, ağ, TV/SAT ve telefon aksesuarı B2B tedarikçisi (Gambio); yalnızca işletmelere, onay sonrası fiyat. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 60,
+  "name": "INTOS Electronic",
+  "url": "https://www.intos.de",
+  "kind": "distributor",
+  "cats": "Electronics",
+  "platform": "unknown",
+  "note": "Distribütör. Elektronik aksesuar (kablo, adaptör) tedarikçisi olarak listelendi; site otomatik erişime hata verdi, doğrulanamadı."
+ },
+ {
+  "id": 61,
+  "name": "Industry-Electronics (Lieske-Elektronik e.K.)",
+  "url": "https://industry-electronics.de",
+  "kind": "wholesale",
+  "cats": "Electronics, Tools & Home Improvement, Office Products",
+  "platform": "unknown",
+  "note": "Toptancı. Vörstetten'de elektronik/IT B2B mağazası; EUR fiyatlar girişsiz görünür, özel müşteriye satış yok."
+ },
+ {
+  "id": 62,
+  "name": "Batterie-Lieferant.de",
+  "url": "https://www.batterie-lieferant.de",
+  "kind": "wholesale",
+  "cats": "Electronics, Health & Household",
+  "platform": "unknown",
+  "note": "Toptancı. Pil, düğme pil ve şarj cihazı B2B toptancısı; kişisel fiyatlar onay sonrası, Gewerbeschein şart, minimum sipariş yok. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 63,
+  "name": "BerryBase GmbH (B2B)",
+  "url": "https://b2b.berrybase.de",
+  "kind": "distributor",
+  "cats": "Electronics",
+  "platform": "unknown",
+  "note": "Distribütör. Berlin'de Raspberry Pi, maker elektroniği ve aksesuar distribütörü; fiyatlar giriş sonrası, firma kaydı ve onay gerekir."
+ },
+ {
+  "id": 64,
+  "name": "Fachgroßhandel Christian Haack (grosshandel-hamburg.de)",
+  "url": "https://www.grosshandel-hamburg.de",
+  "kind": "wholesale",
+  "cats": "Automotive, Grocery & Gourmet Food, Toys & Games, Office Products, Health & Household",
+  "platform": "shopware",
+  "note": "Toptancı. Çakmak, tütün aksesuarı, oto bakım ve benzin istasyonu ürünleri toptancısı; yalnızca ticari müşteriye, fiyatlar KDV hariç ve girişle."
+ },
+ {
+  "id": 65,
+  "name": "Premium24 GmbH",
+  "url": "https://premium24-shop.com",
+  "kind": "distributor",
+  "cats": "Health & Household, Automotive",
+  "platform": "woocommerce",
+  "note": "Distribütör. Viersen'de çakmak, tütün aksesuarı, oto kokusu ve sarf malzemesi ithalatçısı; yalnızca B2B, bazı fiyatlar açık, bayi kaydı gerekir (vape ürünleri de var)."
+ },
+ {
+  "id": 66,
+  "name": "Knistermann (Franco Braca Großhandel)",
+  "url": "https://www.knistermann.de",
+  "kind": "wholesale",
+  "cats": "Health & Household",
+  "platform": "unknown",
+  "note": "Toptancı. Tütün aksesuarı, çakmak ve hediyelik toptancısı; mağaza shop.knistermann.de, kayıt için Gewerbeschein gönderilmeli."
+ },
+ {
+  "id": 67,
+  "name": "Goodtrade B2B",
+  "url": "https://goodtrade-b2b.de",
+  "kind": "wholesale",
+  "cats": "Grocery & Gourmet Food, Toys & Games, Health & Household",
+  "platform": "unknown",
+  "note": "Toptancı. Kiosk/benzin istasyonu ürünleri, atıştırmalık, koleksiyon kartı ve parti ürünleri toptancısı; fiyat kayıt sonrası, yalnızca ticari. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 68,
+  "name": "Trend Star GmbH",
+  "url": "https://www.trendstar24.com",
+  "kind": "wholesale",
+  "cats": "Automotive, Toys & Games, Health & Household, Grocery & Gourmet Food, Electronics",
+  "platform": "other",
+  "note": "Toptancı. Witten'de çakmak, oto bakım, peluş, oyuncak, pil ve hediyelik toptancısı; bazı kademeli fiyatlar açık, bayi fiyatları kayıtlı müşteriye."
+ },
+ {
+  "id": 69,
+  "name": "Presseservice Nord GmbH & Co. KG",
+  "url": "https://shop.psnord.de",
+  "kind": "wholesale",
+  "cats": "Automotive, Toys & Games, Health & Household, Grocery & Gourmet Food, Beauty & Personal Care",
+  "platform": "other",
+  "note": "Toptancı. Bremen'de kiosk ve benzin istasyonu toptancısı (Gambio); bayi fiyatları kayıtlı müşteriye, az sayıda kademeli fiyat açık."
+ },
+ {
+  "id": 70,
+  "name": "grosshandel.shop",
+  "url": "https://grosshandel.shop",
+  "kind": "wholesale",
+  "cats": "Home & Kitchen, Electronics",
+  "platform": "unknown",
+  "note": "Toptancı. Sonderposten/ev ürünleri toptan mağazası olarak arama sonucunda çıktı; site otomatik erişime kapalıydı, doğrulanamadı."
+ },
+ {
+  "id": 71,
+  "name": "HRB-Grosshandel GmbH",
+  "url": "https://www.hrb-shop.com",
+  "kind": "wholesale",
+  "cats": "Office Products, Tools & Home Improvement, Patio, Lawn & Garden, Home & Kitchen",
+  "platform": "shopware",
+  "note": "Toptancı. Weilburg'da kırtasiye, yapı market, alet, bahçe ve ev ürünleri toptancısı; 100 EUR üzeri kargo ücretsiz, iş müşterisi avantajları var."
+ },
+ {
+  "id": 72,
+  "name": "Großhandel für Haushaltswaren (GFH Handel)",
+  "url": "https://shop.gfh-handel.de",
+  "kind": "wholesale",
+  "cats": "Home & Kitchen, Health & Household, Office Products, Patio, Lawn & Garden, Tools & Home Improvement, Arts, Crafts & Sewing",
+  "platform": "other",
+  "note": "Toptancı. Leipzig ev eşyası, fırça, drogerie ve kırtasiye toptancısı (Gambio); fiyatlar yalnızca onaylı müşterilere. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 73,
+  "name": "efco hobby GmbH",
+  "url": "https://efco-hobby.de",
+  "kind": "distributor",
+  "cats": "Arts, Crafts & Sewing",
+  "platform": "unknown",
+  "note": "Distribütör. Hobi ve el işi malzemeleri markası/toptancısı; yalnızca ticari müşteri, Gewerbe belgesi yükleyip onay beklenir. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 74,
+  "name": "ES-Großhandel",
+  "url": "https://www.es-handel.de",
+  "kind": "wholesale",
+  "cats": "Arts, Crafts & Sewing, Toys & Games, Office Products, Home & Kitchen",
+  "platform": "other",
+  "note": "Toptancı. Hobi, hediyelik, oyuncak ve kırtasiye toptancısı; net EUR fiyatlar girişsiz görünür, yalnızca B2B."
+ },
+ {
+  "id": 75,
+  "name": "by Riese GmbH",
+  "url": "https://byriese.de",
+  "kind": "wholesale",
+  "cats": "Clothing, Shoes & Jewelry",
+  "platform": "jtl",
+  "note": "Toptancı. Çorap ve iç çamaşırı toptancısı (Bischofswiesen/Langenau); fiyatlar kayıt sonrası görünür. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 76,
+  "name": "Wowerat GmbH",
+  "url": "https://www.wowerat.de",
+  "kind": "wholesale",
+  "cats": "Clothing, Shoes & Jewelry, Baby",
+  "platform": "shopware",
+  "note": "Toptancı. Solingen çorap toptancısı; yalnızca Gewerbetreibende, fiyatlar başarılı kayıttan sonra. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 77,
+  "name": "T.M. Textilhandels GmbH",
+  "url": "https://www.tm-textil.de",
+  "kind": "wholesale",
+  "cats": "Home & Kitchen, Clothing, Shoes & Jewelry",
+  "platform": "unknown",
+  "note": "Toptancı. Dietzenbach ev tekstili (nevresim, havlu, çarşaf) toptancısı; fiyatlar bayi kaydı ve kısa incelemeden sonra, 1 koliden sipariş. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 78,
+  "name": "HATS Handelsgesellschaft",
+  "url": "https://hatshats.de",
+  "kind": "wholesale",
+  "cats": "Clothing, Shoes & Jewelry, Electronics, Home & Kitchen",
+  "platform": "shopware",
+  "note": "Toptancı. Ludwigsfelde (Berlin yakını) çanta, şapka, atkı, çorap ve aksesuar toptancısı; Gewerbeschein incelemesiyle bayi fiyatları. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 79,
+  "name": "Großhandel Poppistrong",
+  "url": "https://grosshandel-poppistrong.de",
+  "kind": "wholesale",
+  "cats": "Clothing, Shoes & Jewelry, Home & Kitchen",
+  "platform": "unknown",
+  "note": "Toptancı. Gelsenkirchen giyim, ayakkabı ve ev tekstili toptancısı (palet/mix paket); fiyat ücretsiz kayıt sonrası. Fiyatlar giriş yapınca görünür."
+ },
+ {
+  "id": 80,
+  "name": "Kurt Kölln GmbH",
+  "url": "https://www.kurtkoelln.de",
+  "kind": "wholesale",
+  "cats": "Clothing, Shoes & Jewelry",
+  "platform": "shopware",
+  "note": "Toptancı. Hamburg kadın modası, çanta ve takı toptancısı; fiyatlar B2B kaydı ve girişle, koleksiyon alım zorunluluğu yok."
+ },
+ {
+  "id": 81,
+  "name": "Modeschmuck-Zentrale",
+  "url": "https://www.modeschmuck-zentrale.de",
+  "kind": "wholesale",
+  "cats": "Clothing, Shoes & Jewelry",
+  "platform": "unknown",
+  "note": "Toptancı. Aksesuar ve bijuteri toptancısı olarak listelendi; site otomatik erişime kapalıydı, doğrulanamadı."
+ },
+ {
+  "id": 82,
+  "name": "intermoda GmbH",
+  "url": "https://intermoda.de",
+  "kind": "wholesale",
+  "cats": "Clothing, Shoes & Jewelry",
+  "platform": "unknown",
+  "note": "Toptancı. Moda aksesuarları toptancısı (şal, kemer, takı, çanta); B2B mağazası shop.intermoda.de, yalnızca yeniden satıcılar."
+ },
+ {
+  "id": 83,
+  "name": "Faera",
+  "url": "https://faera.de",
+  "kind": "wholesale",
+  "cats": "Clothing, Shoes & Jewelry",
+  "platform": "unknown",
+  "note": "Toptancı. Atkı, şapka, çorap, bijuteri ve çanta toptancısı; minimum sipariş 150 EUR, ürün fiyatları ana sayfada görünmedi."
+ },
+ {
+  "id": 84,
+  "name": "STEPHISIMO",
+  "url": "https://www.stephisimo.de",
+  "kind": "distributor",
+  "cats": "Clothing, Shoes & Jewelry",
+  "platform": "shopware",
+  "note": "Distribütör. Würzburg'da el yapımı bijuteri üreticisi/toptancısı; yalnızca bayilere, sipariş için giriş şart, 250 EUR üzeri kargo ücretsiz."
+ },
+ {
+  "id": 85,
+  "name": "K Design Schmuck Factory GmbH",
+  "url": "https://k-design-schmuck-factory.de",
+  "kind": "wholesale",
+  "cats": "Clothing, Shoes & Jewelry",
+  "platform": "jtl",
+  "note": "Toptancı. 925 gümüş ve çelik takı toptan/perakende; fiyatlar girişsiz görünür, iş müşterileri için ayrı kayıt var."
+ },
+ {
+  "id": 86,
+  "name": "SportDepot GmbH",
+  "url": "https://www.sportdepotgmbh.com",
+  "kind": "brand",
+  "cats": "Sports & Outdoors, Toys & Games",
+  "platform": "shopify",
+  "note": "Toptancı. Dart, bilardo, kano ve spor ürünleri B2B toptancısı; fiyatlar girişsiz ve products.json üzerinden açık, ONE80 ürünlerinde 100 EUR minimum. (28.11.2026: sitede görünen fiyat üreticinin tavsiye ettiği satış fiyatıdır, toptan fiyat değil; B2B hesap onayı gerekir, bazı markalarda en az sipariş var.)"
+ },
+ {
+  "id": 87,
+  "name": "SindiBaba (Augasta GmbH)",
+  "url": "https://www.sindibaba.com",
+  "kind": "distributor",
+  "cats": "Baby, Toys & Games",
+  "platform": "woocommerce",
+  "note": "Distribütör. Trier'de bebek oyuncakları markası; bayi başvurusu onaylanana dek perakende fiyatlar gösterilir."
+ },
+ {
+  "id": 88,
+  "name": "3Bears",
+  "url": "https://3bears.de",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "shopify",
+  "note": "Marka. Porridge ve granola satıyor; ayrı bir B2B sitesi (3bears-b2b.de) var, merkezi Münih. Bayi/toptan programı var."
+ },
+ {
+  "id": 89,
+  "name": "Ankerkraut",
+  "url": "https://www.ankerkraut.de",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "shopify",
+  "note": "Marka. Baharat karışımları, çay ve soslar satıyor; /pages/b2b sayfası kurumsal hediye/B2B talebi içindir. Bayi/toptan programı var."
+ },
+ {
+  "id": 90,
+  "name": "Oatsome",
+  "url": "https://oatsome.de",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "shopify",
+  "note": "Marka. Smoothie bowl ve kahvaltı karışımları satıyor; 'Firmen & Handel' sayfası var, Frankfurt merkezli. Bayi/toptan programı var."
+ },
+ {
+  "id": 91,
+  "name": "the nu company (nucao)",
+  "url": "https://www.the-nu-company.com",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "shopify",
+  "note": "Marka. Vegan çikolata ve atıştırmalık satıyor; ayrı B2B mağazası b2b.the-nu-company.com, Leipzig merkezli. Bayi/toptan programı var."
+ },
+ {
+  "id": 92,
+  "name": "Super Streusel",
+  "url": "https://www.superstreusel.de",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "shopify",
+  "note": "Marka. Pasta süsleri ve sprinkles satıyor; B2B Wholesale mağazası b2b.superstreusel.de. Bayi/toptan programı var."
+ },
+ {
+  "id": 93,
+  "name": "mymuesli",
+  "url": "https://www.mymuesli.com",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "shopify",
+  "note": "Marka. Müsli, porridge ve çay satıyor; 'Firmen & B2B Anfragen' sayfası var, Passau merkezli. Bayi/toptan programı var."
+ },
+ {
+  "id": 94,
+  "name": "Paper & Tea",
+  "url": "https://www.paperandtea.de",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "shopify",
+  "note": "Marka. Premium çay ve çay aksesuarları satıyor; 'P&T für Unternehmen' kurumsal satış sayfası var, Berlin. Bayi/toptan programı var."
+ },
+ {
+  "id": 95,
+  "name": "Katjes Shop",
+  "url": "https://shop.katjes.de",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "shopify",
+  "note": "Marka. Katjes şekerlemelerinin resmi mağazası; ana sayfada bayi/B2B bağlantısı görünmedi."
+ },
+ {
+  "id": 96,
+  "name": "fritz-kola Shop",
+  "url": "https://fritz-kola-shop.com",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food,Clothing, Shoes & Jewelry",
+  "platform": "shopify",
+  "note": "Marka. fritz-kola içecek ve merchandise mağazası; ana sayfa fritz-kola.com adresine yönleniyor."
+ },
+ {
+  "id": 97,
+  "name": "Hensslers Schnelle Nummer",
+  "url": "https://www.henssler.shop",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food,Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka. Baharat, sos ve mutfak gereçleri satıyor; 'B2B Anfrage' formu var, Hamburg. Bayi/toptan programı var."
+ },
+ {
+  "id": 98,
+  "name": "Ahead Nutrition",
+  "url": "https://www.ahead-nutrition.com",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food,Health & Household",
+  "platform": "shopify",
+  "note": "Marka. Şekersiz atıştırmalık ve takviye satıyor; ayrı B2B sitesi b2b-ahead-nutrition.com. Bayi/toptan programı var."
+ },
+ {
+  "id": 99,
+  "name": "Helisu (eski Roestkaffee)",
+  "url": "https://helisu.com",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "shopify",
+  "note": "Marka. Kavrulmuş kahve satıyor; 'Kaffee B2B & Gastronomie' sayfası var, Oberasbach/Nürnberg. Bayi/toptan programı var."
+ },
+ {
+  "id": 100,
+  "name": "Kaffeerösterei Martermühle",
+  "url": "https://www.martermuehle.de",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "shopify",
+  "note": "Marka. Küçük partilerde kavrulmuş kahve satıyor; 'Geschäftskunde werden' B2B sayfası var, Aßling (Bavyera). Bayi/toptan programı var."
+ },
+ {
+  "id": 101,
+  "name": "GEFRO",
+  "url": "https://www.gefro.de",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "shopify",
+  "note": "Marka. Çorba, sos ve çeşni karışımları üreticisi (Allgäu); ana sayfada B2B bağlantısı yok."
+ },
+ {
+  "id": 102,
+  "name": "Kloster Kitchen",
+  "url": "https://www.klosterkitchen.de",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "shopify",
+  "note": "Marka. Zencefil shot'ları satıyor; bayi mağazası b2b.klosterkitchen.de, Reichenschwand."
+ },
+ {
+  "id": 103,
+  "name": "YFood",
+  "url": "https://www.yfood.eu",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "shopify",
+  "note": "Marka. İçilebilir öğün ürünleri satıyor; yfood.eu artık yfood.com adresine yönleniyor, B2B bağlantısı görünmedi."
+ },
+ {
+  "id": 104,
+  "name": "NATURTREU",
+  "url": "https://naturtreu.de",
+  "kind": "brand",
+  "cats": "Health & Household",
+  "platform": "shopify",
+  "note": "Marka. Bitkisel gıda takviyeleri satıyor; ayrı B2B mağazası b2b.naturtreu.de. Bayi/toptan programı var."
+ },
+ {
+  "id": 105,
+  "name": "InnoNature",
+  "url": "https://innonature.eu",
+  "kind": "brand",
+  "cats": "Health & Household",
+  "platform": "shopify",
+  "note": "Marka. Gıda takviyeleri satıyor; B2B bilgisi destek merkezindeki yardım makalesinde. Bayi/toptan programı var."
+ },
+ {
+  "id": 106,
+  "name": "BRAINEFFECT",
+  "url": "https://www.brain-effect.com",
+  "kind": "brand",
+  "cats": "Health & Household",
+  "platform": "shopify",
+  "note": "Marka. Uyku ve performans takviyeleri satıyor; 'Business Partner' sayfası var; products.json boş liste döndürdü. Bayi/toptan programı var."
+ },
+ {
+  "id": 107,
+  "name": "XbyX",
+  "url": "https://xbyx.de",
+  "kind": "brand",
+  "cats": "Health & Household",
+  "platform": "shopify",
+  "note": "Marka. Menopoz dönemindeki kadınlar için bitkisel takviyeler satıyor; B2B bağlantısı yok."
+ },
+ {
+  "id": 108,
+  "name": "HAKA",
+  "url": "https://haka.com",
+  "kind": "brand",
+  "cats": "Health & Household",
+  "platform": "shopify",
+  "note": "Marka. Temizlik ve çamaşır ürünleri (Made in Germany) satıyor; 'Business' sayfası var, kapsamı doğrulanmalı. Bayi/toptan programı var."
+ },
+ {
+  "id": 109,
+  "name": "Duschbrocken",
+  "url": "https://duschbrocken.de",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. Katı şampuan/duş sabunu ve plastiksiz banyo ürünleri satıyor; toplu sipariş talep formu var. Bayi/toptan programı var."
+ },
+ {
+  "id": 110,
+  "name": "Springlane",
+  "url": "https://www.springlane.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka. Mutfak aletleri, tencere ve sofra ürünleri satıyor; ana sayfada B2B bağlantısı yok."
+ },
+ {
+  "id": 111,
+  "name": "URBANARA",
+  "url": "https://www.urbanara.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka. Nevresim, havlu ve ev tekstili satıyor; ana sayfada B2B bağlantısı yok."
+ },
+ {
+  "id": 112,
+  "name": "AVA & MAY",
+  "url": "https://www.ava-may.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka. Kokulu mum ve oda kokuları satıyor; alt bilgide 'B2B kooperation' bağlantısı var. Bayi/toptan programı var."
+ },
+ {
+  "id": 113,
+  "name": "reisenthel",
+  "url": "https://www.reisenthel.com",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka. Alışveriş çantaları ve sepetler satıyor; bayi portalı b2b.reisenthel.com, Münih."
+ },
+ {
+  "id": 114,
+  "name": "JUNGLÜCK",
+  "url": "https://junglueck.de",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. Doğal cilt bakım ürünleri satıyor; /pages/b2b sayfası var, Münih. Bayi/toptan programı var."
+ },
+ {
+  "id": 115,
+  "name": "HelloBody",
+  "url": "https://www.hellobody.de",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. Cilt ve vücut bakım ürünleri satıyor; ana sayfada B2B bağlantısı yok, Berlin."
+ },
+ {
+  "id": 116,
+  "name": "Banana Beauty",
+  "url": "https://www.bananabeauty.de",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. Vegan makyaj ve dudak ürünleri satıyor; B2B bağlantısı yok, Berlin."
+ },
+ {
+  "id": 117,
+  "name": "bilou",
+  "url": "https://www.bilou.de",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. Duş köpüğü ve vücut bakım ürünleri satıyor; ürünler drogerie zincirlerinde de bulunur, B2B bağlantısı yok."
+ },
+ {
+  "id": 118,
+  "name": "Colibri Skincare",
+  "url": "https://colibriskincare.de",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. Cilt bakım ürünleri satıyor; B2B bağlantısı yok, Frankfurt."
+ },
+ {
+  "id": 119,
+  "name": "Maniko Nails",
+  "url": "https://www.maniko-nails.de",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. UV jel tırnak şeritleri ve LED lambalar satıyor; B2B bağlantısı yok."
+ },
+ {
+  "id": 120,
+  "name": "Mermaid + Me",
+  "url": "https://www.mermaidme.de",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. Saç bakım ürünleri satıyor; ana sayfa myrapunzel.de adresine yönleniyor, marka adı değişmiş olabilir."
+ },
+ {
+  "id": 121,
+  "name": "Rosental Organics",
+  "url": "https://rosental.de",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. Doğal kozmetik ve Gua Sha gibi araçlar satıyor; 'Geschäftskundenshop' bağlantısı var. Bayi/toptan programı var."
+ },
+ {
+  "id": 122,
+  "name": "UND GRETEL",
+  "url": "https://undgretel.com",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. Doğal makyaj ürünleri satıyor; 'Partner werden' (retail) sayfası var, Berlin. Bayi/toptan programı var."
+ },
+ {
+  "id": 123,
+  "name": "ZOEVA",
+  "url": "https://zoevacosmetics.de",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. Makyaj fırçaları ve kozmetik satıyor; ana sayfa zoevacosmetics.com adresine yönleniyor."
+ },
+ {
+  "id": 124,
+  "name": "Hej Organic",
+  "url": "https://www.hejorganic.com",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. Sertifikalı doğal kozmetik satıyor; 'Händler werden' sayfası var. Bayi/toptan programı var."
+ },
+ {
+  "id": 125,
+  "name": "nkm Naturkosmetik München",
+  "url": "https://nkm-atelier.de",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. Doğal kozmetik satıyor; ana sayfada B2B bağlantısı yok, Münih."
+ },
+ {
+  "id": 126,
+  "name": "KESS Berlin",
+  "url": "https://www.kessberlin.de",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. Makyaj ve güzellik setleri satıyor; 'B2B Geschäftspartner' kayıt sayfası var, Berlin. Bayi/toptan programı var."
+ },
+ {
+  "id": 127,
+  "name": "gitti",
+  "url": "https://www.gitticonsciousbeauty.com",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. Vegan oje ve tırnak bakım ürünleri satıyor; B2B bağlantısı yok."
+ },
+ {
+  "id": 128,
+  "name": "JACKS beauty line",
+  "url": "https://jacks-beautyline.com",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. Makyaj fırçaları ve kozmetik satıyor; B2B bağlantısı yok, Berlin."
+ },
+ {
+  "id": 129,
+  "name": "Pomélo+Co.",
+  "url": "https://www.pomelo-co.de",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. Saç bakım ürünleri satıyor; yalnızca bayi bulucu (Händlersuche) var, bayi başvuru sayfası görünmedi."
+ },
+ {
+  "id": 130,
+  "name": "Smile Secret",
+  "url": "https://smilesecret.de",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "shopify",
+  "note": "Marka. Diş beyazlatma ürünleri satıyor; B2B bağlantısı yok."
+ },
+ {
+  "id": 131,
+  "name": "ooia",
+  "url": "https://ooia.de",
+  "kind": "brand",
+  "cats": "Health & Household,Clothing, Shoes & Jewelry",
+  "platform": "shopify",
+  "note": "Marka. Regl iç çamaşırı satıyor; B2B bağlantısı yok, Berlin."
+ },
+ {
+  "id": 132,
+  "name": "The Female Company",
+  "url": "https://buy.thefemalecompany.com",
+  "kind": "brand",
+  "cats": "Health & Household",
+  "platform": "shopify",
+  "note": "Marka. Organik regl ürünleri satıyor; 'Tamponspender & B2B' bağlantısı var. Bayi/toptan programı var."
+ },
+ {
+  "id": 133,
+  "name": "emma & noah",
+  "url": "https://www.emmanoah.de",
+  "kind": "brand",
+  "cats": "Baby",
+  "platform": "shopify",
+  "note": "Marka. Bebek tekstili ve oyun matları satıyor; 'Händleranfragen' sayfası var. Bayi/toptan programı var."
+ },
+ {
+  "id": 134,
+  "name": "LILLYDOO",
+  "url": "https://www.lillydoo.com",
+  "kind": "brand",
+  "cats": "Baby",
+  "platform": "shopify",
+  "note": "Marka. Bebek bezi ve bebek bakım ürünleri satıyor (abonelik ağırlıklı); B2B bağlantısı yok."
+ },
+ {
+  "id": 135,
+  "name": "Rookie",
+  "url": "https://rookie-baby.com",
+  "kind": "brand",
+  "cats": "Baby",
+  "platform": "shopify",
+  "note": "Marka. Bebek taşıyıcıları ve aksesuar satıyor; 'Informationen für Händler' sayfası var, Berlin. Bayi/toptan programı var."
+ },
+ {
+  "id": 136,
+  "name": "Stapelstein",
+  "url": "https://stapelstein.de",
+  "kind": "brand",
+  "cats": "Toys & Games",
+  "platform": "shopify",
+  "note": "Marka. Çocuklar için denge/istifleme taşları (Made in Germany) satıyor; 'Händler:in werden' sayfası var. Bayi/toptan programı var."
+ },
+ {
+  "id": 137,
+  "name": "Schlummersack",
+  "url": "https://www.schlummersack.de",
+  "kind": "brand",
+  "cats": "Baby",
+  "platform": "shopify",
+  "note": "Marka. Bebek uyku tulumları ve bebek giyim satıyor (üretim Türkiye'de); B2B bağlantısı yok."
+ },
+ {
+  "id": 138,
+  "name": "annimally",
+  "url": "https://www.annimally.de",
+  "kind": "brand",
+  "cats": "Pet Supplies",
+  "platform": "shopify",
+  "note": "Marka. Evcil hayvanlar için takviye ve bakım ürünleri (Made in Germany) satıyor; 'Händler werden' sayfası var. Bayi/toptan programı var."
+ },
+ {
+  "id": 139,
+  "name": "MERA Petfood Shop",
+  "url": "https://shop.mera-petfood.com",
+  "kind": "brand",
+  "cats": "Pet Supplies",
+  "platform": "shopify",
+  "note": "Marka. Köpek ve kedi maması üreticisi; bayi/profesyonel mağazası mera-partner.shop, Kevelaer."
+ },
+ {
+  "id": 140,
+  "name": "EVOC",
+  "url": "https://evocsports.com",
+  "kind": "brand",
+  "cats": "Sports & Outdoors",
+  "platform": "shopify",
+  "note": "Marka. Bisiklet çantaları ve koruyucu ekipman satıyor; B2B alanı b2b.evocsports.com, Münih. Bayi/toptan programı var."
+ },
+ {
+  "id": 141,
+  "name": "RYZON",
+  "url": "https://ryzon.net",
+  "kind": "brand",
+  "cats": "Sports & Outdoors,Clothing, Shoes & Jewelry",
+  "platform": "shopify",
+  "note": "Marka. Bisiklet ve triatlon giyimi satıyor; B2B bağlantısı yok."
+ },
+ {
+  "id": 142,
+  "name": "GOT BAG",
+  "url": "https://got-bag.com",
+  "kind": "brand",
+  "cats": "Clothing, Shoes & Jewelry",
+  "platform": "shopify",
+  "note": "Marka. Okyanus plastiğinden sırt çantaları satıyor; 'Händler:in werden' sayfası var. Bayi/toptan programı var."
+ },
+ {
+  "id": 143,
+  "name": "AEVOR",
+  "url": "https://www.aevor.com",
+  "kind": "brand",
+  "cats": "Clothing, Shoes & Jewelry",
+  "platform": "shopify",
+  "note": "Marka. Sırt çantası ve aksesuar satıyor; ana sayfada B2B bağlantısı yok."
+ },
+ {
+  "id": 144,
+  "name": "XOUXOU",
+  "url": "https://eu.xouxou.com",
+  "kind": "brand",
+  "cats": "Electronics",
+  "platform": "shopify",
+  "note": "Marka. Telefon kılıfı ve telefon askıları satıyor; toptan girişi b2b.xouxou.com."
+ },
+ {
+  "id": 145,
+  "name": "Fitz & Huxley",
+  "url": "https://fitzandhuxley.com",
+  "kind": "brand",
+  "cats": "Clothing, Shoes & Jewelry",
+  "platform": "shopify",
+  "note": "Marka. Sırt çantası satıyor; yalnızca logolu kurumsal sipariş sayfası var, bayi programı görünmedi."
+ },
+ {
+  "id": 146,
+  "name": "Buckle & Seam",
+  "url": "https://buckleandseam.de",
+  "kind": "brand",
+  "cats": "Clothing, Shoes & Jewelry",
+  "platform": "shopify",
+  "note": "Marka. Deri çanta ve seyahat çantaları satıyor; 'Händler werden' sayfası var. Bayi/toptan programı var."
+ },
+ {
+  "id": 147,
+  "name": "SNOCKS",
+  "url": "https://snocks.com",
+  "kind": "brand",
+  "cats": "Clothing, Shoes & Jewelry",
+  "platform": "shopify",
+  "note": "Marka. Çorap ve temel giyim satıyor; 'B2B Anfrage' sayfası var. Bayi/toptan programı var."
+ },
+ {
+  "id": 148,
+  "name": "Just Spices",
+  "url": "https://www.justspices.de",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "unknown",
+  "note": "Marka. Baharat karışımları satıyor; products.json robots.txt ile engelli, platform doğrulanamadı."
+ },
+ {
+  "id": 149,
+  "name": "KoRo",
+  "url": "https://www.korodrogerie.de",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "unknown",
+  "note": "Marka. Büyük paket gıda ve kuruyemiş satıyor; kaynak listedeki alan adı eski olabilir, robots.txt erişimi engelledi."
+ },
+ {
+  "id": 150,
+  "name": "Reishunger",
+  "url": "https://www.reishunger.de",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food,Home & Kitchen",
+  "platform": "unknown",
+  "note": "Marka. Pirinç çeşitleri ve pirinç pişiriciler satıyor; Shopify/WooCommerce uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 151,
+  "name": "every.",
+  "url": "https://every-foods.com",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "unknown",
+  "note": "Marka. Dondurulmuş vegan hazır yemekler satıyor; soğuk zincir nedeniyle yeniden satışa uygun olmayabilir."
+ },
+ {
+  "id": 152,
+  "name": "Coffee Circle",
+  "url": "https://www.coffeecircle.com",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "unknown",
+  "note": "Marka. Berlin'de kendi kavurduğu adil ticaret kahvesi satıyor; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 153,
+  "name": "Viba",
+  "url": "https://www.viba.de",
+  "kind": "brand",
+  "cats": "Grocery & Gourmet Food",
+  "platform": "unknown",
+  "note": "Marka. Nugat ve çikolata üreticisi; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 154,
+  "name": "everdrop",
+  "url": "https://www.everdrop.de",
+  "kind": "brand",
+  "cats": "Health & Household",
+  "platform": "unknown",
+  "note": "Marka. Temizlik tabletleri ve yeniden doldurulabilir deterjanlar satıyor; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 155,
+  "name": "Klarstein",
+  "url": "https://www.klarstein.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "unknown",
+  "note": "Marka. Küçük mutfak ve ev aletleri satıyor; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 156,
+  "name": "Otto Wilde Grillers",
+  "url": "https://www.ottowildegrillers.com",
+  "kind": "brand",
+  "cats": "Patio, Lawn & Garden,Home & Kitchen",
+  "platform": "unknown",
+  "note": "Marka. Yüksek ısılı ızgaralar ve aksesuar satıyor; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 157,
+  "name": "Burnhard",
+  "url": "https://www.burnhard.de",
+  "kind": "brand",
+  "cats": "Patio, Lawn & Garden,Home & Kitchen",
+  "platform": "unknown",
+  "note": "Marka. Izgara, pizza fırını ve aksesuar satıyor; alan adı burnhard.com/de adresine yönleniyor, Shopify uç noktası yok."
+ },
+ {
+  "id": 158,
+  "name": "Gastroback",
+  "url": "https://www.gastroback.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "unknown",
+  "note": "Marka. Premium mutfak aletleri markası; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 159,
+  "name": "tectake",
+  "url": "https://www.tectake.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen,Patio, Lawn & Garden,Tools & Home Improvement",
+  "platform": "unknown",
+  "note": "Marka. Ev, bahçe, oto ve evcil hayvan ürünlerini kendi markasıyla satıyor; robots.txt erişimi engelledi."
+ },
+ {
+  "id": 160,
+  "name": "Robbe & Berking Shop",
+  "url": "https://www.robbe-berking-shop.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "unknown",
+  "note": "Marka. Gümüş çatal-bıçak ve sofra takımları üreticisi; üst fiyat segmenti, platform doğrulanamadı."
+ },
+ {
+  "id": 161,
+  "name": "Emmie Gray",
+  "url": "https://www.emmiegray.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "unknown",
+  "note": "Marka. Ev dekorasyon ürünleri satıyor; mağazanın hâlâ aktif olduğu doğrulanamadı."
+ },
+ {
+  "id": 162,
+  "name": "Juwelkerze",
+  "url": "https://www.juwelkerze.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "unknown",
+  "note": "Marka. İçinde takı bulunan kokulu mumlar satıyor; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 163,
+  "name": "MissPompadour",
+  "url": "https://www.misspompadour.de",
+  "kind": "brand",
+  "cats": "Tools & Home Improvement,Arts, Crafts & Sewing",
+  "platform": "unknown",
+  "note": "Marka. Mobilya ve duvar boyaları, tebeşir boyası satıyor; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 164,
+  "name": "My Junior",
+  "url": "https://www.my-junior.com",
+  "kind": "brand",
+  "cats": "Baby",
+  "platform": "unknown",
+  "note": "Marka. Bebek arabaları satıyor; hacimli ürünler, platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 165,
+  "name": "Pets Deli",
+  "url": "https://www.petsdeli.de",
+  "kind": "brand",
+  "cats": "Pet Supplies",
+  "platform": "unknown",
+  "note": "Marka. Premium köpek ve kedi maması satıyor; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 166,
+  "name": "PLATINUM",
+  "url": "https://www.platinum.com",
+  "kind": "brand",
+  "cats": "Pet Supplies",
+  "platform": "unknown",
+  "note": "Marka. Köpek-kedi maması ile cilt ve diş bakım ürünleri üreticisi; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 167,
+  "name": "Naturavetal",
+  "url": "https://www.naturavetal.de",
+  "kind": "brand",
+  "cats": "Pet Supplies",
+  "platform": "unknown",
+  "note": "Marka. Doğal köpek ve kedi maması üreticisi; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 168,
+  "name": "Bellfor",
+  "url": "https://www.bellfor.info",
+  "kind": "brand",
+  "cats": "Pet Supplies",
+  "platform": "unknown",
+  "note": "Marka. Tahılsız köpek maması üreten aile işletmesi; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 169,
+  "name": "Belcando",
+  "url": "https://www.belcando.de",
+  "kind": "brand",
+  "cats": "Pet Supplies",
+  "platform": "unknown",
+  "note": "Marka. Her yaş ve boy için köpek maması üreticisi; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 170,
+  "name": "Makana",
+  "url": "https://www.makana.de",
+  "kind": "brand",
+  "cats": "Pet Supplies,Health & Household",
+  "platform": "unknown",
+  "note": "Marka. Organik yağlar ile at ve köpek takviyeleri satıyor; robots.txt erişimi engelledi."
+ },
+ {
+  "id": 171,
+  "name": "BLACKROLL",
+  "url": "https://blackroll.com",
+  "kind": "brand",
+  "cats": "Sports & Outdoors",
+  "platform": "unknown",
+  "note": "Marka. Fasya ruloları ve toparlanma ürünleri satıyor; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 172,
+  "name": "Vice Golf",
+  "url": "https://www.vicegolf.com",
+  "kind": "brand",
+  "cats": "Sports & Outdoors",
+  "platform": "unknown",
+  "note": "Marka. Golf topları ve golf ekipmanı satıyor; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 173,
+  "name": "Nivocase",
+  "url": "https://www.nivocase.de",
+  "kind": "brand",
+  "cats": "Electronics",
+  "platform": "unknown",
+  "note": "Marka. Kendi tasarımı telefon kılıfları satıyor; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 174,
+  "name": "Teufel",
+  "url": "https://www.teufel.de",
+  "kind": "brand",
+  "cats": "Electronics",
+  "platform": "unknown",
+  "note": "Marka. Hoparlör, kulaklık ve ses sistemleri üreticisi (doğrudan satış); platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 175,
+  "name": "STAHLWERK",
+  "url": "https://www.stahlwerk-schweissgeraete.de",
+  "kind": "brand",
+  "cats": "Tools & Home Improvement",
+  "platform": "unknown",
+  "note": "Marka. Kendi üretimi kaynak makineleri ve atölye ekipmanı satıyor; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 176,
+  "name": "Solarversand",
+  "url": "https://www.solarversand.de",
+  "kind": "brand",
+  "cats": "Patio, Lawn & Garden",
+  "platform": "unknown",
+  "note": "Marka. Solar/LED bahçe aydınlatması ve havuz pompaları satıyor, kendi ürün geliştirmesi var; platform doğrulanamadı."
+ },
+ {
+  "id": 177,
+  "name": "FilterFritz",
+  "url": "https://www.filterfritz.de",
+  "kind": "brand",
+  "cats": "Tools & Home Improvement,Health & Household",
+  "platform": "unknown",
+  "note": "Marka. Kendi geliştirip ürettiği filtreleri satıyor; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 178,
+  "name": "air up",
+  "url": "https://shop.air-up.com",
+  "kind": "brand",
+  "cats": "Home & Kitchen,Sports & Outdoors",
+  "platform": "unknown",
+  "note": "Marka. Kokuyla tat veren içme şişeleri ve pod'lar satıyor; platform uç noktaları yanıt vermedi."
+ },
+ {
+  "id": 179,
+  "name": "Beetique",
+  "url": "https://beetique.com",
+  "kind": "brand",
+  "cats": "Beauty & Personal Care",
+  "platform": "unknown",
+  "note": "Marka. Kozmetik ürünleri satıyor; mağazanın hâlâ aktif olduğu doğrulanamadı."
+ },
+ {
+  "id": 180,
+  "name": "HABA",
+  "url": "https://www.haba-play.com",
+  "kind": "brand",
+  "cats": "Toys & Games,Baby",
+  "platform": "unknown",
+  "note": "Marka. Ahşap oyuncak ve çocuk oyunları üreticisi; site JavaScript uygulaması, Shopify uç noktası yok."
+ },
+ {
+  "id": 181,
+  "name": "sigikid",
+  "url": "https://www.sigikid.de",
+  "kind": "brand",
+  "cats": "Toys & Games,Baby",
+  "platform": "unknown",
+  "note": "Marka. Peluş oyuncak, hediye ve çocuk giyim markasının resmi mağazası; robots.txt erişimi engelledi."
+ },
+ {
+  "id": 182,
+  "name": "Die Spiegelburg (Coppenrath)",
+  "url": "https://www.spiegelburg-shop.de",
+  "kind": "brand",
+  "cats": "Toys & Games,Office Products",
+  "platform": "unknown",
+  "note": "Marka. Çocuk kitapları, oyuncak, kırtasiye ve hediyelik satıyor; robots.txt erişimi engelledi."
+ },
+ {
+  "id": 183,
+  "name": "LAMY",
+  "url": "https://www.lamy.com",
+  "kind": "brand",
+  "cats": "Office Products",
+  "platform": "unknown",
+  "note": "Marka. Dolma kalem ve yazı gereçleri üreticisi; sayfa açıldı ama Shopify products.json sunmuyor."
+ },
+ {
+  "id": 184,
+  "name": "OTTO",
+  "url": "https://www.otto.de",
+  "kind": "retail",
+  "cats": "Home & Kitchen,Electronics,Clothing, Shoes & Jewelry,Toys & Games,Tools & Home Improvement,Patio, Lawn & Garden",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Almanya'nın Amazon'dan sonraki en büyük online mağazası ve pazaryeri; fiyat referansı için uygun."
+ },
+ {
+  "id": 185,
+  "name": "MediaMarkt",
+  "url": "https://www.mediamarkt.de",
+  "kind": "retail",
+  "cats": "Electronics,Home & Kitchen",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Elektronik ve ev aletlerinde en büyük perakendeci; sık kampanya yapar."
+ },
+ {
+  "id": 186,
+  "name": "Saturn",
+  "url": "https://www.saturn.de",
+  "kind": "retail",
+  "cats": "Electronics,Home & Kitchen",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. MediaMarkt ile aynı gruba ait elektronik perakendecisi."
+ },
+ {
+  "id": 187,
+  "name": "Lidl",
+  "url": "https://www.lidl.de",
+  "kind": "retail",
+  "cats": "Home & Kitchen,Tools & Home Improvement,Patio, Lawn & Garden,Toys & Games,Clothing, Shoes & Jewelry",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Discount zinciri; haftalık non-food kampanyaları ve kendi markaları var."
+ },
+ {
+  "id": 188,
+  "name": "Kaufland",
+  "url": "https://www.kaufland.de",
+  "kind": "retail",
+  "cats": "Home & Kitchen,Electronics,Toys & Games,Patio, Lawn & Garden,Tools & Home Improvement",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Genel pazaryeri (eski real.de); üçüncü taraf satıcı fiyatları da görünür."
+ },
+ {
+  "id": 189,
+  "name": "Tchibo",
+  "url": "https://www.tchibo.de",
+  "kind": "retail",
+  "cats": "Home & Kitchen,Grocery & Gourmet Food,Clothing, Shoes & Jewelry",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Kahve ve haftalık değişen ev/giyim ürünleri satıyor; çoğu kendi markası."
+ },
+ {
+  "id": 190,
+  "name": "dm",
+  "url": "https://www.dm.de",
+  "kind": "retail",
+  "cats": "Beauty & Personal Care,Health & Household,Baby,Grocery & Gourmet Food",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. En büyük drogerie zinciri; kozmetik, bebek ve ev bakımında referans fiyat."
+ },
+ {
+  "id": 191,
+  "name": "ROSSMANN",
+  "url": "https://www.rossmann.de",
+  "kind": "retail",
+  "cats": "Beauty & Personal Care,Health & Household,Baby,Toys & Games",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. İkinci büyük drogerie zinciri; kupon ve kampanyaları sık."
+ },
+ {
+  "id": 192,
+  "name": "Douglas",
+  "url": "https://www.douglas.de",
+  "kind": "retail",
+  "cats": "Beauty & Personal Care",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Parfüm ve kozmetikte en büyük perakendeci."
+ },
+ {
+  "id": 193,
+  "name": "flaconi",
+  "url": "https://www.flaconi.de",
+  "kind": "retail",
+  "cats": "Beauty & Personal Care",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Online parfümeri ve kozmetik mağazası."
+ },
+ {
+  "id": 194,
+  "name": "Shop Apotheke",
+  "url": "https://www.shop-apotheke.com",
+  "kind": "retail",
+  "cats": "Health & Household,Beauty & Personal Care",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Online eczane; reçetesiz sağlık ve bakım ürünlerinde fiyat referansı."
+ },
+ {
+  "id": 195,
+  "name": "BAUHAUS",
+  "url": "https://www.bauhaus.info",
+  "kind": "retail",
+  "cats": "Tools & Home Improvement,Patio, Lawn & Garden",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Yapı market zinciri; alet ve bahçe ürünleri."
+ },
+ {
+  "id": 196,
+  "name": "HORNBACH",
+  "url": "https://www.hornbach.de",
+  "kind": "retail",
+  "cats": "Tools & Home Improvement,Patio, Lawn & Garden",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Yapı market zinciri; kalıcı düşük fiyat garantisi politikası var."
+ },
+ {
+  "id": 197,
+  "name": "OBI",
+  "url": "https://www.obi.de",
+  "kind": "retail",
+  "cats": "Tools & Home Improvement,Patio, Lawn & Garden",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Yapı market zinciri; alet, bahçe ve ev geliştirme ürünleri."
+ },
+ {
+  "id": 198,
+  "name": "zooplus",
+  "url": "https://www.zooplus.de",
+  "kind": "retail",
+  "cats": "Pet Supplies",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. En büyük online evcil hayvan ürünleri mağazası."
+ },
+ {
+  "id": 199,
+  "name": "Fressnapf",
+  "url": "https://www.fressnapf.de",
+  "kind": "retail",
+  "cats": "Pet Supplies",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Evcil hayvan ürünleri zinciri; kendi markaları da var."
+ },
+ {
+  "id": 200,
+  "name": "Galaxus",
+  "url": "https://www.galaxus.de",
+  "kind": "retail",
+  "cats": "Electronics,Home & Kitchen,Toys & Games,Sports & Outdoors",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Genel online mağaza (Digitec Galaxus); geniş ürün yelpazesi."
+ },
+ {
+  "id": 201,
+  "name": "BAUR",
+  "url": "https://www.baur.de",
+  "kind": "retail",
+  "cats": "Clothing, Shoes & Jewelry,Home & Kitchen,Electronics",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Otto grubuna ait genel katalog mağazası."
+ },
+ {
+  "id": 202,
+  "name": "Thalia",
+  "url": "https://www.thalia.de",
+  "kind": "retail",
+  "cats": "Toys & Games,Office Products",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Kitap zinciri; oyuncak, oyun ve kırtasiye de satıyor."
+ },
+ {
+  "id": 203,
+  "name": "Cyberport",
+  "url": "https://www.cyberport.de",
+  "kind": "retail",
+  "cats": "Electronics",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Bilgisayar ve elektronik perakendecisi."
+ },
+ {
+  "id": 204,
+  "name": "notebooksbilliger.de",
+  "url": "https://www.notebooksbilliger.de",
+  "kind": "retail",
+  "cats": "Electronics",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Bilgisayar ve elektronik perakendecisi; sık indirim yapar."
+ },
+ {
+  "id": 205,
+  "name": "ALTERNATE",
+  "url": "https://www.alternate.de",
+  "kind": "retail",
+  "cats": "Electronics,Tools & Home Improvement",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Elektronik, bilgisayar parçaları ve alet satıyor."
+ },
+ {
+  "id": 206,
+  "name": "voelkner",
+  "url": "https://www.voelkner.de",
+  "kind": "retail",
+  "cats": "Electronics,Tools & Home Improvement",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Elektronik, teknik ürün ve alet perakendecisi; pazaryeri satıcıları da var."
+ },
+ {
+  "id": 207,
+  "name": "Netto Marken-Discount",
+  "url": "https://www.netto-online.de",
+  "kind": "retail",
+  "cats": "Home & Kitchen,Grocery & Gourmet Food,Tools & Home Improvement,Patio, Lawn & Garden",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Discount zincirinin online mağazası; haftalık kampanyalar."
+ },
+ {
+  "id": 208,
+  "name": "Decathlon",
+  "url": "https://www.decathlon.de",
+  "kind": "retail",
+  "cats": "Sports & Outdoors",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. Spor ve outdoor perakendecisi; çoğu kendi markası."
+ },
+ {
+  "id": 209,
+  "name": "Smyths Toys",
+  "url": "https://www.smythstoys.com",
+  "kind": "retail",
+  "cats": "Toys & Games,Baby",
+  "platform": "unknown",
+  "note": "Büyük satış sitesi. En büyük oyuncak zinciri (eski Toys R Us mağazaları)."
+ },
+ {
+  "id": 210,
+  "name": "koziol",
+  "url": "https://www.koziol-shop.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Alman üretici; plastik mutfak gereçleri, bardak, saklama kabı. Orta fiyat. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 211,
+  "name": "SILBERTHAL",
+  "url": "https://silberthal.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Paslanmaz çelik tencere, çay/mutfak ürünleri ve bakım malzemesi. Orta fiyat. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 212,
+  "name": "LEONARDO",
+  "url": "https://www.leonardo.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Alman cam markası; bardak, kupa, vazo. Tekli ürünler 10 EUR civarı. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 213,
+  "name": "ASA Selection",
+  "url": "https://www.asa-selection.com",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Alman porselen/seramik sofra markası; kupa, tabak, servis. Orta fiyat. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 214,
+  "name": "soulbottles",
+  "url": "https://www.soulbottles.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Cam ve çelik içme şişeleri. 30-35 EUR. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 215,
+  "name": "MIAMIO",
+  "url": "https://www.miamio.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Kahve fincanı ve bardak setleri. Setler 55-65 EUR. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 216,
+  "name": "Kochblume",
+  "url": "https://www.kochblume.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Silikon taşma önleyici ve temizlik ürünleri. Küçük katalog. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 217,
+  "name": "Motel a Miio",
+  "url": "https://motelamiio.com",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). El yapımı seramik sofra takımı. Orta-üst fiyat. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 218,
+  "name": "Frankfurter Brett",
+  "url": "https://www.frankfurter-brett.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Kesme tahtası sistemi ve çelik kaplar; aksesuar kaplar 17 EUR civarı. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 219,
+  "name": "Sallys Shop",
+  "url": "https://sallys-shop.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Pastacılık ve mutfak malzemeleri (kalıp, mat, setler). Orta fiyat. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 220,
+  "name": "Stölzle Lausitz",
+  "url": "https://www.stoelzle-lausitz.com",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Alman cam üreticisi; bardak setleri (6-18'li). Set fiyatı 100 EUR+. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 221,
+  "name": "STUR Cookware",
+  "url": "https://www.sturcookware.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Döküm demir tava ve tencere. Pahalı (200 EUR+). Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 222,
+  "name": "TRANQUILLO",
+  "url": "https://www.tranquillo-shop.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Mutfak tekstili, seramik, vazo, ev dekoru; 9-13 EUR arası çok ürün. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 223,
+  "name": "FLSK",
+  "url": "https://www.flsk.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Termos şişe ve kahve bardağı. 35 EUR civarı. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 224,
+  "name": "little bee fresh",
+  "url": "https://www.little-bee-fresh.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Balmumu saklama bezleri ve hediye paketleri. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 225,
+  "name": "BERNDES",
+  "url": "https://www.berndes.com",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Alman tava/tencere markası. Setler 60-260 EUR. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 226,
+  "name": "alfi",
+  "url": "https://www.alfi.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Termos ve servis sürahileri. 38-150 EUR. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 227,
+  "name": "Lieblingsglas",
+  "url": "https://www.lieblingsglas.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Cam kavanoz, kapak ve aksesuar. Aksesuarlar 2 EUR'dan. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 228,
+  "name": "Klean Kanteen DE",
+  "url": "https://www.kleankanteen.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "shopify",
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Çelik şişe ve bardak. 35-55 EUR. Ürün verisi doğrulandı (2026-11)."
+ },
+ {
+  "id": 229,
+  "name": "pandoo",
+  "url": "https://www.pandoo.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "unknown",
+  "note": "Mutfak / ev ürünleri. Ürün verisi dışarıdan doğrulanamadı; bot ilk taramada dener."
+ },
+ {
+  "id": 230,
+  "name": "Bambuswald",
+  "url": "https://www.bambuswald.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "unknown",
+  "note": "Mutfak / ev ürünleri. Ürün verisi dışarıdan doğrulanamadı; bot ilk taramada dener."
+ },
+ {
+  "id": 231,
+  "name": "Birkmann",
+  "url": "https://www.birkmann.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "unknown",
+  "note": "Mutfak / ev ürünleri. Ürün verisi dışarıdan doğrulanamadı; bot ilk taramada dener."
+ },
+ {
+  "id": 232,
+  "name": "Hausfelder",
+  "url": "https://www.hausfelder.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "unknown",
+  "note": "Mutfak / ev ürünleri. Ürün verisi dışarıdan doğrulanamadı; bot ilk taramada dener."
+ },
+ {
+  "id": 233,
+  "name": "GRÄWE",
+  "url": "https://www.graewe-shop.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "unknown",
+  "note": "Mutfak / ev ürünleri. Ürün verisi dışarıdan doğrulanamadı; bot ilk taramada dener."
+ },
+ {
+  "id": 234,
+  "name": "räder",
+  "url": "https://www.raeder.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "unknown",
+  "note": "Mutfak / ev ürünleri. Ürün verisi dışarıdan doğrulanamadı; bot ilk taramada dener."
+ },
+ {
+  "id": 235,
+  "name": "kela",
+  "url": "https://www.kela.de",
+  "kind": "brand",
+  "cats": "Home & Kitchen",
+  "platform": "unknown",
+  "note": "Mutfak / ev ürünleri. Ürün verisi dışarıdan doğrulanamadı; bot ilk taramada dener."
+ },
+ {
+  "id": 236,
+  "name": "NANU-NANA",
+  "url": "https://www.nanu-nana.de",
+  "kind": "retail",
+  "cats": "Home & Kitchen",
+  "platform": "unknown",
+  "note": "Mutfak / ev ürünleri. Ürün verisi dışarıdan doğrulanamadı; bot ilk taramada dener."
+ }
+]

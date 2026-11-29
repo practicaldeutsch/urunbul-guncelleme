@@ -1,0 +1,419 @@
+# Kullanım kılavuzu
+
+## 5 adımda ürün bul
+1. **Başlat ve gir.** `00_BASLAT_BOT.bat` dosyasına çift tıkla, açılan sayfada kullanıcı adı ve parolanı yaz (ilk giriş: 1234 / 1234, Ayarlar'dan değiştir). Siyah pencereyi kapatma.
+2. **Bölümünü seç.** Uygulama iki bölümdür; soldaki menüde **Amerika pazarı** (amazon.com, dolar) ve **Almanya ve Avrupa pazarı** (amazon.de, euro) başlıklarından birine tıkla. Her bölümün **kendi sayfaları, tedarikçi siteleri, kataloğu, aday listeleri ve ayarları** vardır: Amerika'da ABD siteleri, Almanya ve Avrupa bölümünde Almanya'daki toptancılar, markalar ve büyük satış siteleri. Sağ üstteki etiket hangi bölümde olduğunu gösterir.
+3. **Aday ürün bul.** **Ana sayfa**da indirimdeki ürünlere bak ya da **Ürün ara** bölümünde ara. Amerika'da ürün adları İngilizce (örn: brush, candle), Almanya'da Almanca (örn: kerze, bürste, hund). Barkodu (EAN / UPC) arama kutusuna yazarsan o ürün doğrudan bulunur. Her satırda sitedeki fiyat, fiyatın **toptan mı mağaza fiyatı mı** olduğu, tedarikçinin sipariş koşulu notu, **Siteye git** linki ve **"Amazon'da en az şu fiyat olmalı"** satırı var.
+4. **Aday yap.** Beğendiğin satırda **Aday yap** düğmesine bas: ürün adı, alış fiyatı, barkodu, tedarikçisi ve bağlantısıyla tedarik listesine düşer (Almanya'da **Avrupa'dan tedarik**, Amerika'da **ABD'den tedarik**). Yeniden yazmak gerekmez. Fiyat mağaza fiyatıysa bot uyarır: tedarikçiden toptan fiyat iste ve alış fiyatını düzelt.
+5. **Kârı gör, seç, sipariş listesini indir.** Tedarik sayfasında Amazon fiyatını yaz ya da **Canlı fiyat** düğmesine bas; net kâr ve ROI çıkar. Hedefi tutanları **Seç** ile işaretle. **Seçtiklerimi indir (CSV)** dosyası tedarikçiye göre sıralıdır; her tedarikçinin ve tüm siparişin sermaye toplamını gösterir (adet yazdığın satırlar için).
+
+**Tek kâr hesabı:** Arama satırları, ana sayfa kartları ve tedarik sayfaları aynı Amazon ücret tablosunu ve tedarik sayfasındaki **Hedef ROI**'yi kullanır. **Karşılaştırma listem** eski, kaba hesabı (sabit oran) kullanır; karar verirken tedarik sayfasındaki sonucu esas al.
+
+## İki bölüm: Amerika pazarı ile Almanya ve Avrupa pazarı
+- Soldaki menüde iki başlık vardır. Tıkladığın bölüm açılır ve altında o pazarın sayfaları listelenir; öbür bölüm tek satır olarak kapalı durur.
+- **Amerika pazarı:** Ana sayfa, Ürün ara, Çin'den tedarik, Amazon çok satanlar, Fırsatlar ve takip, Karşılaştırma listem, Siteler, Ayarlar; Amazon hesabı ya da Keepa bağlıysa Kâr analizi ve Satışa hazırla. Her şey dolar ve amazon.com ücretleriyle hesaplanır.
+- **Almanya ve Avrupa pazarı:** aynı temel sayfalar ve ek olarak **Almanya trendleri** ile **Avrupa'dan tedarik**. Her şey euro, KDV ve amazon.de ücretleriyle hesaplanır.
+- **Genel:** Bağlantılar ve Kılavuz iki bölüm için ortaktır.
+- Sayfa adresleri bölümü gösterir (`#us/ara`, `#de/ara`). İki bölümü iki ayrı sekmede yan yana açabilirsin; birbirini bozmaz.
+- Bir bölümde eklediğin aday, liste, takip ve ayar öbür bölümde görünmez.
+
+## Bölümler
+- **Ana sayfa:** katalog özeti, en az %30 indirimli ürünler (kayan şerit), ad + kategori ile arama, kategorilere göre ucuz ürünler.
+- **Ürün ara:** katalogda süzgeçli arama. Varsayılan fiyat aralığı 3 – 40'tır (pazarın para biriminde), kutuları boşaltırsan sınır kalkar. "Renk/beden çeşitlerini tek satırda topla" aynı ürünün çeşitlerini tek satıra indirir ("+12 benzer çeşit"). "Yalnızca başka markaların ürünleri" yeniden satış (wholesale) için markalı ürünleri bırakır. **Sonuçları indir** düğmesi listeyi Excel'de açılan CSV dosyası olarak verir.
+- **Karşılaştırma listem:** seçtiğin ürünler. Liste bu tarayıcıda saklanır; başka tarayıcıda görünmez.
+- **Siteler:** tedarikçi siteleri ve durumları. Varsayılan olarak ürün veren siteler görünür. Buradan kendi siteni ekleyebilir, **Tüm siteleri tara** ile elle tarama başlatabilirsin. Siteler ayrıca kendiliğinden yenilenir (Ana sayfadaki **Otomatik yenile**, varsayılan 1 saat). Bir tarama en çok 15 dakika sürer ve bir siteye en çok 3 dakika ayrılır. Sitelerin hepsi bu sürede yetişmezse kalanlar 5 dakika sonra başlayan sıradaki taramada, en uzun süredir yenilenmeyen siteden başlanarak taranır; düğmenin yanında son taramanın özeti yazar (ör. "Son tarama süre sınırında durdu: 212 / 572 site, 9 hata; kalan 360 site sıradaki taramada").
+- **Ayarlar:** giriş bilgileri, nakliye ve hazırlık payı, Amazon komisyonu ve FBA ücreti tahmini, Almanya için kur ve gümrük, isteğe bağlı bağlantılar (Keepa, Amazon satıcı hesabı).
+
+## Arama nasıl çalışır
+**Kural: ürünü seçili pazarın dilinde yaz.** Amerika pazarında İngilizce (candle, dog toy), Almanya pazarında Almanca (Kerze, Hundespielzeug). Bot çeviri yapmaz; yazdığın kelime neyse o aranır. Türkçe kelime ve Türkçe harf (ç, ğ, ı, ş; Amerika'da ö ve ü de) sonuç vermez. Bu kural arama kutularının altında da yazar.
+- **Türkçe yazarsan** bot bunu fark eder, "Bu pazarda arama İngilizce yapılır" diye uyarır ve bildiği kelimelerin karşılığını gösterir (köpek oyuncağı = dog toy). Karşılığıyla aramak için uyarıdaki düğmeye basarsın; kendiliğinden çevirip aramaz.
+- **Yanlış pazarın dilinde yazarsan** (Amerika'da "kerze", Almanya'da "toy") aynı şekilde uyarır ve doğru dildeki karşılığını önerir. Almanya'daki sitelerde gerçekten geçen İngilizce kelimeler (candle, case, dog) normal sonuç verir.
+- **Çoğul, tire ve bitişik yazım fark etmez:** candle = candles, battery = batteries, knife = knives, tshirt = t-shirt = t shirt, tooth brush = toothbrush, 500 ml = 500ml, Kerze = Kerzen, Müsli = Muesli.
+- **Yazım hatası:** kelime katalogda hiç yoksa "Bunu mu demek istedin?" diye en yakın kelimeyi önerir (candel → candle); kendiliğinden değiştirmez.
+- **Kısa kelimeler tam kelime olarak aranır:** "car" yazınca card, carpet gelmez.
+- **Süzgeçler sonuç gizliyorsa söyler:** "266 ürün var, 246'sı süzgeçler yüzünden gizli" yazısındaki **Hepsini göster** düğmesi fiyat, kategori ve site süzgeçlerini kaldırır. Detaylı aramada fiyat kutuları boş gelir; boş süzgeç uygulanmaz.
+- **Sıralama:** varsayılan "aramaya en uygun önce"; istersen en ucuz, en büyük indirim vb. seçersin.
+- **Katalogda yoksa:** arama yalnızca yüklü sitelerin ürünlerinde yapılır. Ürün bulunmazsa her kelimenin tek başına kaç üründe geçtiği ve aynı aramayı seçili Amazon pazarında, Google Alışveriş'te ve toptancı aramasında açan bağlantılar çıkar.
+- Anahtar kelime istenen diğer kutular (keşif, site süzgeci, "şu kelimeler geçmesin") için de aynı kural geçerlidir.
+
+## Ürün benzerliği: "aynı ürün mü?"
+Amazon'da satacağın ürün, tedarikçiden aldığın ürünle **birebir aynı** olmalıdır. Bot bu yüzden iki ilanı yalnızca adına bakarak eşleştirmez; kimlik bilgilerini karşılaştırır: barkod, marka, model kodu, paket adedi, ölçü (hacim, ağırlık, uzunluk, watt, GB…), beden, renk, sürüm/nesil ve aksesuar/yedek parça işaretleri.
+
+| Puan | Anlamı | Bot ne yapar |
+|---|---|---|
+| %100 | Barkod aynı | Eşleşme sayar |
+| %97–99 | Kimlik bilgileri uyuşuyor, adlar aynı kelimelerden oluşuyor (sıra, çoğul, birim yazımı önemsiz) | Eşleşme sayar |
+| %90–96 | Aynı; adlardan birinde fazladan tanıtım kelimeleri var ama model kodu iki tarafta da aynı | Eşleşme sayar |
+| %80–89 | **Muhtemelen aynı:** çelişki yok ama bir tarafta fazladan kelime ya da bilgi var (çeşit, koku, sürüm olabilir) | Eşleşme saymaz; ilanı açıp kendin doğrularsın |
+| %80 altı | **Aynı ürün değil:** adet, ölçü, beden, renk, model ya da marka farklı | Eşleşme saymaz, nedenini yazar |
+
+- Kural bilerek **tutucudur**: yanlış ürünü "aynı" saymaktansa emin olmadığı ürünü sana bırakır. Kısa tedarikçi adı ile uzun Amazon başlığı çoğu zaman %80–89 çıkar; bu, "aynı olabilir, doğrula" demektir.
+- **Karşılaştırma listem:** "Amazon ilanının başlığı ve benzerlik" sütununa Amazon'daki başlığı yapıştır; puan ve farklar (ör. "paket adedi farklı: 5 / 10") çıkar. %80–89 ise ilanı kontrol edip **Aynı ürün, doğruladım** düğmesine basabilirsin. Eşiğin altındaki ve doğrulanmamış ürünlerde kâr hücresi uyarı verir.
+- **Keepa anahtarı varsa** bot Amazon'dan gelen aday ilanların hepsini puanlar, en benzerini seçer; hiçbiri eşiği geçmezse ASIN kaydetmez, en yakın ilanı puanıyla gösterir.
+- **Geçmiş / takip penceresi:** "Aynı ürün başka yerde var mı?" bölümü yüklü sitelerdeki aynı ürünü, yoksa en yakın ürünleri puanıyla listeler.
+- Eşik Ayarlar > Ürün eşleştirme'den değişir (varsayılan %90). Düşürmek yanlış eşleşme riskini artırır.
+- Sınır: bot yalnızca ilan adındaki ve marka/barkod alanındaki bilgiyi görür. Adı birebir aynı yazılmış ama içeriği farklı iki ürünü (ör. aynı adlı kitabın farklı baskısı) ayıramaz; son kontrol sende.
+
+## Almanya trendleri (yalnız amazon.de)
+
+Almanya'da **neyin, nerede ve ne zaman** satılacağına dair fikir veren ayrı bölüm. Yalnızca Almanya ve Avrupa pazarı bölümünde bulunur. Bölüm **Talep radarı** sekmesiyle açılır; öteki sekmeler bir tık uzaktadır:
+
+- **Talep radarı (ilk sekme):** "şu an ne yapmalıyım" sorusunun tek sayfalık yanıtı. Dört parçası vardır:
+  - **Üst satır:** son hesabın saati, **Şimdi yenile** düğmesi (kaynakları yeniden çeker; birkaç dakika sürebilir, düğmede hangi adımda olduğu yazar), eyalet kutusu ve veri kaynaklarının durumu: yeşil "güncel", sarı "eski veri" ya da "henüz veri yok", gri "kapalı", kırmızı "alınamadı". Altında kaç üründe ölçülmüş talep verisi olduğu, kaçında az ya da kısmi veri olduğu, kaçında hiç olmadığı yazar.
+  - **Yaklaşan tarihler:** her etkinlik için tek bir uyarı. Soldaki şerit ve etiket önemi gösterir: kırmızı **Acil** (açık kalan son tedarik yolunda sipariş gününe 0-3 gün kaldı ya da o yol "son şans" döneminde), sarı **Yakında** (son açık yolun sipariş gününe 4-14 gün; Avrupa yolu hâlâ açıkken Çin için sipariş ya da son şans gününe 0-7 gün ve etkinliğe en çok 120 gün; ürünün satışta olması gereken güne 0-3 gün), gri **Bilgi** (geri kalan her şey: 30 güne kadar olan sipariş tarihleri, "sipariş için geç, eldeki ve katalogdaki ürünle sat", etkinliğe ya da sezon bitişine az kaldı, Çin Yeni Yılı kapanışı). Aynı anda en çok beş "Yakında" gösterilir; fazlası Bilgi'ye iner. Nüfusun %10'undan azını ilgilendiren bölgesel etkinlikler, o eyalet seçilmedikçe Bilgi'de kalır. Başlıkta kalan süre açıkça yazar ("… için 2 gün kaldı", "etkinliğe 1 gün kaldı", "bugün son gün"); ilk üç uyarı açık gelir, ötekiler başlığa basınca açılır, acil olmayan notlar "Diğer bilgi notları" altında toplanır. Uyarı ne yapman gerektiğini söyler; altında **Çin'den** ve **Avrupa'dan** sipariş tarihleri ("zaman var", "yaklaşıyor", "şimdi sipariş ver", "son şans", "geç kaldın"), ürünün **satışta olması gereken gün** ve etkinliğin tarihi durur. Tarihi henüz açıklanmamış etkinliklerde (ör. Prime Day) "tarih henüz açıklanmadı, tahmini" yazar. Çin Yeni Yılı için ayrı bir bilgi notu çıkar ("Çin fabrikaları … arası yavaş"): tatilin tarihlerini ve Çin siparişlerini tatilden önce yetiştirmek için rahat tarihi gösterir. **Rafı aç** o etkinliğin ürün listesine götürür; **3 gün sonra hatırlat** uyarıyı erteler (Ertelenenler başlığı altında durur); **Kapat** listeden kaldırır (yanlışlıkla bastıysan hemen çıkan **Geri al** ile dönersin). Ertelediğin ya da kapattığın bir uyarı, durum ağırlaşınca (ör. "yaklaşıyor"dan "son şans"a geçince) kendiliğinden yeniden görünür.
+  - **Sezon rafları:** yaklaşan her etkinlik için, bugünkü işaretlere göre sıralanmış ürünler. Puan 100 üzerindendir ve iki parçadır: **talep işaretleri** (en çok 60: Wikipedia ilgisi, yüklediğin hacim raporları ve çok satanlar, hava tahmini, Google günlük trendler, dünün en çok okunanları) ve **uygunluk** (en çok 40: sezon zamanlaması, tedarik yolu, katalogda bulunma, kolaylık). Çubuğun koyu yeşil kısmı talebi, mavi kısmı uygunluğu gösterir. Her satırda ürünün neden o sırada olduğu sözle yazar (ör. "+38% Wikipedia görüntülenme, 7 gün", "Çin için geç; Avrupa'dan yetişir"); parantez içindeki sayı önceki hesaba göre puan değişimidir. ▲▼ önceki hesaptaki sıraya göre değişimdir (dün; bot dün açılmadıysa en çok 3 gün önceki kayıt, hangi gün olduğu rafların üstünde yazar) ve ikinci günden itibaren görünür. Sıra karşılaştırması yalnız "Tüm Almanya" görünümünde yapılır.
+    - Etiketler: **ölçüldü** (ürünün kendi verisi var ve yeterince okunuyor), **az veri: yön gösterir** (kendi Wikipedia maddesi var ama az okunuyor; yarım ağırlıkla sayılır), **kısmi veri** (yalnız dolaylı işaret var), **talep verisi yok** (hiç ölçüm yok). Ayrıntısı aşağıda "Talep radarı: veriler ne zaman, ne hızla gelir" başlığındadır. Bot ölçmediği talebi uydurmaz: "talep verisi yok" ürünlerin sırası yalnız takvime ve tedariğe göre belirlenir ve puanı en çok 55 olabilir. Puan bir satış tahmini değildir: eldeki işaretlerin toplamıdır ve aynı raftaki ürünleri birbirine göre sıralamaya yarar. "ölçüldü" etiketi ilginin yüksek olduğunu değil, ölçülebildiğini söyler; ilgi düz ya da düşüyorsa ölçülmüş bir ürün de alt sıralarda kalabilir.
+    - Çin siparişinin son günü geçince yalnız Çin'den gelebilecek ürünler aşağı iner, Avrupa'dan ya da katalogdan hemen bulunabilenler yukarı çıkar; nedeni satırda yazar.
+    - **Ayrıntı:** günlük okunma grafiği (kesikli çizgi geçen yılın aynı günleri), puanın dokuz parçası tek tek ("veri yok" olanlar açıkça yazılır), raf içindeki sıra geçmişi, ürün bilgisi ve arama düğmeleri.
+  - **Bugün değişenler:** havadan gelen işaretler (ör. "don bekleniyor: 3 gün içinde, nüfusun %62'si"), Google günlük trendlerde ürünle ilgili görülen aramalar ve sırası en çok değişen ürünler, nedeniyle birlikte.
+  - **Sipariş tarihleri nasıl hesaplanır:** "satışta olmalı" günü, talebin başlamasından 7 gün öncesidir. Çin için rahat tarih deniz yoluna göredir; **son şans** satışta olma gününden 60 gün öncesidir ve araya Çin Yeni Yılı tatili giriyorsa 3 hafta öne alınır. Avrupa için son şans 10 gün öncesidir. Bunlar planlama varsayımıdır; tedarikçinin gerçek teslim süresini ayrıca sor.
+  - Menüde "Almanya trendleri" yanındaki kırmızı sayı, bekleyen **acil ve yakın** uyarıların sayısıdır (ertelenen ve kapatılanlar sayılmaz; erteleyince ya da kapatınca hemen düşer). Bu sayı ve ana sayfadaki iş fişi her zaman **Tüm Almanya**'ya göredir; radardaki eyalet kutusu yalnız o sekmedeki listeyi ve rafları seçtiğin eyalete göre süzer.
+  - Uyarı kuralları (kaç gün kala Acil ya da Yakında olacağı), sipariş süreleri ve puanın ağırlıkları **ilk ayardır**; birkaç haftalık kayıt biriktikçe gözden geçirilmelidir. Sayıların kaynağı `bot/data/de_radar.json` dosyasıdır.
+  - İnternet yoksa radar son hesabı gösterir ve üstte bunu söyler. İlk açılışta "İlk hesap yapılıyor" yazar; yaklaşık yarım dakika içinde uyarılar ve raflar görünür. Wikipedia serileri arka planda bilerek yavaş iner: ilk kurulumda hepsinin inmesi yaklaşık 1 saat 45 dakika sürer; önce ekranda gösterilen rafların ürünleri gelir, veri geldikçe hesap ve sayfa kendiliğinden yenilenir. Radar ayrıca en geç 3 saatte bir, gün değişince ve bilgisayar uykudan dönünce eldeki veriyle kendiliğinden yeniden hesaplanır.
+- **Ürün listesi (her gün yenilenir):** Almanya için derlenmiş ürün fikirleri; her biri Almanca arama terimi, benzer ve tamamlayıcı aramalar, talep ayları, katalogdaki örnek ürünler ve en ucuz fiyatla gelir. Ürünler **zamanlama** (40), **talep** (35), **tedarik** (15) ve **kolaylık** (10) puanlarıyla sıralanır; ▲▼ dünkü sıraya göre değişimdir. "Ayrıntı" örnek ürünleri, benzer aramaları, uyum kurallarını ve ilgi grafiğini açar.
+  - **Arama ve satış hacmi** yalnızca senin yüklediğin rapor dosyalarından gelir: Google Keyword Planner (satıcı hesabı gerekmez; Google'daki aylık arama), Amazon Product Opportunity Explorer (Professional satıcı hesabı; Amazon.de arama hacmi ve satış adedi), Brand Analytics (tescilli marka). Dosya yoksa satırda "talep verisi yok" yazar; bot rakam uydurmaz. Amazon'un 360 ve 90 günlük toplamları aylık ortalamaya çevrilir.
+  - Diğer talep işaretleri: "Amazon çok satanlar" bölümüne kaydettiğin listelerdeki eşleşmeler ve Wikipedia ilgisi.
+- **Aylık rapor:** seçtiğin ay için "ne satmalıyız" sunumu: o ay talebi zirve yapan ürünler, hacme göre ilk sıradakiler, yeni başlayan için kolay ürünler, kategoriler, şimdi sipariş verilmesi gerekenler, eyaletlere göre ürünler, etkinlikler ve tatiller, ilgisi yükselenler, kaçınılacak zor ürünler. "Yazdır / PDF olarak kaydet" ile sunum olarak alınır; "Bu raporu sakla" ile arşivlenir. Her ayın 20'sinden sonra gelecek ayın raporu kendiliğinden hazırlanıp saklanır.
+- **Şimdi ne yapmalı:** sipariş zamanı gelmiş ya da yaklaşan sezon ve etkinlikler. Her biri için talebin başladığı tarih, **Çin'den** ve **Avrupa'dan** son sipariş günü ve Almanca arama terimleri gösterilir. Üstteki kutudan eyalet seçersen yalnız o eyaleti ilgilendirenler ve o eyaletin 7 günlük hava durumu gelir; don, kar, sıcak dalgası gibi durumlarda hızlı talep görebilecek ürün terimleri önerilir.
+- **Eyaletler:** 16 eyaletin nüfusu, satın alma gücü (Almanya = 100), sıradaki resmi tatili, okul tatili, 7 günlük havası ve bölge profilinden çıkarılmış öne çıkan kategorileri. "Fikirleri gör" o eyaletin listesini açar.
+- **Takvim:** önümüzdeki 13 ayın bütün etkinlikleri; eyalete ve türe göre süzülür.
+- **Ürün trendleri:** izlediğin Almanca terimlerin **günlük, haftalık, aylık ve yıllık** değişimi. Günlük seri, Almanca Wikipedia'daki ilgili maddenin okunma sayısıdır (ilgi işaretidir, satış rakamı değildir). Günde 30'dan az okunan maddelerde yüzdeler güvenilmez; satırda "veri az" yazar. "Grafik" günlük, haftalık ve aylık görünümü ve eyaletlere göre ilgiyi gösterir. Altta günün gündemi vardır: Wikipedia'da dün en çok okunanlar ve Google'da şu an trend olan aramalar (Almanya geneli).
+
+**Bir terime basınca** üstte bir çubuk açılır: Amazon.de'de ara, katalogda ara, Çin adayı yap, trendini izle, Google Trends'te aç.
+
+**Eyalet bazında arama ilgisi (Google Trends dosyası):** terimin satırında "Trends ↗" ile Google Trends'i aç. "Zaman içinde ilgi" grafiğinin ve "Alt bölgeye göre ilgi" haritasının sağ üstündeki indirme düğmesiyle CSV dosyalarını al, satırdaki **CSV yükle** ile ekle. Bot Google Trends'e kendisi bağlanmaz; yalnızca senin indirdiğin dosyayı okur.
+
+**Veriler nereden gelir:**
+- Sezon/etkinlik takvimi ve eyalet profilleri: derlenmiş bilgi tabanı (`bot/data/de_events.json`, `de_states.json`; Kasım 2026). Nüfus, satın alma gücü ve kişi başı GSYH resmi ve yayımlanmış kaynaklardan; sipariş süreleri ve "öne çıkan kategoriler" tahmine dayalı yorumdur.
+- Resmi ve okul tatilleri: OpenHolidays (haftada bir yenilenir).
+- Hava: Alman Meteoroloji Servisi (DWD) verisi, Bright Sky üzerinden; eyalet başkenti için.
+- Günlük ilgi: Wikimedia okunma sayıları (günde bir yenilenir).
+- Talep radarı yeni bir dış kaynak eklemez: yukarıdaki kaynakları, Google'ın herkese açık günlük trend listesini, Eurostat perakende endeksini ve senin yüklediğin raporları birleştirir. Amazon'dan, idealo'dan ya da Google Trends'in grafik sayfalarından kendiliğinden veri çekmez. Wikipedia okunma sayısı ilgiyi gösterir, satış rakamı değildir. Radarın kaynakları Bağlantılar sayfasında "Radar: ürün ve etkinlik ilgisi", "Radar: kategori perakende endeksleri" ve "Talep radarı" adlarıyla görünür. Wikipedia istekleri sırayla ve aralıklı gider (toplu indirmede 20 saniyede bir, saatte en çok 150, günde en çok 600); eskiyen seriler günde bir yenilenir ve arka planda indirildiği için öteki bağlantıları bekletmez.
+- İnternet yoksa son kaydedilen veri gösterilir.
+
+**Sınırlar:** eyalet × ürün × gün düzeyinde ücretsiz ve kurallara uygun otomatik bir kaynak yoktur; eyalet boyutu takvim, hava ve profillerden, ürün boyutu ülke geneli seriden gelir. Bu bölüm fikir verir; karar vermeden önce talebi Amazon.de'de ve kârı tedarik bölümlerinde doğrula.
+
+### Talep radarı: veriler ne zaman, ne hızla gelir
+
+**Wikipedia verisi neden yavaş yavaş doluyor:** Radar, ürünlerin ve etkinliklerin Almanca Wikipedia maddelerinin günlük okunma sayılarını kullanır (yaklaşık 285 madde). Wikimedia 2026'da kimliği belirsiz istemcilere saatlik istek sınırı getirdi; sınır aşılırsa "çok istek" (HTTP 429) yanıtı verir. Bot bu yüzden Wikimedia'ya bilerek yavaş ve sırayla gider:
+
+- Aynı anda tek istek; iki istek arasında en az 2 saniye.
+- Toplu indirmede 20 saniyede bir istek; saatte en çok 150, günde en çok 600.
+- Wikimedia "yavaşla" derse (429) söylediği süre kadar, söylemezse 1 dakika hiç istek gönderilmez; tekrarlarsa bekleme 2, 4, 8 dakika diye uzar (en çok 6 saat) ve istekler arasındaki süre iki katına çıkar. Bu yavaşlama o gün geri alınmaz; 24 saat sorunsuz geçince bir kademe hızlanır.
+- Bu sayaçlar bot kapanıp açılsa da kaldığı yerden sürer.
+- İzlediğin terimler, ürün listesi, radar ve "en çok okunanlar" aynı bütçeyi paylaşır: biri beklerken öbürü sınırı zorlamaz.
+
+Sonuç: ilk kurulumda bütün maddelerin inmesi **yaklaşık 1 saat 45 dakika** sürer. Sıra akıllıdır: önce o an ekranda gösterilen rafların ürünleri ve yaklaşan etkinlikler iner (ilk 25-40 dakika), geri kalanlar sonra. Sonraki günlerde yalnız eskiyen seriler yenilenir (günde yaklaşık 150-200 istek): gösterilen rafların maddeleri her gün, ötekiler 2-3 günde bir.
+
+İndirmenin durumunu radarın üstündeki "Wikipedia okunma sayıları" etiketinin üzerine gelince ve Bağlantılar sayfasındaki "Radar: ürün ve etkinlik ilgisi" satırında görürsün ("indiriliyor: 117/284 madde hazır, kalan 167"). Wikimedia bekleme istediyse aynı yerde hangi saate kadar beklendiği yazar. Bu bir arıza değildir; bir şey yapman gerekmez.
+
+**Wikimedia'ya kendini tanıtmak (isteğe bağlı, önerilir):** Wikimedia, otomatik araçların kimlik başlığında bir iletişim bilgisi (e-posta ya da web adresi) görmek ister; kimliğini bildiren araçlara daha yüksek sınır tanır. Bot kişisel bilgini kendiliğinden göndermez. İstersen `config.json` dosyasına `"wikimedia_contact": "ornek@eposta.com"` satırını ekle ve botu yeniden başlat. Yazmazsan bot yalnız adını ve sürümünü gönderir ve en düşük sınıra göre çalışır.
+
+**Hesap ne zaman yenilenir:** Radar puanları zamanlayıcıdan bağımsız bir bekçi tarafından taze tutulur:
+
+- en geç 3 saatte bir,
+- gün değişince,
+- yeni veri gelince (Google başlıkları, hava tahmini, en çok okunanlar, yüklediğin hacim dosyası: 1 dakika içinde; Wikipedia serileri indirilirken: 10 dakikada bir, indirme bitince hemen).
+
+Site taraması sürerken de hesap yapılır (o sırada ürün listesi en çok 3 saatlik haliyle kullanılır). Bilgisayar uykudan dönünce ya da bot uzun süre kapalı kaldıktan sonra açılınca ilk yarım dakikada eldeki veriyle yeni bir hesap yapılır; sayfa bu arada eski hesabı gösterir.
+
+Günün sıra kaydı o günün **son** hesabıdır. "Dün N. sıradaydı" karşılaştırması bir önceki günün son hesabına göredir.
+
+**Veri kaynağı etiketleri nasıl okunur:** Etiketin üzerine gelince çıkan not, o an ekrandaki hesapta **gerçekten kullanılan** veriyi anlatır: "bu hesapta son 72 saatten 10 başlık · veri 25 dk önce alındı". Bağlayıcı hesaptan sonra daha yeni veri aldıysa not bunu da söyler ("yenisi geldi, sıradaki hesapta kullanılacak"); bir-iki dakika içinde yeni hesap gelir. "Eski veri" yalnız kaynak gerçekten uzun süredir yenilenemediyse görünür. Google günlük trendlerde yayın saati bilinen başlık 72 saat, yayın saati bilinmeyen başlık akışta görüldüğü andan itibaren 24 saat sayılır.
+
+**"ölçüldü", "az veri: yön gösterir", "kısmi veri", "talep verisi yok":** Ürün Wikipedia maddelerinin çoğu az okunur (canlı veride ortanca günde 10 civarı). Bu yüzden kural ortalamaya değil, karşılaştırılan dönemdeki toplam okunmaya bakar:
+
+| Etiket | Ne zaman | Puana etkisi |
+|---|---|---|
+| ölçüldü | Maddenin son 8-35 gününde en az 280 okunma (günde yaklaşık 10) var ya da yüklediğin hacim raporunda geçiyor | Wikipedia değişimi tam ağırlıkla (en çok 25 puan) |
+| az veri: yön gösterir | Kendi maddesi var ama az okunuyor (aynı dönemde 70-279 okunma, günde yaklaşık 2,5-10) | Yarım ağırlık (en çok 12,5 puan) ve yalnız değişimin ölçüm gürültüsünü aşan kısmı sayılır. Küçük oynamalar "belirgin değişim yok" diye yazılır, puan vermez |
+| kısmi veri | Yalnız dolaylı işaret var (etkinliğin ilgisi, Google başlığı, çok satanlar listesi) | O işaretin kendi puanı |
+| talep verisi yok | Hiçbiri yok, ya da madde günde 2,5'ten az okunuyor | Talep puanı yok; toplam 55'i geçemez |
+
+"Az veri" bir satış tahmini değildir: günde 5 kişinin okuduğu bir maddede +%80 çoğu zaman birkaç fazladan okuma demektir. Bot bunu gizlemez; cümlede günlük okunma sayısını da yazar.
+
+"Bugün değişenler" listesine yalnız nedeni olan sıra değişimleri girer. Bir ürünün verisi o gün ilk kez indiyse nedenin yanında "yeni veri: önceki hesapta bu ölçüm yoktu" yazar ve ürün bu listeye girmez (talep değişmedi, veri geldi).
+
+**Madde eşlemeleri:** Bot, bilgi dosyasındaki Wikipedia başlıklarını kullanmadan önce Wikipedia'ya toplu sorar (50 başlık tek istek). Başlık bir yönlendirmeyse Wikipedia'nın gösterdiği asıl madde okunur; madde yoksa ya da anlam ayrımı sayfasıysa o başlık kullanılmaz ve bir hafta sonra yeniden sorulur. Bağlantılar sayfasındaki satırda "N maddenin başlığı ya da verisi yok" görürsen bu, o ürünlerin "talep verisi yok" ile gösterildiği anlamına gelir; bir şey bozulmaz.
+
+## Bağlantılar (botun internetle bağı)
+
+Soldaki **Bağlantılar** sayfası botun internetten aldığı her veriyi tek yerde gösterir. Sağ üstteki küçük gösterge her sayfada görünür: yeşil "Çevrimiçi · veriler güncel", sarı "N kaynak alınamıyor", kırmızı "Çevrimdışı". Göstergeye tıklayınca bu sayfa açılır.
+
+- **Bağlayıcılar:** her veri kaynağı bir bağlayıcıdır: döviz kurları (Avrupa Merkez Bankası), resmî ve okul tatilleri (OpenHolidays), hava tahmini (Bright Sky / Alman Meteoroloji Servisi), Google'da trend olanlar, Wikipedia'da en çok okunanlar, terim ve ürün ilgisi (Wikimedia), internet perakende endeksi (Eurostat), günlük ürün listesi ve aylık rapor, tedarikçi siteleri, bot güncellemesi, Amazon ücret tablosu, Keepa.
+- **Tedarikçi siteleri satırı:** tarama sürerken gerçek ilerlemeyi gösterir ("tarama sürüyor: 312 / 572 site, 14 hata"); bitince katalogdaki ürün sayısını ve son taramanın özetini yazar. "Hata" sayısı açılamayan ya da yarıda kesilen siteleri sayar; robots.txt ile taramayı yasaklayan ya da ürün verisi olmayan siteler hata sayılmaz. "Sıradaki yenileme" son veriden itibaren "Otomatik yenile" aralığına göre hesaplanır.
+- **Kendiliğinden yenileme:** her bağlayıcının kendi aralığı vardır (ör. kurlar 6 saatte bir, hava 6 saatte bir, tatiller 3 günde bir). Aralığı listeden değiştirebilir, "Kendiliğinden yenile" kutusuyla kapatabilir, "Şimdi yenile" ile hemen yeniletebilirsin. "Hepsini şimdi yenile" hepsini sırayla yeniler.
+- **Hata olursa:** bot kaynağı 5 dakika, 15 dakika, sonra saatte bir yeniden dener; o sırada son alınan veriyi göstermeye devam eder. Satırda "Son deneme başarısız" ve nedeni yazar.
+- **İnternet kesilirse:** bot bunu fark eder, kaynakları boşuna denemez, sayfalar takılmadan eldeki son veriyle açılır. Bağlantı gelince eksik kalan her şey kendiliğinden yenilenir. Kesinti ve dönüş "Bağlantı günlüğü"ne yazılır.
+- **Bot kapanırsa:** sayfanın üstünde kırmızı "Bota ulaşılamıyor" şeridi çıkar. `00_BASLAT_BOT.bat` ile botu açınca sayfa kendiliğinden devam eder.
+- **Döviz kurları:** Çin'den / Avrupa'dan tedarik sayfalarındaki "Hesap ayarları"nda "Kurları her gün resmî kurdan al" işaretliyken kurlar elle değiştirilemez; kendi bankanın kurunu yazmak için kutuyu kaldır. Hafta sonu ve banka tatillerinde son iş gününün kuru geçerlidir.
+- **Canlı kur şeridi:** her sayfanın sağ üstünde gram altın, dolar ve euronun lira karşılığı görünür. Bir bot sayfası açıkken bot kaynağı 8 saniyede bir yoklar, şerit 4 saniyede bir yenilenir; değer değişince rakam kısa süre yeşil ya da kırmızı yanar, yanındaki yüzde günlük değişimdir. Kaynak Türkiye serbest piyasa akışıdır (Truncgil Finans). Piyasa kapalıyken (hafta sonu, gece) değer değişmez; bot o zaman kaynağı daha seyrek yoklar. Akışa ulaşılamazsa şeritte "günlük kur" yazar ve Avrupa Merkez Bankası'nın günlük kuru ile ons altından hesaplanan değer gösterilir. Fareyi şeridin üstüne getirince kaynağı ve kaynağın son güncelleme saatini görürsün.
+- **Kurulum gerekli yazanlar:** "Bot güncellemesi" bir güncelleme adresi ister (Ayarlar). Adres girilmeden bot kendi kodunu ve Amazon ücret tablosunu internetten yenileyemez; öbür bütün veriler adres olmadan da güncel kalır. Keepa isteğe bağlıdır ve ücretlidir.
+- **Otomatik alınamayanlar:** AB gümrük vergisi oranları ve konteyner navlun fiyatları için ücretsiz, yasal ve otomatik bir kaynak yok; bunlar "Hesap ayarları"nda elle yazılır. Amazon arama hacmi de yalnızca senin yüklediğin raporlardan gelir.
+
+## Chrome köprüsü: eklentisiz canlı Amazon fiyatı
+
+Bot, bilgisayarındaki Chrome'u (yoksa Edge'i) **kendi ayrı profiliyle** açıp bir ürünün Amazon sayfasını okuyabilir. Eklenti gerekmez; günlük kullandığın Chrome'a, çerezlerine ve parolalarına dokunmaz.
+
+- **İlk kurulum (bir kez):** Bağlantılar sayfasında **Köprü penceresini aç**'a bas. Açılan pencerede Amazon'a kendi hesabınla giriş yap (parolayı yalnızca sen yazarsın) ve teslimat adresinin Almanya'da olduğundan emin ol. Türkiye konumunda amazon.de fiyat göstermez; bu yüzden giriş şarttır. Oturum köprü profilinde kalır.
+- **Posta kodu:** Almanya için 47279 kayıtlıdır. "Kaydet ve Amazon'a uygula" düğmesi bu kodu Amazon'un teslimat konumu yapmayı dener; Amazon giriş istiyorsa önce giriş yapman gerekir.
+- **Kullanım:** Çin'den / Avrupa'dan tedarik sayfalarında her satırda **Canlı fiyat** düğmesi var. Bot ürünü ASIN'iyle, yoksa EAN'ıyla, o da yoksa adıyla Amazon'da arar; fiyatı, satıcıyı, sıralamayı okur. Birebir eşleşmede (ASIN ya da EAN) fiyat adaya kendiliğinden yazılır; adla bulunan benzer üründe yazılmaz, yalnızca gösterilir.
+- **Sınırlar:** köprü yalnızca sen düğmeye bastığında çalışır, sayfalar arasında birkaç saniye bekler, saatte en çok 40 sayfa açar. Amazon "robot musun" doğrulaması gösterirse köprü durur ve 30 dakika yeni sayfa açmaz; doğrulamayı köprü penceresinde kendin tamamlayabilirsin.
+- **Bilmen gereken:** Amazon'un kullanım koşulları otomatik erişimi yasaklar. Köprü bu yüzden düşük hızlı ve senin tetiklemenle çalışır; yine de risk sana aittir. Satıcı hesabınla aynı Amazon hesabını köprüde kullanmamanı öneririm. Kalıcı ve risksiz yol resmi kaynaklardır: Keepa anahtarı (ayda yaklaşık 49 €; EAN ile arama, fiyat geçmişi, sıralama, paket ölçüleri) ya da Professional satıcı hesabıyla Amazon bağlantısı (SP-API: canlı teklifler, kesin ücretler, "bu ürünü satabilir miyim" denetimi).
+
+## Ana sayfa: günlük iş fişi
+
+Ana sayfanın en üstünde o günün fişi durur: solda tarih ve bölüm; ortada **sipariş tarihi yaklaşanlar** (Almanya bölümünde Talep radarının en önemli dört uyarısı: ne yapılacağı, son gün ve kaç gün kaldığı; kırmızı acil, sarı yakın, mavi bilgi; hep Tüm Almanya'ya göre. Altındaki "Talep radarında tümünü gör" bağlantısı radarı açar ve acil ya da yakın uyarı sayısını gösterir. Radar uyarıları alınamazsa eski etkinlik takvimi listesi gösterilir); yanında **adayların** (Çin ve Avrupa listelerinde kaç aday var, kaçının fiyatı girilmiş, kaçı hedef kârı tutuyor, en iyi üçü); sağda **durum** (bağlantı, köprü, mühür, sezon ücretleri, kur). Altında arama kutusu, katalog özeti, indirimler ve kategoriler gelir.
+
+## Güvenlik: dosya mührü ve giriş kayıtları
+
+Soldaki **Güvenlik** sayfasında iki şey vardır.
+
+**Dosya mührü (yalnızca senin onayınla değişiklik):**
+- "Mührü kur" bölümüne bir **kurucu parolası** yaz (en az 8 karakter; yalnızca rakamdan oluşamaz, harf ve rakam karışık olması önerilir). Bu parola giriş parolasından ayrıdır, hiçbir yere kaydedilmez ve geri getirilemez; bir yere not et.
+- Mühür kurulunca botun program dosyalarının (bot klasörü, `ui.py`, başlatıcı) özetleri imzalanır. Bir dosya değişir, eklenir ya da silinirse **panel kilitlenir**: hiçbir sayfa açılmaz, hangi dosyaların değiştiği gösterilir ve kilit yalnızca kurucu parolasıyla açılır.
+- Değişikliği sen yaptıysan (ör. bot güncellemesi, Ayarlar'dan ücret tablosu yükleme) parolanı yazıp onayla. Sen yapmadıysan onaylama; dosyaları yedekten geri yükle.
+- Mühür dosyası (`output/seal.json`) silinir ya da taklit edilirse de panel kilitlenir ve olay kaydına düşer.
+- Parolayı unutursan: bot kapalıyken `output/seal.json` ve `output/security.db` dosyalarını sil; mühür sıfırlanır (giriş kayıtları da silinir).
+- Sınırı: mühür bir kilit ve alarm sistemidir. Bilgisayarına Windows hesabınla tam erişimi olan biri denetimi yapan kodu da silebilir; bu yüzden Windows oturumunu parolayla koru ve klasörü başkasıyla paylaşma.
+
+**Giriş kayıtları:**
+- Her giriş ve başarısız deneme kaydedilir: zaman, sonuç, nereden (bu bilgisayar / yerel ağ / internet), IP adresi, konum ve cihaz.
+- İnternetten gelen girişlerde konum IP adresinden bulunur (şehir, ülke, internet sağlayıcı, haritada gör). Bu yaklaşık bir bilgidir; VPN kullanan birinin gerçek yerini göstermez.
+- Başka bilgisayardan giriş olursa menüdeki Güvenlik yazısının yanında sayı çıkar ve sayfanın üstünde ayrıca listelenir.
+- Bot şu an yalnızca bu bilgisayardan açılabilir (dışarıya kapalıdır); başka bilgisayardan giriş, uzaktan erişim açıldığında mümkün olur.
+
+## Tedarik: iki ayrı yol
+
+Botun asıl işi **tedarik edilecek ürünü bulmak**tır: adayları hesaplar ve sıralar, hangisini alacağına sen karar verirsin ("Seç"). Türkiye kaynaklı tedarik kapsam dışıdır; iki yol vardır ve her birinin kendi bölümü vardır. Her pazarın (amazon.de, amazon.com) adayları ayrıdır.
+
+### Çin'den tedarik (kendi markanla satış)
+
+1. Aday bul: "Amazon çok satanlar" bölümünde bir ürünün yanındaki **Çin adayı yap** düğmesine bas ya da "Çin'den tedarik" bölümünde ürünü elle ekle.
+2. Satırdaki **Alibaba'da ara** bağlantısıyla tedarikçi bul, teklif al.
+3. **Düzenle** ile teklifi gir: birim fiyat ve para birimi, sipariş adedi, ambalajlı ağırlık ve ölçüler, nakliye (deniz/hava), gümrük oranı, tek seferlik masraflar (laboratuvar testi, denetim).
+4. Bot birim **iniş maliyetini** hesaplar: ürün + acente payı + navlun + gümrük + test/denetim payı + hazırlık. Rakamın üstüne gelince dökümü görürsün.
+5. Amazon satış fiyatına göre **net kâr ve ROI** çıkar. "Sınırlar" sütunu: hedef kâr için **en çok kaça almalısın** ve **gereken Amazon fiyatı**.
+6. Beğendiğini **Seç** ile işaretle; "Seçtiklerimi indir" ile liste CSV olarak iner.
+
+### Avrupa'dan tedarik / ABD'den tedarik (markalı ürün toptancılığı)
+
+Amerika bölümünde aynı sayfa **ABD'den tedarik** adıyla çalışır: dolar, UPC, gümrüksüz yurt içi alım. Fiyat listesi yükleme ve **Aday yap** her iki bölümde de vardır.
+
+1. Distribütör ya da toptancıdan **EAN'lı fiyat listesi** iste (Excel ya da CSV).
+2. "Avrupa'dan tedarik" bölümünde **Fiyat listesi yükle**: dosyayı seç, bot sütunları tanır (EAN, net alış fiyatı, ürün adı, marka, koli adedi, UVP, ağırlık); sen onaylarsın. En çok 20.000 satır.
+3. Her satırda iniş maliyeti ve **gereken Amazon fiyatı** çıkar. Listede UVP varsa "UVP'ye göre ROI" ile kaba bir ön eleme yapabilirsin.
+4. Umut veren satırda **Amazon ↗** bağlantısına bas (EAN ile arar), gördüğün satış fiyatını kutuya yaz: net kâr ve ROI çıkar. Keepa anahtarı varsa "Amazon fiyatlarını getir" düğmesi sayfadaki ilk 20 ürünü kendiliğinden doldurur.
+5. Süzgeçler: hedef kârı tutanlar, fiyatı girilenler, fiyat bekleyenler, seçtiklerim. Beğendiğini **Seç** ile işaretle.
+
+### Hesap nasıl yapılır
+
+- Net kâr (birim) = Amazon fiyatı − KDV (Almanya %19) − Amazon komisyonu − FBA ücreti − reklam ve iade payı − iniş maliyeti.
+- Amazon komisyonu ve FBA ücreti `bot/data/amazon_fees.json` dosyasından okunur (Kasım 2026 tarifesi). Almanya değerleri Amazon'un resmi sayfa ve tarifesinden; ABD FBA ücretleri ikincil kaynaklardan. Ücretler kategoriye, ağırlığa, ölçüye ve fiyat eşiklerine göre değişir (ör. Almanya'da düşük fiyat tarifesi 20 €, bazı kategorilerde 12 € altı; ABD'de 10 $ altı).
+- Ağırlık ya da ölçü boşsa FBA ücreti ve navlun **tahmini** hesaplanır ve öyle işaretlenir.
+- "Hesap ayarları": hedef ROI, reklam ve iade payı, kurlar, navlun fiyatları, acente payı, varsayılan gümrük oranı, hazırlık ücreti. Varsayılanlar yaklaşık değerlerdir; kendi tekliflerine göre güncelle.
+- **Ücret tablosunu yenileme:** Ayarlar > "Amazon ücret tablosu ve hesaplayıcı". **Hesaplayıcıyı aç ve ücret tablosunu yenile** düğmesi Amazon'un resmi gelir hesaplayıcısını yeni sekmede açar ve aynı anda botun ücret tablosunu yeniler. Güncelleme adresi kuruluysa güncel tablo kendiliğinden iner; kurulu değilse güncel `amazon_fees.json` dosyasını seçip **Seçtiğim tabloyu kur** dersin. Dosya kurulmadan önce denetlenir, eskisi `output/amazon_fees.yedek.json` olarak saklanır. Tablo 60 günden eskiyse panel uyarır. Bot Amazon sayfalarını kendisi okumaz.
+- Bilmen gerekenler: Almanya'da komisyonun KDV dahil fiyattan kesildiği varsayılır (resmi sayfada net değil). Gümrük oranı ürün koduna göre değişir; sipariş öncesi doğrula. Giyim için FBA tablosu ayrıdır ve dosyada yoktur. Sipariş vermeden önce sonucu Amazon'un gelir hesaplayıcısıyla karşılaştır.
+
+## Amazon çok satanlar (Best Sellers)
+Seçili pazarın (amazon.com ya da amazon.de) kategori kategori **çok satanlar listesini** saklar, sıra değişimini izler ve listedeki her ürünün **aynısını yüklü tedarikçi sitelerinde daha ucuza** arar. Her pazarın listeleri ayrıdır.
+
+**Liste nereden gelir?** Bot Amazon sayfalarını kendisi taramaz: Amazon'un kullanım koşulları otomatik taramaya izin vermez ve satıcı hesabını riske atar. İki yol vardır:
+1. **Keepa anahtarıyla (kendiliğinden):** "Keepa ile kendiliğinden yenile" bölümünde ana kategoriyi seç (ya da alt kategori ara), "Ekle ve getir"e bas. Bot kategorinin ilk 100 ürününü ad, marka, fiyat, barkod, görsel ve aylık satışla birlikte alır. Eklenen liste **her gün kendiliğinden yenilenir** ("Her gün kendiliğinden yenile" kutusuyla kapatılır).
+   - Bedeli: kategori başına 150 jeton (liste 50 + 100 ürün). 10 kategori günde yaklaşık 1.500 jeton; iki pazar 3.000. Jeton yetmiyorsa bot harcamadan bekler ve sonra yeniden dener.
+2. **Elle (Keepa'sız):** Amazon'da kategorinin Best Sellers sayfasını aç, sayfanın sonuna kadar in (ürünler indikçe yüklenir), tümünü kopyala (Ctrl+A, Ctrl+C) ve bota yapıştır. 51–100 için 2. sayfayı "Bu ada sahip listeye ekle" kutusuyla yapıştır. ASIN'ler de gelsin istersen sayfayı HTML olarak kaydedip içeriğini yapıştır. Yenilemek için aynı adla yeniden yapıştırırsın.
+
+**Tabloda ne var?**
+- **Sıra ve değişim:** önceki yenilemeye göre ▲ yükseldi, ▼ düştü, "yeni" listeye yeni girdi.
+- **Amazon'daki ürün:** ad, marka, ASIN, puan, yorum sayısı, (Keepa'da) aylık satış.
+- **Katalogdaki aynısı / daha ucuzu:** benzerlik puanı (kural "Ürün benzerliği" bölümündeki gibi: en az %90 aynı ürün; %80–89 "muhtemelen aynı, elle doğrula"), tedarikçi, fiyat, Amazon'dan yüzde kaç ucuz. Aynısı birkaç sitede varsa en ucuzu gösterilir.
+- **Kâr:** Amazon fiyatı listede olduğu için burada kâr gerçekten hesaplanır: net kâr, ROI, marj, başabaş fiyat ve hedef kârı tutup tutmadığı. "Muhtemelen aynı" satırlarda önce ürünün aynı olduğunu doğrula.
+- **Katalogda yoksa:** Google Alışveriş, idealo (Almanya) ve toptancı araması bağlantıları çıkar. Bot tüm interneti tarayamaz; arama yalnızca yüklü sitelerin kataloğunda yapılır. Kataloğu büyütmek için Siteler bölümünden site ekle.
+- Süzgeçler: yalnızca aynısı bulunanlar, aynısı ve muhtemelen aynı olanlar, hedef kârı tutanlar.
+
+Sınırlar: Amazon fiyatı listenin alındığı andaki fiyattır. Markalı bir ürünü Amazon'da satmak için marka izni (ungating) gerekebilir; bot bunu bilemez. Keepa bölümü yalnızca deneme sunucusuyla sınandı; gerçek anahtarla ilk kullanımda sonuçları kontrol et.
+
+## Amazon verisi için resmi yol: SP-API (henüz kurulmadı)
+
+Amazon'un satıcılara verdiği kendi arayüzü. Aracı yoktur, ücretsizdir, ama **Professional satıcı hesabı** ister.
+
+- Verdiği: ASIN başına Buy Box fiyatı, en düşük fiyatlar, satıcı sayısı, satış sırası, komisyon ve FBA ücreti. 20 ASIN'lik gruplarla sorulur; günde bölge başına yaklaşık 170.000 ASIN sorgusu.
+- Vermediği: Best Sellers listesi ve geçmiş fiyat. Geçmiş yine takibe başladığın gün başlar.
+- Kurulum: Seller Central > Apps and Services > Develop Apps > geliştirici profili (private developer; roller: Pricing, Product Listing) > uygulamayı kendine yetkilendir > LWA client id, client secret ve refresh token. ABD ve Avrupa için ayrı yetkilendirme gerekir.
+- Bu üç bilgiyi aldığında bota eklenir; bot eşleşen ürünlerin Amazon fiyatını kendiliğinden, düzenli günceller.
+
+Botun yapmayacağı: Amazon sayfalarını kendi kendine taramak, CAPTCHA ya da bot engelini aşmak. Amazon bunu yasaklar ve risk, satış yaptığın hesaba biner.
+
+## Fiyat geçmişi, grafikler ve takip (Keepa mantığı)
+Bot, Keepa'nın Amazon için yaptığını tedarikçi siteleri için yapar: her taramada her ürünün fiyatını ve stok durumunu kaydeder (yalnızca değişince).
+
+**Grafik (her üründeki Geçmiş / takip düğmesi):**
+- Basamaklı fiyat çizgisi; süre düğmeleri: 1 hafta, 1 ay, 3 ay, 1 yıl, Tümü. Kesikli çizgi seçili sürenin ortalaması, kırmızı bölgeler stokta olmadığı zamanlar.
+- İmleci grafiğin üzerinde gezdir: o tarihteki fiyat grafiğin altında yazar.
+- Özet kutuları: şu anki fiyat (ortalamanın yüzde kaç altında/üstünde), 30/90/180 gün ortalaması, görülen en düşük ve en yüksek fiyat (tarihiyle), stokta olmadığı süre, fiyat değişim sayısı.
+- **Amazon grafiği (Keepa anahtarı ve ASIN gerekir):** aynı pencerede "Amazon fiyat ve satış sırası geçmişini getir" düğmesi Buy Box, Amazon ve yeni (3. taraf) fiyat çizgilerini, satış sırası grafiğini, 30/90/180 gün ortalamalarını ve satış sırası düşüş sayısını gösterir (1 jeton). Bu bölüm yalnızca deneme sunucusuyla sınandı; gerçek Keepa anahtarıyla ilk kullanımda kontrol et.
+
+**Fiyat geçmişi süzgeçleri (Ürün ara içinde, Keepa Product Finder gibi):**
+- Fiyatı 30 ya da 90 günlük ortalamasının en az %X altında olanlar.
+- Botun gördüğü fiyat düşüşü (24 saat / 7 gün / 30 gün).
+- Yalnızca şimdiye kadar görülen en düşük fiyatında olanlar.
+- Son 90 günde stokta olmadığı süre en çok %X; fiyatı en az N kez değişmiş; son N günde eklenen.
+- Sıralamalar: ortalamasına göre en ucuz, fiyatı en çok düşen, fiyatı en çok değişen, en yeni.
+- **Kayıtlı süzgeçler:** süzgeçleri ayarla, ad ver, "Süzgeci kaydet"e bas; sonra listeden seçip "Yükle". Her pazarın kayıtları ayrıdır (bu tarayıcıda saklanır).
+
+**Fırsatlar ve takip bölümü:** fiyatı düşenler, yeni gelenler, tekrar stokta olanlar; takip listesi ve uyarılar.
+- **Hedef fiyatla takip:** Geçmiş penceresinde hedef fiyat yaz. Ürün o fiyata inince (ve stoktaysa) uyarı çıkar, menüde sayı belirir; Telegram tanımlıysa mesaj gelir. Aynı fiyat için ikinci kez uyarmaz.
+- %70'ten büyük ani düşüşler bir sonraki taramada doğrulanmadan fırsat sayılmaz.
+- Fiyat geçmişi botun çalıştığı günden başlar; geriye dönük veri yoktur. Bot ne kadar uzun açık kalırsa grafikler ve süzgeçler o kadar anlamlı olur.
+
+## Hedef kâr ve gereken Amazon fiyatı
+- **Hedef kâr (%)** kutusu Ürün ara'da ve Karşılaştırma listesinde durur. İki ölçü vardır: **ROI** = net kâr ÷ ürüne ödediğin (maliyet); **Marj** = net kâr ÷ KDV hariç satış fiyatı. Aynı ürün için ikisi çok farklı fiyat ister; hangisini kastettiğini seç.
+- Her üründe iki fiyat görünür: **başabaş** (sıfır kâr) ve **hedef için gereken Amazon fiyatı**. Amazon fiyatı yokken bot kâr gösteremez; bu iki fiyat "Amazon'da en az kaça satılmalı" sorusunun cevabıdır.
+- Alış fiyatı aralığı yazınca üstte o bandın başabaş ve hedef fiyat aralığı çıkar. Ürün başına sabit ücretler (FBA + nakliye) ucuz üründe belirleyicidir: 1 €'luk ürün bile yaklaşık 10–11 €'ya satılmadan başabaş olmaz.
+- **Karşılaştırma listesi sütunları:** Alış ve maliyet (sitedeki fiyat, KDV dahil/hariç etiketi, maliyetin dökümü) · Amazon ilanı (ASIN, başlık, benzerlik) · Amazon fiyatı · Gereken Amazon fiyatı · Sonuç (satış − KDV − Amazon/reklam/iade − maliyet = net kâr; ROI, marj, hedefi tutuyor mu).
+- Private label değerlendirmesindeki **Aday** etiketi "elenmedi" demektir, "kârlı" demek değildir.
+
+## Kategoriler
+- Yeni **Kitchen & Dining** kategorisi yalnızca mutfak eşyasını (bıçak, tava, fincan, saklama kabı, mutfak tekstili…) içerir. Home & Kitchen ev eşyasının geri kalanıdır.
+- Almanya'da kategori başlıktan belirlenir: önce yiyecek/içecek, drogeri ve giyim ayrılır, sonra mutfak eşyası. Birden çok kategoride satan genel toptancıların ürünleri artık ilk kategoriye yığılmaz; başlıktan anlaşılmayanlar "Diğer"e düşer.
+- Almanya'ya 27 mutfak / ev markası mağazası eklendi (koziol, LEONARDO, TRANQUILLO, Lieblingsglas, alfi, BERNDES…). Bunlar marka mağazalarıdır: fiyatlar perakendedir. Fiyatı herkese açık Alman mutfak toptancısı bulunamadı; toptan fiyat için tedarikçiden teklif almak gerekir.
+
+## Güncel kalma ve kendini güncelleme
+**Veriler:** bot açık kaldıkça siteleri saatte bir yeniden tarar, fiyat geçmişini işler ve takip uyarılarını denetler (aralık ana sayfadaki "Otomatik yenile"den değişir). Taramalar kısa turlar hâlindedir: bir tur en çok 15 dakika sürer, yetişmeyen siteler 5 dakika sonra başlayan sıradaki turda taranır. Site sayısı çoksa bütün sitelerin bir kez yenilenmesi bir saatten uzun, yavaş sitelerde birkaç saat sürebilir.
+
+**Botun kendisi:** Ayarlar > Güncelleme. Bir güncelleme adresi tanımlıysa bot 6 saatte bir (ve "Şimdi denetle"ye basınca) yeni sürüm var mı diye bakar; varsa indirir, doğrular, eski dosyaları yedekler, yenilerini yazar ve kendini yeniden başlatır. Pencereyi kapatıp açmak gerekmez.
+- Paket yayıncının anahtarıyla imzalıdır; imzası ya da içerik özeti tutmayan paket kurulmaz, hiçbir dosya değişmez.
+- Yeni sürüm açılamazsa bot kendiliğinden önceki sürüme döner ve aynı paketi yeniden denemez.
+- Ayarların, katalog, fiyat geçmişi ve takip listen (config.json ve output klasörü) güncellemeden etkilenmez.
+- Güncelleme geldiğinde site taraması sürüyorsa tarama birkaç saniye içinde durdurulur, güncelleme kurulur ve bot yeniden başlar; kalan siteler yeniden başladıktan sonra taranır (hiçbir veri kaybolmaz). Süren başka bir iş (ör. kâr analizi) için en çok 5 dakika beklenir.
+- Başkasına kopya verme ve güncelleme gönderme adımları aşağıdaki bölümdedir.
+
+## Yönetici: kopyaları kimler, hangi bilgisayarda kullanıyor (yalnızca botun sahibi)
+
+Soldaki **Yönetici** sayfası yalnızca senin botunda görünür. Buradan verdiğin kopyalara girebilecek kullanıcıları kaydeder, kopyaların çalıştığı bilgisayarları ve giriş kayıtlarını görürsün.
+
+**Nasıl çalışır:** Senin botun kendi bilgisayarında çalıştığı için internetten ulaşılamaz. Bu yüzden arada küçük bir **kimlik sunucusu** vardır; senin Cloudflare hesabında ücretsiz çalışır. Kopyalar açılınca ve çalışırken bu sunucuya haber verir, girişleri bu sunucu doğrular; Yönetici sayfası da bilgiyi oradan okur.
+
+**Kurulum (bir kez):** Bot klasöründeki `sunucu/KURULUM.md` dosyasındaki adımları izle (Cloudflare'de Worker oluştur, `sunucu/worker.js` içeriğini yapıştır, veri deposunu bağla, kendi belirlediğin uzun bir yönetici anahtarı tanımla). Sonra Yönetici sayfasında sunucu adresini ve aynı yönetici anahtarını yazıp **Kaydet ve bağlan**'a bas. Anahtarı yalnızca sen bilirsin; kimseyle paylaşma.
+
+**Kullanıcılar:** Kullanıcı adı ve parolayı sen belirler, kişiye sen iletirsin. Her kullanıcının bir bilgisayar sınırı vardır (varsayılan 2). Kullanıcıyı **Kapat**'la geçici olarak durdurabilir, parolasını değiştirebilir ya da silebilirsin.
+
+**Bilgisayarlar:** Her kopya açıldığında listeye düşer: bilgisayar adı, işletim sistemi, kullanıcı, bot sürümü, son görülme, IP adresi ve yaklaşık konum (şehir, ülke). **Engelle** o bilgisayarı kapatır; **Unut** kaydı siler ve kullanıcının bilgisayar hakkını boşaltır.
+
+**Bilmen gerekenler**
+- Sunucu adresi kopyalara `01_KOPYA_HAZIRLA` ve `02_GUNCELLEME_YAYINLA` ile gider. Adres tanımlanmadan hazırlanan kopya yerel girişle (1234 / 1234) açılır ve haber vermez; adresi yazdıktan sonra kopyayı yeniden hazırla ya da güncelleme yayınla.
+- Kopyalar açılışta ve yaklaşık 10 dakikada bir haber verir. Kapatma ve engelleme en geç 10-15 dakikada geçerli olur; açık oturum düşer, yeniden giriş reddedilir.
+- Ücretsiz Cloudflare planı yaklaşık 40 bilgisayara yeter (günlük yazma sınırı). Kayıtlar (IP, şehir, denenen kullanıcı adları) sunucuda 30 gün tutulur.
+- Kurulumdan sonra bir deneme girişi yap: sunucunun parola denetimi ücretsiz planın işlem süresi sınırına yakın çalışır; giriş hata verirse `sunucu/KURULUM.md` içindeki çözümü uygula.
+- Karşı tarafın interneti yoksa son başarılı girişten sonra 72 saat aynı kullanıcı adı ve parolayla çevrimdışı girebilir; süre dolunca internet gerekir.
+- Kopyanın giriş ekranı ve `ILK_OKU.txt` dosyası, yayıncıya hangi bilgilerin gönderildiğini kullanıcıya açıkça söyler. Bu bilgiyi vermek hem dürüstlük hem de çoğu ülkede yasal gerekliliktir; metni kaldırma.
+- Bu koruma dürüst kullanıcılar içindir. Kopya Python kaynak koduyla dağıtıldığı için programlamadan anlayan biri giriş denetimini dosyadan söküp atabilir; kesin koruma sağlamaz.
+- Sunucu adresini yazmak `bot/release.json` dosyasını değiştirir; dosya mührün kuruluysa panel bir kez onay ister.
+
+## Başkasına kopya verme ve güncelleme gönderme (yalnızca botun sahibi)
+
+Botu başka birine verebilir, sonra istediğin zaman yeni sürüm gönderebilirsin; karşı taraftaki bot kendini günceller.
+
+**Bir kez yapılır: güncelleme adresi**
+Güncelleme dosyalarının duracağı bir internet adresi gerekir. Önerilen: Cloudflare Pages (ücretsiz, sürükle-bırak).
+1. dash.cloudflare.com'da oturum aç (hesabın yoksa ücretsiz aç).
+2. Workers & Pages > Create application > "Drag and drop your files" seç.
+3. Tahmin edilmesi zor bir proje adı ver (örn: `ub-7k2q9x4m`). Adresin `https://PROJE-ADI.pages.dev` olur.
+
+**Kopya hazırlama**
+1. Bot klasöründe **01_KOPYA_HAZIRLA.bat** dosyasına çift tıkla. İlk seferde güncelleme adresini sorar: yukarıdaki adresi yaz.
+2. Masaüstünde **UrunBul-Dagitim** klasörü açılır; içindeki **UrunBul-SÜRÜM.zip** dosyasını karşı tarafa gönder.
+3. Karşı taraf zip'i açar, `ILK_OKU.txt` dosyasındaki adımları izler (Python kurulu olmalı), `00_BASLAT_BOT.bat` ile başlatır. İlk giriş 1234 / 1234; kendi parolasını Ayarlar'dan belirler.
+
+Kopyada yalnızca program dosyaları, kılavuz ve taranmış katalog ile fiyat geçmişi bulunur. **Kopyaya girmeyenler:** ayarların (config.json), panel parolan, Keepa / Amazon anahtarların, aday listelerin, takip listen, giriş kayıtların, dosya mührün ve gizli imza anahtarın.
+
+**Güncelleme gönderme**
+1. Botun yeni sürümü senin bilgisayarında hazır olunca **02_GUNCELLEME_YAYINLA.bat** dosyasına çift tıkla; kısa bir not yazabilirsin. `yayin` klasörü açılır.
+2. Cloudflare'de projeni aç > "Create a new deployment" > Production > **`yayin` klasörünün tamamını** sürükle > Save and Deploy. (İlk yüklemede de aynı klasörü sürüklersin.)
+3. Denetim için tarayıcıda `https://PROJE-ADI.pages.dev/manifest.json` adresini aç: sürüm numarası görünmeli.
+4. Verdiğin kopyalar açıkken saatte bir denetler (bir saatten uzun kapalı kaldıysa açılınca hemen); yeni sürümü indirir, doğrular, kurar ve kendini yeniden başlatır. Açık bir kopya en geç yaklaşık bir saat içinde güncellenir; site taraması sürüyorsa tarama durdurulur ve güncelleme birkaç dakika içinde kurulur.
+
+**Bilmen gerekenler**
+- Kopyalar yalnızca **sürüm numarası büyüdüğünde** güncellenir.
+- Paket senin gizli anahtarınla (`yayin_anahtari.key`) imzalanır; imzası ya da dosya özeti tutmayan paket kurulmaz. **Bu dosyayı kimseye verme ve yedeğini sakla:** kaybedersen verdiğin kopyalara bir daha güncelleme gönderemezsin.
+- Karşı tarafın ayarları ve verileri güncellemeden etkilenmez. Yeni sürüm açılamazsa, açılıp birkaç dakika içinde kendini onaylayamazsa ya da kurulduktan sonraki yarım saatte art arda çökerse bot kendiliğinden önceki sürüme döner ve o sürümü yeniden kurmaz; düzeltilmiş bir sonraki sürümü kurar.
+- Yayın aracı bozuk sürümü imzalamaz: yazım hatası olan ya da tek başına açılamayan paket yayınlanmaz.
+- Senin kendi botun yayından kendiliğinden güncellenmez (gizli anahtarın bulunduğu klasör sahibin çalışma kopyasıdır).
+- Karşı taraftaki bot kapalıysa güncellemeyi açıldığında alır.
+- Verilen kopyada güncelleme adresi değiştirilemez ve dosya mührü kullanılmaz; dosyaları senin imzan korur.
+- Güncelleme adresini bilen herkes program dosyalarını indirebilir (adres her kopyanın içinde yazar). Dosyalar değiştirilemez ama okunabilir.
+- Bat dosyaları `bot/release.json` dosyasını ilk kez yazdığında, dosya mührün kuruluysa panel onay ister: kurucu parolanla onayla.
+
+## Private label (kendi markanla satış)
+**Ürün ara** bölümünde **Private label değerlendirmesi**ni aç ya da **Private label adayları** hazır aramasına bas. Bot her ürünü yalnızca tedarikçi tarafındaki bilgiyle değerlendirir ve **Uygun / İncele / Uygun değil** der, nedenlerini yazar:
+- **Marka durumu:** başka firmanın markalı ya da lisanslı (Disney, NFL…) ürünü private label olmaz. Satıcının kendi markasıysa "üreticiyse kendi markanla üretim sor" notu çıkar. Marka bilgisi yoksa sayfasından kontrol etmen istenir.
+- **Hedef satış fiyatı:** maliyetine göre hedef ROI ve marjı tutturmak için gereken en az Amazon fiyatı (üçte bir kuralı dahil: maliyet satış fiyatının en çok üçte biri). Bu fiyat hedef fiyat bandının üstündeyse ürün elenir.
+- **Uyarılar:** tehlikeli madde (pil, sprey, yanıcı), kırılabilir, elektronik, mevsimlik, beden çeşitli, düzenlemeye tabi kategori (gıda, kozmetik, oyuncak, bebek, takviye), ağırlık (site veriyorsa).
+- **Ölçütler iki pazarda aynıdır, değerleri pazar başına ayrıdır** (Ayarlar > Private label ve kâr ölçütleri): hedef fiyat bandı, en az marj ve ROI, Amazon komisyonu, FBA ücreti, reklam ve iade payı, nakliye, en çok ağırlık, elenecek risk türleri. Amerika'da dolar, Almanya'da euro olarak ayrı ayrı girilir.
+- **Botun bilemedikleri:** talep ve rekabet (satış sırası, aylık satış, yorum sayısı) Amazon verisi ister; en az sipariş adedi (MOQ) ve gerçek üretim fiyatı tedarikçiden teklifle öğrenilir. Sitedeki fiyat çoğu zaman perakende fiyattır; gerçek maliyetin bundan düşük olur.
+
+## Almanya pazarı
+- Almanya seçiliyken bot yalnızca Almanya sitelerini gösterir ve arar; fiyatlar euro, kâr hesabı amazon.de KDV'siyle (%19) yapılır, kur ve gümrük uygulanmaz. Marka ve perakende sitelerinin fiyatı KDV dahil olduğundan maliyet KDV hariç tutarla hesaplanır.
+- Her üründe **idealo** linki de vardır: Almanya'nın fiyat karşılaştırma sitesinde aynı ürünün piyasa fiyatına bakarsın.
+- Almanya site listesi araştırmayla derlendi; her sitenin okunup okunmadığı ilk taramadan sonra **Siteler** bölümünde görünür. Birçok toptancı fiyatı yalnızca giriş yapan işletmelere gösterir (Gewerbenachweis), bunlar "ürün verisi yok" çıkar.
+- Karşılaştırma listesi her pazar için ayrıdır.
+- Almanya'ya ilk geçişte siteler kendiliğinden taranmaya başlar; ürünler birkaç dakika içinde gelir.
+
+## Bilmen gerekenler
+- **Fiyatlar çoğunlukla perakende fiyatıdır.** Bot sitelerin herkese açık fiyatını okur. Toptan fiyat için siteye toptancı hesabı açman gerekebilir.
+- **Amazon fiyatı otomatik gelmez.** Amazon fiyatını kendin bakıp yazarsın. Otomatik gelmesi için ücretli Keepa anahtarı ya da Amazon satıcı hesabı (SP-API) gerekir; girince **Amazon araçları** menüsü açılır (Amazon'da ara, Kâr analizi, Satışa hazırla).
+- **Kâr hesabı tahmindir.** Gider = satış fiyatı × (Amazon komisyonu + reklam payı + iade payı) + ürün başına FBA/gönderim ücreti + nakliye ve hazırlık. Değerler Ayarlar'da, her pazar için ayrıdır. Almanya'da satış fiyatından %19 KDV düşülür.
+- **İndirimler sitenin kendi gösterdiği eski fiyata göredir.** Eski fiyat yeni fiyatın tam katıysa (koli fiyatı) ya da indirim %70'ten büyükse bot bunu indirim saymaz.
+- **Bot şunları listelemez:** stokta olmayanlar, 0,50 doların altı, hizmet / numune / üyelik / hediye kartı / palet kalemleri, bir sitenin normal fiyatlarının çok üstündeki koli fiyatları.
+- **ASIN:** ürünün Amazon kimliği (B0 ile başlayan 10 karakter). Karşılaştırma listesinde ASIN yazarsan bağlantı doğrudan o ürün sayfasına gider. ASIN ve fiyat her pazar için ayrı saklanır.
+- **Görseller** ürünler yeniden tarandıkça gelir.
+- Bot sitelerin robots.txt kurallarına uyar; izin vermeyen ya da okunamayan siteleri taramaz. İnternet yoksa tarama durur, katalog ve site durumları korunur.
+
+## Sorun çözme
+
+- **Bot penceresinde "Bot durdu" yazıyor:** bir tuşa basıp pencereyi kapat, `00_BASLAT_BOT.bat` ile yeniden başlat. Bot beklenmedik şekilde kapanırsa artık kendiliğinden yeniden başlar. Botu ikinci kez başlatırsan sorun olmaz: ikinci pencere botun zaten çalıştığını anlar, paneli tarayıcıda açar ve kendiliğinden kapanır; çalışan bota dokunulmaz.
+- **"Bot eski sürümle çalışıyor" uyarısı:** siyah bot penceresini kapat, `00_BASLAT_BOT.bat` ile yeniden başlat, sayfayı yenile.
+- **Sayfa açılmıyor:** bot penceresi kapalıdır; `00_BASLAT_BOT.bat` ile başlat.
+- **Giriş bilgilerini unuttum:** `config.json` dosyasındaki `auth` bölümünü sil; giriş yeniden 1234 / 1234 olur.
+- **Arama sonuç vermiyor:** Amerika'da ürün adları İngilizce, Almanya'da Almancadır; fiyat aralığını genişlet ya da **Sıfırla**'ya bas.
+- **Bir site ürün vermiyor:** Siteler bölümünde durum süzgecinden nedenine bak (okunamadı, ürün verisi yok, robots engelliyor).
+- Bot güncellenince kendiliğinden yeniden başlar, oturumun açık kalır.
+- **"Bir dosya şu an başka bir program tarafından kullanılıyor" uyarısı:** Windows'ta antivirüs ya da yedekleme programı ayar dosyasını bir an açık tutarsa bot kaydı birkaç saniye boyunca kendiliğinden yeniden dener. Uyarı yine de çıkarsa birkaç saniye sonra işlemi yinele; sürekli oluyorsa bot klasörünü antivirüsün gerçek zamanlı tarama dışı listesine ekle.
+- **Tarama "sürüyor" görünüyor ama ilerlemiyor:** Bağlantılar sayfasındaki "Tedarikçi siteleri" satırı kaç sitenin tarandığını ve kaç hata olduğunu gösterir. Bir tarama en çok 15 dakika sürer; sayı 15 dakikadan uzun süre değişmiyorsa botu yeniden başlat ve `output/server_error.log` dosyasına bak.
+- **Talep radarında Wikipedia verisi eksik ya da "indiriliyor" yazıyor:** arıza değildir. Bot Wikipedia'ya bilerek yavaş gider; ilk kurulumda bütün maddelerin inmesi yaklaşık 1 saat 45 dakika sürer ve bot açık kaldıkça kendiliğinden tamamlanır.
+- **Hata günlükleri nerede:** `output/server_error.log` (botun beklenmedik hataları; 1 MB'ı geçince eskisi `server_error.log.1` olur) ve `output/supervisor.log` (bot ne zaman, hangi kodla kapandı: kod 3 = güncelleme sonrası yeniden başlama, kod 4 = port dolu, kod 1 = süreç dışarıdan kapatıldı ya da beklenmedik hata).
+
+## Son güncellemeler
+
+- **2026.11.29-18:** Güncelleme adresi GitHub'a bağlandı: verdiğin kopyalar yeni sürümü oradan alır. Kopyada Ayarlar > Güncelleme bölümünde tek düğme var: **Güncellemeyi denetle ve kur**. `02_GUNCELLEME_YAYINLA.bat` artık soru sormadan paketi hazırlar; paketi GitHub'a asistan yükler.
+- **2026.11.29-17:** Sağlamlık sürümü. **Site taraması artık sınırlı ve kaldığı yerden sürer:** bir tarama en çok 15 dakika, bir site en çok 3 dakika sürer; yetişmeyen siteler sıradaki taramada, en uzun süredir yenilenmeyenden başlanarak taranır ve yanıt vermeyen tek bir site taramayı tutamaz. Bağlantılar ve Siteler sayfalarında gerçek ilerleme yazar ("tarama sürüyor: 312 / 572 site, 14 hata"). Güncelleme ve yeniden başlatma taramanın bitmesini beklemez. Ayar dosyası Windows'ta "Erişim engellendi" hatası vermeden kaydedilir; hata günlüğü gereksiz kayıtlarla dolmaz ve 1 MB'ta yenilenir; katalog değişince sayfalar beklemez; dar ekranda taşan üç sayfa düzeltildi. **Talep radarı:** Wikipedia'ya giden bütün istekler tek, nazik bir bütçeden geçer (20 saniyede bir, saatte en çok 150; "çok istek" yanıtında bekler), bu yüzden ilk tam indirme yaklaşık 1 saat 45 dakika sürer. Radar hesabı en geç 3 saatte bir, yeni veri gelince ve bilgisayar uykudan dönünce kendiliğinden yenilenir; tarama sürerken gecikmez. Az okunan maddeler artık atılmıyor, "az veri: yön gösterir" etiketiyle yarım ağırlıkla sayılıyor. Veri kaynağı notları ekrandaki hesapta gerçekten kullanılan veriyi gösteriyor; Google günlük trendlerde "0 başlık" görünmesine yol açan hata giderildi.
+- **2026.11.28-16:** Almanya trendlerine **Talep radarı** eklendi ve ilk sekme oldu: yaklaşan tarihler için uyarılar (Çin ve Avrupa için sipariş günü, son şans, satışta olma günü; ertele ve kapat), etkinlik başına sezon rafları (gerçek işaretlerle puanlanan ürünler, sıranın nedeni sözle, "talep verisi yok" açıkça yazılır), bugün değişenler. Menüde uyarı sayısı görünür; ana sayfadaki "Sipariş tarihi yaklaşanlar" radar uyarılarını gösterir. Takvime yeni etkinlikler ve Çin Yeni Yılı kapanışı eklendi.
+- **2026.11.28-15:** Yönetici sayfası ve kimlik sunucusu: verdiğin kopyalara yalnızca senin kaydettiğin kullanıcılar girer; kopyalar açılışta ve çalışırken sunucuya haber verir; bilgisayarlar, konum ve giriş kayıtları Yönetici sayfasında görünür; kullanıcı kapatma, bilgisayar engelleme. Sunucu kodu ve kurulum adımları `sunucu/` klasöründe.
+- **2026.11.28-14:** Adres belli olmadan hazırlanan kopyada güncelleme adresi Ayarlar'dan bir kez yazılabilir (imza yine doğrulanır); kopya hazırlama aracı artık soru sormaz.
+- **2026.11.28-13:** Başkasına kopya verme: `01_KOPYA_HAZIRLA.bat` temiz bir dağıtım kopyası ve zip hazırlar (ayarların, parolan, anahtarların ve aday listelerin girmez); `02_GUNCELLEME_YAYINLA.bat` imzalı güncelleme paketi üretir. Verilen kopyalar saatte bir denetleyip kendini günceller; o kopyalarda güncelleme adresi kilitlidir ve dosya mührü yerine yayıncı imzası kullanılır.
+- **2026.11.28-12:** Satıcı gözüyle genel tarama (üç ajan: Amerika satıcısı, Almanya satıcısı, profesyonel araç karşılaştırması) ve düzeltmeler: katalog satırında **Aday yap** (tek tıkla tedarik listesine), Amerika'da **ABD'den tedarik** sayfası, barkodla (EAN / UPC) arama, arama satırında toptan / mağaza fiyatı etiketi ve tedarikçi koşul notu, "Satın al" yerine "Siteye git", arama ve tedarik sayfalarında tek kâr hesabı, tedarikçiye göre sıralı ve toplamlı sipariş dosyası, Amerika ana sayfasında yeniden satış akışı, ana sayfada katalog kapsamı (barkodlu / toptan fiyatlı ürün sayısı) ve varsayılan giriş uyarısı, iş fişindeki arama kelimeleri tıklanınca katalogda arar, köprüde "satıcı hesabıyla girme" uyarısı, site eklerken adres denetimi. Başlatıcı: `00_BASLAT_BOT.bat` ikinci kez açılırsa çalışan botu kapatmaz, paneli açıp kendisi kapanır (botun kendiliğinden kapanmasının nedeni buydu).
+- **2026.11.28-11:** Chrome köprüsü (eklentisiz canlı Amazon fiyatı: tedarik satırlarında "Canlı fiyat" düğmesi, Bağlantılar'da köprü paneli, posta kodu 47279) ve yeni ana sayfa (günlük iş fişi: sipariş tarihi yaklaşanlar, adayların durumu, sistem durumu).
+- **2026.11.28-10:** Strateji testi sonrası: barkodu boş ürünlerde EAN ürün adresinden alınır (ör. Ehgoo), ürün adlarının sonundaki mağaza ekleri temizlenir; Glow Up ve SportDepot fiyatlarının toptan değil perakende/tavsiye fiyatı olduğu işaretlendi; Ehgoo, Sugar Brands ve Salzmann için sipariş koşulları notlara eklendi.
+- **2026.11.28-9:** Güvenlik sayfası: kurucu parolasıyla dosya mührü (onaysız dosya değişikliği paneli kilitler) ve giriş kayıtları (zaman, IP, yaklaşık konum, cihaz).
+- **2026.11.28-8:** Uygulama iki bölüme ayrıldı: Amerika pazarı ile Almanya ve Avrupa pazarı. Menü, adresler ve pazar geçişi buna göre yeniden kuruldu; üstteki pazar kutusu kaldırıldı. Avrupa'dan tedarik yalnızca Almanya ve Avrupa bölümünde; kâr analizi, keşif, satışa hazırla ve Illinois tedarikçi rehberi yalnızca Amerika bölümünde. Bir bölüm öbürünün ayarını değiştiremez. ABD gümrüğü yalnızca mal bedeli üzerinden, Almanya'da mal + navlun üzerinden hesaplanır. Yoğun sezon FBA ücretleri 15 Ekim – 14 Ocak arasında kendiliğinden uygulanır. Fiyat listesinde KDV dahil sütun maliyet sayılmaz; desteklenmeyen para birimli satırlar atlanır.
+- **2026.11.28-7:** Sağ üstte canlı kur şeridi (gram altın, dolar, euro; lira karşılığı) ve Ayarlar'da kurucu paneli.
+- **2026.11.28-6:** Bağlantılar sayfası ve bağlantı katmanı: bütün internet kaynakları tek yerden izlenir ve kendiliğinden yenilenir; internet kesilince bot eldeki veriyle çalışır, gelince eksikleri tamamlar; döviz kurları her gün Avrupa Merkez Bankası'ndan alınır; bot kapanırsa sayfa uyarır ve açılınca kendiliğinden devam eder; yeni sürüm kurulunca sayfa kendini yeniler.
+- **2026.11.28-5:** Almanya trendleri: günlük yenilenen ürün listesi (benzer aramalar, katalog örnekleri, puan, sıra değişimi), hacim raporu yükleme (Keyword Planner, Product Opportunity Explorer, Brand Analytics), aylık "ne satmalıyız" raporu (yazdırılabilir, arşivlenir). Zamanlama gün hassasiyetiyle hesaplanır (sezona 3 haftadan az kaldıysa "sipariş için geç" der); hacim verisi olmayan ürünler ölçülmüş talebin önüne geçmez; arama sayılarının yanında kaynağı (Google / Amazon) yazar; rapor yazdırma düzeni ve saklanan raporların açılması düzeltildi.
+- **2026.11.28-4:** Yeni bölüm "Almanya trendleri": eyaletler, sezon ve etkinlik takvimi (Çin/Avrupa son sipariş günleriyle), hava tetikleyicileri, ürün terimlerinin günlük/haftalık/aylık eğilimi, Google Trends dosyası yükleme.
+- **2026.11.28-3:** Ayarlar'da "Amazon ücret tablosu ve hesaplayıcı": resmi hesaplayıcı bağlantısı aynı anda ücret tablosunu yeniler; tablo dosyadan kurulabilir.
+- **2026.11.28-2:** İki yeni bölüm: "Çin'den tedarik" (teklif, iniş maliyeti, en çok alış fiyatı) ve "Avrupa'dan tedarik" (Excel/CSV fiyat listesi, gereken Amazon fiyatı). Gerçek Amazon komisyon ve FBA ücret tablosu. Çok satanlarda "Çin adayı yap" düğmesi.
+- **2026.11.28-1:** "Amazon arşivim" bölümü, tarayıcı eklentisi ve "Bota gönder" yer imi kaldırıldı. `eklenti` klasörü artık kullanılmıyor; silebilirsin.
+- **2026.11.27-20:** Eklenti gerçek Amazon sayfalarına göre düzeltildi (fiyat, satış sırası, kategori adı, aylık satış bilgisi); teslimat konumu, dil ve çeviri uyarıları; arşivde gün süzgeci; çok satanlarda "Amazon'da aç ve yenile"; bot beklenmedik kapanırsa kendiliğinden yeniden başlar; `output/capture.log`.
+- **2026.11.27-19:** Amazon arşivim kompakt hale geldi (tek satırlık tablo, arama, sıralama). Tarayıcı eklentisi (`eklenti` klasörü): Amazon'da açtığın ürün, arama ve Best Sellers sayfaları tıklamadan arşive işlenir.
+- **2026.11.27-18:** Amazon arşivim bölümü. "Bota gönder" yer imiyle ürün ve Best Sellers sayfaları aracı servis olmadan bota aktarılır; kendi Amazon fiyat ve satış sırası grafikleri; katalog eşleşmesi ve kâr.
+- 2026-11-27: Amazon çok satanlar bölümü eklendi: kategori listeleri (Keepa ile günlük ya da elle yapıştırarak), sıra değişimi, katalogda aynısını daha ucuza bulma ve gerçek kâr hesabı; iki pazar ayrı.
+- 2026-11-27: Keepa tarzı grafik (süre düğmeleri, ortalama çizgisi, imleçle okuma, Amazon geçmişi), fiyat geçmişi süzgeçleri ve kayıtlı süzgeçler, hedef kâr (ROI/marj) ve gereken Amazon fiyatı, sadeleşen karşılaştırma tablosu, Kitchen & Dining kategorisi, Almanca aramada ü/u ayrımı, 27 Alman mutfak mağazası.
+- 2026-11-27: Ürün benzerliği eklendi: kimlik bilgilerine (adet, ölçü, beden, renk, model, marka, barkod) dayalı puan, en az %90 eşiği, Amazon adaylarından en benzerini seçme, karşılaştırma listesinde benzerlik sütunu.
+- 2026-11-27: Arama seçili pazarın diline bağlandı (ABD İngilizce, Almanya Almanca); çeviri kaldırıldı, Türkçe ya da yanlış dilde yazılınca uyarı ve karşılık önerisi; yazım düzeltme öneriye dönüştü.
+- 2026-11-27: Arama yenilendi: Türkçe kelimeler, çoğul/tire/bitişik yazım, yazım düzeltme, gizli fiyat süzgeci (3–40) kaldırıldı, süzgeçlerin gizlediği sonuç uyarısı, katalogda yoksa genel arama bağlantıları.
+- 2026-11-27: Kendini güncelleme eklendi: imzalı paket, 6 saatte bir denetim, yedekleme ve açılmazsa geri dönüş; `yayinla.py` ile güncelleme yayınlama.
+- 2026-11-27: Fiyat geçmişi ve takip eklendi (Keepa mantığı): her taramada fiyat ve stok kaydı, fiyat grafiği, fiyatı düşenler / yeni gelenler / tekrar stokta listeleri, hedef fiyatla takip ve uyarı.
+- 2026-11-27: Private label değerlendirmesi eklendi (marka durumu, hedef satış fiyatı, risk uyarıları; ölçütler pazar başına ayrı). İki pazar tamamen ayrıldı: arama süzgeçleri, liste, ücretler ve sekmeler birbirini etkilemez. Kategori ve ayıklama kuralları her pazarın diline göre düzeltildi; site geneline yapıştırılan sahte indirimler sayılmıyor.
+- 2026-11-27: Almanya pazarı ayrıldı: Almanya'daki toptancı, marka ve satış siteleri eklendi (euro), pazar değişince katalog, arama, siteler ve karşılaştırma listesi o pazara geçer; idealo linki eklendi.
+- 2026-11-27: Arayüz sadeleşti (menü 6 bölüm; Amazon araçları yalnızca bağlantı varken görünür). Ürün görselleri, çeşitleri toplama, kendi markayı gizleme, CSV indirme, kartlarda "kâr için en az Amazon fiyatı", ayarlanabilir Amazon ücreti eklendi. Satılamayan kalemler ve sahte indirimler ayıklanıyor, kategoriler ürün adına göre belirleniyor. İnternet yokken tarama site durumlarını bozmuyor.
+- 2026-11-26: ASIN eşleştirme, pazar değiştirince yenileme, site haritası ve WooCommerce okuyucuları, fiyat karşılaştırma, saatlik otomatik tarama, giriş ekranı eklendi.

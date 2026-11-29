@@ -1,0 +1,255 @@
+"""Kendi Amazon veri arşivimiz (aracı servis olmadan): kullanıcının kendi tarayıcısında açtığı Amazon sayfalarından
+"Bota gönder" yer imiyle gelen fiyat, satış sırası (BSR), puan, yorum ve satıcı sayısı burada saklanır.
+
+Keepa'nın yaptığı gibi yalnızca DEĞİŞİM kaydedilir: bir ürünün fiyatı / sırası / teklif sayısı değiştiğinde yeni satır yazılır,
+böylece her ürünün basamaklı geçmiş grafiği oluşur. Bot Amazon'a kendisi istek atmaz; veri, kullanıcının zaten baktığı sayfadan gelir."""
+import contextlib
+import os
+import re
+import sqlite3
+import threading
+import time
+
+
+PATH = os.path.join("output", "amazon.db")
+_L = threading.RLock()
+ASIN_RE = re.compile(r"^(?:B0[A-Z0-9]{8}|[0-9]{9}[0-9X])$")
+IMG_HOSTS = ("media-amazon.com", "ssl-images-amazon.com")
+
+
+def capture_key():
+    """Yer imine gömülen kuruluma özel anahtar: başka bir web sayfası bota sahte veri gönderemesin."""
+    import secrets
+    path = os.path.join("output", "capture.key")
+    with _L:
+        try:
+            with open(path, encoding="ascii") as f:
+                k = f.read().strip()
+            if len(k) >= 24:
+                return k
+        except OSError:
+            pass
+        os.makedirs("output", exist_ok=True)
+        k = secrets.token_urlsafe(24)
+        with open(path, "w", encoding="ascii") as f:
+            f.write(k)
+        return k
+
+
+def _img(u):
+    u = str(u or "")[:400]
+    m = re.match(r"^https://([a-z0-9.-]+)/", u)
+    return u if m and any(m.group(1) == h or m.group(1).endswith("." + h) for h in IMG_HOSTS) else ""
+
+
+_NUM = re.compile(r"(?<![\d.,])\d[\d.,]*")
+
+
+def parse_price(v):
+    """'$1,299.00' / '1.299,00 €' / '€12.99' / '12,99 €' -> sayı. Ondalık ayırıcı, sondaki 1-2 haneli bölümden anlaşılır
+    (amazon.de İngilizce arayüzde '€12.99' yazar). Belirsizse None: yanlış fiyat yazmaktansa hiç yazmamak iyidir."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v) if 0 < v < 1e6 else None
+    t = str(v or "")
+    if not re.search(r"[$€]|EUR|USD", t):
+        return None
+    m = _NUM.search(t)
+    if not m:
+        return None
+    n = m.group(0).rstrip(".,")
+    d = re.search(r"[.,](\d{1,2})$", n)
+    whole, frac = (n[:d.start()], d.group(1)) if d else (n, "")
+    if whole and not re.fullmatch(r"\d{1,3}(?:[.,]\d{3})*|\d+", whole):
+        return None
+    if not d and re.search(r"[.,]", whole) and not re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", whole):
+        return None
+    try:
+        x = float(re.sub(r"[.,]", "", whole or "0") + ("." + frac if frac else ""))
+    except ValueError:
+        return None
+    return x if 0 < x < 1e6 else None
+
+
+@contextlib.contextmanager
+def _conn():
+    os.makedirs("output", exist_ok=True)
+    c = sqlite3.connect(PATH, timeout=30)
+    c.row_factory = sqlite3.Row
+    c.executescript("""
+        CREATE TABLE IF NOT EXISTS prod(market TEXT, asin TEXT, title TEXT, brand TEXT, image TEXT, bsr_cat TEXT, first REAL, last REAL, n INTEGER DEFAULT 0,
+                                        PRIMARY KEY(market, asin));
+        CREATE TABLE IF NOT EXISTS snap(market TEXT, asin TEXT, at REAL, price REAL, bsr INTEGER, rating REAL, reviews INTEGER, offers INTEGER);
+        CREATE INDEX IF NOT EXISTS snap_k ON snap(market, asin, at);
+        CREATE TABLE IF NOT EXISTS extra(market TEXT, asin TEXT, bought INTEGER, at REAL, PRIMARY KEY(market, asin));
+    """)
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
+
+
+def market_of_host(host):
+    h = str(host or "").lower().strip(".")
+    for d, mk in (("amazon.de", "DE"), ("amazon.com", "US")):
+        if h == d or h.endswith("." + d):
+            return mk
+    return None
+
+
+# ---------- sayfadan gelen ham metinleri sayıya çevirme ----------
+_BSR = re.compile(r"^[\s:]*(?:#|Nr\.\s?)?\s?(\d{1,3}(?:[.,]\d{3})*|\d+)\s+in\s+(.+?)(?=\s*\(|\s+(?:#|Nr\.)\s?\d|\s+(?:Customer Reviews|Date First|Kundenrezensionen|Im Angebot|ASIN|Manufacturer|Hersteller|Item model|Is Discontinued|Auslaufartikel)|\s*$)", re.I)
+
+
+def parse_bsr(text):
+    """'Best Sellers Rank: #1,234 in Kitchen & Dining (See Top 100…) #5 in Spatulas' -> (1234, 'Kitchen & Dining').
+    Almanca: 'Amazon Bestseller-Rang: Nr. 1.234 in Küche, Haushalt & Wohnen (Siehe Top 100…)'. İlk (ana kategori) sıra alınır."""
+    t = re.sub(r"\s+", " ", str(text or ""))
+    i = re.search(r"Best Sellers Rank|Bestseller-Rang", t, re.I)
+    if not i:
+        return None, ""
+    m = _BSR.search(t[i.end():i.end() + 400])
+    if not m:
+        return None, ""
+    return int(re.sub(r"[.,]", "", m.group(1))), m.group(2).strip(" :")[:80]
+
+
+def parse_rating(text):
+    m = (re.search(r"(?<![\d.,])(\d(?:[.,]\d)?)\s*(?:out of 5|von 5)", str(text or ""), re.I) or re.search(r"5 üzerinden (\d(?:[.,]\d)?)", str(text or ""))
+         or re.search(r"^\s*(\d[.,]\d)(?!\d)", str(text or "")))
+    v = float(m.group(1).replace(",", ".")) if m else None
+    return v if v is not None and 1 <= v <= 5 else None
+
+
+def parse_count(text):
+    """'12,345 ratings' / '(1.234)' / '1.234 Sternebewertungen' -> 12345"""
+    t = str(text or "")
+    k = re.search(r"(\d+(?:[.,]\d)?)\s*(K|M|Tsd|Mio)\b", t, re.I)
+    if k:
+        return int(round(float(k.group(1).replace(",", ".")) * (1000 if k.group(2).lower() in ("k", "tsd") else 1000000)))
+    m = re.search(r"(\d{1,3}(?:[.,]\d{3})+|\d+)", t)
+    return int(re.sub(r"[.,]", "", m.group(1))) if m else None
+
+
+def parse_offers(text):
+    """'New (5) from $12.99' / 'Neu (5) ab 12,99 €' / '5 new offers' -> 5"""
+    t = str(text or "")
+    t = str(text or "")[:300]
+    m = (re.search(r"(?:New|Neu|Used|Gebraucht)[^()]{0,30}\((\d{1,3}(?:[.,]\d{3})*|\d+)\)", t, re.I) or re.search(r"\((\d{1,4})\s*(?:Angebote|offers)\)", t, re.I)
+         or re.search(r"(?<![\d.,])(\d{1,4})\s+(?:new offers|neue Angebote|other sellers|weitere Verkäufer|Angebote|offers)", t, re.I))
+    return int(re.sub(r"[.,]", "", m.group(1))) if m else None
+
+
+def parse_bought(text):
+    """'1K+ bought in past month' / '400+ bought in past month' / '1 Tsd.+ Mal im letzten Monat gekauft' -> 1000 / 400 / 1000"""
+    t = str(text or "")
+    m = re.search(r"(\d+(?:[.,]\d)?)\s*(K|Tsd\.?|M|Mio\.?)?\+?\s*(?:bought in past month|Mal im letzten Monat gekauft|gekauft im letzten Monat)", t, re.I)
+    if not m:
+        return None
+    u = (m.group(2) or "").lower().rstrip(".")
+    return int(round(float(m.group(1).replace(",", ".")) * {"k": 1000, "tsd": 1000, "m": 1000000, "mio": 1000000}.get(u, 1)))
+
+
+def set_bought(market, asin, n, now=None):
+    if n is None:
+        return
+    with _L, _conn() as c:
+        c.execute("INSERT OR REPLACE INTO extra VALUES(?,?,?,?)", (market, asin, int(n), now or time.time()))
+
+
+def clean_product(p):
+    """Yer iminden gelen ürün sözlüğünü doğrular ve sayıya çevirir. Geçersizse None."""
+    asin = str(p.get("asin") or "").strip().upper()
+    if not ASIN_RE.match(asin):
+        return None
+    bsr, cat = parse_bsr(p.get("bsr"))
+    price = parse_price(p.get("price"))
+    raw = str(p.get("brand") or "").strip()
+    m = re.match(r"^(?:Visit the|Besuchen? (?:Sie )?den)\s+(.+?)[\s-]*Store$", raw, re.I)
+    brand = m.group(1).strip() if m else re.sub(r"^(Brand|Marke)\s*:\s*", "", raw, flags=re.I).strip()
+    return {"asin": asin, "title": re.sub(r"\s+", " ", str(p.get("title") or "")).strip()[:400], "brand": brand[:100],
+            "image": _img(p.get("image")),
+            "price": price, "bsr": bsr, "bsr_cat": cat, "rating": parse_rating(p.get("rating")),
+            "reviews": parse_count(p.get("reviews")), "offers": parse_offers(p.get("offers")), "bought": parse_bought(p.get("bought"))}
+
+
+def record(market, p, now=None, keep_title=False):
+    """Bir ürün gözlemini işler: değişim varsa geçmişe satır ekler. -> ('new' | 'changed' | 'same')"""
+    now = now or time.time()
+    with _L, _conn() as c:
+        old = c.execute("SELECT * FROM prod WHERE market=? AND asin=?", (market, p["asin"])).fetchone()
+        last = c.execute("SELECT * FROM snap WHERE market=? AND asin=? ORDER BY at DESC LIMIT 1", (market, p["asin"])).fetchone()
+        vals = {k: p.get(k) for k in ("price", "bsr", "rating", "reviews", "offers")}
+        if last:                                         # bu gözlemde okunamayan alan, son bilinen değeri silmesin
+            vals = {k: (v if v is not None else last[k]) for k, v in vals.items()}
+        changed = (not last) or any((vals[k] is not None and last[k] is None) or (vals[k] is not None and abs(float(vals[k]) - float(last[k])) > 0.004)
+                                    for k in ("price", "bsr", "offers", "reviews", "rating"))
+        if changed:
+            c.execute("INSERT INTO snap VALUES(?,?,?,?,?,?,?,?)", (market, p["asin"], now, vals["price"], vals["bsr"], vals["rating"], vals["reviews"], vals["offers"]))
+        c.execute("INSERT OR REPLACE INTO prod VALUES(?,?,?,?,?,?,?,?,?)",
+                  (market, p["asin"], (old["title"] if old and old["title"] and keep_title else "") or p.get("title") or (old["title"] if old else ""), p.get("brand") or (old["brand"] if old else ""),
+                   p.get("image") or (old["image"] if old else ""), p.get("bsr_cat") or (old["bsr_cat"] if old else ""),
+                   old["first"] if old else now, now, (old["n"] if old else 0) + 1))
+    return "new" if not old else ("changed" if changed else "same")
+
+
+def products(market):
+    """Arşivdeki ürünler: son değerler, ilk değerler (değişimi göstermek için) ve kayıt sayısı."""
+    with _L, _conn() as c:
+        out = []
+        ex = {r["asin"]: r["bought"] for r in c.execute("SELECT asin, bought FROM extra WHERE market=?", (market,))}
+        for r in c.execute("SELECT * FROM prod WHERE market=? ORDER BY last DESC", (market,)):
+            s = c.execute("SELECT * FROM snap WHERE market=? AND asin=? ORDER BY at", (market, r["asin"])).fetchall()
+            d = dict(r)
+            cur, first = (dict(s[-1]) if s else {}), (dict(s[0]) if s else {})
+            d.update({k: cur.get(k) for k in ("price", "bsr", "rating", "reviews", "offers")})
+            d.update(first_price=first.get("price"), first_bsr=first.get("bsr"), points=len(s), bought=ex.get(r["asin"]),
+                     lo=min((x["price"] for x in s if x["price"]), default=None), hi=max((x["price"] for x in s if x["price"]), default=None))
+            out.append(d)
+        return out
+
+
+def log_capture(line):
+    """Son yakalama denemeleri (sorun çözmek için): output/capture.log, en çok ~200 KB."""
+    path = os.path.join("output", "capture.log")
+    try:
+        if os.path.exists(path) and os.path.getsize(path) > 200_000:
+            os.replace(path, path + ".1")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + line + "\n")
+    except OSError:
+        pass
+
+
+def known(market):
+    with _L, _conn() as c:
+        return {r[0] for r in c.execute("SELECT asin FROM prod WHERE market=?", (market,))}
+
+
+def series(market, asin):
+    with _L, _conn() as c:
+        p = c.execute("SELECT * FROM prod WHERE market=? AND asin=?", (market, asin)).fetchone()
+        s = [dict(r) for r in c.execute("SELECT at, price, bsr, rating, reviews, offers FROM snap WHERE market=? AND asin=? ORDER BY at", (market, asin))]
+    return (dict(p) if p else None), s
+
+
+def delete(market, asin):
+    with _L, _conn() as c:
+        c.execute("DELETE FROM snap WHERE market=? AND asin=?", (market, asin))
+        c.execute("DELETE FROM prod WHERE market=? AND asin=?", (market, asin))
+        c.execute("DELETE FROM extra WHERE market=? AND asin=?", (market, asin))
+
+
+def clean_list_item(x, n):
+    """Best Sellers sayfasından gelen bir satır (ham metinlerle) -> bestsellers.save_list biçimi."""
+    asin = str(x.get("asin") or "").strip().upper()
+    price = parse_price(x.get("price"))
+    try:
+        rank = int(x.get("rank") or n)
+    except (TypeError, ValueError, OverflowError):
+        rank = n
+    return {"asin": asin if ASIN_RE.match(asin) else "", "rank": rank if 0 < rank <= 500 else n, "title": re.sub(r"\s+", " ", str(x.get("title") or "")).strip()[:400],
+            "price": price, "rating": parse_rating(x.get("rating")), "reviews": parse_count(x.get("reviews")) if x.get("reviews") else None,
+            "image": _img(x.get("image")), "bought": parse_bought(x.get("bought"))}

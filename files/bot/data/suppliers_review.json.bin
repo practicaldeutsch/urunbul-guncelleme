@@ -1,0 +1,4779 @@
+[
+ {
+  "id": 2,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Baby",
+   "Clothing Shoes & Jewelry"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Kendi markası bebek kıyafetleri; toptan yok. Amazon marka kısıtı olabilir."
+ },
+ {
+  "id": 3,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "WebFetch ile erişilemedi (client_error/robots); bilgi yok"
+ },
+ {
+  "id": 4,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "WebFetch ile erişilemedi (client_error/robots); bilgi yok"
+ },
+ {
+  "id": 5,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://enescobusiness.com/enesco-gift/",
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Arts Crafts & Sewing"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "ournameismud.com store.enesco.com'a yönleniyor (Enesco). Kupa/hediye; marka kısıtı olası."
+ },
+ {
+  "id": 6,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://hhtatting.com/wholesale/",
+  "amazon_categories": [
+   "Arts Crafts & Sewing"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Dikiş/dantel tatting ürünleri, DMC/Lizbeth gibi 3. parti markalar; /wholesale var, fiyat durumu belirsiz."
+ },
+ {
+  "id": 7,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Zmodo güvenlik kameraları, kendi markası; toptan sayfası yok, fiyat görünmedi."
+ },
+ {
+  "id": 8,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://cottagedoorpress.com/pages/wholesale",
+  "amazon_categories": [
+   "Toys & Games",
+   "Baby",
+   "Books"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Çocuk kitap/oyun yayıncısı; lisanslı markalar (PAW Patrol vb.) gating riski. Wholesale sayfası var."
+ },
+ {
+  "id": 9,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "WebFetch ile erişilemedi (client_error/robots); bilgi yok"
+ },
+ {
+  "id": 10,
+  "platform": "magento",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Patio Lawn & Garden",
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Haşere kontrol ürünleri; kayıtlı hesap/lisans indirimi var, toptan sayfası yok. Kimyasal/EPA gating olası."
+ },
+ {
+  "id": 11,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "WebFetch ile erişilemedi (client_error/robots); bilgi yok"
+ },
+ {
+  "id": 12,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "WordPress/Elementor; B2B akustik bileşen üreticisi, fiyat teklifle. Dağıtımcılar Digi-Key/Arrow."
+ },
+ {
+  "id": 13,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://jimsformalwear.com/become-a-jfw-retailer",
+  "amazon_categories": [
+   "Clothing Shoes & Jewelry"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Smokin kiralama; retailer başvurusu var, ürün fiyatı görünmedi."
+ },
+ {
+  "id": 14,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.firstalertstore.com/store/volume-pricing-request-form/",
+  "amazon_categories": [
+   "Health & Household",
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "First Alert duman/CO alarmları; toplu fiyat formu var. Marka kısıtı yüksek."
+ },
+ {
+  "id": 15,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Webflow; sözleşmeli paketleme derneği, ürün satmıyor."
+ },
+ {
+  "id": 16,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.bradleysmoker.com/pages/become-a-dealer",
+  "amazon_categories": [
+   "Patio Lawn & Garden",
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Bradley Smoker kendi markası; dealer sayfası var. MAP/marka kısıtı olası."
+ },
+ {
+  "id": 17,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://blomus.faire.com",
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Patio Lawn & Garden"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "blomus resmi sitesi; toptan Faire üzerinden. Marka kısıtı olası."
+ },
+ {
+  "id": 18,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.dlawlesshardware.com/pages/wholesale-hardware-accounts",
+  "amazon_categories": [
+   "Tools & Home Improvement",
+   "Home & Kitchen"
+  ],
+  "products_json": true,
+  "sellable_fit": "high",
+  "brand_gating_risk": false,
+  "note": "Mobilya/dolap donanımı; wholesale hesap sayfası var, Liberty dağıtımı + kendi hattı."
+ },
+ {
+  "id": 19,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "WebFetch ile erişilemedi (client_error/robots); bilgi yok"
+ },
+ {
+  "id": 20,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Hayvan yemi/premix B2B (Trouw Nutrition); içerik yok, toptan sayfası görünmedi."
+ },
+ {
+  "id": 21,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food",
+   "Home & Kitchen"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Yaprak çay ve çay gereçleri; toptan yok, fiyatlar açık."
+ },
+ {
+  "id": 22,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "WordPress; B2B elektronik tüpleri/RF bileşenleri, sanayi."
+ },
+ {
+  "id": 23,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "WebFetch ile erişilemedi (client_error/robots); bilgi yok"
+ },
+ {
+  "id": 24,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Sitefinity CMS; B2B mikro-akustik/kapasitör bileşenleri; dağıtımcı sayfası var."
+ },
+ {
+  "id": 25,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://www.xcellint.com/check-out",
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Wix (xcellint.com'a yönleniyor); baharat/şeker ürünleri, fiyat kayıt sonrası olası."
+ },
+ {
+  "id": 26,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food",
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Doğal gıda dağıtıcısı KeHE; perakendeci ağı, fiyat/toptan sayfası görünmedi."
+ },
+ {
+  "id": 27,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Mağaza ekipmanı (sepet, raf); teklif ile fiyat, sanayi ürünü."
+ },
+ {
+  "id": 28,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://oscarnewman.com/pages/wholesale",
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Köpek kıyafetleri, kendi markası; wholesale sayfası var. products.json robots engelli."
+ },
+ {
+  "id": 29,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Esnek ambalaj üreticisi B2B; ürün/fiyat yok."
+ },
+ {
+  "id": 30,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Ulta perakendeci; toptan yok, Amazon marka kısıtı yüksek."
+ },
+ {
+  "id": 31,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.turtlewax.com/pages/distribution",
+  "amazon_categories": [
+   "Automotive"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Turtle Wax kendi markası; distribütör sayfası var. Amazon marka kısıtı yüksek."
+ },
+ {
+  "id": 32,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Ticari mutfak ekipmanı; fiyatlar açık, özel fiyat kodla. Toptan sayfası yok."
+ },
+ {
+  "id": 33,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://ambir.com/ambirvar/",
+  "amazon_categories": [
+   "Electronics",
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Ambir tarayıcı/imza pad; reseller programı var. Kendi markası, gating olası."
+ },
+ {
+  "id": 34,
+  "platform": "bigcommerce",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://foresupply.com/credit-application/",
+  "amazon_categories": [
+   "Health & Household",
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "foresupply.com'a yönleniyor; spor kulübü/soyunma odası malzemesi. Kredi başvurusu var."
+ },
+ {
+  "id": 35,
+  "platform": "bigcommerce",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://us.tomy.com/become-a-reseller",
+  "amazon_categories": [
+   "Toys & Games",
+   "Baby"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "TOMY kendi markası; reseller sayfası var. Marka kısıtı yüksek olası."
+ },
+ {
+  "id": 36,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.cocotherapy.com/pages/sell-with-us",
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": true,
+  "sellable_fit": "high",
+  "brand_gating_risk": true,
+  "note": "Hindistan cevizi yağı/pet ürünleri; wholesale hesap var. Kendi markası, gating olası."
+ },
+ {
+  "id": 37,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "WebFetch ile erişilemedi (client_error/robots); bilgi yok"
+ },
+ {
+  "id": 38,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.hjcloseouts.com/catalog/wholesale-pallets-and-lots/",
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Toys & Games",
+   "Clothing Shoes & Jewelry",
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "high",
+  "brand_gating_risk": false,
+  "note": "Tasfiye/closeout; fiyatlar açık, palet satışı var. Çeşitli 3. parti markalar."
+ },
+ {
+  "id": 39,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://www.christianartgifts.com/wholesale-products",
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Books"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Hediye/kitap toptan; fiyat wholesale kayıt ile. NetSuite olası."
+ },
+ {
+  "id": 40,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Arts Crafts & Sewing"
+  ],
+  "products_json": true,
+  "sellable_fit": "high",
+  "brand_gating_risk": false,
+  "note": "Tüy ürünleri, el yapımı; toptan yok. Fiyatlar açık."
+ },
+ {
+  "id": 41,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Ambalaj/koli; hesap girişiyle fiyat, B2B malzeme."
+ },
+ {
+  "id": 42,
+  "platform": "magento",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Endüstriyel ambalaj/IBC; B2B."
+ },
+ {
+  "id": 43,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Squarespace; vegan marshmallow/peynir, kendi markası; fiyat/toptan yok."
+ },
+ {
+  "id": 44,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Toys & Games"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Toynk lisanslı koleksiyon/oyuncak; ana sayfada ürün/fiyat görünmedi."
+ },
+ {
+  "id": 45,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Patio Lawn & Garden"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Aquascape gölet ürünleri, kendi markası; toptan yok, fiyat bilinmiyor."
+ },
+ {
+  "id": 46,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Xentris Wireless kendi markası aksesuar; fiyat/toptan görünmedi."
+ },
+ {
+  "id": 47,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Finish Line at ürünleri, kendi markası; toptan yok, 'Where to Buy' var."
+ },
+ {
+  "id": 48,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Automotive"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "WeatherTech; Amazon'da marka kısıtı çok yüksek. Fiyat/toptan yok."
+ },
+ {
+  "id": 49,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Sports & Outdoors"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Zero Friction golf, kendi markası; toptan yok. Marka kısıtı olası."
+ },
+ {
+  "id": 50,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "Yalnızca 'Ecom Site' meta; içerik alınamadı. Silverline Wholesale, tütün aksesuarı; Amazon'da kısıtlı."
+ },
+ {
+  "id": 51,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://firstandmain.com/Scripts/PublicSite/?template=Login",
+  "amazon_categories": [
+   "Toys & Games"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Kendi peluş markası; toptan portal login. Fiyat girişten sonra."
+ },
+ {
+  "id": 52,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://www.brewersewing.com/application.aspx",
+  "amazon_categories": [
+   "Arts Crafts & Sewing"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Dikiş malzemeleri; retailer başvuru/login. ASP.NET olası."
+ },
+ {
+  "id": 53,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://www.middlewestpet.com/create-account",
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Pet gıda/malzeme distribütörü; wholesale login/hesap açma."
+ },
+ {
+  "id": 54,
+  "platform": "magento",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Health & Household"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Okul hemşiresi/sağlık ürünleri, OTC/AED; fiyat görünmedi. İlaç gating olası."
+ },
+ {
+  "id": 55,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Sports & Outdoors"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Savage Gear olta/yem; toptan yok. Marka kısıtı olası (savagegear.com'a yönleniyor)."
+ },
+ {
+  "id": 56,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://partnerportal.fellowes.com/login",
+  "amazon_categories": [
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Fellowes marka ofis ürünleri; partner portal. Marka kısıtı yüksek."
+ },
+ {
+  "id": 57,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products",
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Bankers Box (Fellowes) kendi markası; fiyat/toptan yok."
+ },
+ {
+  "id": 58,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Kendi tasarım çatal-bıçak markası; WP/Woo olası (doğrulanmadı), fiyat ana sayfada yok, bayi linki yok."
+ },
+ {
+  "id": 59,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://www.tripar.com/account_welcome",
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Mağaza display/standı toptancısı; fiyat için wholesale kayıt gerekli (Faire da var). Amazon için zayıf uyum."
+ },
+ {
+  "id": 60,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Office Products"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Ev organizasyon markası, fiyatlar açık, products.json açık. Wholesale sayfası yok; marka Amazon'da kendi satıyor olabilir."
+ },
+ {
+  "id": 61,
+  "platform": "bigcommerce",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products",
+   "Arts Crafts & Sewing"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Selamlama kartları, 19 cent/kart; fiyatlar açık. Resmi wholesale linki yok (order-forms sayfası var). Niş, düşük marj."
+ },
+ {
+  "id": 62,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://asiamnaturally.com/pages/wholesale",
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Kıvırcık saç bakım markası; wholesale sayfası var, products.json açık. Marka Amazon'da satıyor, gating/MAP riski."
+ },
+ {
+  "id": 63,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://avlon.com/pages/distributor-application",
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Saç bakım markaları (Affirm, FiberGuard); distribütör başvurusu var. Marka kısıtı olası."
+ },
+ {
+  "id": 64,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://foxoutdoor.com/pages/become-fox-dealer",
+  "amazon_categories": [
+   "Sports & Outdoors",
+   "Clothing Shoes & Jewelry"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Taktik/outdoor çanta-giyim; bayi başvurusu ve dealer dashboard var, fiyat bayi girişinde olabilir."
+ },
+ {
+  "id": 65,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "Closeout toptancısı; içerik yetersiz geldi, platform/fiyat belirlenemedi."
+ },
+ {
+  "id": 66,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Tırnak bakım üreticisi/co-packer (DeEnti); fiyat yok, wholesale linki yok; WP/Woo olası. Marka gating olası."
+ },
+ {
+  "id": 67,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": null,
+  "note": "WebFetch robots.txt okunamadı; site doğrulanamadı."
+ },
+ {
+  "id": 68,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Halat/ip üreticisi, B2B katalog PDF; fiyat yok, Squarespace olası. Amazon için zayıf."
+ },
+ {
+  "id": 69,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Clothing Shoes & Jewelry"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Radyo kılıfı (CASEGUYS), çanta, ATA case üreticisi; WordPress, e-ticaret yok, fiyat yok."
+ },
+ {
+  "id": 70,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Patentli TiltedPet kase markası; fiyat/bayi linki yok, sadece tanıtım içeriği. Marka kısıtı olası."
+ },
+ {
+  "id": 71,
+  "platform": "bigcommerce",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Sports & Outdoors",
+   "Clothing Shoes & Jewelry"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Avcılık eldivenleri, fiyatlar açık ($19-56); kendi markası, wholesale linki yok."
+ },
+ {
+  "id": 72,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Patio Lawn & Garden",
+   "Toys & Games"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": null,
+  "note": "Balon toptancısı (Chicago); WebFetch robots.txt okunamadı; site doğrulanamadı."
+ },
+ {
+  "id": 73,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Sports & Outdoors"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "NAP okçuluk (GSM Outdoors); fiyat gösterilmiyor, wholesale yok. Marka kısıtı yüksek."
+ },
+ {
+  "id": 74,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.faire.com/user/sign-up?fdb=evelinecosmetics",
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Eveline kozmetik US; fiyatlar açık, Faire üzerinden toptan. Marka gating/MAP olası."
+ },
+ {
+  "id": 75,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": null,
+  "note": "Siteye ulaşılamadı (client error, www ile de). Display raf üreticisi."
+ },
+ {
+  "id": 76,
+  "platform": "bigcommerce",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://regentproducts.com/login.php?action=create_account",
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Grocery & Gourmet Food",
+   "Toys & Games",
+   "Pet Supplies",
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "high",
+  "brand_gating_risk": false,
+  "note": "Dollar store genel toptancı; geniş kategori, fiyat muhtemelen giriş gerekli (doğrulanmadı), hesap kaydı var."
+ },
+ {
+  "id": 77,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": null,
+  "note": "Domain GoDaddy satılık sayfasına yönleniyor; site çalışmıyor."
+ },
+ {
+  "id": 78,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": null,
+  "note": "Ev plastikleri; WebFetch robots.txt okunamadı; site doğrulanamadı."
+ },
+ {
+  "id": 79,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Electronics",
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Lisanslı tüketici elektroniği (Jensen, Studebaker); Joomla, fiyat yok. Marka kısıtı olası."
+ },
+ {
+  "id": 80,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "Domain şüpheli bir siteye (pusatlotre) yönleniyor; orijinal site çalışmıyor."
+ },
+ {
+  "id": 81,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://www.fattahtrading.com/customers",
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "high",
+  "brand_gating_risk": false,
+  "note": "Closeout şeker/çikolata/atıştırmalık dağıtıcı; fiyat başvuru sonrası. Squarespace olası. Gıda, son kullanma riski."
+ },
+ {
+  "id": 82,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "WebFetch robots.txt okunamadı; site doğrulanamadı."
+ },
+ {
+  "id": 83,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Sports & Outdoors"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": null,
+  "note": "Airsoft/bıçak satıcısı; WebFetch robots.txt okunamadı; site doğrulanamadı. Kısıtlı kategori."
+ },
+ {
+  "id": 84,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Süt/lipid B2B içerik üreticisi (OmegaFX); fiyat yok, Squarespace olası. Ham madde, uygun değil."
+ },
+ {
+  "id": 85,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": null,
+  "note": "Chicago güzellik toptan/perakende; sunucu hatası, ana sayfa alınamadı."
+ },
+ {
+  "id": 86,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://beatlas.com/pages/be-atlas-registration",
+  "amazon_categories": [
+   "Tools & Home Improvement",
+   "Home & Kitchen"
+  ],
+  "products_json": true,
+  "sellable_fit": "high",
+  "brand_gating_risk": true,
+  "note": "Hırdavat/elektrik/tesisat toptancısı; DeWalt, Milwaukee vb. marka; kayıt var, fiyat giriş gerektirebilir. Marka gating."
+ },
+ {
+  "id": 87,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Arts Crafts & Sewing"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "SCHMETZ dikiş iğneleri, fiyat açık, wholesale linki yok; marka Amazon'da güçlü, kısıt olası."
+ },
+ {
+  "id": 88,
+  "platform": "magento",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Sports & Outdoors",
+   "Clothing Shoes & Jewelry"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Askeri artık/outdoor giyim; fiyatlar açık, Get a Quote formu var, wholesale yok. KA-BAR, Buck vb. marka gating."
+ },
+ {
+  "id": 89,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Automotive",
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "303, STA-BIL, HEET markaları sahibi; private label/co-pack var, wholesale sayfası belirsiz. Marka kısıtı yüksek."
+ },
+ {
+  "id": 90,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Clothing Shoes & Jewelry"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Özel 3D baskı ayakkabı/çanta markası; wholesale yok. Kendi ürünleri, yeniden satış uygun değil."
+ },
+ {
+  "id": 91,
+  "platform": "bigcommerce",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Çikolata/şekerleme butik mağazası; fiyat açık, wholesale yok (corporate gifts var). Bozulabilir gıda."
+ },
+ {
+  "id": 92,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://cottonconnection.com/customerregistration.html",
+  "amazon_categories": [
+   "Clothing Shoes & Jewelry"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Toptan tişört/spor giyim (Gildan, Hanes vb.); fiyat muhtemelen giriş gerektirir (doğrulanmadı). Özel .html yapı."
+ },
+ {
+  "id": 93,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Beauty & Personal Care",
+   "Home & Kitchen",
+   "Automotive",
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "OpenCart toptan dağıtıcı; fiyat açık, kayıt/affiliate var. Parfüm/Dove gibi markalar gating riski, tütün ürünleri de var."
+ },
+ {
+  "id": 94,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.rnwholesalers.com/customer_authentication/redirect?locale=en&region_country=US",
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Health & Household",
+   "Automotive",
+   "Grocery & Gourmet Food",
+   "Electronics"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Bakkal/benzinlik genel merch toptancısı; fiyat açık, products.json açık. Markalı ürünler, OTC/tütün kısıtlı."
+ },
+ {
+  "id": 95,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Arts Crafts & Sewing"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "YKK fermuar/Velcro dağıtıcısı (WordPress); fiyat yok, B2B. Amazon için zayıf."
+ },
+ {
+  "id": 96,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Promosyon/logolu ürün mağazası; fiyatlar teklif bazlı olabilir. Yeniden satış uygun değil."
+ },
+ {
+  "id": 97,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://wholesale.metropoliscoffee.com/",
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Kavurma kahve markası; wholesale alt alan adı var, shop muhtemelen Shopify. Marka kendi ürünü, gıda."
+ },
+ {
+  "id": 98,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://www.newark.com/request-a-quote",
+  "amazon_categories": [
+   "Electronics",
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Elektronik komponent distribütörü (element14); B2B, fiyat giriş/teklif. Amazon için uygun değil."
+ },
+ {
+  "id": 99,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://www.cobra.com/pages/business-form",
+  "amazon_categories": [
+   "Electronics",
+   "Automotive"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Cobra radar/telsiz/dashcam markası; bayi/reseller girişi var, iş fiyatı form ile. Marka kısıtı olası."
+ },
+ {
+  "id": 100,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Health & Household",
+   "Automotive",
+   "Electronics",
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "high",
+  "brand_gating_risk": false,
+  "note": "CS-Cart toptan dağıtıcı; fiyatlar açık, hesap kaydı var; geniş genel merch. Tütün/OTC kategorilerine dikkat."
+ },
+ {
+  "id": 101,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.poopbags.com/collections/wholesale",
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Original Poop Bags markası; wholesale koleksiyonu ve başvuru formu var. Marka Amazon'da kendi satıyor, gating olası."
+ },
+ {
+  "id": 102,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": null,
+  "note": "Domain GoDaddy satılık sayfasına yönleniyor; e-sıvı (vape) zaten Amazon'da yasak."
+ },
+ {
+  "id": 103,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": "https://www.bellhelmets.com/become-a-dealer.html",
+  "amazon_categories": [
+   "Sports & Outdoors",
+   "Automotive"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Bell kask markası (Salesforce Commerce Cloud); bayi başvurusu var. Marka Amazon'da kısıtlı, gating yüksek."
+ },
+ {
+  "id": 104,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Sports & Outdoors"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Plano (planooutdoors.com'a yönleniyor); balıkçılık/avcılık depolama. Wholesale linki bulunmadı; marka kısıtı olası."
+ },
+ {
+  "id": 105,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Sports & Outdoors"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Frabill balık ağı markası (Pure Fishing); fiyat açık, wholesale linki yok. Marka gating olası."
+ },
+ {
+  "id": 106,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": "https://www.polyscience.com/global-partners",
+  "amazon_categories": [
+   "Tools & Home Improvement",
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Laboratuvar sirkülatör/chiller ekipmanı; B2B, fiyat yok, distribütör ağı. Amazon için uygun değil."
+ },
+ {
+  "id": 107,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Sports & Outdoors"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": null,
+  "note": "Beden eğitimi/spor ekipmanı; WebFetch robots.txt okunamadı; site doğrulanamadı."
+ },
+ {
+  "id": 108,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Health & Household",
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Oreganol markası, fiyat açık; affiliate var, wholesale yok. Takviye, Amazon kısıtı ve marka riski."
+ },
+ {
+  "id": 109,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://www.shopharristeller.com/secure/apply/apply.php",
+  "amazon_categories": [
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Müzik aletleri bayisi; bayi başvurusu var, fiyat durumu belirsiz. Marka kısıtı olası."
+ },
+ {
+  "id": 110,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": null,
+  "note": "Anixter'e ulaşılamadı (client error, www ile de). Zaten B2B kablo dağıtıcısı."
+ },
+ {
+  "id": 111,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Patio Lawn & Garden",
+   "Toys & Games"
+  ],
+  "products_json": true,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "CTI balon üreticisi; fiyat yok, products.json açık ama boş. B2B odaklı."
+ },
+ {
+  "id": 112,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Automotive"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Online oto parça mağazası (Fram, Bosch, Monroe); wholesale yok, parça uyumluluğu ve marka gating riski."
+ },
+ {
+  "id": 113,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Arts Crafts & Sewing",
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Hang It Perfect, Powder Art kendi ürünleri; fiyat/bayi linki görülmedi."
+ },
+ {
+  "id": 114,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Drupal; fiyat yok, where-to-buy. Marka kendi ürünü, Amazon marka kısıtı olası."
+ },
+ {
+  "id": 115,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "WebFetch erişemedi (robots okunamadı). Büyük şeker markası, marka kısıtı olası."
+ },
+ {
+  "id": 116,
+  "platform": "magento",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://www.pactex.com/customer/account/create/",
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "americanhotel.com pactex.com'a yönleniyor; otel tedarik, bazı ürünlerde Login For Price."
+ },
+ {
+  "id": 117,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "WebFetch erişemedi (client_error). Ofis ürünü markası, marka kısıtı olası."
+ },
+ {
+  "id": 118,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "WordPress/WPML; fiyat yok, where-to-buy var. Marka kendi ürünü, kısıt olası."
+ },
+ {
+  "id": 119,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Health & Household",
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Shopify; fiyat doğrulanamadı, resmi toptan yok. Güvenlik markası, Amazon kısıtı olası."
+ },
+ {
+  "id": 120,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Patio Lawn & Garden"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Statik site; fiyat ve toptan bilgisi yok, iletişimle bayi sorulmalı."
+ },
+ {
+  "id": 121,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "WebFetch erişemedi (robots okunamadı). Kart/kâğıt ürünleri, bilinmiyor."
+ },
+ {
+  "id": 122,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Toys & Games"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Fiyatlar açık; footer'da Dealer Inquiries var (URL alınamadı). RC markası, MAP/kısıt olası."
+ },
+ {
+  "id": 123,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Fuar standı bileşenleri (B2B); müşteri portalı login, kredi başvurusu var."
+ },
+ {
+  "id": 124,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "WooCommerce, fiyatlar açık; toptan sayfası yok. Weck markası, kısıt olası."
+ },
+ {
+  "id": 125,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Patio Lawn & Garden",
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Sitecore benzeri; fiyat yok, rep bulucu var. Haşere kontrolü, Amazon'da kısıtlı olabilir."
+ },
+ {
+  "id": 126,
+  "platform": "bigcommerce",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://solia-usa.com/distributors-sales-representative/",
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "high",
+  "brand_gating_risk": false,
+  "note": "BigCommerce, fiyatlar açık; tek kullanımlık sofra ürünleri, dağıtıcı sayfası var."
+ },
+ {
+  "id": 127,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Health & Household"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Turbify (Yahoo Store); fiyatlar açık, toptan programı yok. Kayropraktik/tıbbi ekipman."
+ },
+ {
+  "id": 128,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Mura CMS; canlı yem böcekleri, nakliye uygunsuz. Retailers sayfası var, fiyat login olabilir."
+ },
+ {
+  "id": 129,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "WebFetch erişemedi (client_error). NuWave kendi markası, Amazon kısıtı olası."
+ },
+ {
+  "id": 130,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": null,
+  "note": "WebFetch erişemedi (client_error); açıklama boş, bilgi yok."
+ },
+ {
+  "id": 131,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Drupal; marka vitrini, fiyat/toptan yok. Hefty/Reynolds markası, kısıt olası."
+ },
+ {
+  "id": 132,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "reynoldsbrands.com'a yönleniyor; fiyat yok. Marka sitesi, kısıt olası."
+ },
+ {
+  "id": 133,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": "https://www.enescobusiness.com/become-a-retailer/",
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Toys & Games"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "WordPress; ayrı toptan sitesi enescobusiness.com var. Lisanslı koleksiyon, marka kısıtı olası."
+ },
+ {
+  "id": 134,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "kraftheinz.com/gevalia'ya yönleniyor; tüketici markası, toptan yok."
+ },
+ {
+  "id": 135,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.windycitynovelties.com/pages/vender",
+  "amazon_categories": [
+   "Toys & Games",
+   "Home & Kitchen"
+  ],
+  "products_json": true,
+  "sellable_fit": "high",
+  "brand_gating_risk": false,
+  "note": "Shopify, fiyatlar ve products.json açık; parti/glow ürünleri. Açık toptan sayfası görülmedi."
+ },
+ {
+  "id": 136,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Patio Lawn & Garden"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Weber marka vitrini; fiyat yok, dealer yok. Amazon'da marka kısıtı olası."
+ },
+ {
+  "id": 137,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "WordPress/Elementor; kapı donanımı toptancısı, kredi başvurusu gerekiyor."
+ },
+ {
+  "id": 138,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Endüstriyel MRO; hesap/fiyat için giriş, toptan programı yok, B2B ölçek."
+ },
+ {
+  "id": 139,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Sports & Outdoors"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "WebFetch erişemedi (robots okunamadı). Spor ürünleri markası."
+ },
+ {
+  "id": 140,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Sports & Outdoors"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Perakende mağaza; toptan yok. Silah/mühimmat ürünleri Amazon'da kısıtlı."
+ },
+ {
+  "id": 141,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Toys & Games"
+  ],
+  "products_json": null,
+  "sellable_fit": "high",
+  "brand_gating_risk": false,
+  "note": "WooCommerce; fiyat görünmedi, katalog talebi var. Parti/sofra ürünleri."
+ },
+ {
+  "id": 142,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Sayfa JS kabuğu, analiz edilemedi. Garaj kapısı açıcı, profesyonel kurulum, marka kısıtı."
+ },
+ {
+  "id": 143,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "WebFetch erişemedi (robots okunamadı). Kulaklık, marka kısıtı olası."
+ },
+ {
+  "id": 144,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Kendi mağazası var; fiyat görünmedi, toptan yok. ACCO markası, kısıt olası."
+ },
+ {
+  "id": 145,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": "https://us.accopartner.com/account/self-service/",
+  "amazon_categories": [
+   "Office Products",
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Dealer Login portalı var; fiyatlar muhtemelen bayi girişi arkasında. Marka kısıtı olası."
+ },
+ {
+  "id": 146,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Patio Lawn & Garden",
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "WebFetch erişemedi (client_error). Çiftlik mağaza zinciri, perakende."
+ },
+ {
+  "id": 147,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://petppi.com/pages/wholesale",
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": true,
+  "sellable_fit": "high",
+  "brand_gating_risk": true,
+  "note": "Shopify, fiyatlar ve products.json açık; wholesale sayfası + Faire var. Kendi markası."
+ },
+ {
+  "id": 148,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://wholesale.worldfinds.com/",
+  "amazon_categories": [
+   "Clothing Shoes & Jewelry"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Shopify, fiyatlar açık, ayrı wholesale sitesi var. El yapımı takı, Amazon Handmade uyumlu."
+ },
+ {
+  "id": 149,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": "https://www.puttermanathletics.com/become-a-dealer/",
+  "amazon_categories": [
+   "Sports & Outdoors"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "WordPress; teklif bazlı spor tesisi ekipmanı, Become A Dealer var."
+ },
+ {
+  "id": 150,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.radioflyer.com/pages/new-customers",
+  "amazon_categories": [
+   "Toys & Games",
+   "Sports & Outdoors"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Shopify, fiyatlar açık; bayi başvurusu var. Radio Flyer Amazon markası, MAP/kısıt olası."
+ },
+ {
+  "id": 151,
+  "platform": "bigcommerce",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://nuvo.com/customer/litaniasports?flow=default",
+  "amazon_categories": [
+   "Sports & Outdoors"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "BigCommerce, fiyatlar açık; bayi başvurusu var. Kurumsal spor tesisi ekipmanı."
+ },
+ {
+  "id": 152,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "WebFetch erişemedi (client_error). Evcil hayvan taşıma çantası."
+ },
+ {
+  "id": 153,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "vetnique.com/collections/glandex'e yönleniyor (Shopify olası). Glandex Amazon markası, kısıt olası."
+ },
+ {
+  "id": 154,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Shopify, fiyatlar ve products.json açık; lisanslı NFL/NCAA ürünleri, lisans/marka riski."
+ },
+ {
+  "id": 155,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.dickblick.com/wholesale/",
+  "amazon_categories": [
+   "Arts Crafts & Sewing"
+  ],
+  "products_json": null,
+  "sellable_fit": "high",
+  "brand_gating_risk": false,
+  "note": "Fiyatlar açık; Dealers/Retailers toptan sayfası var. Sanat malzemeleri çok markalı."
+ },
+ {
+  "id": 156,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": "https://us.tomy.com/become-a-reseller",
+  "amazon_categories": [
+   "Toys & Games",
+   "Baby"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Kurumsal sayfa; Become a Reseller linki var. TOMY/John Deere Kids markası, kısıt olası."
+ },
+ {
+  "id": 157,
+  "platform": "custom",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Site veritabanı hatası döndürüyor (max_questions aşıldı); özel logolu USB, B2B."
+ },
+ {
+  "id": 158,
+  "platform": "bigcommerce",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://www.berlinpackaging.com/packaging-services-inquiry",
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "BigCommerce; fiyat yok, teklif/hesap gerekli. Ambalaj B2B."
+ },
+ {
+  "id": 159,
+  "platform": "magento",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Automotive"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Magento 2 (olası), fiyatlar açık; reseller policy var, toptan sayfası yok. Goo Gone marka kısıtı olası."
+ },
+ {
+  "id": 160,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": "https://www.essendant.com/wholesale-distribution/",
+  "amazon_categories": [
+   "Office Products",
+   "Health & Household"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "WordPress; B2B toptan dağıtıcı. Sayfada 2026-09 alacaklılar lehine devir (ABC) uyarısı var."
+ },
+ {
+  "id": 161,
+  "platform": "magento",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://www.scriphessco.com/customer/account/create/",
+  "amazon_categories": [
+   "Health & Household"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Magento (olası); karışık: açık, login ve teklif fiyatları. Profesyonel hesap açılabilir."
+ },
+ {
+  "id": 162,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": "https://bluewaveproducts.com/pages/blue-wave-products-dealer-information-page",
+  "amazon_categories": [
+   "Patio Lawn & Garden",
+   "Toys & Games",
+   "Sports & Outdoors"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Shopify; bayi sayfası + portal var; fiyat görünmedi. Kendi markası, kısıt olası."
+ },
+ {
+  "id": 163,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Wahl marka vitrini; fiyat/toptan yok. Wahl Amazon'da markalı, kısıt olası."
+ },
+ {
+  "id": 164,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies",
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "WebFetch erişemedi (robots okunamadı). Wahl profesyonel hayvan bakımı."
+ },
+ {
+  "id": 165,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "WebFetch robots.txt ile engelli; sitede içerik okunamadı. Gıda hizmeti B2B dağıtıcı."
+ },
+ {
+  "id": 166,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": "https://perler.com/pages/new-reseller-customer-inquiry-form",
+  "amazon_categories": [
+   "Arts Crafts & Sewing",
+   "Toys & Games"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Shopify; reseller formu var. Perler Amazon'da marka sahibi, kısıt olası."
+ },
+ {
+  "id": 167,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Sports & Outdoors"
+  ],
+  "products_json": true,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Shopify; toptan portalı yok, Stores & Dealers var. Wilson markası, Amazon kısıtı yüksek."
+ },
+ {
+  "id": 168,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Clothing Shoes & Jewelry"
+  ],
+  "products_json": true,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Shopify; toptan yok. Claire's perakendecisi, kendi markası."
+ },
+ {
+  "id": 169,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Kurumsal sitesi; çikolata/kakao hammaddesi B2B, fiyat yok."
+ },
+ {
+  "id": 170,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Health & Household",
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "WordPress/Elementor; fiyat yok, perakendeciye yönlendirir. Marka (Blistex) Amazon gating/MAP riski."
+ },
+ {
+  "id": 171,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products",
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "CommerceV3 benzeri; mağaza fikstürleri, B2B ağırlıklı, fiyat girişle. Amazon için zayıf."
+ },
+ {
+  "id": 172,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "WebFetch erişemedi (robots okunamadı); doğrulanamadı. Ev tekstili."
+ },
+ {
+  "id": 173,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "WebFetch erişemedi; elektrik donanımı B2B dağıtıcı olabilir, doğrulanamadı."
+ },
+ {
+  "id": 174,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Automotive"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Sadece filtre vitrin sayfası; FRAM markası Amazon gating riski; toptan linki yok."
+ },
+ {
+  "id": 175,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "nopCommerce; elektrik/strut donanımı B2B; bayi programı yok, sadece rep locator."
+ },
+ {
+  "id": 176,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://www.perron-rigot.us/pages/professional-waxing-distributors",
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "cirepil.com perron-rigot.us'e yönlenir; Shopify; dağıtıcı yönlendirmesi; marka gating riski."
+ },
+ {
+  "id": 177,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.crateandbarrel.com/trade-program/",
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Perakende zinciri, fiyatlar açık; Trade Program var ama kendi markası, toptan alım yok."
+ },
+ {
+  "id": 178,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "WebFetch erişemedi; foodservice dağıtıcı, doğrulanamadı."
+ },
+ {
+  "id": 179,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "ASP.NET perakendeci; B2B fiyat doğrulaması; toptan programı yok, Net30 var. Yeniden satış marjı zor."
+ },
+ {
+  "id": 180,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Health & Household",
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "ASP.NET; fiyatlar açık; temizlik/janitorial ağırlıklı, bayi sayfası yok."
+ },
+ {
+  "id": 181,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Clothing Shoes & Jewelry"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Askeri künye/şapka kişiselleştirme; fiyat yok, toptan yok."
+ },
+ {
+  "id": 182,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "WebFetch erişemedi (client_error); alevsiz mum, doğrulanamadı."
+ },
+ {
+  "id": 183,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Sports & Outdoors",
+   "Toys & Games"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Shopify; fiyatlar açık; kendi okçuluk simülatörü, tek marka, toptan yok."
+ },
+ {
+  "id": 184,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://lafeber.com/petshop/registration/",
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "WordPress; Pet Shop ortaklık/kayıt var; marka kendi ürünü, Amazon gating riski."
+ },
+ {
+  "id": 185,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Health & Household",
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Webflow; B2B gıda/takviye ham maddesi, fiyat yok."
+ },
+ {
+  "id": 186,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "WebFetch erişemedi; vitrin/reklam ekranları, doğrulanamadı."
+ },
+ {
+  "id": 187,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "OpenCart; müzik albümleri/plak, fiyat açık, toptan yok. Amazon Müzik kategorisi kısıtlı."
+ },
+ {
+  "id": 188,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "high",
+  "brand_gating_risk": false,
+  "note": "Toptan evcil hayvan dağıtıcısı IL/WI; fiyat kayıt+iletişim ile. Yerel dağıtım kısıtı olabilir."
+ },
+ {
+  "id": 189,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "shop alt alanı erişilemedi; ana site el yapımı banyo ürünü, fiyat yok, toptan yok."
+ },
+ {
+  "id": 190,
+  "platform": "bigcommerce",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://www.coffeemasters.com/coffee/bulk-flavored-coffee/",
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "BigCommerce; 'Explore Wholesale' bulk kahve; fiyat kayıt sonrası olası."
+ },
+ {
+  "id": 191,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "WordPress broşür sitesi; gıda/endüstriyel hammadde dağıtıcısı, B2B."
+ },
+ {
+  "id": 192,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Toys & Games",
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "WooCommerce; perakende hediye dükkanı (Galena); fiyat açık, toptan yok."
+ },
+ {
+  "id": 193,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://www.giftandgardenworks.com/pages/wholesale",
+  "amazon_categories": [
+   "Clothing Shoes & Jewelry",
+   "Patio Lawn & Garden"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "vinrella.com giftandgardenworks'e yönlenir; toptan orderease'de; marka gating olası."
+ },
+ {
+  "id": 194,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Keçi sütü tozu/ham madde dağıtıcısı; fiyat teklifle, B2B."
+ },
+ {
+  "id": 195,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Shopify; fiyat açık; Real Techniques markası, Amazon gating/MAP riski; toptan sayfası yok."
+ },
+ {
+  "id": 196,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "WebFetch erişemedi (client_error); doğrulanamadı."
+ },
+ {
+  "id": 197,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Shopify; Where to Buy sayfası var, toptan yok; EcoTools markası gating riski."
+ },
+ {
+  "id": 198,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Shopify; fiyatlar açık; abonelik kutusu/kendi markası; toptan yok."
+ },
+ {
+  "id": 199,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://cleantools.net/collections/wholesale",
+  "amazon_categories": [
+   "Automotive"
+  ],
+  "products_json": null,
+  "sellable_fit": "high",
+  "brand_gating_risk": true,
+  "note": "Shopify; wholesale koleksiyonu ve reseller başvurusu var; marka (Absorber) gating olabilir."
+ },
+ {
+  "id": 200,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Sports & Outdoors"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "WooCommerce; fiyatlar açık; Ozark Rods markası; toptan yok, Where to buy var."
+ },
+ {
+  "id": 201,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Toys & Games"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Shopify; UGears; şartlarda bayi/yeniden satıcı sipariş sınırlaması; Amazon marka kısıtı."
+ },
+ {
+  "id": 202,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://etymotic.com/pages/become-a-dealer",
+  "amazon_categories": [
+   "Electronics",
+   "Health & Household"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Shopify; Become a Dealer sayfası var; marka Amazon'da kısıtlı/MAP riski."
+ },
+ {
+  "id": 203,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://shop.champrosports.com/dealer",
+  "amazon_categories": [
+   "Sports & Outdoors",
+   "Clothing Shoes & Jewelry"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Özel platform; Find a Dealer var; fiyat belirsiz; Champro markası gating riski."
+ },
+ {
+  "id": 204,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://ezkutproducts.com/for-dealers/",
+  "amazon_categories": [
+   "Patio Lawn & Garden",
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "high",
+  "brand_gating_risk": true,
+  "note": "WooCommerce; For Dealers sayfası var; marka gating olabilir."
+ },
+ {
+  "id": 205,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "WordPress broşür sitesi; yağ/shortening B2B toplu, fiyat yok."
+ },
+ {
+  "id": 206,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Shopify ama 'yakında açılıyor' şifre sayfası; ürün/fiyat görünmüyor."
+ },
+ {
+  "id": 207,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "WordPress; gıda hammaddesi B2B, katalog girişle."
+ },
+ {
+  "id": 208,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://harnel.faire.com",
+  "amazon_categories": [
+   "Toys & Games",
+   "Arts Crafts & Sewing"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "PinnacleCart; fiyatlar açık; balon/kart; Faire mağazası var, kayıt-giriş mevcut."
+ },
+ {
+  "id": 209,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Filo yazılımı/donanım ve yayın; toptan yok; marka gating riski."
+ },
+ {
+  "id": 210,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Arts Crafts & Sewing",
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "thepipberrybarn.com Etsy mağazasına yönlenir; perakende, toptan yok."
+ },
+ {
+  "id": 211,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Shopify; kurumsal yatak/şilte, teklif usulü; B2B."
+ },
+ {
+  "id": 212,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Etiket/ambalaj üreticisi; B2B sanayi, fiyat yok."
+ },
+ {
+  "id": 213,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Alan adı GoDaddy 'satılık' sayfasına yönleniyor; site fiilen çalışmıyor."
+ },
+ {
+  "id": 214,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Vending/ofis kahve alım kooperatifi; üyelik gerekir, perakende değil."
+ },
+ {
+  "id": 215,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "ABD yapımı genel mağaza; platform ve fiyat doğrulanamadı; toptan yok."
+ },
+ {
+  "id": 216,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Baby"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Shopify; Wholesale linki var (URL alınamadı); Innobaby markası gating olası."
+ },
+ {
+  "id": 217,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Arts Crafts & Sewing",
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "WordPress; teklif usulü; PTFE/film/bant sanayi ürünü."
+ },
+ {
+  "id": 218,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Toys & Games"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "VTech vitrini; toptan linki yok; VTech Amazon gating/marka kısıtı yüksek."
+ },
+ {
+  "id": 219,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Toys & Games"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "WebFetch erişemedi; Warmies ana siteyi yanlış alan adıyla da denedim, doğrulanamadı."
+ },
+ {
+  "id": 220,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "WebFetch erişemedi (robots); yapı malzemeleri B2B dağıtıcısı."
+ },
+ {
+  "id": 221,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.faire.com/direct/biedermannandsons",
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "high",
+  "brand_gating_risk": false,
+  "note": "Shopify; fiyat açık; toptan Faire Direct üzerinden; mum/şamdan."
+ },
+ {
+  "id": 222,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Automotive",
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "CommerceV3 benzeri; oto kaporta ekipmanı, B2B; bayi programı yok."
+ },
+ {
+  "id": 223,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "WebFetch erişemedi (client_error); termal rulo kâğıt, doğrulanamadı."
+ },
+ {
+  "id": 224,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Hesap/sepet var, fiyat görünmedi; GBC markası gating riski; toptan yok."
+ },
+ {
+  "id": 225,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": "https://frommbeauty.com/distributors/",
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "WordPress vitrin; distribütör sayfası var; marka gating riski."
+ },
+ {
+  "id": 226,
+  "platform": null,
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Siteye erisilemedi (fetch engellendi); dogrulanamadi. Kendi markasi sabun, marka kisiti olasi."
+ },
+ {
+  "id": 227,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products",
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Promosyon/ozel baski urunleri; fiyat yok, teklif bazli. Toptan sayfasi yok."
+ },
+ {
+  "id": 228,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://orgmyrange.com/pine_ridge",
+  "amazon_categories": [
+   "Sports & Outdoors",
+   "Automotive",
+   "Toys & Games"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "RC model aksesuari; WHOLESALE bayi portali var. Kendi marka, MAP/marka kisiti olasi."
+ },
+ {
+  "id": 229,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://www.logangraphic.com/dealers/index.php",
+  "amazon_categories": [
+   "Arts Crafts & Sewing",
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Mat kesici/cerceve aletleri; bayi sayfasi var, dogrudan satis yok. Marka kisiti olasi."
+ },
+ {
+  "id": 230,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": false,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Kopek/kedi mamasi, fiyatlar acik; toptan sayfasi yok (private label var). Marka kisiti olasi."
+ },
+ {
+  "id": 231,
+  "platform": null,
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Automotive",
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Arac ses sistemi; ana sayfada kategori/fiyat yok, bayi linki yok. Marka kisiti olasi."
+ },
+ {
+  "id": 232,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "B2B gida hammadde satis firmasi; e-ticaret yok, ara/telefonla. Amazon icin uygun degil."
+ },
+ {
+  "id": 233,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Baby"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Bebek kapisi/guvenlik; Where-to-buy var, toptan yok. Kendi marka, Amazon marka kisiti olasi."
+ },
+ {
+  "id": 234,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://www.shure.com/en-US/partners",
+  "amazon_categories": [
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Mikrofon/ses markasi; bayi bulucu var. Amazon'da marka onayi/MAP siki, yeniden satis zor."
+ },
+ {
+  "id": 235,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "B2B gida aroma/sut ingredient; e-ticaret yok, 'Let's talk' formu. Amazon icin uygun degil."
+ },
+ {
+  "id": 236,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "OEM baglanti elemani/vida; teklif bazli B2B. Amazon icin uygun degil."
+ },
+ {
+  "id": 237,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://tanita.com/pages/store-locator",
+  "amazon_categories": [
+   "Health & Household",
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Banyo/mutfak tartisi; bayi bulucu var, toptan formu yok. Marka kisiti ve MAP olasi."
+ },
+ {
+  "id": 238,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.kidorable.com/pages/wholesale",
+  "amazon_categories": [
+   "Clothing Shoes & Jewelry",
+   "Baby"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Cocuk yagmurluk/bot/canta; fiyatlar acik, wholesale sayfasi var. Marka kisiti olasi."
+ },
+ {
+  "id": 239,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Clothing Shoes & Jewelry",
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Is eldiveni; retailer bulucu var, toptan yok. Kendi marka (Wells Lamont), Amazon'da marka kisiti olasi."
+ },
+ {
+  "id": 240,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Glutensiz pizza/karisim; WordPress tanitim sitesi, magaza yok. Toptan icin iletisim formu."
+ },
+ {
+  "id": 241,
+  "platform": null,
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Alan adi satilik (GoDaddy forsale), site calismiyor."
+ },
+ {
+  "id": 242,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://www.monspeakix.com/products/drop-shipping-program-1-year-membership-plan",
+  "amazon_categories": [
+   "Sports & Outdoors"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Kamp cadiri/ekipman; dropship uyelik programi var. Kendi marka, Amazon'da marka kisiti olasi."
+ },
+ {
+  "id": 243,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Organik/ozel gida hammadde ve gurme; platform/fiyat belirlenemedi, toptan linki yok."
+ },
+ {
+  "id": 244,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://pronaturainc.com/orderforms/wholesale.php",
+  "amazon_categories": [
+   "Health & Household",
+   "Beauty & Personal Care",
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Avrupa dogal saglik/guzellik (kombucha, yag); wholesale siparis formu var, fiyat dogrulanamadi."
+ },
+ {
+  "id": 245,
+  "platform": "custom",
+  "reachable": false,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Restoran adi; site alakasiz blog (WordPress), urun satisi yok. Uygun degil."
+ },
+ {
+  "id": 246,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Elektronik komponent distributoru (B2B); teklif bazli. Amazon icin uygun degil (wpgacorp.com'a yonleniyor)."
+ },
+ {
+  "id": 247,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Ambalaj/kagit B2B (midlandco.com'a yonleniyor); fiyatlar login ile. Amazon icin uygun degil."
+ },
+ {
+  "id": 248,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": "https://www.kleintools.com/content/distributor-locator",
+  "amazon_categories": [
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "El aletleri; fiyat yok, distributor bulucu var. Marka kisiti/MAP olasi."
+ },
+ {
+  "id": 249,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://babypaper.com/wholesale",
+  "amazon_categories": [
+   "Baby",
+   "Toys & Games"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Bebek duyusal kagit oyuncak; wholesale sayfasi var, magaza shopbabypaper.com. Marka kisiti olasi."
+ },
+ {
+  "id": 250,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Health & Household",
+   "Office Products",
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Ticari JanSan/ambalaj distributoru (bradyplus.com'a yonleniyor); hesapla fiyat. Uygun degil."
+ },
+ {
+  "id": 251,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Wix site; akrilik bardak, Amazon'da zaten kendi satiyor. Toptan yok, marka kisiti olasi."
+ },
+ {
+  "id": 252,
+  "platform": null,
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Kopek cigneme/oyuncak ureticisi; platform/fiyat belirlenemedi. Kendi marka kisiti olasi."
+ },
+ {
+  "id": 253,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Arts Crafts & Sewing"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Elastik/bant ham maddesi B2B; teklif (RFQ) sistemi. Amazon icin uygun degil."
+ },
+ {
+  "id": 254,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://maximmart.com/microfiber-wholesale/",
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Automotive"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "CS-Cart; mikrofiber bez, fiyat acik, toptan sayfasi var. Kendi marka, Amazon'da marka kisiti olasi."
+ },
+ {
+  "id": 255,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Tirnak/sac bakim, OPI/Essie vb.; fiyat acik. Marka (OPI) Amazon gating/onay gerektirebilir."
+ },
+ {
+  "id": 256,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Mobilya tamir/yenileme hizmeti; urun satisi yok. Uygun degil."
+ },
+ {
+  "id": 257,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Health & Household"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Tibbi urun/ameliyat malzemesi B2B; giris gerekli olabilir. Amazon'da tibbi kisit/marka onayi."
+ },
+ {
+  "id": 258,
+  "platform": null,
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Siteye erisilemedi (fetch engellendi); ambalaj distributoru, B2B. Dogrulanamadi."
+ },
+ {
+  "id": 259,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Toys & Games",
+   "Clothing Shoes & Jewelry"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Koleksiyon urunleri, kendi markali; toptan yok (sadece affiliate). Amazon'da yeniden satis uygun degil."
+ },
+ {
+  "id": 260,
+  "platform": null,
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Health & Household",
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Siteye erisilemedi (fetch engellendi); endustriyel parmak bandi. Dogrulanamadi."
+ },
+ {
+  "id": 261,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": "https://www.aclstaticide.com/distributors",
+  "amazon_categories": [
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Statik kontrol/ESD B2B urunler; teklif sepeti. Amazon icin uygun degil."
+ },
+ {
+  "id": 262,
+  "platform": null,
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "Siteye erisilemedi (fetch engellendi); dogrulanamadi, analiz yapilmadi."
+ },
+ {
+  "id": 263,
+  "platform": "bigcommerce",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "BigCommerce; statik kontrol endustriyel urunler, fiyat acik. Toptan sayfasi yok, niche B2B."
+ },
+ {
+  "id": 264,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://petsstop2018.myshopify.com/pages/wholesale",
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Yuksek kaliteli mama kabi/kapi; fiyat acik, wholesale sayfasi var. Kendi marka, kisit olasi."
+ },
+ {
+  "id": 265,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Tirnak malzemeleri (CND vb.); fiyat acik, 'trade list' var ama URL yok. Marka kisiti olasi."
+ },
+ {
+  "id": 266,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Tools & Home Improvement",
+   "Health & Household",
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Endustriyel MRO distributoru; ana sayfada fiyat yok, JS gerekli. Amazon'da yeniden satis zor."
+ },
+ {
+  "id": 267,
+  "platform": null,
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Siteye erisilemedi (client_error); Honeywell Miller dusme korumasi, marka kisiti yuksek."
+ },
+ {
+  "id": 268,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Electronics",
+   "Automotive"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Sarj cihazi/hoparlor; promosyon sayfasi var, toptan linki yok. Kendi marka, kisit olasi."
+ },
+ {
+  "id": 269,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "lv3.com'a yonleniyor; berber/sac bakim, fiyat acik, toptan yok. Kendi marka, kisit olasi."
+ },
+ {
+  "id": 270,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Sports & Outdoors",
+   "Clothing Shoes & Jewelry"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Spor takim urunleri (NetSuite SCA); hesap talebi var, fiyat belirlenemedi. Lisans/marka kisiti."
+ },
+ {
+  "id": 271,
+  "platform": null,
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Automotive",
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Siteye erisilemedi (fetch engellendi); LED aydinlatma, dogrulanamadi."
+ },
+ {
+  "id": 272,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Health & Household"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Yatak koruyucu; fiyat acik, toptan yok. Kendi marka, Amazon'da marka kisiti/MAP olasi."
+ },
+ {
+  "id": 273,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Erisilemedi (client_error); Cross kalem distributoru olarak gorunuyor, marka kisiti olasi."
+ },
+ {
+  "id": 274,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.shiraleahwholesale.com",
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Clothing Shoes & Jewelry"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Ev/hediye, canta, giyim; fiyat acik, wholesale sitesi var. Marka kisiti olasi."
+ },
+ {
+  "id": 275,
+  "platform": "magento",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.octaviatea.com/pages/wholesale.html",
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Magento; cay, fiyat acik, wholesale basvuru sayfasi var. Kendi marka, Amazon'da zaten satilabilir."
+ },
+ {
+  "id": 276,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": "https://www.medela.com/en/breastfeeding-pumping/services/distributors",
+  "amazon_categories": [
+   "Baby",
+   "Health & Household"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Gogus pompasi (medela.com'a yonleniyor); distributor bulucu. Amazon'da marka/saglik kisiti yuksek."
+ },
+ {
+  "id": 277,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": "https://www.owc.com/partners/",
+  "amazon_categories": [
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "SSD/depolama (owc.com'a yonleniyor); Partner/Reseller portali var, fiyat yok. Marka kisiti olasi."
+ },
+ {
+  "id": 278,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food",
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "WordPress holding sitesi (gida, su filtresi, imalat); satis yok. Uygun degil."
+ },
+ {
+  "id": 279,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://alteyaorganics.com/pages/wholesale-form",
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Organik gul suyu/cilt bakimi; fiyat acik, wholesale formu var. Kendi marka, kisit olasi."
+ },
+ {
+  "id": 280,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Tools & Home Improvement",
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": true,
+  "sellable_fit": "high",
+  "brand_gating_risk": false,
+  "note": "Closeout paletleri/koli urunler; fiyat acik, karisik markalar. Toptan sayfasi yok, iletisim onerilir."
+ },
+ {
+  "id": 281,
+  "platform": "unknown",
+  "reachable": null,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Erisilemedi (client_error); Nuwave pisirme cihazlari, kendi marka/MAP kisiti olasi."
+ },
+ {
+  "id": 282,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Arts Crafts & Sewing"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Pysanky/ornament satici; fiyatlar acik, footer'da B2B/Wholesale linki var (URL alinamadi). Niş el sanati, Amazon talebi sinirli."
+ },
+ {
+  "id": 283,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://www.amafruits.com/pages/wholesale",
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Acai/tropikal meyve puresi; toptan sayfasi var. Ana sayfada fiyat gorunmedi. Dondurulmus gida FBA'da kisitli."
+ },
+ {
+  "id": 284,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "Siteye erisilemedi (robots/baglanti hatasi)."
+ },
+ {
+  "id": 285,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.daleaudrey.com/pages/retailers",
+  "amazon_categories": [
+   "Beauty & Personal Care",
+   "Health & Household"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Dogal agiz bakim markasi; retailers/distributors sayfalari var. Marka kendi urununu satiyor, Amazon'da kendisi satiyor olabilir."
+ },
+ {
+  "id": 286,
+  "platform": "magento",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Clothing Shoes & Jewelry",
+   "Office Products",
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Promosyon/ozel baski urun (min 12 adet); toptan programi yok, Net30 e-postayla. Yeniden satis icin uygun degil."
+ },
+ {
+  "id": 287,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Health & Household",
+   "Tools & Home Improvement"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Temizlik/janitorial ekipman (BV Commerce .aspx); fiyatlar acik, bayi programi yok. GSA satisi var; agir/B2B urunler."
+ },
+ {
+  "id": 288,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Baby"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Kolcraft: kendi markasi (WordPress + shop.kolcraft.com). Toptan linki yok; Amazon'da marka kisiti/MAP olasi."
+ },
+ {
+  "id": 289,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Baby"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Contours Baby (Kolcraft markasi), fiyatlar acik; bayi sayfasi yok. Marka kisiti olasi."
+ },
+ {
+  "id": 290,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "udans.com baska alana yonleniyor (carrollandsons.net) ve orasi bahis sitesi; tedarikci olarak gecersiz/ele gecirilmis."
+ },
+ {
+  "id": 291,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Sports & Outdoors"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Contigo termos/mug markasi; ana sayfa sinirli icerik, fiyat/toptan yok. Marka kisiti yuksek (Amazon'da marka satiyor)."
+ },
+ {
+  "id": 292,
+  "platform": "bigcommerce",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Arts Crafts & Sewing",
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Cicek/hediye ambalaji; BigCommerce; fiyatlar acik, toplu fiyat var ama ozel toptan URL'i yok. Hacimli ambalaj, dusuk marj."
+ },
+ {
+  "id": 293,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Office Products",
+   "Clothing Shoes & Jewelry"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Promosyon urunleri (Longbehn); fiyat ana sayfada yok, 'satis ile iletisim'. Toptan programi yok."
+ },
+ {
+  "id": 294,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Sports & Outdoors",
+   "Electronics",
+   "Patio Lawn & Garden"
+  ],
+  "products_json": true,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "LuminAID solar fener markasi; fiyatlar acik. Toptan yok (kurumsal hediye/partner sayfalari). Marka kisiti olasi."
+ },
+ {
+  "id": 295,
+  "platform": "bigcommerce",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Arts Crafts & Sewing"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Wilton pasta/kek urunleri markasi; BigCommerce; toptan linki yok. Amazon'da marka gating/MAP olasi."
+ },
+ {
+  "id": 296,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Patio Lawn & Garden",
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Fiberglas/recine saksi; toptan fiyat icin kayit gerekli ('Register for wholesale rates'); URL alinamadi. Hacimli/agir."
+ },
+ {
+  "id": 297,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Site 'CLOSED for business' yaziyor; urun/fiyat yok. Gecersiz."
+ },
+ {
+  "id": 298,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.johnboos.com/find-a-seller",
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Boos kesme tahtasi/mutfak mobilyasi (Shopify Hydrogen); Dealer Rep login var. Marka kisiti yuksek, agir urunler."
+ },
+ {
+  "id": 299,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://reddremedies.com/pages/contact-us",
+  "amazon_categories": [
+   "Health & Household"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Dogal takviye markasi; 'Become a Retailer' iletisim formuna gidiyor. Takviye kategorisi onay/gating gerektirir."
+ },
+ {
+  "id": 300,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "hellowater lif takviyeli su markasi; fiyat/toptan bilgisi gorunmedi. Marka kendi satiyor olabilir."
+ },
+ {
+  "id": 301,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "Siteye erisilemedi (robots/baglanti hatasi)."
+ },
+ {
+  "id": 302,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Automotive",
+   "Sports & Outdoors",
+   "Patio Lawn & Garden",
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Camping World (Salesforce Commerce Cloud); perakendeci, toptan programi yok; marka kisiti/MAP."
+ },
+ {
+  "id": 303,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Health & Household",
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "NOW Foods takviye markasi; ana sayfada fiyat/toptan linki gorunmedi. Amazon'da marka kendi satiyor; gating yuksek."
+ },
+ {
+  "id": 304,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "AK Wholesale vape/elektronik sigara urunleri; fiyat/toptan linki gorunmedi. Amazon'da yasakli/kisitli kategori."
+ },
+ {
+  "id": 305,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.kuvingsusa.com/pages/wholesale-contact",
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "shopkuvings.com -> kuvingsusa.com yonleniyor; Wholesale Contact var. Marka kisiti/MAP olasi (Kuvings juicer)."
+ },
+ {
+  "id": 306,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": "https://kuvings.com/collections/for-business",
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Kuvings global sitesi; kart fiyatlari $0.00 yer tutucu. Business koleksiyonu var, net wholesale formu yok. Marka kisiti/MAP."
+ },
+ {
+  "id": 307,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Pampered Chef MLM/direkt satis markasi; ana sayfada fiyat/toptan yok. Amazon'da marka kisiti yuksek."
+ },
+ {
+  "id": 308,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://atrendusa.com/pages/aboutus",
+  "amazon_categories": [
+   "Automotive",
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Atrend subwoofer kutulari; 'Become a Dealer' About sayfasina gidiyor. Agir/hacimli, marka urunu."
+ },
+ {
+  "id": 309,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "pl360pet.com -> mypetlife.co yonleniyor (pet pad/flea-tick). Where-to-buy var, toptan yok. Flea&tick EPA/gating."
+ },
+ {
+  "id": 310,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://zymox.com/Dealer-Registration/",
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Zymox (Pet King Brands) Shopware 6; fiyatlar acik; Dealer Registration var. Marka kisiti/MAP yuksek, Amazon'da marka satiyor."
+ },
+ {
+  "id": 311,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Health & Household",
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "GUM agiz bakim markasi (Sunstar); sitede direkt satis; toptan linki gorunmedi (fetch hatasi). Marka gating yuksek."
+ },
+ {
+  "id": 312,
+  "platform": "magento",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://funcentral.com/customer/account/create/",
+  "amazon_categories": [
+   "Toys & Games",
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "high",
+  "brand_gating_risk": false,
+  "note": "FunCentral toptan oyuncak/glow/parti; fiyatlar giris ile gorunuyor; Wholesale Account basvurusu var. Amazon icin uygun."
+ },
+ {
+  "id": 313,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": "https://naturalchoicewater.com/pages/apply-for-a-wholesale-account",
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Tools & Home Improvement"
+  ],
+  "products_json": true,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Su sogutucu/filtre; Shopify; toptan hesap basvurusu var, fiyatlar yok (teklif). Niş/hacimli."
+ },
+ {
+  "id": 314,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Tools & Home Improvement",
+   "Patio Lawn & Garden"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Ace Hardware perakendecisi; toptan yok (urunler Ace uyelik/magaza). Marka kisiti/MAP."
+ },
+ {
+  "id": 315,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Statik site; rawhide uretimi askiya alinmis; fiyat yok, iletisimle satis. Gecersiz."
+ },
+ {
+  "id": 316,
+  "platform": "magento",
+  "reachable": true,
+  "prices_public": "login",
+  "wholesale_url": "https://www.massagewarehouse.com/services/corporate",
+  "amazon_categories": [
+   "Health & Household",
+   "Beauty & Personal Care"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Masaj/spa malzemeleri (Magento Hyva); bazi fiyatlar acik, profesyonel fiyat girisle. Kurumsal hesap sayfasi var."
+ },
+ {
+  "id": 317,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://youcopia.com/pages/wholesale-inquiry",
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "YouCopia organizer markasi; fiyatlar acik; B2B/wholesale sayfalari var. Marka kisiti/MAP olasi."
+ },
+ {
+  "id": 318,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.faire.com/direct/lifefactory",
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Baby"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Lifefactory cam sise/biberon; toptan Faire uzerinden. Marka kisiti/MAP yuksek."
+ },
+ {
+  "id": 319,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Coveris ambalaj ureticisi; B2B kurumsal site, e-ticaret yok. Yeniden satis icin uygun degil."
+ },
+ {
+  "id": 320,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.graceandstella.com/pages/wholesale",
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": false,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Grace & Stella cilt bakimi markasi; /products.json bos; wholesale sayfasi var. Marka kisiti olasi, Amazon'da kendi satiyor."
+ },
+ {
+  "id": 321,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Toys & Games",
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Ashton-Drake koleksiyon bebekleri (Bradford Exchange grubu); toptan yok, fiyat gorunmedi. Marka kisitli."
+ },
+ {
+  "id": 322,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": "https://chartwellstudio.com/pages/for-retailers",
+  "amazon_categories": [
+   "Home & Kitchen",
+   "Tools & Home Improvement"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Cikarmali duvar dekoru markasi; For Retailers sayfasi var. Marka kendi urununu satiyor; gating olasi."
+ },
+ {
+  "id": 323,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.rumispice.com/pages/food-service",
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Rumi Spice safran/baharat; food service/retail toptan sayfalari var. Gida kategorisi; marka kendi ASIN'lerine sahip."
+ },
+ {
+  "id": 324,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": "https://www.tiege.com/pages/wholesale-inquiries",
+  "amazon_categories": [
+   "Beauty & Personal Care"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Tiege Hanley erkek cilt bakimi; wholesale inquiry var. Marka kisiti olasi."
+ },
+ {
+  "id": 325,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Rush Direct pet cigneme/ortak urun uretici (Ultra Chewy vb.); fiyat/toptan linki yok."
+ },
+ {
+  "id": 326,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Vistex kurumsal yazilim sitesi; urun satmiyor."
+ },
+ {
+  "id": 327,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Wenda Ingredients gida hammaddesi (B2B, WordPress); fiyat yok, iletisim ile. Hammadde = uygun degil."
+ },
+ {
+  "id": 328,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Clothing Shoes & Jewelry"
+  ],
+  "products_json": null,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Gelin taki toptan sitesi; ana sayfa fetch'inde sadece gumus bilgisi geldi; fiyat/toptan dogrulanamadi."
+ },
+ {
+  "id": 329,
+  "platform": "woocommerce",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Electronics"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "9.Solutions kamera montaj/klemp (WordPress); e-ticaret/fiyat yok, Global Distribution sayfasi var. Niş B2B."
+ },
+ {
+  "id": 330,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": false,
+  "note": "Marquis Beverage kahve kavurma; fiyatlar acik, toptan linki yok (iletisim sayfasi). Gida/kahve, marka ASIN'leri."
+ },
+ {
+  "id": 331,
+  "platform": "custom",
+  "reachable": true,
+  "prices_public": "no",
+  "wholesale_url": "https://www.dartcontainer.com/products/foodservice-catalog",
+  "amazon_categories": [
+   "Home & Kitchen"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Solo/Dart tek kullanimlik bardak-tabak; satis dagitimci uzerinden (store finder). Foodservice katalogu var; hacimli."
+ },
+ {
+  "id": 332,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "Siteye erisilemedi (robots/baglanti hatasi)."
+ },
+ {
+  "id": 333,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "Siteye erisilemedi (robots/baglanti hatasi); tirmanma salonu, tedarikci degil."
+ },
+ {
+  "id": 334,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Grocery & Gourmet Food"
+  ],
+  "products_json": true,
+  "sellable_fit": "medium",
+  "brand_gating_risk": true,
+  "note": "Enjoy Life alerjen-free cikolata; Shopify; ana sayfada fiyat yok, toptan yok (store locator). Marka/gida gating."
+ },
+ {
+  "id": 335,
+  "platform": "shopify",
+  "reachable": true,
+  "prices_public": "yes",
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Pet Supplies"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": true,
+  "note": "Dr. Becker's pet atistirmalik; fiyatlar acik, toptan linki yok. Marka gating olasi."
+ },
+ {
+  "id": 336,
+  "platform": "unknown",
+  "reachable": true,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [
+   "Toys & Games"
+  ],
+  "products_json": null,
+  "sellable_fit": "low",
+  "brand_gating_risk": false,
+  "note": "Ana sayfa icerigi bos geldi (sadece viewport meta); dogrulanamadi."
+ },
+ {
+  "id": 337,
+  "platform": "unknown",
+  "reachable": false,
+  "prices_public": null,
+  "wholesale_url": null,
+  "amazon_categories": [],
+  "products_json": null,
+  "sellable_fit": null,
+  "brand_gating_risk": null,
+  "note": "Argo Tea: robots.txt fetch engeli; icerik alinamadi. Kafe zinciri, toptan uygun degil."
+ }
+]

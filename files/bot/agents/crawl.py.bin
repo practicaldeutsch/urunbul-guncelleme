@@ -1,0 +1,324 @@
+"""CrawlAgent: tüm tedarikçi sitelerini (gömülü liste + kullanıcının eklediği) gezip ürün kataloğunu doldurur."""
+import re
+import hashlib
+import itertools
+import json
+import os
+import queue
+import random
+import threading
+import time
+
+from .. import catalog
+from ..log import log
+from ..models import SourceItem
+from .source import JsonLdSource, ShopifySource, SitemapSource, WooSource
+
+DATA = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data")
+MAX_PER_SITE = 2500
+SITE_BUDGET = 180                                 # bir siteye ayrılan en uzun süre (sn): yanıt vermeyen tek site taramayı tutamaz
+RUN_BUDGET = 15 * 60                              # bir taramanın en uzun süresi (sn): kalan siteler sıradaki taramada, en eskiden başlanır
+GRACE = 15                                        # süre dolunca / durdurulunca, yarım kalan isteklerin kapanması için en çok bu kadar beklenir
+ERR_STATUSES = ("error", "robots_unreadable")     # ilerleme satırındaki "hata" sayısı: ağ / okuma hataları (robots yasağı ve "veri yok" hata sayılmaz)
+MERGE_MSG = "Site haritası"                       # bu yolla okunan sitelerde ürünler her taramada birikir (silinmez)
+LINK_RE = r"/products?/|/p/|/item|/shop/"
+
+
+def _load(n):
+    try:
+        with open(os.path.join(DATA, n), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return []
+
+
+def all_sites(cfg):
+    """Gömülü tedarikçi listesi her zaman taranır; kullanıcının eklediği açık siteler de eklenir."""
+    rev = {r["id"]: r for r in _load("suppliers_review.json") if isinstance(r, dict) and "id" in r}
+    out = []
+    for b in _load("suppliers_il.json"):
+        if not isinstance(b, dict) or "id" not in b or not b.get("url"):
+            continue
+        r = rev.get(b["id"], {})
+        out.append({"key": f"s{b['id']}", "name": b["name"], "url": b["url"], "wholesale_url": r.get("wholesale_url") or "",
+                    "unreachable": r.get("reachable") is False, "cats": ",".join(r.get("amazon_categories") or b.get("pre_categories") or []),
+                    "cookie": "", "builtin": True, "market": "US", "currency": "USD", "note": str(r.get("note") or "")[:200], "kind": ""})
+    for b in _load("suppliers_de.json"):                 # Almanya: toptancılar, markalar, büyük satış siteleri (fiyatlar EUR)
+        if not isinstance(b, dict) or "id" not in b or not b.get("url"):
+            continue
+        out.append({"key": f"d{b['id']}", "name": b["name"], "url": b["url"], "wholesale_url": "", "unreachable": False,
+                    "cats": b.get("cats") or "", "cookie": "", "builtin": True, "market": "DE", "currency": "EUR",
+                    "note": b.get("note") or "", "kind": b.get("kind") or ""})
+    for s in cfg["sources"]["sites"]:
+        if s.get("supplier_id") or not s.get("enabled", True) or not s.get("start_urls"):
+            continue
+        de = s.get("market") == "DE"
+        out.append({"key": f"{'x' if de else 'u'}{s['id']}", "name": s["name"], "url": s["start_urls"][0], "wholesale_url": "", "unreachable": False,
+                    "cats": ",".join(s.get("amazon_categories") or []), "cookie": s.get("cookie", ""), "builtin": False,
+                    "market": "DE" if de else "US", "currency": "EUR" if de else "USD", "note": ""})
+    return out
+
+
+def _demo_items(site, n_site):
+    pool = [("Stainless Steel Water Bottle 24oz", "HydroPeak", 6.4), ("Silicone Baking Mat Set of 2", "KitchenPro", 4.1),
+            ("Organic Green Tea Bags 100 Count", "PureLeaf", 5.25), ("Bamboo Cutting Board Large", "EcoChef", 7.8),
+            ("LED Desk Lamp Dimmable", "Lumio", 11.5), ("Yoga Mat Non-Slip 6mm", "FlexFit", 8.9),
+            ("Pet Grooming Glove Pair", "PawCare", 3.2), ("Microfiber Cleaning Cloths 12 Pack", "SparkleCo", 5.9),
+            ("Glass Food Storage Set 10 Piece", "FreshLock", 12.4), ("Kids Art Supply Kit 120 Pieces", "ArtBuddy", 9.6),
+            ("Portable Phone Charger 10000mAh", "VoltGo", 10.2), ("Foam Roller Muscle Massage", "FlexFit", 7.1)]
+    rnd = random.Random(hashlib.md5(site["key"].encode()).hexdigest())
+    for i in rnd.sample(range(len(pool)), 6):
+        t, b, c = pool[i]
+        cost = round(c * rnd.uniform(0.85, 1.35), 2)
+        yield SourceItem(source=site["name"], sku=f"D{i}", title=t, brand=b, upc=f"85001234{5000 + i:04d}", cost=cost,
+                         url=f"{site['url'].rstrip('/')}/products/{t.lower().replace(' ', '-')}", price_kind="wholesale" if rnd.random() < .5 else "retail",
+                         kind="wholesale")
+
+
+_TAIL_RX = re.compile(r"\s*[-–|]\s*(?:günstig\s*\|\s*)?(?:Gro(?:ß|ss)handel|Restposten|Sonderposten)(?:\s*\|\s*(?:Gro(?:ß|ss)handel|Restposten|Sonderposten))*\s*\|?\s*$", re.I)
+_URL_EAN = re.compile(r"[-_/](\d{12,14})/?(?:[?#].*)?$")
+
+
+def polish(site, items):
+    """Taramadan çıkan ürünleri katalog için toparlar:
+    - başlık sonundaki mağaza ekleri atılır ("… - Großhandel | Restposten", "… | <site adı>");
+    - barkodu boş ürünlerde, ürün adresinin sonunda geçerli bir EAN varsa (ör. …-4008233182902/) o alınır.
+      Yanlış eşleşmeyi önlemek için bu yalnızca sitenin adreslerindeki sayıların büyük çoğunluğu geçerli EAN ise yapılır."""
+    from ..sourcing import norm_ean
+    key = re.sub(r"[^a-z0-9]", "", str(site.get("name") or "").split(" ")[0].lower())
+    hits = [(it, m.group(1)) for it in items if not it.upc and it.url for m in [_URL_EAN.search(it.url)] if m]
+    good = [(it, e) for it, e in hits if norm_ean(e)]
+    use_url = len(hits) >= 5 and len(good) >= 0.8 * len(hits)
+    for it in items:
+        t = it.title or ""
+        for _ in range(3):
+            t2 = _TAIL_RX.sub("", t)
+            m = re.search(r"\s*\|\s*([^|]{2,60})$", t2)
+            if m and key and len(key) >= 4 and key in re.sub(r"[^a-z0-9]", "", m.group(1).lower()):
+                t2 = t2[:m.start()]
+            if t2 == t:
+                break
+            t = t2
+        it.title = t.strip() or it.title
+    if use_url:
+        for it, e in good:
+            it.upc = norm_ean(e)
+    return items
+
+
+def crawl_one(*a, **k):
+    st = _crawl_one(*a, **k)
+    try:
+        if isinstance(st, tuple) and len(st) == 3 and st[1]:
+            polish(a[0] if a else k.get("site") or {}, st[1])
+    except Exception:
+        pass
+    return st
+
+
+def _crawl_one(site, demo=False, deadline=None, stop=None, budget=SITE_BUDGET):
+    """-> (status, items, msg). status: ok | robots_blocked | robots_unreadable | no_data | unreachable | error | cancelled
+    deadline: bu sitenin en geç biteceği an; stop(): tarama durduruldu mu. Süre dolarsa 'error' (eski ürünler korunur),
+    tarama durdurulduysa 'cancelled' döner (site durumu değişmez: sıradaki taramada ilk sıralarda yeniden denenir)."""
+    if demo:
+        return "ok", list(_demo_items(site, 0)), "demo"
+    if site["unreachable"]:
+        return "unreachable", [], "Ajan incelemesinde site açılmadı (satılık domain ya da kapalı)."
+    base = site["url"] if site["url"].startswith("http") else "https://" + site["url"]
+    cfg = {"id": site["key"], "name": site["name"], "start_urls": [base], "max_pages": 10, "delay_seconds": 1, "cookie": site["cookie"],
+           "currency": site.get("currency", "USD")}
+    used = []
+
+    def mk(cls, c):
+        src = cls(c)
+        src.deadline, src.stop = deadline, stop
+        used.append(src)
+        return src
+
+    def cut():
+        """Süre doldu / durduruldu mu? -> None ya da dönülecek sonuç."""
+        if stop is not None and stop():
+            return "cancelled", [], "Tarama durduruldu; bu site sıradaki taramada yeniden denenecek."
+        if any(x.timed_out for x in used) or (deadline is not None and time.time() >= deadline):
+            return "error", [], f"Site {int(budget)} saniyede bitmedi (çok yavaş ya da yanıt vermiyor); eski ürünler korundu, sıradaki taramada yeniden denenecek."
+        return None
+    try:
+        sh = mk(ShopifySource, cfg)
+        allowed = sh._allowed(base.rstrip("/") + "/products.json")
+        rp = sh.rp.get("{0.scheme}://{0.netloc}".format(__import__("urllib.parse").parse.urlparse(base)))
+        if rp is None:
+            return cut() or ("robots_unreadable", [], "robots.txt okunamadı; güvenli tarafta kalınıp taranmadı.")
+        if allowed:
+            items = list(itertools.islice(sh.fetch(), MAX_PER_SITE))
+            if cut():
+                return cut()
+            if sh.partial and items:
+                return "error", [], "Tarama yarıda kesildi (ağ hatası); eski ürünler korundu, yeniden dene."
+            if items:
+                return "ok", items, "Shopify ürün akışı"
+        woo = mk(WooSource, dict(cfg, max_pages=20))
+        if woo._allowed(woo.url(1)):
+            items = list(itertools.islice(woo.fetch(), MAX_PER_SITE))
+            if cut():
+                return cut()
+            if woo.partial and items:
+                return "error", [], "Tarama yarıda kesildi (ağ hatası); eski ürünler korundu, yeniden dene."
+            if items:
+                return "ok", items, "WooCommerce ürün akışı"
+        wh = site["wholesale_url"]
+        starts = [u if u.startswith("http") else "https://" + u.lstrip("/") for u in ([wh] if wh else [])] + [base]
+        jl = None
+        for start in starts:                                     # toptan sayfası engelliyse ana sayfayı dene
+            cand = mk(JsonLdSource, {"id": site["key"], "name": site["name"], "start_urls": [start], "product_link_regex": LINK_RE,
+                                     "max_pages": 12, "delay_seconds": 2, "cookie": site["cookie"]})
+            if cand._allowed(start):
+                jl = cand
+                break
+        if jl is None:
+            return cut() or ("robots_blocked", [], "Site botlara izin vermiyor; sayfayı kaydedip CSV/HTML olarak yükle.")
+        items = list(itertools.islice(jl.fetch(), MAX_PER_SITE))
+        if cut():
+            return cut()
+        if jl.partial and items:
+            return "error", [], "Tarama yarıda kesildi (ağ hatası); eski ürünler korundu, yeniden dene."
+        if items:
+            return "ok", items, "Sayfa verisi (schema.org)"
+        sm = mk(SitemapSource, {"id": site["key"], "name": site["name"], "start_urls": [base], "delay_seconds": 1, "cookie": site["cookie"],
+                                "currency": site.get("currency", "USD")})
+        items = list(sm.fetch(catalog.site_urls(site["key"]), int(site.get("sitemap_cap", 60))))
+        if items:                                                # sayfa sayfa birikir: süre dolsa da okunanlar kalır
+            return "ok", items, f"{MERGE_MSG}: bu taramada {len(items)} sayfa okundu, sitede {getattr(sm, 'total_urls', 0)} ürün sayfası var"
+        return cut() or ("no_data", [], "Okunabilir ürün verisi bulunamadı (giriş gerekebilir).")
+    except Exception as e:
+        return cut() or ("error", [], f"{type(e).__name__}: {e}"[:150])
+
+
+class CrawlAgent:
+    """Siteleri sınırlı sürede tarar. Bir tarama en çok `budget` saniye sürer; bir site en çok `site_budget` saniye.
+    Siteler en uzun süredir yenilenmeyenden başlanarak sıraya dizilir: süre dolarsa kalanlar sıradaki taramada ilk sıraya geçer,
+    böylece tarama hiç bitmese bile her site sırayla yenilenir. stop() True dönerse (güncelleme / yeniden başlatma) tarama hemen bırakılır."""
+
+    def __init__(self, cfg, demo=None, on_progress=None, workers=10, budget=None, site_budget=None, stop=None):
+        self.cfg = cfg
+        self.demo = cfg.get("demo") if demo is None else demo
+        self.on_progress = on_progress
+        self.workers = workers
+        c = cfg.get("crawl") if isinstance(cfg.get("crawl"), dict) else {}
+
+        def num(v, d, lo, hi):
+            try:
+                return max(lo, min(hi, float(v)))
+            except (TypeError, ValueError):
+                return d
+        rm = c.get("run_minutes")                            # isteğe bağlı ince ayar (config.json): "crawl": {"run_minutes": 15, "site_seconds": 180}
+        rm = rm * 60 if isinstance(rm, (int, float)) and not isinstance(rm, bool) else RUN_BUDGET
+        self.budget = num(budget if budget is not None else rm, RUN_BUDGET, 5, 3600)
+        self.site_budget = num(site_budget if site_budget is not None else c.get("site_seconds", SITE_BUDGET), SITE_BUDGET, 5, 900)
+        self.stop = stop
+        self.info = {"total": 0, "done": 0, "errors": 0, "left": 0, "cut": "", "started": 0.0, "secs": 0}
+        catalog.configure(cfg)
+
+    def run(self, only=None):
+        """only: tek sitenin anahtarı, ya da 'market:DE' / 'market:US' ile yalnızca o pazarın siteleri."""
+        mk = only[7:] if isinstance(only, str) and only.startswith("market:") else None
+        sites = [s for s in all_sites(self.cfg) if (s["market"] == mk if mk else (not only or s["key"] == only))]
+        if self.demo and not only:
+            sites = [s for s in sites if not s["unreachable"]][:14]          # demo: kısa sahte katalog
+        prev = catalog.sites()
+        sites.sort(key=lambda s: (prev.get(s["key"]) or {}).get("updated_at") or 0)   # en eski (hiç taranmamış) önce; sıralama kararlı
+        t0 = time.time()
+        t_end = t0 + self.budget
+        info = self.info
+        info.update(total=len(sites), done=0, errors=0, left=len(sites), cut="", started=t0, secs=0)
+        if self.on_progress:
+            self.on_progress(0, len(sites), "")
+
+        tally = {"n": 0, "net": 0, "stop": False}
+        flag = {"halt": False, "abandon": False}
+        tlock = threading.Lock()
+        halted = lambda: flag["halt"] or tally["stop"] or bool(self.stop and self.stop())
+
+        def work(s):
+            st, items, msg = crawl_one(s, self.demo, deadline=time.time() + self.site_budget, stop=halted, budget=self.site_budget)
+            if st == "cancelled" or flag["abandon"]:
+                return "cancelled"                               # durduruldu: sitenin kaydına dokunma (sıradaki taramada en başta)
+            n = len(items)
+            if not s["unreachable"]:
+                with tlock:
+                    tally["n"] += 1
+                    tally["net"] += st in ("robots_unreadable", "error")
+                    if tally["n"] >= 25 and tally["net"] == tally["n"]:
+                        tally["stop"] = True                     # ilk 25 sitenin hiçbiri açılmadı: internet yok, taramayı bırak
+            if st == "ok":
+                n = catalog.replace_site_products(s["key"], s["name"], items, s["cats"], merge=msg.startswith(MERGE_MSG))
+                try:                                             # fiyat geçmişi: yalnızca değişen fiyat/stok kaydedilir
+                    from .. import history
+                    history.record(s["key"], items, full=not msg.startswith(MERGE_MSG))
+                except Exception as e:
+                    log(f"[geçmiş] {s['name']}: {e}")
+            old = prev.get(s["key"]) or {}
+            if st != "ok" and old.get("status") == "ok" and (old.get("n_products") or 0) > 0:
+                # bu sefer okunamadı ama katalogda ürünleri duruyor: durumu bozma, sadece not düş
+                base_msg = str(old.get("msg") or "").split(" · Son deneme")[0]
+                catalog.set_status(s["key"], s["name"], s["url"], "ok", old["n_products"], f"{base_msg} · Son deneme başarısız, eski ürünler duruyor")
+                return st
+            catalog.set_status(s["key"], s["name"], s["url"], st, n, msg)
+            return st
+
+        todo, res = queue.SimpleQueue(), queue.SimpleQueue()
+        for s in sites:
+            todo.put(s)
+
+        def worker():
+            while not halted():
+                try:
+                    s = todo.get_nowait()
+                except queue.Empty:
+                    return
+                try:
+                    st = work(s)
+                except Exception as e:                           # tek site tüm taramayı çökertmesin
+                    st = "error"
+                    try:
+                        if not flag["abandon"]:
+                            catalog.set_status(s["key"], s["name"], s["url"], st, 0, f"{type(e).__name__}: {e}")
+                    except Exception:
+                        pass
+                res.put(st)
+
+        threads = [threading.Thread(target=worker, daemon=True, name=f"crawl-{i}") for i in range(max(1, min(self.workers, len(sites))))]
+        for t in threads:
+            t.start()
+        stats, done, halt_at = {}, 0, 0.0
+        while done < len(sites):
+            try:
+                st = res.get(timeout=0.5)
+            except queue.Empty:
+                st = None
+            if st is not None:
+                if st != "cancelled":
+                    stats[st] = stats.get(st, 0) + 1
+                    done += 1
+                    info.update(done=done, left=len(sites) - done, errors=sum(stats.get(k, 0) for k in ERR_STATUSES), secs=int(time.time() - t0))
+                    if self.on_progress:
+                        self.on_progress(done, len(sites), "")
+                continue
+            now = time.time()
+            if not halt_at and (now >= t_end or halted()):
+                flag["halt"], halt_at = True, now
+                info["cut"] = "offline" if tally["stop"] else "stopped" if (self.stop and self.stop()) else "budget"
+            if not any(t.is_alive() for t in threads) and res.empty():
+                break
+            if halt_at and now - halt_at > GRACE:                # yarım kalan istek kapanmıyor: bekleme, iş parçacığı arka planda sönsün
+                flag["abandon"] = True
+                break
+        info.update(done=done, left=len(sites) - done, errors=sum(stats.get(k, 0) for k in ERR_STATUSES), secs=int(time.time() - t0))
+        if tally["stop"]:
+            info["cut"] = "offline"
+            log("[tarama] İnternet bağlantısı yok gibi görünüyor: tarama durduruldu, katalog ve site durumları korundu.")
+        elif info["cut"] == "budget":
+            log(f"[tarama] süre sınırı ({round(self.budget / 60, 1):g} dk) doldu: {done} / {len(sites)} site tarandı, kalan {len(sites) - done} site sıradaki taramada (en eskiden başlanır).")
+        elif info["cut"] == "stopped":
+            log(f"[tarama] durduruldu (güncelleme / yeniden başlatma): {done} / {len(sites)} site tarandı, kalanlar sıradaki taramada.")
+        log(f"[tarama] {done} / {len(sites)} site, {info['secs']} sn: {stats}, katalogta {catalog.count()} ürün")
+        return stats

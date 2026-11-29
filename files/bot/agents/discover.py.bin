@@ -1,0 +1,296 @@
+"""DiscoveryAgent: seçilen kategorilerde, fiyat aralığındaki Amazon.com ürünlerini bulur.
+
+Veri kaynağı: Amazon'un resmi SP-API'si (sayfa kazıma yok).
+  1) Katalog araması (anahtar kelime + kategori düğümü)  -> aday ASIN'ler
+  2) Toplu fiyat (20 ASIN/istek)                          -> Buy Box fiyatı, teklif sayısı, satış sırası
+  3) Fiyat aralığı süzgeci + ön skor
+  4) En iyi N aday için ayrıntı: teklif listesi (Amazon satıcı mı?), FBA ücreti, satış izni
+
+Maliyet bilinmediği için kâr yerine 'hedef alış maliyeti' verir: bu fiyatın altında alırsan
+hedef ROI ve asgari kârı tutturursun.
+"""
+import hashlib
+import statistics
+
+from .. import marketplaces
+from ..config import CATEGORY_NODES, SEEDS
+from ..log import log
+from .amazon import SPAPI, AMAZON_SELLER_ID
+from .keepa import KeepaClient, MockKeepa
+from .profit import est_monthly_sales
+
+HARD = ("AMAZON_ON_LISTING", "RESTRICTED/GATED", "NO_MARGIN", "BLOCKED_BRAND", "BLOCKED_KEYWORD")
+
+
+def _keywords(cfg, cat):
+    extra = [k.strip() for k in cfg["discover"].get("extra_keywords", "").split(",") if k.strip()]
+    return extra or SEEDS.get(cat, [cat.lower()])
+
+
+def _blocked(cfg, title, brand):
+    t = f"{title} {brand}".lower()
+    r = cfg["risk"]
+    if any(b and (b.lower() == (brand or "").lower() or b.lower() in t) for b in r.get("blocked_brands", [])):
+        return "BLOCKED_BRAND"
+    if any(w and w.lower() in t for w in r.get("blocked_keywords", [])):
+        return "BLOCKED_KEYWORD"
+    return None
+
+
+MELTABLE = ("chocolate", "candle", "lip balm", "wax", "gummy", "gummies", "butter", "crayon", "lotion bar")
+
+
+def rank_for_sales(c):
+    """Satış tahmini için 90 gün ortalama BSR (varsa) anlık BSR'den daha kararlıdır."""
+    return c.get("rank_avg90") or c.get("bsr")
+
+
+def judge(cfg, c):
+    """c: aday sözlüğü. Skor, hedef alış maliyeti, bayraklar ve karar ekler."""
+    p, r, d = cfg["profit"], cfg["risk"], cfg["discover"]
+    flags = []                                   # her çağrıda baştan hesaplanır (idempotent)
+    price = c["price"]
+    if c.get("fees_real"):
+        fees = c["fees"]
+    else:
+        fees = round(price * 0.15 + 3.5, 2)
+        flags.append("FEE_ESTIMATED")
+    c["fees"] = fees
+    mk, fxr = marketplaces.get(cfg), marketplaces.fx(cfg)
+    mc = cfg.get("market", {})
+    extra = p["inbound_shipping_per_unit"] + p["prep_cost_per_unit"] + (mc.get("intl_shipping_per_unit", 0.0) if mk["code"] != "US" else 0.0)
+    net_before_cost = price / (1 + mk["vat"]) - fees - extra * fxr           # KDV hariç net, yerel para
+    duty = 1 + (mc.get("duty_pct", 0.0) if mk["code"] != "US" else 0.0)
+    target = min(net_before_cost / (1 + d.get("target_roi", 0.3)), net_before_cost - p["min_profit"] * fxr)
+    target = target / fxr / duty                                              # hedef alış maliyeti tedarikçi para biriminde (USD)
+    c["target_cost"] = round(max(target, 0), 2)
+    if target <= 0:
+        flags.append("NO_MARGIN")
+    if c.get("amazon_on_listing") and r.get("avoid_if_amazon_on_listing", True):
+        flags.append("AMAZON_ON_LISTING")
+    if c.get("restricted") and r.get("avoid_restricted", True):
+        flags.append("RESTRICTED/GATED")
+    rank, offers = c.get("bsr"), c.get("offers") or 0
+    if not rank:
+        flags.append("NO_BSR")
+    elif rank > r["max_sales_rank"]:
+        flags.append(f"HIGH_BSR({rank})")
+    if offers > r["max_offers"]:
+        flags.append(f"MANY_OFFERS({offers})")
+    if not c.get("verified"):
+        flags.append("NOT_VERIFIED")
+    text = f"{c.get('title', '')}".lower()
+    if any(w in text for w in MELTABLE):
+        flags.append("MELTABLE(yazın erime riski, anahtar kelimeye göre tahmin)")
+    if (c.get("weight_kg") or 0) > 9:
+        flags.append(f"OVERSIZE({c['weight_kg']}kg, FBA büyük boy olabilir)")
+    if not c.get("price_avg90"):
+        flags.append("NO_PRICE_HISTORY")
+    # --- geçmiş/yorum verisine dayalı kontroller (Keepa varsa) ---
+    f = cfg["discover"]
+    avg, now = c.get("price_avg90"), c.get("price_now") or price
+    if avg and now > avg * (1 + f.get("max_price_spike_pct", 25) / 100):
+        flags.append(f"PRICE_SPIKE(şimdi ${now:.0f}, 90g ort. ${avg:.0f})")       # şişmiş fiyat tuzağı
+    elif avg and now < avg * 0.80:
+        flags.append(f"PRICE_DROPPING(şimdi ${now:.0f}, 90g ort. ${avg:.0f})")
+    if f.get("max_reviews") and (c.get("reviews") or 0) > f["max_reviews"]:
+        flags.append(f"MANY_REVIEWS({c['reviews']})")
+    if f.get("min_rating") and c.get("rating") and c["rating"] < f["min_rating"]:
+        flags.append(f"LOW_RATING({c['rating']})")
+    if f.get("max_weight_kg") and (c.get("weight_kg") or 0) > f["max_weight_kg"]:
+        flags.append(f"HEAVY({c['weight_kg']}kg)")
+
+    sales = c.get("monthly_sold") or est_monthly_sales(rank_for_sales(c))
+    c["est_sales_mo"] = sales
+    if f.get("min_est_sales") and sales < f["min_est_sales"]:
+        flags.append(f"LOW_SALES({sales}/ay)")
+    demand = min(sales / 300, 1) * 40
+    comp = (1 - min(offers / 30, 1)) * 30
+    room = min(max(target, 0) / max(price, 1) / 0.5, 1) * 30          # fiyatın ne kadarı alış bütçesi
+    soft = [x for x in flags if x.split("(")[0] in ("HIGH_BSR", "MANY_OFFERS", "NO_BSR", "PRICE_SPIKE", "MANY_REVIEWS",
+                                                      "LOW_RATING", "HEAVY", "LOW_SALES", "MELTABLE", "OVERSIZE")]
+    c["score"] = round(max(0, demand + comp + room - 8 * len(soft)), 1)
+    c["flags"] = flags
+    if any(f.split("(")[0] in HARD for f in flags):
+        c["verdict"] = "Ele"
+    elif (soft or "NOT_VERIFIED" in flags or "FEE_ESTIMATED" in flags or "NO_PRICE_HISTORY" in flags
+          or c["score"] < 55):
+        c["verdict"] = "İncele"
+    else:
+        c["verdict"] = "Aday"
+    return c
+
+
+def _row(c, demo=False):
+    return {
+        "demo": bool(demo),
+        "verdict": c["verdict"], "score": c["score"], "asin": c["asin"], "title": c["title"][:90],
+        "brand": c.get("brand", ""), "category": c["category"], "price": c["price"], "bsr": c.get("bsr") or "",
+        "offers": c.get("offers") or 0, "est_sales_mo": c["est_sales_mo"],
+        "reviews": c.get("reviews") if c.get("reviews") is not None else "", "rating": c.get("rating") or "",
+        "price_avg90": c.get("price_avg90") or "", "weight_kg": c.get("weight_kg") or "", "fees": c["fees"],
+        "target_cost": c["target_cost"], "flags": "; ".join(c["flags"]),
+        "amazon_url": f"https://www.amazon.com/dp/{c['asin']}",
+    }
+
+
+class MockCatalog:
+    """Ağ gerektirmeyen demo: kategori+kelimeye göre deterministik sahte Amazon ürünleri."""
+    ADJ = ["Premium", "Compact", "Heavy Duty", "Portable", "Eco", "Deluxe", "Value", "Pro", "Mini", "Family"]
+
+    def discover(self, cfg, pairs, n):
+        out = []
+        for cat, kw in pairs:
+            for i in range(n):
+                h = int(hashlib.md5(f"{cat}|{kw}|{i}".encode()).hexdigest(), 16)
+                price = round(5 + (h % 11500) / 100, 2)
+                out.append({
+                    "asin": "B0" + hashlib.md5(f"{cat}{kw}{i}".encode()).hexdigest()[:8].upper(),
+                    "title": f"{self.ADJ[h % 10]} {kw.title()} {['Set', 'Pack of 2', 'Kit', '3 Piece'][(h >> 4) % 4]}",
+                    "brand": ["Zentra", "Hollis", "NovaHome", "Brightly", "Oakline", "Nike"][(h >> 8) % 6],
+                    "category": cat, "price": price, "bsr": int(800 + ((h >> 12) % 300000)),
+                    "offers": int(1 + (h >> 20) % 35), "amazon_on_listing": (h >> 3) % 9 == 0,
+                    "restricted": (h >> 5) % 14 == 0, "fees": round(price * 0.15 + 3.2, 2), "fees_real": True, "verified": True})
+        return out
+
+
+class DiscoveryAgent:
+    def __init__(self, cfg, demo=None, on_total=None, on_row=None):
+        self.cfg = cfg
+        self.demo = cfg.get("demo") if demo is None else demo
+        self.on_total, self.on_row = on_total, on_row
+        self.api = None if self.demo else SPAPI(cfg)
+
+    # --- gerçek SP-API akışı ---
+    def _real(self, pairs):
+        d, cfg = self.cfg["discover"], self.cfg
+        found = {}
+        for cat, kw in pairs:
+            r = self.api.catalog_search(kw, CATEGORY_NODES.get(cat), min(int(d["per_keyword"]), 20)) or {}
+            for it in r.get("items", []):
+                s = (it.get("summaries") or [{}])[0]
+                title, brand = s.get("itemName", ""), s.get("brand", "")
+                if it["asin"] in found or _blocked(cfg, title, brand):
+                    continue
+                rk = ((it.get("salesRanks") or [{}])[0].get("displayGroupRanks") or [{}])[0].get("rank")
+                found[it["asin"]] = {"asin": it["asin"], "title": title, "brand": brand, "category": cat, "bsr": rk}
+            log(f"[keşif] {cat} / {kw}: toplam {len(found)} aday")
+        asins = list(found)
+        for i in range(0, len(asins), 20):
+            r = self.api.competitive_pricing(asins[i:i + 20]) or {}
+            for x in r.get("payload", []):
+                c = found.get(x.get("ASIN"))
+                if not c or x.get("status") != "Success":
+                    continue
+                cp = (x.get("Product") or {}).get("CompetitivePricing") or {}
+                for pr in cp.get("CompetitivePrices", []):
+                    if str(pr.get("CompetitivePriceId")) == "1" and pr.get("condition", "New") == "New":
+                        c["price"] = (pr.get("Price") or {}).get("LandedPrice", {}).get("Amount")
+                for n in cp.get("NumberOfOfferListings", []):
+                    if n.get("condition") == "New":
+                        c["offers"] = n.get("Count", 0)
+                ranks = (x.get("Product") or {}).get("SalesRankings") or []
+                if ranks and not c.get("bsr"):
+                    c["bsr"] = ranks[0].get("Rank")
+        lo, hi = d["price_min"], d["price_max"]
+        cands = [c for c in found.values() if c.get("price") and lo <= c["price"] <= hi]
+        log(f"[keşif] {len(found)} aday içinde {lo}-{hi}$ aralığında {len(cands)} ürün")
+        for c in cands:
+            judge(cfg, c)
+        # ayrıntı doğrulama: en iyi N
+        top = sorted(cands, key=lambda c: -c["score"])[: int(d["verify_top"])]
+        for c in top:
+            try:
+                o = (self.api.offers(c["asin"]) or {}).get("payload", {})
+                offers = o.get("Offers", [])
+                c["amazon_on_listing"] = any(x.get("SellerId") == AMAZON_SELLER_ID for x in offers)
+                f = (self.api.fees(c["asin"], c["price"]) or {}).get("payload", {}).get("FeesEstimateResult", {})
+                fee = f.get("FeesEstimate", {}).get("TotalFeesEstimate", {}).get("Amount")
+                if fee is not None:
+                    c["fees"], c["fees_real"] = fee, True
+                c["restricted"] = any(x.get("reasons") for x in (self.api.restrictions(c["asin"]) or {}).get("restrictions", []))
+                c["verified"] = True
+            except Exception as e:
+                log(f"[keşif] {c['asin']} doğrulanamadı: {e}")
+        return cands
+
+    def _enrich(self, cands):
+        """Keepa varsa (ya da demo) en iyi adaylara fiyat geçmişi, yorum, puan, ağırlık ekler."""
+        key = (self.cfg.get("keepa") or {}).get("api_key")
+        keepa = MockKeepa() if self.demo else KeepaClient(key) if key else None
+        if not keepa or not cands:
+            return False
+        top = sorted(cands, key=lambda c: -c["score"])[: max(int(self.cfg["discover"]["verify_top"]), 1)]
+        try:
+            data = keepa.products([c["asin"] for c in top], {c["asin"]: c["price"] for c in top})
+        except Exception as e:
+            log(f"[keşif] Keepa verisi alınamadı: {e}")
+            return False
+        for c in top:
+            c.update({k: v for k, v in data.get(c["asin"], {}).items() if v is not None})
+        log(f"[keşif] {len(data)} ürün için fiyat geçmişi/yorum verisi eklendi (Keepa)")
+        return True
+
+    def _alert_new(self, rows):
+        """Daha önce görülmemiş 'Aday' ürünler için bildirim (Telegram ya da günlük)."""
+        import json as _json, os, urllib.parse, urllib.request
+        path = "output/discovery_seen.json"
+        try:
+            seen = set(_json.load(open(path, encoding="utf-8")))
+        except (OSError, ValueError):
+            seen = set()
+        new = [r for r in rows if r["verdict"] == "Aday" and r["asin"] not in seen]
+        a = self.cfg.get("alerts", {})
+        for r in new[:10]:
+            msg = (f"Yeni aday • skor {r['score']}\n{r['title']}\nFiyat ${r['price']} • hedef alış ${r['target_cost']} • "
+                   f"BSR {r['bsr']} • teklif {r['offers']}\n{r['amazon_url']}")
+            if a.get("telegram_bot_token") and a.get("telegram_chat_id"):
+                try:
+                    data = urllib.parse.urlencode({"chat_id": a["telegram_chat_id"], "text": msg}).encode()
+                    urllib.request.urlopen(f"https://api.telegram.org/bot{a['telegram_bot_token']}/sendMessage", data, timeout=15)
+                except Exception as e:
+                    log(f"[keşif] Telegram hatası: {e}")
+            else:
+                log("[yeni aday] " + msg.replace("\n", " | "))
+        os.makedirs("output", exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            _json.dump(sorted(seen | {r["asin"] for r in rows if r["verdict"] == "Aday"}), f)
+        return len(new)
+
+    def run(self):
+        cfg, d = self.cfg, self.cfg["discover"]
+        cats = cfg["categories"]["selected"]
+        if not cats:
+            raise ValueError("En az bir kategori seç.")
+        if d["price_min"] > d["price_max"]:
+            raise ValueError("Fiyat aralığı ters: en düşük fiyat en yüksekten büyük.")
+        pairs = [(c, k) for c in cats for k in _keywords(cfg, c)]
+        log(f"[keşif] {len(cats)} kategori, {len(pairs)} arama, fiyat {d['price_min']}-{d['price_max']}$"
+            f"{' (demo verisi)' if self.demo else ''}")
+        if self.demo:
+            cands = []
+            for c in MockCatalog().discover(cfg, pairs, min(int(d["per_keyword"]), 12)):
+                if _blocked(cfg, c["title"], c["brand"]) or not d["price_min"] <= c["price"] <= d["price_max"]:
+                    continue
+                cands.append(judge(cfg, c))
+        else:
+            cands = self._real(pairs)
+        if self._enrich(cands):
+            for c in cands:                      # geçmiş verisi gelince yeniden değerlendir
+                judge(cfg, c)
+        elif not self.demo:
+            for c in cands:
+                judge(cfg, c)
+        if self.on_total:
+            self.on_total(len(cands))
+        rows = []
+        for c in sorted(cands, key=lambda c: -c["score"]):
+            rows.append(_row(c, self.demo))
+            if self.on_row:
+                self.on_row(rows[-1])
+        v = {k: sum(r["verdict"] == k for r in rows) for k in ("Aday", "İncele", "Ele")}
+        log(f"[keşif] sonuç: {v}")
+        n = self._alert_new(rows)
+        if n:
+            log(f"[keşif] {n} yeni aday bildirildi")
+        return rows

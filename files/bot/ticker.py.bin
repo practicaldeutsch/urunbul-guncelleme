@@ -1,0 +1,141 @@
+"""Üst köşedeki canlı kur şeridi: gram altın, dolar ve euro (Türk lirası karşılığı).
+
+Bir sayfa açıkken sunucu kaynağı birkaç saniyede bir yoklar; kimse bakmıyorken istek yapmaz.
+Ana kaynak Türkiye serbest piyasa akışıdır (Truncgil Finans, anahtarsız). Ulaşılamazsa yedek hesap devreye girer:
+ons altın (gold-api.com) ve Avrupa Merkez Bankası'nın günlük kurları; bu durumda şeritte "günlük kur" yazar."""
+import json
+import os
+import threading
+import time
+
+from . import net
+
+URL = os.environ.get("BOT_TICK_URL", "https://finans.truncgil.com/v4/today.json")
+ALT_GOLD = os.environ.get("BOT_TICK_GOLD", "https://api.gold-api.com/price/XAU")
+ALT_FX = os.environ.get("BOT_TICK_FX", "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml")
+EVERY = 8                                                    # saniye: sayfa açıkken kaynağın yoklanma aralığı
+_L = threading.Lock()
+_S = {"at": 0.0, "tried": 0.0, "data": None, "err": "", "busy": False, "fails": 0, "moved": 0.0, "sig": None}
+OZ = 31.1034768
+
+
+def _n(v):
+    try:
+        if isinstance(v, str):
+            v = v.replace("%", "").strip()
+            v = v.replace(".", "").replace(",", ".") if "," in v else v
+        f = float(v)
+        return f if f == f and abs(f) < 1e9 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _primary():
+    raw = net.http(URL, source="ticker", timeout=6, retries=0, max_bytes=2_000_000, headers={"Accept": "application/json"})
+    try:
+        if raw[:2] == b"\x1f\x8b":                           # sıkıştırılmış yanıt
+            import gzip
+            raw = gzip.decompress(raw)
+        d = json.loads(raw.decode("utf-8-sig").strip())
+    except (ValueError, UnicodeDecodeError, OSError):
+        head = raw[:1].decode("latin-1", "replace")
+        raise ValueError("Kur akışı veri yerine web sayfası döndürdü (kaynak botu engelliyor olabilir)." if head == "<" else f"Kur akışının yanıtı okunamadı (ilk bayt: {raw[:12]!r}).")
+    if not isinstance(d, dict):
+        raise ValueError("Kur akışının yanıtı okunamadı.")
+    out = []
+    for key, code, name in (("GRA", "gold", "Gram altın"), ("USD", "usd", "Dolar"), ("EUR", "eur", "Euro")):
+        x = d.get(key) if isinstance(d.get(key), dict) else {}
+        sell, buy = _n(x.get("Selling")), _n(x.get("Buying"))
+        v = sell or buy
+        if not v or v <= 0:
+            raise ValueError("Kur akışında beklenen değerler yok.")
+        out.append({"k": code, "name": name, "v": round(v, 4), "buy": buy, "chg": _n(x.get("Change"))})
+    return {"items": out, "src": "Truncgil Finans (serbest piyasa)", "src_time": str(d.get("Update_Date") or "")[:19], "live": True}
+
+
+def _fallback():
+    from . import sourcing
+    day, rates = sourcing.fx_parse(net.http(ALT_FX, source="ticker", timeout=6, retries=0, max_bytes=500_000))
+    tr = rates.get("TRY")
+    if not tr or not rates.get("USD"):
+        raise ValueError("Yedek kur kaynağında lira kuru yok.")
+    usd = tr / rates["USD"]
+    try:
+        g = json.loads(net.http(ALT_GOLD, source="ticker", timeout=6, retries=0, max_bytes=20_000).decode("utf-8"))
+        oz = _n(g.get("price")) if isinstance(g, dict) else None
+    except Exception:
+        oz = None
+    items = ([{"k": "gold", "name": "Gram altın", "v": round(oz / OZ * usd, 2), "buy": None, "chg": None}] if oz and oz > 0 else []) + [
+        {"k": "usd", "name": "Dolar", "v": round(usd, 4), "buy": None, "chg": None}, {"k": "eur", "name": "Euro", "v": round(tr, 4), "buy": None, "chg": None}]
+    return {"items": items, "src": "Avrupa Merkez Bankası günlük kuru" + (" + ons altın (gold-api.com)" if oz else ""), "src_time": day, "live": False}
+
+
+def pull():
+    """Kaynağı şimdi yoklar; bağlayıcı olarak da çağrılır."""
+    try:
+        try:
+            data = _primary()
+        except net.Offline:
+            raise
+        except Exception as first:
+            try:
+                data = _fallback()
+                data["note"] = net.errtext(first)
+            except net.Offline:
+                raise
+            except Exception:
+                raise first
+        prev = {x["k"]: x["v"] for x in ((_S["data"] or {}).get("items") or [])}
+        for x in data["items"]:                              # son yoklamaya göre yön (şeritteki küçük ok)
+            p = prev.get(x["k"])
+            x["dir"] = 0 if p is None or abs(x["v"] - p) < 1e-9 else (1 if x["v"] > p else -1)
+        sig = (data.get("src_time"), tuple(x["v"] for x in data["items"]))
+        with _L:
+            if sig != _S["sig"]:                             # kaynak yeni değer verdi
+                _S.update(sig=sig, moved=time.time())
+            _S.update(at=time.time(), data=data, err="", fails=0)
+        return " · ".join(f"{x['name']} {x['v']:.2f}" for x in data["items"])
+    except Exception as e:
+        with _L:
+            _S.update(err=net.errtext(e), fails=_S["fails"] + 1)
+        raise
+    finally:
+        with _L:
+            _S.update(busy=False, tried=time.time())
+
+
+def _bg():
+    try:
+        pull()
+    except Exception:
+        pass
+
+
+def get():
+    """Sayfa için: eldeki son değerler. Değer eskiyse arka planda yeniler (istek bekletilmez)."""
+    now = time.time()
+    with _L:
+        still = now - _S["moved"] if _S["moved"] else 0     # kaynak ne zamandır aynı değeri veriyor (piyasa kapalıyken boşuna yoklanmaz)
+        wait = EVERY if still < 300 else 30 if still < 1800 else 120
+        if _S["fails"]:                                      # kaynak hata veriyorsa aralık açılır
+            wait = min(EVERY * 2 ** min(_S["fails"], 4), 120)
+        go = not _S["busy"] and now - _S["tried"] >= wait
+        if go:
+            _S["busy"] = True
+        d = dict(_S["data"] or {})
+        out = {"items": d.get("items") or [], "src": d.get("src") or "", "src_time": d.get("src_time") or "", "live": bool(d.get("live")), "note": d.get("note") or "",
+               "at": _S["at"], "age": round(now - _S["at"], 1) if _S["at"] else None, "err": _S["err"], "every": wait, "quiet": still >= 300}
+    if go:
+        threading.Thread(target=_bg, daemon=True).start()
+    return out
+
+
+def probe():
+    d = _S["data"] or {}
+    out = {"msg": (" · ".join(f"{x['name']} {x['v']:.2f} ₺" for x in d.get("items") or []) + (f" · kaynak saati {d.get('src_time')}" if d.get("src_time") else "")) if d else "sayfa açıkken birkaç saniyede bir yenilenir"}
+    if _S["at"]:
+        out["last_ok"] = _S["at"]
+    out["state"] = "error" if _S["fails"] >= 3 and _S["err"] else "ok"
+    if _S["err"] and _S["fails"]:
+        out["err"] = _S["err"]
+    return out

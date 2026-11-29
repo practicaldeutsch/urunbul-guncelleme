@@ -1,0 +1,298 @@
+"""KeepaAgent (isteğe bağlı, ücretli üçüncü taraf API): SP-API'nin vermediği geçmiş ve ürün verisi.
+
+Verdiği: 90 gün ortalama Buy Box fiyatı, ortalama BSR, yorum sayısı, puan, paket ağırlığı/ölçüsü,
+Amazon'un 'geçen ay X adet satıldı' değeri (varsa).
+Alanlar Keepa dokümantasyonuna göre yazıldı; canlı anahtarla henüz doğrulanmadı.
+Maliyet: ürün başına yaklaşık 1 token. Bu yüzden sadece en iyi N adaya sorulur.
+"""
+import gzip
+import hashlib
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+
+# stats.current / stats.avg90 dizisi indeksleri (Keepa csv tipleri)
+SALES, COUNT_NEW, RATING, REVIEWS, BUYBOX = 3, 11, 16, 17, 18
+
+
+def _price(v):
+    return round(v / 100, 2) if isinstance(v, (int, float)) and v > 0 else None
+
+
+def _at(arr, i):
+    return arr[i] if isinstance(arr, list) and len(arr) > i else None
+
+
+def parse_product(p):
+    st = p.get("stats") or {}
+    cur, avg = st.get("current"), st.get("avg90")
+    rating = _at(cur, RATING)
+    reviews = _at(cur, REVIEWS)
+    rank_avg = _at(avg, SALES)
+    return {
+        "price_avg90": _price(_at(avg, BUYBOX)),
+        "price_now": _price(_at(cur, BUYBOX)),
+        "rank_avg90": rank_avg if isinstance(rank_avg, int) and rank_avg > 0 else None,
+        "rating": round(rating / 10, 1) if isinstance(rating, (int, float)) and rating > 0 else None,
+        "reviews": reviews if isinstance(reviews, int) and reviews >= 0 else None,
+        "weight_kg": round(p["packageWeight"] / 1000, 2) if (p.get("packageWeight") or 0) > 0 else None,
+        "monthly_sold": p.get("monthlySold") if isinstance(p.get("monthlySold"), int) else None,
+    }
+
+
+class KeepaClient:
+    def __init__(self, key, domain=1):             # domain 1 = amazon.com
+        self.key, self.domain = key, domain
+
+    def products(self, asins, prices=None):
+        out = {}
+        for i in range(0, len(asins), 100):
+            q = urllib.parse.urlencode({"key": self.key, "domain": self.domain, "stats": 90,
+                                        "asin": ",".join(asins[i:i + 100])})
+            req = urllib.request.Request("https://api.keepa.com/product?" + q, headers={"Accept-Encoding": "gzip"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                raw = r.read()
+                if r.headers.get("Content-Encoding") == "gzip":
+                    raw = gzip.decompress(raw)
+            d = json.loads(raw)
+            if d.get("error"):
+                raise RuntimeError(f"Keepa: {d['error'].get('message', d['error'])}")
+            for p in d.get("products", []):
+                out[p["asin"]] = parse_product(p)
+        return out
+
+
+KEEPA_DOMAIN = {"US": 1, "UK": 2, "DE": 3, "FR": 4, "CA": 6, "IT": 8, "ES": 9, "MX": 11}
+BASE = os.environ.get("BOT_KEEPA_BASE", "https://api.keepa.com")        # yalnızca testte değiştirilir
+
+
+def _get(path, params):
+    req = urllib.request.Request(BASE + path + "?" + urllib.parse.urlencode(params), headers={"Accept-Encoding": "gzip"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            raw = r.read()
+            if r.headers.get("Content-Encoding") == "gzip":
+                raw = gzip.decompress(raw)
+    except urllib.error.HTTPError as e:
+        msg = {429: "jeton bitti, biraz bekle", 402: "ödeme/abonelik gerekli", 400: "istek ya da anahtar geçersiz"}.get(e.code, f"HTTP {e.code}")
+        raise RuntimeError(f"Keepa: {msg}") from None
+    d = json.loads(raw)
+    if d.get("error"):
+        raise RuntimeError(f"Keepa: {d['error'].get('message', d['error'])}")
+    return d
+
+
+def _f(v, d=None):
+    try:
+        return float(v) if str(v).strip() != "" else d
+    except (TypeError, ValueError):
+        return d
+
+
+def build_selection(f, market="US", nodes=None):
+    """Arayüz süzgeçlerini Keepa Product Finder (/query) gövdesine çevirir. Fiyatlar kuruş (cent), puan x10, ağırlık gram.
+    Alan adları Keepa'nın kendi sınıf tanımından alındı; canlı anahtarla henüz doğrulanmadı."""
+    sel = {"productType": [0], "isHazMat": False, "sort": [["current_SALES", "asc"]]}
+
+    def rng(name, lo, hi, mul=1):
+        if lo is not None:
+            sel[f"{name}_gte"] = int(round(lo * mul))
+        if hi is not None:
+            sel[f"{name}_lte"] = int(round(hi * mul))
+    rng("current_BUY_BOX_SHIPPING", _f(f.get("price_min")), _f(f.get("price_max")), 100)
+    rng("current_SALES", _f(f.get("bsr_min")), _f(f.get("bsr_max")))
+    rng("current_COUNT_NEW", _f(f.get("sellers_min")), _f(f.get("sellers_max")))
+    rng("current_COUNT_REVIEWS", _f(f.get("reviews_min")), _f(f.get("reviews_max")))
+    if _f(f.get("monthly_sold_min")) is not None:
+        sel["monthlySold_gte"] = int(_f(f["monthly_sold_min"]))
+    if _f(f.get("rating_min")) is not None:
+        sel["current_RATING_gte"] = int(round(_f(f["rating_min"]) * 10))
+    if _f(f.get("weight_max_kg")) is not None:
+        sel["packageWeight_lte"] = int(_f(f["weight_max_kg"]) * 1000)
+    st = _f(f.get("stable_pct"))
+    if st is not None:
+        sel["deltaPercent90_BUY_BOX_SHIPPING_gte"] = -int(st)
+        sel["deltaPercent90_BUY_BOX_SHIPPING_lte"] = int(st)
+    if f.get("amazon_not_seller"):
+        sel["buyBoxIsAmazon"] = False
+    if f.get("fba_only"):
+        sel["buyBoxIsFBA"] = True
+    if f.get("include_variations"):
+        sel.pop("productType", None)
+    ids = [nodes[c] for c in (f.get("categories") or []) if nodes and c in nodes]
+    if ids and market == "US":
+        sel["rootCategory"] = ids
+    if str(f.get("keyword") or "").strip():
+        sel["title"] = str(f["keyword"]).strip()[:100]
+    return sel
+
+
+def parse_row(p):
+    st = p.get("stats") or {}
+    cur = st.get("current")
+    price = next((_price(_at(cur, i)) for i in (BUYBOX, 1, 0) if _price(_at(cur, i))), None)
+    rating, rank = _at(cur, RATING), _at(cur, SALES)
+    return {"asin": p.get("asin", ""), "title": p.get("title") or "", "brand": p.get("brand") or "", "price": price,
+            "bsr": rank if isinstance(rank, int) and rank > 0 else None,
+            "reviews": _at(cur, REVIEWS) if isinstance(_at(cur, REVIEWS), int) and _at(cur, REVIEWS) >= 0 else None,
+            "rating": round(rating / 10, 1) if isinstance(rating, (int, float)) and rating > 0 else None,
+            "sellers": _at(cur, COUNT_NEW) if isinstance(_at(cur, COUNT_NEW), int) and _at(cur, COUNT_NEW) >= 0 else None,
+            "monthly_sold": p.get("monthlySold") if isinstance(p.get("monthlySold"), int) else None,
+            "weight_kg": round(p["packageWeight"] / 1000, 2) if (p.get("packageWeight") or 0) > 0 else None}
+
+
+def finder(key, market, f, nodes=None, limit=20):
+    """Keepa Product Finder: süzgece uyan ASIN'leri bulur, sonra ürün ayrıntısını çeker. Jeton harcar."""
+    dom = KEEPA_DOMAIN.get(market, 1)
+    sel = build_selection(f, market, nodes)
+    sel["perPage"] = max(10, min(int(limit), 50))
+    sel["page"] = 0
+    d = _get("/query", {"key": key, "domain": dom, "selection": json.dumps(sel)})
+    asins = (d.get("asinList") or [])[:limit]
+    rows, left = [], d.get("tokensLeft")
+    if asins:
+        pd = _get("/product", {"key": key, "domain": dom, "stats": 90, "asin": ",".join(asins)})
+        rows = [parse_row(p) for p in pd.get("products", [])]
+        left = pd.get("tokensLeft", left)
+    return {"rows": rows, "total": len(d.get("asinList") or []), "tokens_left": left, "selection": sel}
+
+
+def lookup(key, market, upc, title, asin=""):
+    """Tek ürünün Amazon fiyatı: barkod varsa barkodla (1 jeton), yoksa adla arama (yaklaşık 10 jeton; ilk sonuç, benzer ürün olabilir)."""
+    dom = KEEPA_DOMAIN.get(market, 1)
+    if asin:
+        d = _get("/product", {"key": key, "domain": dom, "asin": asin, "stats": 90})
+        exact, by = True, "asin"
+    elif len(upc) in (12, 13) or (len(upc) == 14 and upc.startswith("0")):
+        code = upc if len(upc) < 14 else (upc[2:] if upc.startswith("00") else upc[1:])    # GTIN-14 -> UPC-A / EAN-13
+        d = _get("/product", {"key": key, "domain": dom, "code": code, "stats": 90})
+        exact, by = len(d.get("products") or []) == 1, "code"
+    else:
+        d = _get("/search", {"key": key, "domain": dom, "type": "product", "term": title[:80], "stats": 90})
+        exact, by = False, "title"
+    ps = d.get("products") or []
+    if not ps:
+        return {"found": False}
+    cands = [c for c in (parse_row(x) for x in ps[:10]) if c["title"] or c["price"]]     # aday ilanlar: en benzeri server seçer
+    if not cands:
+        return {"found": False, "tokens_left": d.get("tokensLeft")}
+    r = dict(cands[0])
+    r.update(found=True, exact=exact, tokens_left=d.get("tokensLeft"), candidates=cands, by=by)
+    return r
+
+
+
+def tokens(key):
+    """Kalan jeton ve dolum hızı (jeton harcamaz). -> {'left', 'refill_rate' (dakikada), 'refill_in_ms'}"""
+    d = _get("/token", {"key": key})
+    return {"left": d.get("tokensLeft"), "refill_rate": d.get("refillRate"), "refill_in_ms": d.get("refillIn")}
+
+
+def root_categories(key, market):
+    """Pazarın ana (kök) kategorileri. Keepa: /category?category=0, 1 jeton. -> [{'id', 'name', 'products'}] ada göre sıralı"""
+    d = _get("/category", {"key": key, "domain": KEEPA_DOMAIN.get(market, 1), "category": 0, "parents": 0})
+    out = []
+    for cid, c in (d.get("categories") or {}).items():
+        if isinstance(c, dict) and not c.get("parent") and c.get("name"):
+            out.append({"id": str(c.get("catId") or cid), "name": str(c["name"]), "products": c.get("productCount")})
+    return sorted(out, key=lambda x: x["name"].lower()), d.get("tokensLeft")
+
+
+def category_search(key, market, term):
+    """Alt kategori arama (ada göre). Keepa: /search?type=category, 1 jeton; her kelime en az 3 harf. -> [{'id', 'name', 'parent', 'products'}]"""
+    d = _get("/search", {"key": key, "domain": KEEPA_DOMAIN.get(market, 1), "type": "category", "term": term[:80]})
+    out = [{"id": str(c.get("catId") or cid), "name": str(c.get("name") or ""), "parent": c.get("parent") or 0, "products": c.get("productCount")}
+           for cid, c in (d.get("categories") or {}).items() if isinstance(c, dict) and c.get("name")]
+    return sorted(out, key=lambda x: (x["parent"] != 0, x["name"].lower()))[:50], d.get("tokensLeft")
+
+
+def bestsellers(key, market, category, top=100):
+    """Bir kategorinin Çok Satanlar listesi ve ürün ayrıntıları.
+    1) /bestsellers (50 jeton): sıralı ASIN listesi (yalnızca ASIN). Alt kategorilerde sıra, kategorinin kendi sırasına göre istenir.
+    2) /product (ürün başına 1 jeton, en çok 100 ASIN): ad, marka, fiyat, barkod, görsel, aylık satış.
+    -> {'items': [...], 'tokens_left', 'last_update' (unix), 'total' (listedeki ASIN sayısı)}; liste yoksa items boş."""
+    dom = KEEPA_DOMAIN.get(market, 1)
+    top = max(10, min(int(top), 100))
+    d = _get("/bestsellers", {"key": key, "domain": dom, "category": category, "range": 0})
+    bl = d.get("bestSellersList") or {}
+    asins = [a for a in (bl.get("asinList") or []) if isinstance(a, str) and a][:top]
+    left = d.get("tokensLeft")
+    if not asins:
+        return {"items": [], "tokens_left": left, "last_update": None, "total": 0}
+    p = _get("/product", {"key": key, "domain": dom, "asin": ",".join(asins), "stats": 30, "history": 0})
+    by = {x.get("asin"): x for x in (p.get("products") or []) if isinstance(x, dict)}
+    items = []
+    for n, a in enumerate(asins, 1):
+        x = by.get(a) or {}
+        r = parse_row(x) if x else {}
+        img = ""
+        ims = x.get("images")
+        if isinstance(ims, list) and ims and isinstance(ims[0], dict):
+            img = "https://m.media-amazon.com/images/I/" + str(ims[0].get("m") or ims[0].get("l") or "")
+        elif isinstance(x.get("imagesCSV"), str) and x["imagesCSV"]:
+            img = "https://m.media-amazon.com/images/I/" + x["imagesCSV"].split(",")[0]
+        codes = [c for c in ((x.get("eanList") or []) if market == "DE" else (x.get("upcList") or [])) + (x.get("upcList") or []) + (x.get("eanList") or []) if isinstance(c, str) and c.isdigit()]
+        items.append({"asin": a, "rank": n, "title": r.get("title") or "", "brand": r.get("brand") or "", "price": r.get("price"), "rating": r.get("rating"),
+                      "reviews": r.get("reviews"), "image": img if img.rsplit("/", 1)[-1] else "", "upc": codes[0] if codes else "", "monthly_sold": r.get("monthly_sold")})
+    lu = bl.get("lastUpdate")
+    return {"items": items, "tokens_left": p.get("tokensLeft", left), "last_update": _kt(lu) if isinstance(lu, int) else None, "total": len(bl.get("asinList") or [])}
+
+
+def _kt(minutes):
+    """Keepa zamanı (2011-01-01'den beri dakika) -> unix saniye."""
+    return (int(minutes) + 21564000) * 60
+
+
+def _hist(arr, step=2, scale=100.0):
+    """Keepa geçmiş dizisi [zaman, değer, (kargo), zaman, değer, …] -> [{at, v}]; değer -1 ise v=None (teklif yok / stokta değil).
+    Yalnızca değer değiştiğinde kayıt vardır; grafikte basamaklı çizilir."""
+    out = []
+    if not isinstance(arr, list):
+        return out
+    for i in range(0, len(arr) - step + 1, step):
+        t, v = arr[i], arr[i + 1]
+        if not isinstance(t, int) or not isinstance(v, (int, float)):
+            continue
+        if step == 3 and v >= 0 and isinstance(arr[i + 2], (int, float)) and arr[i + 2] > 0:
+            v = v + arr[i + 2]                           # Buy Box: fiyat + kargo
+        out.append({"at": _kt(t), "v": (round(v / scale, 2) if scale != 1 else int(v)) if v >= 0 else None})
+    return out
+
+
+def history(key, market, asin, days=365):
+    """Bir ASIN'in Amazon'daki geçmişi: Amazon'un kendi fiyatı, yeni (3. taraf) en düşük fiyat, Buy Box, satış sırası, yeni teklif sayısı.
+    1 jeton. Keepa'nın grafiğinde çizdiği serilerin aynısı."""
+    dom = KEEPA_DOMAIN.get(market, 1)
+    d = _get("/product", {"key": key, "domain": dom, "asin": asin, "stats": 90, "history": 1, "days": int(days)})
+    ps = d.get("products") or []
+    if not ps:
+        return {"found": False, "tokens_left": d.get("tokensLeft")}
+    p = ps[0]
+    csv = p.get("csv") or []
+    g = lambda i: csv[i] if i < len(csv) else None
+    row = parse_row(p)
+    st = p.get("stats") or {}
+    avg = lambda name, i: (lambda a: round(a[i] / 100, 2) if isinstance(a, list) and i < len(a) and isinstance(a[i], (int, float)) and a[i] > 0 else None)(st.get(name))
+    return {"found": True, "tokens_left": d.get("tokensLeft"), **row,
+            "series": {"amazon": _hist(g(0)), "new": _hist(g(1)), "buybox": _hist(g(BUYBOX), 3), "rank": _hist(g(SALES), 2, 1), "offers": _hist(g(COUNT_NEW), 2, 1)},
+            "stats": {"avg30": avg("avg30", BUYBOX) or avg("avg30", 1), "avg90": avg("avg90", BUYBOX) or avg("avg90", 1), "avg180": avg("avg180", BUYBOX) or avg("avg180", 1),
+                      "rank_drops30": st.get("salesRankDrops30"), "rank_drops90": st.get("salesRankDrops90"),
+                      "oos90": (lambda a: a[1] if isinstance(a, list) and len(a) > 1 and isinstance(a[1], (int, float)) and a[1] >= 0 else None)(st.get("outOfStockPercentage90"))}}
+
+
+class MockKeepa:
+    """Demo: ASIN'den deterministik sahte geçmiş verisi."""
+
+    def products(self, asins, prices=None):
+        out = {}
+        for a in asins:
+            h = int(hashlib.md5(a.encode()).hexdigest(), 16)
+            now = (prices or {}).get(a) or 30.0
+            drift = [0.7, 0.9, 1.0, 1.0, 1.05, 1.3][h % 6]           # güncel fiyat 90 gün ortalamasından sapar
+            out[a] = {"price_now": now, "price_avg90": round(now / drift, 2),
+                      "rank_avg90": int(1000 + (h >> 8) % 250000), "rating": round(3.4 + (h >> 4) % 17 / 10, 1),
+                      "reviews": int((h >> 12) % 3000), "weight_kg": round(0.1 + (h >> 16) % 40 / 10, 2),
+                      "monthly_sold": [None, 50, 100, 300, 1000][(h >> 20) % 5]}
+        return out

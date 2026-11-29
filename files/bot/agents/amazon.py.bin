@@ -1,0 +1,237 @@
+"""AmazonAgent: ürünü Amazon.com'da bulur (MatchAgent işi dahil) ve canlı fiyat/ücret/kısıt verisini çeker.
+
+Gerçek mod: Amazon SP-API (resmi). Sayfa kazıma YOK -> hesap güvenliği ve doğru veri.
+Demo mod : MockAmazon (ağ gerektirmez, deterministik sahte veri).
+"""
+import difflib
+import hashlib
+import json
+import re
+import time
+import urllib.parse
+import urllib.request
+
+from ..config import CATEGORIES
+from ..models import AmazonListing, SourceItem
+
+AMAZON_SELLER_ID = "ATVPDKIKX0DER"  # Amazon Retail (US)
+
+
+def _norm(s):
+    return re.sub(r"[^a-z0-9 ]", " ", (s or "").lower())
+
+
+def title_similarity(a, b):
+    ta, tb = set(_norm(a).split()), set(_norm(b).split())
+    jac = len(ta & tb) / max(1, len(ta | tb))
+    seq = difflib.SequenceMatcher(None, _norm(a), _norm(b)).ratio()
+    return 0.5 * jac + 0.5 * seq
+
+
+def parse_pack_qty(title):
+    m = re.search(r"(?:pack of|pk of|set of|case of|count of)\s*(\d+)|(\d+)\s*[- ]?(?:pack|pk|count|ct)\b", (title or "").lower())
+    return int(next(g for g in m.groups() if g)) if m else 1
+
+
+class SPAPI:
+    def __init__(self, cfg):
+        self.c = cfg["sp_api"]
+        self.mp = cfg.get("marketplace_id", "ATVPDKIKX0DER")
+        self.base = self.c.get("endpoint", "https://sellingpartnerapi-na.amazon.com")
+        self._tok, self._exp = None, 0
+        self._last = 0.0
+
+    # --- auth & http ---
+    def _token(self):
+        if self._tok and time.time() < self._exp - 60:
+            return self._tok
+        body = urllib.parse.urlencode({
+            "grant_type": "refresh_token", "refresh_token": self.c["refresh_token"],
+            "client_id": self.c["client_id"], "client_secret": self.c["client_secret"]}).encode()
+        with urllib.request.urlopen(urllib.request.Request("https://api.amazon.com/auth/o2/token", body), timeout=30) as r:
+            d = json.load(r)
+        self._tok, self._exp = d["access_token"], time.time() + d["expires_in"]
+        return self._tok
+
+    def _call(self, method, path, params=None, body=None, retries=4):
+        url = self.base + path + ("?" + urllib.parse.urlencode(params, doseq=True) if params else "")
+        for attempt in range(retries):
+            wait = 0.6 - (time.time() - self._last)       # basit throttle
+            if wait > 0:
+                time.sleep(wait)
+            self._last = time.time()
+            req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body else None, headers={
+                "x-amz-access-token": self._token(), "content-type": "application/json",
+                "user-agent": "SourcingBot/1.0 (Language=Python)"})
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    return json.load(r)
+            except urllib.error.HTTPError as e:
+                if e.code in (429, 503):
+                    time.sleep(2 ** attempt)
+                    continue
+                if e.code == 404:
+                    return None
+                raise
+        return None
+
+    # --- endpoints ---
+    def catalog_by_upc(self, upc):
+        return self._call("GET", "/catalog/2022-04-01/items", {
+            "identifiers": upc, "identifiersType": "UPC" if len(upc) <= 12 else "EAN",
+            "marketplaceIds": self.mp, "includedData": "summaries,salesRanks"})
+
+    def catalog_search(self, keywords, classification=None, page_size=5):
+        q = {"keywords": keywords, "marketplaceIds": self.mp, "includedData": "summaries,salesRanks",
+             "pageSize": page_size}
+        if classification:
+            q["classificationIds"] = classification
+        return self._call("GET", "/catalog/2022-04-01/items", q)
+
+    def competitive_pricing(self, asins):
+        """En çok 20 ASIN'i tek istekte: Buy Box fiyatı, teklif sayısı, satış sırası."""
+        return self._call("GET", "/products/pricing/v0/competitivePrice", {
+            "MarketplaceId": self.mp, "Asins": ",".join(asins), "ItemType": "Asin"})
+
+    def offers(self, asin):
+        return self._call("GET", f"/products/pricing/v0/items/{asin}/offers", {
+            "MarketplaceId": self.mp, "ItemCondition": "New", "CustomerType": "Consumer"})
+
+    def fees(self, asin, price):
+        body = {"FeesEstimateRequest": {
+            "MarketplaceId": self.mp, "IsAmazonFulfilled": True, "Identifier": asin,
+            "PriceToEstimateFees": {"ListingPrice": {"CurrencyCode": "USD", "Amount": round(price, 2)}}}}
+        return self._call("POST", f"/products/fees/v0/items/{asin}/feesEstimate", body=body)
+
+    def restrictions(self, asin):
+        return self._call("GET", "/listings/2021-08-01/restrictions", {
+            "asin": asin, "sellerId": self.c["seller_id"], "marketplaceIds": self.mp,
+            "conditionType": "new_new"})
+
+
+class AmazonAgent:
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.api = SPAPI(cfg)
+        self.min_conf = cfg.get("risk", {}).get("min_match_confidence", 0.8)
+
+    def _pick(self, item: SourceItem):
+        """(catalog_summary_item, confidence, method) döndürür."""
+        if item.upc:
+            r = self.api.catalog_by_upc(item.upc)
+            if r and r.get("items"):
+                return r["items"][0], 1.0, "upc"
+        if item.title:
+            r = self.api.catalog_search(f"{item.brand} {item.title}"[:150])
+            best, best_s = None, 0.0
+            for it in (r or {}).get("items", []):
+                s = (it.get("summaries") or [{}])[0]
+                sim = title_similarity(item.title, s.get("itemName", ""))
+                if item.brand and item.brand.lower() in (s.get("brand", "") or "").lower():
+                    sim = min(1.0, sim + 0.15)
+                if sim > best_s:
+                    best, best_s = it, sim
+            if best:
+                return best, round(min(best_s, 0.95), 2), "title"
+        return None, 0.0, ""
+
+    def _benchmark(self, item: SourceItem):
+        """UPC'siz (Alibaba) ürün: anahtar kelimeyle ilk N sonucu bul, fiyatların medyanını kıyas al."""
+        from statistics import median
+        top = int(self.cfg.get("alibaba", {}).get("benchmark_top_n", 5))
+        need = int(self.cfg.get("alibaba", {}).get("min_benchmark_samples", 3))
+        kw = " ".join(re.sub(r"[^A-Za-z0-9 ]", " ", item.title).split()[:8])
+        found = (self.api.catalog_search(kw) or {}).get("items", [])[:top]
+        samples = []
+        for it in found[:top]:
+            o = (self.api.offers(it["asin"]) or {}).get("payload", {})
+            bb = o.get("Summary", {}).get("BuyBoxPrices") or []
+            if not bb:
+                continue
+            rank = ((it.get("salesRanks") or [{}])[0].get("displayGroupRanks") or [{}])[0].get("rank")
+            offers = o.get("Offers", [])
+            samples.append((it, bb[0]["LandedPrice"]["Amount"], rank, len(offers),
+                            any(x.get("SellerId") == AMAZON_SELLER_ID for x in offers)))
+        if len(samples) < need:
+            return None
+        first = samples[0][0]
+        s0 = (first.get("summaries") or [{}])[0]
+        price = round(median(x[1] for x in samples), 2)
+        ranks = [x[2] for x in samples if x[2]]
+        L = AmazonListing(
+            asin=first["asin"], title=s0.get("itemName", ""), brand=s0.get("brand", ""),
+            category=s0.get("websiteDisplayGroupName") or s0.get("websiteDisplayGroup", ""),
+            buybox_price=price, lowest_fba=min(x[1] for x in samples),
+            offer_count=int(median(x[3] for x in samples)),
+            amazon_on_listing=sum(x[4] for x in samples) > len(samples) / 2,
+            sales_rank=int(median(ranks)) if ranks else None,
+            match_confidence=0.5, match_method="benchmark")
+        f = (self.api.fees(first["asin"], price) or {}).get("payload", {}).get("FeesEstimateResult", {})
+        L.fee_total = f.get("FeesEstimate", {}).get("TotalFeesEstimate", {}).get("Amount")
+        r = (self.api.restrictions(first["asin"]) or {}).get("restrictions", [])
+        L.restricted = any(x.get("reasons") for x in r)
+        return L
+
+    def lookup(self, item: SourceItem):
+        if item.kind == "alibaba":
+            return self._benchmark(item)
+        it, conf, method = self._pick(item)
+        if not it:
+            return None
+        s = (it.get("summaries") or [{}])[0]
+        asin = it["asin"]
+        L = AmazonListing(asin=asin, title=s.get("itemName", ""), brand=s.get("brand", ""),
+                          category=s.get("websiteDisplayGroupName") or s.get("websiteDisplayGroup", ""), match_confidence=conf, match_method=method,
+                          package_qty=parse_pack_qty(s.get("itemName", "")))
+        ranks = (it.get("salesRanks") or [{}])[0].get("displayGroupRanks") or []
+        if ranks:
+            L.sales_rank = ranks[0].get("rank")
+        o = (self.api.offers(asin) or {}).get("payload", {})
+        bb = (o.get("Summary", {}).get("BuyBoxPrices") or [])
+        if bb:
+            L.buybox_price = bb[0]["LandedPrice"]["Amount"]
+        offers = o.get("Offers", [])
+        L.offer_count = len(offers)
+        L.fba_offer_count = sum(1 for x in offers if x.get("IsFulfilledByAmazon"))
+        L.amazon_on_listing = any(x.get("SellerId") == AMAZON_SELLER_ID for x in offers)
+        fba = [x["ListingPrice"]["Amount"] + x.get("Shipping", {}).get("Amount", 0)
+               for x in offers if x.get("IsFulfilledByAmazon")]
+        L.lowest_fba = min(fba) if fba else None
+        price = L.buybox_price or L.lowest_fba
+        if price:
+            L.buybox_price = L.buybox_price or price
+            f = (self.api.fees(asin, price) or {}).get("payload", {}).get("FeesEstimateResult", {})
+            tot = f.get("FeesEstimate", {}).get("TotalFeesEstimate", {}).get("Amount")
+            L.fee_total = tot
+        r = (self.api.restrictions(asin) or {}).get("restrictions", [])
+        L.restricted = any(x.get("reasons") for x in r)
+        return L
+
+
+class MockAmazon:
+    """Ağ gerektirmeyen demo. UPC'den deterministik sahte Amazon verisi üretir."""
+
+    def __init__(self, cfg=None):
+        pass
+
+    def lookup(self, item: SourceItem):
+        key = item.upc or item.title
+        h = int(hashlib.md5(key.encode()).hexdigest(), 16)
+        if h % 10 == 0:
+            return None                                  # eşleşme yok
+        r = lambda n, m=1: (h >> n) % 1000 / 1000 * m
+        base = item.cost / max(1, item.pack_qty)
+        price = round(base * (0.8 + r(3, 2.6)) + 3, 2)
+        L = AmazonListing(
+            asin="B0" + hashlib.md5(key.encode()).hexdigest()[:8].upper(),
+            title=item.title, brand=item.brand, buybox_price=price,
+            lowest_fba=round(price * 0.98, 2), offer_count=int(1 + r(7, 30)), fba_offer_count=int(r(11, 10)),
+            amazon_on_listing=(h % 7 == 0), sales_rank=int(500 + r(13, 400000)),
+            category=list(CATEGORIES)[h % len(CATEGORIES)], fee_total=round(price * 0.15 + 3.2, 2),
+            restricted=(h % 13 == 0), package_qty=parse_pack_qty(item.title),
+            match_confidence=1.0 if item.upc else 0.78, match_method="upc" if item.upc else "title")
+        if item.kind == "alibaba":
+            L.match_confidence, L.match_method = 0.5, "benchmark"
+            L.buybox_price = round(max(item.cost * (2.2 + (h % 100) / 40), 9.99), 2)  # sahte ama tutarlı
+            L.fee_total = round(L.buybox_price * 0.15 + 3.4, 2)
+        return L

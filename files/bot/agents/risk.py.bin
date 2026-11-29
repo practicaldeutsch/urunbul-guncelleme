@@ -1,0 +1,84 @@
+"""RiskAgent: sert/yumuşak risk bayrakları + skor + karar (BUY/MAYBE/SKIP)."""
+from .. import marketplaces
+from ..config import category_ok
+from ..models import Deal
+
+
+class RiskAgent:
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.r, self.p = cfg["risk"], cfg["profit"]
+        self.brands = [b.strip().lower() for b in self.r.get("blocked_brands", []) if b.strip()]
+        self.words = [w.strip().lower() for w in self.r.get("blocked_keywords", []) if w.strip()]
+
+    def prefilter_ok(self, item) -> bool:
+        text = f"{item.title} {item.brand}".lower()
+        return (item.in_stock
+                and not any(b == (item.brand or "").lower() or b in text for b in self.brands)
+                and not any(w in text for w in self.words))
+
+    def judge(self, deal: Deal) -> Deal:
+        it, l = deal.item, deal.listing
+        hard, soft = [], []
+        text = f"{it.title} {it.brand}".lower()
+
+        if not it.in_stock:
+            hard.append("OUT_OF_STOCK")
+        if any(b == (it.brand or "").lower() or b in text for b in self.brands):
+            hard.append("BLOCKED_BRAND")
+        if any(w in text for w in self.words):
+            hard.append("BLOCKED_KEYWORD")
+
+        if not l:
+            hard.append("NO_AMAZON_MATCH")
+        else:
+            if not l.buybox_price:
+                hard.append("NO_BUYBOX_PRICE")
+            if l.match_method == "benchmark":
+                soft.append("BENCHMARK_ONLY(birebir ürün doğrulanmadı)")
+            elif l.match_confidence < self.r["min_match_confidence"]:
+                hard.append(f"LOW_MATCH({l.match_confidence:.2f})")
+            d = self.cfg.get("discover", {})                 # kriter: Amazon satış fiyatı aralığı
+            lo, hi = d.get("price_min") or 0, d.get("price_max") or 0
+            if l.buybox_price and (l.buybox_price < lo or (hi and l.buybox_price > hi)):
+                hard.append(f"OUT_OF_PRICE_RANGE(${l.buybox_price:.0f})")
+            if not category_ok(self.cfg, l.category):
+                hard.append(f"CATEGORY_EXCLUDED({l.category})")
+            if l.restricted and self.r.get("avoid_restricted", True):
+                hard.append("RESTRICTED/GATED")
+            if l.amazon_on_listing and self.r.get("avoid_if_amazon_on_listing", True):
+                hard.append("AMAZON_ON_LISTING")
+            if l.sales_rank and l.sales_rank > self.r["max_sales_rank"]:
+                soft.append(f"HIGH_BSR({l.sales_rank})")
+            if not l.sales_rank:
+                soft.append("NO_BSR")
+            if l.offer_count > self.r["max_offers"]:
+                soft.append(f"MANY_OFFERS({l.offer_count})")
+            # benchmark'ta lowest_fba farklı ürünlerin en düşüğü, buybox medyan: kıyas anlamsız
+            if l.match_method != "benchmark" and l.lowest_fba and l.buybox_price and l.lowest_fba < l.buybox_price * 0.90:
+                soft.append("BUYBOX_ABOVE_LOWEST_FBA")
+
+        cap = self.cfg.get("alibaba", {}).get("max_moq_capital", 0)
+        if it.kind == "alibaba":     # bağlanacak sermaye = MOQ x (FOB + nakliye/gümrük payı), profit.py ile aynı maliyet
+            capital = it.moq * it.cost * (1 + self.cfg.get("alibaba", {}).get("import_cost_pct", 0.25))
+            if cap and capital > cap:
+                soft.append(f"MOQ_CAPITAL(${capital:,.0f})")
+        deal.flags += hard + soft
+        meets = (deal.net_profit >= self.p["min_profit"] * marketplaces.fx(self.cfg) and deal.roi >= self.p["min_roi"]
+                 and deal.margin >= self.p["min_margin"])
+
+        # skor 0-100: ROI (40) + kâr $ (25) + talep (20) + rekabet (15)
+        roi_s = min(deal.roi / 1.0, 1) * 40
+        pro_s = min(max(deal.net_profit, 0) / 15, 1) * 25
+        dem_s = min(deal.est_monthly_sales / 300, 1) * 20
+        comp_s = (1 - min((l.offer_count if l else 20) / 30, 1)) * 15
+        deal.score = max(0, roi_s + pro_s + dem_s + comp_s - 10 * len(soft))
+
+        has_pack_issue = any(f.startswith("PACK_CHECK") for f in deal.flags)
+        if hard or not meets:
+            deal.verdict = "SKIP"
+        elif soft or has_pack_issue or "FEE_ESTIMATED" in deal.flags:
+            deal.verdict = "MAYBE"
+        else:
+            deal.verdict = "BUY"
+        return deal

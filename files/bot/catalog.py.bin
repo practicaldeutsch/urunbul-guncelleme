@@ -1,0 +1,134 @@
+"""Yerel ürün kataloğu: tedarikçi sitelerinden çekilen ürünler ve site durumları (SQLite)."""
+import contextlib
+import os
+import sqlite3
+import threading
+import time
+
+PATH = os.path.join("output", "catalog.db")
+
+
+def configure(cfg):
+    """Demo verisi gerçek kataloğa karışmasın: demo ayrı dosyada tutulur."""
+    global PATH
+    PATH = os.path.join("output", "catalog_demo.db" if cfg.get("demo") else "catalog.db")
+_L = threading.Lock()
+
+
+def _db():
+    os.makedirs("output", exist_ok=True)
+    c = sqlite3.connect(PATH, timeout=30)
+    c.row_factory = sqlite3.Row
+    c.execute("""CREATE TABLE IF NOT EXISTS products(
+        source TEXT, sku TEXT, title TEXT, brand TEXT, upc TEXT, cost REAL, url TEXT, in_stock INTEGER,
+        price_kind TEXT, category_hint TEXT, amazon_cats TEXT, site_key TEXT, seen_at REAL, PRIMARY KEY(site_key, sku))""")
+    if "compare_at" not in [r[1] for r in c.execute("PRAGMA table_info(products)")]:
+        c.execute("ALTER TABLE products ADD COLUMN compare_at REAL DEFAULT 0")          # eski kataloglar için geçiş
+    if "image" not in [r[1] for r in c.execute("PRAGMA table_info(products)")]:
+        c.execute("ALTER TABLE products ADD COLUMN image TEXT DEFAULT ''")
+    if "weight_g" not in [r[1] for r in c.execute("PRAGMA table_info(products)")]:
+        c.execute("ALTER TABLE products ADD COLUMN weight_g REAL DEFAULT 0")
+    c.execute("""CREATE TABLE IF NOT EXISTS sites(
+        site_key TEXT PRIMARY KEY, name TEXT, url TEXT, status TEXT, n_products INTEGER, msg TEXT, updated_at REAL)""")
+    return c
+
+
+@contextlib.contextmanager
+def _conn():
+    c = _db()
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
+
+
+def site_urls(site_key):
+    with _L, _conn() as c:
+        return {r[0] for r in c.execute("SELECT url FROM products WHERE site_key=?", (site_key,))}
+
+
+def replace_site_products(site_key, source, items, amazon_cats="", merge=False):
+    """Bir sitenin ürünlerini yeniler (eski satırlar silinir; site artık sunmadığı ürünü göstermesin).
+    merge=True: sayfa sayfa okunan sitelerde eskiler korunur, yeniler eklenir; 21 günden eski satırlar atılır. -> sitedeki toplam ürün."""
+    now = time.time()
+    with _L, _conn() as c:
+        if merge:
+            c.execute("DELETE FROM products WHERE site_key=? AND seen_at<?", (site_key, now - 21 * 86400))
+        else:
+            c.execute("DELETE FROM products WHERE site_key=?", (site_key,))
+        c.executemany("INSERT OR REPLACE INTO products(source,sku,title,brand,upc,cost,url,in_stock,price_kind,category_hint,amazon_cats,site_key,seen_at,compare_at,image,weight_g) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [
+            (source, str(i.sku)[:80], str(i.title)[:200], str(i.brand)[:80], i.upc, float(i.cost), i.url, int(bool(i.in_stock)),
+             i.price_kind, (i.category_hint or "")[:80], amazon_cats, site_key, now, float(getattr(i, "compare_at", 0) or 0), str(getattr(i, "image", "") or "")[:400], float(getattr(i, "weight_g", 0) or 0)) for i in items])
+        return c.execute("SELECT COUNT(*) FROM products WHERE site_key=?", (site_key,)).fetchone()[0]
+
+
+def set_status(site_key, name, url, status, n=0, msg=""):
+    with _L, _conn() as c:
+        c.execute("INSERT OR REPLACE INTO sites VALUES(?,?,?,?,?,?,?)", (site_key, name, url, status, n, msg[:200], time.time()))
+
+
+def sites():
+    with _L, _conn() as c:
+        return {r["site_key"]: dict(r) for r in c.execute("SELECT * FROM sites")}
+
+
+def market_of(site_key):
+    """Sitenin pazarı anahtarın ilk harfinden: d/x = Almanya (gömülü / kullanıcının eklediği), diğerleri = ABD."""
+    return "DE" if str(site_key)[:1] in ("d", "x") else "US"
+
+
+def products(market=None):
+    with _L, _conn() as c:
+        rows = [dict(r) for r in c.execute("SELECT * FROM products WHERE in_stock=1 AND cost>0")]
+    return [r for r in rows if market_of(r["site_key"]) == market] if market else rows
+
+
+def last_update():
+    with _L, _conn() as c:
+        return c.execute("SELECT MAX(updated_at) FROM sites").fetchone()[0] or 0
+
+
+def count():
+    with _L, _conn() as c:
+        return c.execute("SELECT COUNT(*) FROM products").fetchone()[0]
+
+
+def delete_site(site_key):
+    with _L, _conn() as c:
+        c.execute("DELETE FROM products WHERE site_key=?", (site_key,))
+        c.execute("DELETE FROM sites WHERE site_key=?", (site_key,))
+
+
+@contextlib.contextmanager
+def _aconn():
+    """ASIN eşleşmeleri ayrı dosyada: her yazışta ürün önbelleği boşalmasın, katalog silinse de eşleşmeler kalsın."""
+    os.makedirs("output", exist_ok=True)
+    c = sqlite3.connect(os.path.join("output", "asins.db"), timeout=30)
+    c.row_factory = sqlite3.Row
+    c.execute("""CREATE TABLE IF NOT EXISTS asins(
+        akey TEXT, market TEXT, asin TEXT, title TEXT, exact INTEGER, at REAL, PRIMARY KEY(akey, market))""")
+    try:
+        c.execute("ALTER TABLE asins ADD COLUMN sim INTEGER")     # benzerlik puanı (0-100); eski kayıtlarda boş
+    except sqlite3.OperationalError:
+        pass
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
+
+
+def asin_map(market):
+    """Ürün anahtarı -> o pazardaki ASIN eşleşmesi."""
+    with _L, _aconn() as c:
+        return {r["akey"]: dict(r) for r in c.execute("SELECT * FROM asins WHERE market=?", (market,))}
+
+
+def asin_set(akey, market, asin, title="", exact=1, sim=None):
+    with _L, _aconn() as c:
+        if asin:
+            c.execute("INSERT OR REPLACE INTO asins(akey, market, asin, title, exact, at, sim) VALUES(?,?,?,?,?,?,?)",
+                      (akey, market, asin, title[:200], int(exact), time.time(), None if sim is None else int(sim)))
+        else:
+            c.execute("DELETE FROM asins WHERE akey=? AND market=?", (akey, market))

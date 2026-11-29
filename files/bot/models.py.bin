@@ -1,0 +1,80 @@
+"""Ajanlar arasında taşınan veri modelleri."""
+from dataclasses import dataclass, field, asdict
+from typing import Optional
+
+
+@dataclass
+class SourceItem:
+    """Wholesale kaynağından gelen ürün."""
+    source: str
+    sku: str
+    title: str
+    cost: float                      # birim maliyet (USD)
+    brand: str = ""
+    upc: str = ""                    # UPC/EAN/GTIN
+    pack_qty: int = 1                # koli/paket içi adet (cost = tek birim ise 1)
+    moq: int = 1
+    url: str = ""
+    in_stock: bool = True
+    kind: str = "wholesale"          # wholesale (UPC ile birebir eşleşir) | alibaba (UPC yok, benzer ürünle kıyaslanır)
+    price_kind: str = "wholesale"     # wholesale | retail (sitedeki tüketici fiyatı; gerçek toptan fiyatı hesap açınca öğrenilir)
+    alts: list = field(default_factory=list)   # aynı ürünü satan diğer tedarikçiler (daha pahalı)
+    site_key: str = ""               # katalogdaki site anahtarı (fiyat geçmişi anahtarı: site_key|sku)
+    weight_g: float = 0.0            # ürün ağırlığı (gram); 0 = bilinmiyor
+    image: str = ""                  # ürün görseli adresi (https)
+    compare_at: float = 0.0          # sitedeki eski/üstü çizili fiyat (indirim tespiti için); 0 = yok
+    category_hint: str = ""          # sitenin kendi ürün türü/etiketi (Amazon kategorisine eşlemek için)
+
+
+@dataclass
+class AmazonListing:
+    """Amazon.com'daki eşleşen liste ve canlı fiyat bilgisi."""
+    asin: str
+    title: str = ""
+    brand: str = ""
+    buybox_price: Optional[float] = None
+    lowest_fba: Optional[float] = None
+    offer_count: int = 0
+    fba_offer_count: int = 0
+    amazon_on_listing: bool = False
+    sales_rank: Optional[int] = None
+    category: str = ""
+    fee_total: Optional[float] = None        # referral + FBA toplamı
+    restricted: bool = False                 # satış için onay/gating gerekli mi
+    package_qty: int = 1
+    match_confidence: float = 0.0            # 0-1
+    match_method: str = ""                   # upc | title
+
+
+@dataclass
+class Deal:
+    item: SourceItem
+    listing: Optional[AmazonListing] = None
+    unit_cost_landed: float = 0.0
+    net_profit: float = 0.0
+    roi: float = 0.0
+    margin: float = 0.0
+    est_monthly_sales: int = 0
+    score: float = 0.0
+    verdict: str = "SKIP"                    # BUY | MAYBE | SKIP
+    flags: list = field(default_factory=list)
+
+    def to_row(self) -> dict:
+        l = self.listing
+        return {
+            "verdict": self.verdict, "score": round(self.score, 1), "currency": "",
+            "source": self.item.source, "sku": self.item.sku,
+            "title": self.item.title[:80], "upc": self.item.upc,
+            "cost": self.item.cost, "landed_cost": round(self.unit_cost_landed, 2),
+            "asin": l.asin if l else "", "amazon_price": l.buybox_price if l else "",
+            "fees": round(l.fee_total, 2) if l and l.fee_total is not None else "",
+            "net_profit": round(self.net_profit, 2), "roi_pct": round(self.roi * 100, 1),
+            "margin_pct": round(self.margin * 100, 1),
+            "bsr": l.sales_rank if l else "", "offers": l.offer_count if l else "",
+            "est_sales_mo": self.est_monthly_sales,
+            "match": f"{l.match_method}:{l.match_confidence:.2f}" if l else "",
+            "flags": "; ".join(self.flags),
+            "source_url": self.item.url, "price_kind": self.item.price_kind,
+            "alts": [{"source": a["source"], "cost": a["cost"], "url": a["url"]} for a in self.item.alts[:5]],
+            "amazon_url": f"https://www.amazon.com/dp/{l.asin}" if l else "",
+        }

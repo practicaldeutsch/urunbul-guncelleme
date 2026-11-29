@@ -1,0 +1,568 @@
+"""Almanya trendleri: günlük ürün listesi ve aylık rapor.
+
+Her ürün fikri (bot/data/de_products.json) için dört işaret birleştirilir ve 0-100 arası puanlanır:
+- zamanlama: ürünün talep ayları ile bugünün uzaklığı (şimdi sat / Avrupa'dan sipariş / Çin'den sipariş)
+- talep: kullanıcının yüklediği hacim dosyaları (arama ve satış adetleri), kayıtlı Amazon çok satanlar listeleri, Wikipedia ilgisi
+- tedarik: katalogda (taranan Alman siteleri) bu ürünün örnekleri ve en ucuz fiyatı
+- kolaylık: boyut ve uyum (belge) zorluğu
+Hacim rakamı yalnızca kullanıcı dosya yüklediyse vardır; yoksa "veri yok" yazılır, tahmin uydurulmaz.
+Liste günde bir kez dondurulur (sıra değişimi görülsün diye); aylık rapor aynı verilerden üretilir ve saklanır."""
+import csv
+import datetime as dt
+import io
+import json
+import math
+import os
+import re
+import statistics
+import time
+
+from . import germany, net
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MONTHS_TR = ["", "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
+_KB = {}
+
+
+def products():
+    path = os.path.join(HERE, "data", "de_products.json")
+    try:
+        mt = os.stat(path).st_mtime
+    except OSError:
+        return [], {}
+    if _KB.get("mt") == mt:
+        return _KB["items"], _KB["meta"]
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return [], {}
+    items, seen = [], set()
+    L = lambda v: v if isinstance(v, list) else []
+    for p in (d.get("products") if isinstance(d, dict) and isinstance(d.get("products"), list) else []):
+        if not isinstance(p, dict) or not re.fullmatch(r"[a-z0-9_]{1,60}", str(p.get("id") or "")) or p["id"] in seen or not str(p.get("keyword_de") or "").strip():
+            continue
+        seen.add(p["id"])
+        pm = sorted({int(m) for m in L(p.get("peak_months")) if isinstance(m, int) and not isinstance(m, bool) and 1 <= m <= 12})
+        pb = p.get("price_band_eur")
+        pb = [float(pb[0]), float(pb[1])] if isinstance(pb, list) and len(pb) == 2 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in pb) and 0 < pb[0] < pb[1] else None
+        items.append({"id": p["id"], "keyword_de": str(p["keyword_de"]).strip().lower()[:80], "name_tr": str(p.get("name_tr") or p["keyword_de"])[:80],
+                      "category_tr": str(p.get("category_tr") or "Diğer")[:40], "amazon_category": str(p.get("amazon_category") or "")[:80],
+                      "similar_de": [str(x).strip().lower()[:80] for x in L(p.get("similar_de")) if isinstance(x, str) and x.strip()][:8], "peak_months": pm,
+                      "base": p.get("base") if p.get("base") in ("seasonal", "evergreen", "event") else ("seasonal" if pm else "evergreen"),
+                      "events": [str(x) for x in L(p.get("events")) if isinstance(x, str)][:4], "states": [c for c in L(p.get("states")) if c in germany.CODES] or ["ALL"],
+                      "wiki_de": (str(p["wiki_de"])[:120] if p.get("wiki_de") else None), "size": p.get("size") if p.get("size") in ("small", "medium", "bulky") else "medium",
+                      "weight_g_est": p.get("weight_g_est") if isinstance(p.get("weight_g_est"), (int, float)) and not isinstance(p.get("weight_g_est"), bool) and 0 < p["weight_g_est"] < 50000 else None,
+                      "price_band_eur": pb, "source_hint": p.get("source_hint") if p.get("source_hint") in ("cn", "eu", "both") else "both",
+                      "difficulty": p.get("difficulty") if p.get("difficulty") in (1, 2, 3) else 2,
+                      "compliance_tr": str(p.get("compliance_tr") or "")[:300], "why_tr": str(p.get("why_tr") or "")[:400]})
+    yr = dt.date.today().year + (1 if dt.date.today().month >= 10 else 0)
+    for it in items:                                         # terimlerdeki sabit yıl güncel yıla çevrilir (ör. "kalender 2027")
+        it["similar_de"] = [re.sub(r"\b20\d\d\b", str(yr), x) for x in it["similar_de"]]
+    d = d if isinstance(d, dict) else {}
+    _KB.update(mt=mt, items=items, meta={"updated": str(d.get("updated") or "")[:20], "method_tr": str(d.get("method_tr") or "")[:600]})
+    return items, _KB["meta"]
+
+
+# ---------------------------------------------------------------- depo
+def _init(c):
+    c.executescript("""
+        CREATE TABLE IF NOT EXISTS volumes(keyword TEXT, source TEXT, searches REAL, units REAL, price REAL, growth REAL, at REAL, file TEXT, sfr REAL, PRIMARY KEY(keyword, source));
+        CREATE TABLE IF NOT EXISTS pseries(pid TEXT, day TEXT, value REAL, PRIMARY KEY(pid, day));
+        CREATE TABLE IF NOT EXISTS pwiki(pid TEXT PRIMARY KEY, at REAL, ok INTEGER, article TEXT);
+        CREATE TABLE IF NOT EXISTS prod_daily(day TEXT, pid TEXT, score REAL, rank INTEGER, PRIMARY KEY(day, pid));
+        CREATE TABLE IF NOT EXISTS reports(month TEXT PRIMARY KEY, created REAL, json TEXT);
+    """)
+
+
+class _DB:
+    def __enter__(self):
+        self.cm = germany._conn()
+        self.c = self.cm.__enter__()
+        _init(self.c)
+        return self.c
+
+    def __exit__(self, *a):
+        return self.cm.__exit__(*a)
+
+
+# ---------------------------------------------------------------- hacim dosyaları (kullanıcının dışa aktardığı raporlar)
+VOL_SYN = {
+    "keyword": ["keyword", "search term", "suchbegriff", "search query", "suchanfrage", "customer need", "niche", "nische", "niche title", "term", "anahtar kelime", "arama terimi", "customer search term"],
+    "searches": ["avg. monthly searches", "avg monthly searches", "durchschnittl. suchanfragen pro monat", "durchschn. suchanfragen pro monat", "durchschnittliche suchanfragen pro monat", "search volume", "suchvolumen",
+                 "search volume (360 days)", "search volume (past 360 days)", "search volume (90 days)", "search volume (past 90 days)", "search query volume", "monthly searches", "volume", "hacim", "arama hacmi"],
+    "units": ["units sold", "units sold (360 days)", "units sold (past 360 days)", "verkaufte einheiten", "total units sold", "monthly sold", "bought in past month", "purchases", "käufe", "satış adedi", "units"],
+    "price": ["average price", "avg price", "average selling price", "durchschnittspreis", "durchschnittlicher preis", "avg. price", "price", "preis", "ortalama fiyat"],
+    "sfr": ["search frequency rank", "suchfrequenz-rang", "suchfrequenzrang", "sfr"],
+    "growth": ["search volume growth", "search volume growth (90 days)", "search volume growth (past 90 days)", "three month change", "veränderung in drei monaten", "yoy change", "growth", "wachstum", "büyüme"],
+}
+VOL_SOURCES = {"poe": "Amazon Product Opportunity Explorer", "gkp": "Google Keyword Planner", "aba": "Amazon Brand Analytics (en çok arananlar)",
+               "sqp": "Amazon Brand Analytics (arama sorgusu performansı)", "other": "Dosya"}
+VOL_UNIT = {"poe": "Amazon", "gkp": "Google", "aba": "Amazon", "sqp": "Amazon, rapor dönemi", "other": "dosya"}
+
+
+def _nh(h):
+    return re.sub(r"\s+", " ", str(h or "").replace("﻿", "").strip().lower())
+
+
+def _vnum(v):
+    """'1.234' / '1,234' / '12,5 %' / '10K – 100K' / '1K' -> sayı (aralıkta geometrik orta)."""
+    t = str(v or "").strip().lower().replace(" ", "").replace("\xa0", "").replace("\u2212", "-")
+    t = re.sub(r"(?<=\d) (?=\d{3}\b)", "", t)                 # '12 500'
+    t = re.sub(r"(?<=[\dkm])-(?=\d)", " – ", t)                # '10K-100K'
+    if not t or t in ("-", "–", "—", "n/a"):
+        return None
+    parts = re.split(r"\s*[–—]\s*|\s+-\s+|\s+bis\s+|\s+to\s+", t)
+    vals = []
+    for p in parts[:2]:
+        m = re.search(r"(-?\d[\d.,]*)\s*(k|m|mio|tsd)?", p)
+        if not m:
+            continue
+        s = m.group(1)
+        if "," in s and "." in s:
+            s = s.replace(".", "").replace(",", ".") if s.rfind(",") > s.rfind(".") else s.replace(",", "")
+        elif "," in s:
+            s = s.replace(",", "") if re.fullmatch(r"-?\d{1,3}(,\d{3})+", s) else s.replace(",", ".")
+        elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", s):
+            s = s.replace(".", "")
+        try:
+            x = float(s) * {"k": 1e3, "tsd": 1e3, "m": 1e6, "mio": 1e6}.get(m.group(2) or "", 1)
+        except ValueError:
+            continue
+        if math.isfinite(x):
+            vals.append(x)
+    if not vals:
+        return None
+    return math.sqrt(vals[0] * vals[1]) if len(vals) == 2 and vals[0] > 0 and vals[1] > 0 else vals[0]
+
+
+def parse_volume_file(raw, name=""):
+    """Hacim raporu (CSV / TSV / XLSX): anahtar kelime + arama hacmi ve/veya satış adedi sütunları olan herhangi bir dışa aktarım.
+    -> {"source", "rows": [{keyword, searches, units, price, growth}], "mapping", "headers"}"""
+    if len(raw) > 15_000_000:
+        raise ValueError("Dosya çok büyük (en çok 15 MB).")
+    if raw[:2] == b"PK":
+        from . import sourcing
+        try:
+            table = sourcing._xlsx(raw)
+        except ValueError:
+            raise
+        except Exception:
+            raise ValueError("Dosya okunamadı. Raporu .csv ya da .xlsx olarak yeniden indir.")
+    else:
+        text = germany._decode(raw).replace("\r\n", "\n").replace("\r", "\n")
+        lines = [l for l in text.split("\n") if l.strip()][:40]
+        delim = max(("\t", ";", ","), key=lambda d: sorted(l.count(d) for l in lines)[len(lines) // 2] if lines else 0)
+        try:
+            csv.field_size_limit(5_000_000)
+            table = list(csv.reader(io.StringIO(text), delimiter=delim))
+        except csv.Error:
+            raise ValueError("Dosya okunamadı. Raporu .csv ya da .xlsx olarak yeniden indir.")
+    table = [[str(c if c is not None else "").strip() for c in r[:120]] for r in table if any(str(c or "").strip() for c in r)]
+    best, bmap = None, {}
+    for i, r in enumerate(table[:25]):                       # başlık satırı: en çok alanı tanınan satır (üstte açıklama satırları olabilir)
+        hs = [_nh(h) for h in r]
+        m = {}
+        for field, syn in VOL_SYN.items():
+            hit = next((j for j, h in enumerate(hs) if h in syn), None)
+            if hit is None:
+                bad = () if field == "growth" else ("growth", "wachstum", "change", "veränderung", "share", "anteil", "rate")
+                hit = next((j for j, h in enumerate(hs) if h and j not in m.values() and not any(b in h for b in bad) and any(s in h for s in syn if len(s) >= 6)), None)
+            if hit is not None:
+                m[field] = hit
+        if "keyword" in m and len(m) > len(bmap) and ("searches" in m or "units" in m or "sfr" in m):
+            best, bmap = i, m
+    if best is None:
+        raise ValueError("Dosyada 'anahtar kelime' ile 'arama hacmi', 'satış adedi' ya da 'arama sıklığı sırası' sütunu bulunamadı. Desteklenen raporlar: Amazon Product Opportunity Explorer, Google Keyword Planner, Brand Analytics ya da bu sütunları içeren herhangi bir tablo.")
+    heads = " | ".join(_nh(h) for h in table[best])
+    src = ("gkp" if "avg. monthly searches" in heads or "suchanfragen pro monat" in heads or "searches: " in heads else
+           "sqp" if "search query volume" in heads else "aba" if "search frequency rank" in heads else
+           "poe" if "niche" in heads or "nische" in heads or "customer need" in heads or "search volume (past" in heads or "search volume (" in heads else "other")
+
+    def per(k):                                              # Amazon raporlarında hacim N günlük toplamdır: aylık ortalamaya çevrilir
+        m_ = re.search(r"(\d{2,3})\s*(days|tage|gün)", _nh(table[best][bmap[k]])) if k in bmap else None
+        return int(m_.group(1)) / 30.0 if m_ and 28 <= int(m_.group(1)) <= 400 else 1.0
+    ds, du = per("searches"), per("units")
+    rows, seen = [], set()
+    g = lambda r, k: (r[bmap[k]] if k in bmap and bmap[k] < len(r) else "")
+    for r in table[best + 1: best + 1 + 50000]:
+        kw = re.sub(r"\s+", " ", g(r, "keyword")).strip().lower()[:120]
+        if len(kw) < 2 or kw in seen:
+            continue
+        s, u, sfr = _vnum(g(r, "searches")), _vnum(g(r, "units")), _vnum(g(r, "sfr"))
+        s, u = (s / ds if s is not None else None), (u / du if u is not None else None)
+        if (s is None or s < 0) and (u is None or u < 0) and (sfr is None or sfr < 1):
+            continue
+        seen.add(kw)
+        gr = _vnum(g(r, "growth"))
+        if gr is not None and ("%" in g(r, "growth") or abs(gr) > 1.5):
+            gr = gr / 100.0
+        pr = _vnum(g(r, "price"))
+        rows.append({"keyword": kw, "searches": s if s is not None and 0 <= s < 1e10 else None, "units": u if u is not None and 0 <= u < 1e10 else None,
+                     "price": pr if pr is not None and 0 < pr < 1e5 else None, "growth": gr if gr is not None and -1 <= gr <= 100 else None, "sfr": sfr if sfr is not None and 1 <= sfr < 1e8 else None})
+    if not rows:
+        raise ValueError("Dosyada okunabilir satır bulunamadı.")
+    return {"source": src, "rows": rows, "mapping": {k: table[best][v] for k, v in bmap.items()}, "headers": table[best][:40], "cut": max(0, len(table) - best - 1 - 50000)}
+
+
+def volume_import(raw, name=""):
+    p = parse_volume_file(raw, name)
+    now = time.time()
+    with _DB() as c:
+        c.execute("DELETE FROM volumes WHERE source=?", (p["source"],))
+        c.executemany("INSERT OR REPLACE INTO volumes VALUES(?,?,?,?,?,?,?,?,?)",
+                      [(r["keyword"], p["source"], r["searches"], r["units"], r["price"], r["growth"], now, str(name)[:120], r["sfr"]) for r in p["rows"]])
+    return {"source": p["source"], "source_name": VOL_SOURCES[p["source"]], "n": len(p["rows"]), "mapping": p["mapping"], "sample": p["rows"][:5], "cut": p["cut"]}
+
+
+def volume_info():
+    with _DB() as c:
+        return [{"source": r["source"], "name": VOL_SOURCES.get(r["source"], r["source"]), "n": r["n"], "at": r["at"], "file": r["file"]}
+                for r in c.execute("SELECT source, COUNT(*) AS n, MAX(at) AS at, MAX(file) AS file FROM volumes GROUP BY source ORDER BY at DESC")]
+
+
+def volume_clear(source):
+    with _DB() as c:
+        return c.execute("DELETE FROM volumes WHERE source=?", (str(source),)).rowcount
+
+
+def _volumes():
+    with _DB() as c:
+        out = {}
+        for r in c.execute("SELECT * FROM volumes ORDER BY at"):
+            out.setdefault(r["keyword"], []).append(dict(r))
+        return out
+
+
+def _vol_for(p, vols):
+    """Ürünün ana terimi ve benzerleri için yüklenen hacimler: önce tam eşleşme, yoksa terimi içeren en yüksek hacimli satır."""
+    best, pool = None, []
+    for kw in [p["keyword_de"]] + p["similar_de"]:
+        for v in vols.get(kw, []):
+            pool.append((kw == p["keyword_de"], v))
+    if not pool:
+        k = p["keyword_de"]
+        if len(k) >= 5:                                      # terimi bütün kelime(ler) olarak içeren satırlar ("schlitten" ≠ "schlittenhunde")
+            rx = re.compile(r"(?<![\wäöüß])" + re.escape(k) + r"(?![\wäöüß])")
+            for kw, vs in vols.items():
+                if len(kw) <= len(k) + 25 and rx.search(kw):
+                    pool += [(False, v) for v in vs]
+    for exact, v in pool:
+        key = (exact, v["searches"] or 0, v["units"] or 0, -(v["sfr"] or 1e9))
+        if best is None or key > best[0]:
+            best = (key, v, exact)
+    if not best:
+        return None
+    v = best[1]
+    return {"keyword": v["keyword"], "exact": best[2], "source": v["source"], "source_name": VOL_SOURCES.get(v["source"], v["source"]), "unit": VOL_UNIT.get(v["source"], ""), "searches": v["searches"], "units": v["units"],
+            "price": v["price"], "growth": v["growth"], "sfr": v["sfr"], "at": v["at"],
+            "related": sorted(({"keyword": x["keyword"], "searches": x["searches"], "units": x["units"]} for _, x in pool if x["keyword"] != v["keyword"]),
+                              key=lambda x: -(x["searches"] or x["units"] or 0))[:6]}
+
+
+# ---------------------------------------------------------------- Wikipedia ilgisi (ürün başına)
+_WIKI_ERR = [None]
+
+
+def wiki_pending():
+    """İlgi verisi henüz alınmamış (ya da günü geçmiş) ürün sayısı. Ortak indirici açıksa onun sırasındaki ürün maddeleri sayılır (iki sayaç birbirini tutsun)."""
+    if WIKI_SHARED[0] and WIKI_SHARED_PENDING[0]:
+        try:
+            n = WIKI_SHARED_PENDING[0]()
+            if n is not None:
+                return int(n)
+        except Exception:
+            pass
+    items, _ = products()
+    now = time.time()
+    with _DB() as c:
+        st = {r["pid"]: dict(r) for r in c.execute("SELECT * FROM pwiki")}
+    return sum(1 for p in items if p["wiki_de"] and not (st.get(p["id"]) and st[p["id"]]["article"] == p["wiki_de"] and now - st[p["id"]]["at"] < (20 * 3600 if st[p["id"]]["ok"] else 7 * 86400)))
+
+
+WIKI_SHARED = [None]                                         # radarın ortak Wikimedia indiricisi çalışıyorsa: fn() -> o indiricinin son çağrıdan beri yenilediği ürün sayısı
+WIKI_SHARED_PENDING = [None]                                 # fn() -> ortak indiricinin sırasında bekleyen ürün maddesi sayısı (indirici kapalıysa None)
+
+
+def wiki_store(pid, article, data, ok, at=None):
+    """Bir ürünün Wikipedia serisini kaydeder (ortak indirici de bunu kullanır; eski sekmeler aynı tablodan okur)."""
+    with _DB() as c:
+        if data:
+            c.executemany("INSERT OR REPLACE INTO pseries VALUES(?,?,?)", [(pid, d, v) for d, v in data.items()])
+        c.execute("INSERT OR REPLACE INTO pwiki VALUES(?,?,?,?)", (pid, at or time.time(), 1 if ok else 0, article))
+
+
+def wiki_refresh(today=None, budget=260):
+    """Bilgi tabanındaki ürünlerin Wikipedia okunma serilerini günde bir yeniler. Madde yoksa (404) bir hafta yeniden denenmez.
+    İstekler ortak Wikimedia bütçesinden (bot/net.py, "wikimedia") geçer: sıra yoksa beklemez, kalanlar sonraki turlarda alınır; böylece zamanlayıcının ortak döngüsü
+    takılmaz. Radarın ortak indiricisi açıksa ürün serilerini o indirir (aynı madde iki kez istenmez); bu işlev onun yenilediklerini bildirir."""
+    today = today or dt.date.today()
+    _WIKI_ERR[0] = None
+    if WIKI_SHARED[0]:
+        try:
+            n = WIKI_SHARED[0]()
+            if n is not None:
+                return int(n)
+        except Exception:
+            pass
+    items, _ = products()
+    now, done = time.time(), 0
+    with _DB() as c:
+        st = {r["pid"]: dict(r) for r in c.execute("SELECT * FROM pwiki")}
+    for p in items:
+        if not p["wiki_de"] or done >= budget:
+            continue
+        s = st.get(p["id"])
+        if s and s["article"] == p["wiki_de"] and now - s["at"] < (20 * 3600 if s["ok"] else 7 * 86400):
+            continue
+        if net.budget_take(germany.WIKI_BUDGET) > 0:         # ortak bütçede sıra yok: bu tur burada biter
+            break
+        a, b = today - dt.timedelta(days=400), today - dt.timedelta(days=1)
+        ok = 0
+        try:
+            data = germany._wiki_series(p["wiki_de"], a, b)
+            ok = 1
+        except ValueError:
+            data = {}
+        except Exception as e:                               # ağ yok ya da kaynak yavaşlatıyor: bu tur bırakılır, sonraki turda sürer
+            _WIKI_ERR[0] = None if isinstance(e, net.Throttled) else e
+            break
+        wiki_store(p["id"], p["wiki_de"], data, ok, now)
+        done += 1
+    return done
+
+
+def _wiki_stats(today):
+    out = {}
+    with _DB() as c:
+        cur = {}
+        for r in c.execute("SELECT pid, day, value FROM pseries WHERE day >= ?", ((today - dt.timedelta(days=400)).isoformat(),)):
+            cur.setdefault(r["pid"], {})[r["day"]] = r["value"]
+    for pid, pts in cur.items():
+        out[pid] = germany.trend_stats(pts, today)
+    return out
+
+
+def wiki_series(pid, today=None):
+    today = today or dt.date.today()
+    with _DB() as c:
+        pts = {r["day"]: r["value"] for r in c.execute("SELECT day, value FROM pseries WHERE pid=? ORDER BY day", (str(pid),))}
+    if not pts:
+        return None
+    wk, mo = germany.weekly(pts)
+    return {"daily": [{"day": d, "v": v} for d, v in sorted(pts.items())][-120:], "weekly": wk[-60:], "monthly": mo[-24:], "stats": germany.trend_stats(pts, today)}
+
+
+# ---------------------------------------------------------------- zamanlama ve puan
+def _runs(pm):
+    """Talep aylarını kesintisiz sezonlara böler (yıl sonunu aşan sezon tek parça sayılır). -> [(başlangıç ayı, ay sayısı)]"""
+    if not pm or len(pm) >= 12:
+        return []
+    S = set(pm)
+    out = []
+    for m in sorted(S):
+        if ((m - 2) % 12) + 1 not in S:                      # bir önceki ay sezonda değil: sezon burada başlar
+            n, k = 1, m
+            while (k % 12) + 1 in S:
+                k, n = (k % 12) + 1, n + 1
+            out.append((m, n))
+    return out
+
+
+def _add_months(d, n):
+    y, m = d.year + (d.month - 1 + n) // 12, (d.month - 1 + n) % 12 + 1
+    return dt.date(y, m, 1)
+
+
+def timing(p, today):
+    """Talep sezonlarına göre evre, gün hassasiyetiyle.
+    peak: sezon içinde (en az 3 hafta daha sürecek) · europe: sezon 3-11 hafta sonra başlıyor (Avrupa'dan sipariş yetişir)
+    china: 11-24 hafta sonra (Çin'den sipariş zamanı) · late: sezon 3 haftadan önce başlıyor (sipariş için geç) · ending: sezon bitiyor · off"""
+    runs = _runs(p["peak_months"])
+    if not runs:
+        return {"phase": "evergreen", "months": 0, "peak_in": None, "days": None, "left_days": None, "in_season": bool(p["peak_months"])}
+    first = today.replace(day=1)
+    cur, nxt = None, None
+    for start, n in runs:
+        for back in (0, 1):                                  # bu yılki ve geçen yıl başlayan (yıl sonunu aşan) sezon
+            a = dt.date(today.year - back, start, 1)
+            b = _add_months(a, n) - dt.timedelta(days=1)
+            if a <= today <= b:
+                cur = (a, b)
+        a = dt.date(today.year, start, 1)
+        if a <= today:
+            a = dt.date(today.year + 1, start, 1)
+        if nxt is None or a < nxt:
+            nxt = a
+    left = (cur[1] - today).days if cur else None
+    days = (nxt - today).days if nxt else None
+    if cur and left >= 21:
+        phase = "peak"
+    elif days is not None and days < 21:
+        phase = "late"
+    elif days is not None and days <= 77:
+        phase = "europe"
+    elif days is not None and days <= 168:
+        phase = "china"
+    else:
+        phase = "ending" if cur else "off"
+    if p["base"] == "evergreen" and phase in ("off", "ending", "late"):      # yıl boyu satan ürün: sezon dışı sayılmaz
+        phase = "evergreen"
+    return {"phase": phase, "months": (nxt.year - first.year) * 12 + nxt.month - first.month if nxt else 0, "peak_in": nxt.month if nxt else None,
+            "days": days, "left_days": left, "in_season": bool(cur)}
+
+
+def _score(p, t, vol, bs, wk, cat):
+    parts = {}
+    parts["timing"] = {"europe": 40, "china": 36, "peak": 26, "evergreen": 22, "late": 12, "ending": 8, "off": 5}[t["phase"]]
+    if p["base"] == "evergreen":                             # yıl boyu satan üründe sezon yalnızca ek puandır
+        parts["timing"] = max(22, min(32, parts["timing"]))
+    d = 0.0
+    if vol:
+        if vol.get("searches"):
+            d += min(20, max(0, (math.log10(max(vol["searches"], 1)) - 2) * 6.7))        # 100 arama = 0, 100 bin = 20
+        if vol.get("units"):
+            d += min(8, max(0, (math.log10(max(vol["units"], 1)) - 1.5) * 3))
+        if vol.get("growth") and vol["growth"] > 0.1:
+            d += min(4, vol["growth"] * 8)
+        if vol.get("sfr") and not vol.get("searches"):          # Brand Analytics: yalnız sıra var (1 = en çok aranan)
+            d += 18 if vol["sfr"] <= 5000 else 13 if vol["sfr"] <= 30000 else 8 if vol["sfr"] <= 150000 else 3
+    if bs:
+        d += 10 if bs["best_rank"] <= 20 else 7 if bs["best_rank"] <= 50 else 4
+    if wk and wk.get("signal") not in (None, "low"):
+        d += (5 if (wk.get("month") or 0) >= 0.25 else 2 if (wk.get("month") or 0) >= 0.1 else 0) + (3 if (wk.get("year") or 0) >= 0.2 else 0)
+        d += min(4, max(0, math.log10(max(wk.get("avg28") or 1, 1)) - 1.5) * 2)
+    parts["demand"] = round(min(35, d), 1)
+    s = 0
+    if cat and cat["n"]:
+        s = 8 if cat["n"] < 5 else 12
+        if p["price_band_eur"] and cat["min"] and cat["min"] < p["price_band_eur"][0] * 0.6:
+            s += 3
+    parts["supply"] = s
+    parts["ease"] = {"small": 6, "medium": 3, "bulky": 0}[p["size"]] + {1: 4, 2: 2, 3: 0}[p["difficulty"]]
+    if parts["demand"] <= 0:                                 # talep verisi yokken zamanlama tek başına listeyi yönetmesin
+        parts["timing"] = min(parts["timing"], 25)
+    return round(sum(parts.values()), 1), parts
+
+
+PHASE_TR = {"europe": "Avrupa'dan şimdi sipariş", "china": "Çin'den şimdi sipariş", "peak": "sezon içinde", "evergreen": "yıl boyu", "off": "sezon dışı",
+            "late": "sezon başlıyor: sipariş için geç", "ending": "sezon bitiyor"}
+
+
+def build(catalog_hits, bs_hits, today=None, save=True):
+    """Günlük liste. catalog_hits / bs_hits: {ürün id: {...}} (sunucu hesaplar: katalog ve çok satanlar eşleşmeleri)."""
+    today = today or dt.date.today()
+    items, meta = products()
+    vols = _volumes()
+    wstats = _wiki_stats(today)
+    ev = {e["id"]: e for e in germany.events()}
+    rows = []
+    for p in items:
+        t = timing(p, today)
+        vol = _vol_for(p, vols)
+        bs = bs_hits.get(p["id"])
+        wk = wstats.get(p["id"])
+        cat = catalog_hits.get(p["id"])
+        score, parts = _score(p, t, vol, bs, wk, cat)
+        rows.append({**p, "timing": t, "phase_tr": PHASE_TR[t["phase"]], "volume": vol, "bestseller": bs, "wiki": wk, "catalog": cat, "score": score, "parts": parts,
+                     "event_names": [ev[i].get("name_tr") or i for i in p["events"] if i in ev], "has_demand_data": bool(vol or bs or (wk and wk.get("signal") not in (None, "low")))})
+    rows.sort(key=lambda r: (-r["score"], r["id"]))
+    day = today.isoformat()
+    with _DB() as c:
+        if save and rows and not c.execute("SELECT 1 FROM prod_daily WHERE day=? LIMIT 1", (day,)).fetchone():
+            c.executemany("INSERT OR REPLACE INTO prod_daily VALUES(?,?,?,?)", [(day, r["id"], r["score"], i + 1) for i, r in enumerate(rows)])
+            c.execute("DELETE FROM prod_daily WHERE day < ?", ((today - dt.timedelta(days=120)).isoformat(),))
+        prev = {}
+        for label, back in (("d1", 1), ("d7", 7), ("d30", 30)):
+            r0 = c.execute("SELECT MAX(day) FROM prod_daily WHERE day <= ? AND day < ?", ((today - dt.timedelta(days=back)).isoformat(), day)).fetchone()[0]
+            if r0:
+                prev[label] = {r["pid"]: r["rank"] for r in c.execute("SELECT pid, rank FROM prod_daily WHERE day=?", (r0,))}
+        days = c.execute("SELECT COUNT(DISTINCT day) FROM prod_daily").fetchone()[0]
+    for i, r in enumerate(rows):
+        r["rank"] = i + 1
+        r["moves"] = {k: (v[r["id"]] - (i + 1)) if r["id"] in v else None for k, v in prev.items()}
+        r["new"] = bool(prev.get("d1")) and r["id"] not in prev["d1"]
+    cov = {"total": len(rows), "volume": sum(1 for r in rows if r["volume"]), "bestseller": sum(1 for r in rows if r["bestseller"]),
+           "wiki": sum(1 for r in rows if r["wiki"] and r["wiki"].get("signal") not in (None, "low")), "catalog": sum(1 for r in rows if r["catalog"] and r["catalog"]["n"])}
+    return {"day": day, "items": rows, "coverage": cov, "meta": meta, "volumes": volume_info(), "history_days": days,
+            "categories": sorted({r["category_tr"] for r in rows})}
+
+
+# ---------------------------------------------------------------- aylık rapor
+def month_key(d):
+    return f"{d.year:04d}-{d.month:02d}"
+
+
+def report(month, listing, today=None, state=None):
+    """Bir ay için 'ne satmalıyız' raporu. month: 'YYYY-MM'. listing: build() çıktısı."""
+    today = today or dt.date.today()
+    m = re.fullmatch(r"(\d{4})-(\d{2})", str(month or ""))
+    if not m or not 1 <= int(m.group(2)) <= 12 or not 2000 <= int(m.group(1)) <= 2100:
+        raise ValueError("Ay tanınmadı.")
+    y, mo = int(m.group(1)), int(m.group(2))
+    first = dt.date(y, mo, 1)
+    last = dt.date(y + (mo == 12), mo % 12 + 1, 1) - dt.timedelta(days=1)
+    ahead = (y - today.year) * 12 + mo - today.month
+    if not -1 <= ahead <= 12:
+        raise ValueError("Rapor yalnızca geçen aydan önümüzdeki 12 aya kadar üretilir.")
+    dstart = (first - today).days                          # ay başına kalan gün: sipariş yetişir mi
+    feas = {"china": dstart >= 105, "europe": dstart >= 21, "now": dstart <= 0, "days": dstart}
+    rows = listing["items"]
+    inm = [r for r in rows if mo in r["peak_months"]]
+    slim = lambda r: {k: r[k] for k in ("id", "keyword_de", "name_tr", "category_tr", "score", "rank", "size", "difficulty", "source_hint", "phase_tr", "similar_de", "states",
+                                         "price_band_eur", "compliance_tr", "why_tr", "event_names", "has_demand_data")} | {
+        "unit": (r["volume"] or {}).get("unit"), "searches": (r["volume"] or {}).get("searches"), "units": (r["volume"] or {}).get("units"), "sfr": (r["volume"] or {}).get("sfr"), "vol_source": (r["volume"] or {}).get("source_name"),
+        "bs_rank": (r["bestseller"] or {}).get("best_rank"), "wiki_month": (r["wiki"] or {}).get("month") if (r["wiki"] or {}).get("signal") not in (None, "low") else None,
+        "cat_n": (r["catalog"] or {}).get("n"), "cat_min": (r["catalog"] or {}).get("min"), "example": ((r["catalog"] or {}).get("examples") or [None])[0]}
+    dem = lambda r: ((r["volume"] or {}).get("searches") or 0, (r["volume"] or {}).get("units") or 0, r["parts"]["demand"], r["score"])
+    top = sorted(inm, key=lambda r: (-r["parts"]["demand"], -r["parts"]["ease"], r["rank"]))
+    easy = [r for r in top if r["difficulty"] == 1 and r["size"] != "bulky"]
+    cats = {}
+    for r in inm:
+        cats.setdefault(r["category_tr"], []).append(r)
+    cal, info = germany.calendar(state, today, horizon=420)
+    evs = [e for e in cal if e["start"] <= last.isoformat() and e["end"] >= first.isoformat()]
+    public, school, _ = germany.holidays(today)
+    hol = [{"name": h["name"], "start": h["start"].isoformat(), "states": ["ALL"] if h["nationwide"] else h["states"]} for h in sorted(public, key=lambda h: h["start"])
+           if first <= h["start"] <= last]
+    sch = []
+    for c_, L in school.items():
+        for h in L:
+            if h["start"] <= last and h["end"] >= first and (h["end"] - h["start"]).days >= 2:
+                sch.append({"state": c_, "name": h["name"], "start": h["start"].isoformat(), "end": h["end"].isoformat()})
+    order_now = sorted((r for r in rows if r["timing"]["phase"] in ("china", "europe")), key=lambda r: (r["timing"]["days"] or 0, r["rank"]))
+    rep = {"month": f"{y:04d}-{mo:02d}", "title": f"{MONTHS_TR[mo]} {y}", "ahead": ahead, "feasible": feas, "generated": time.time(), "day": today.isoformat(),
+           "counts": {"in_month": len(inm), "with_volume": sum(1 for r in inm if r["volume"]), "with_any_demand": sum(1 for r in inm if r["has_demand_data"]), "categories": len(cats)},
+           "top": [slim(r) for r in top[:25]], "easy": [slim(r) for r in easy[:12]],
+           "by_volume": [slim(r) for r in sorted((r for r in inm if r["volume"]), key=dem, reverse=True)[:15]],
+           "categories": sorted(({"name": k, "n": len(v), "top": [x["name_tr"] for x in sorted(v, key=lambda r: r["rank"])[:5]]} for k, v in cats.items()), key=lambda x: -x["n"]),
+           "regional": [slim(r) for r in inm if r["states"] != ["ALL"]][:15],
+           "rising": [slim(r) for r in sorted((r for r in rows if (r["wiki"] or {}).get("signal") == "rising"), key=lambda r: -(r["wiki"].get("month") or 0))[:10]],
+           "avoid": [slim(r) for r in top if r["difficulty"] == 3 or r["size"] == "bulky"][:10],
+           "order_now": {"china": [slim(r) for r in order_now if r["timing"]["phase"] == "china" and r["source_hint"] != "eu"][:12],
+                         "europe": [slim(r) for r in order_now if r["timing"]["phase"] == "europe"][:12]} if ahead <= 1 else None,
+           "events": [{k: e[k] for k in ("id", "name_tr", "name_de", "start", "end", "states", "type", "categories_tr", "order_china", "order_europe", "china", "europe")} for e in evs][:40],
+           "holidays": hol, "school": sorted(sch, key=lambda x: (x["start"], x["state"]))[:80], "holiday_info": info,
+           "coverage": listing["coverage"], "volumes": listing["volumes"], "kb": listing["meta"], "retail": germany.retail_index(mo)}
+    return rep
+
+
+def report_save(rep):
+    with _DB() as c:
+        c.execute("INSERT OR REPLACE INTO reports VALUES(?,?,?)", (rep["month"], time.time(), json.dumps(rep, ensure_ascii=False)))
+
+
+def report_load(month):
+    with _DB() as c:
+        r = c.execute("SELECT created, json FROM reports WHERE month=?", (str(month),)).fetchone()
+    if not r:
+        return None
+    try:
+        return dict(json.loads(r["json"]), saved=r["created"])
+    except ValueError:
+        return None
+
+
+def report_list():
+    with _DB() as c:
+        return [{"month": r["month"], "created": r["created"]} for r in c.execute("SELECT month, created FROM reports ORDER BY month DESC LIMIT 36")]

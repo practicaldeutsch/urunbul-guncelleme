@@ -1,0 +1,235 @@
+"""Yayıncının kimlik sunucusuyla bağlantı (Cloudflare Worker; sunucu kodu sahibin klasöründeki sunucu/ dizinindedir).
+
+Dağıtım kopyasında (dagitim.json var) ve bot/release.json içinde "auth_url" tanımlıysa:
+  - panel girişi yerel parola yerine sunucuda kayıtlı kullanıcı adı + parolayla yapılır,
+  - bot açılınca ve çalıştıkça sunucuya haber verir (bilgisayar adı, işletim sistemi, sürüm, kullanıcı adı; IP ve yaklaşık konumu sunucu görür),
+  - yönetici kullanıcıyı ya da bilgisayarı kapatırsa oturum düşer.
+Sunucuya ulaşılamazsa son başarılı girişten sonra GRACE saat boyunca aynı kullanıcı adı ve parolayla çevrimdışı giriş yapılabilir.
+Sahibin kendi botunda bu modül yalnızca yönetici paneli için kullanılır (output/admin.json: sunucu adresi + yönetici anahtarı)."""
+import hashlib
+import hmac
+import json
+import os
+import platform
+import re
+import secrets
+import threading
+import time
+import urllib.error
+import urllib.request
+
+from . import updater
+
+DEV = os.path.join("output", "device.json")
+GRANT = os.path.join("output", "grant.json")
+ADMIN = os.path.join("output", "admin.json")
+GRACE = 72
+BEAT = max(30, int(os.environ.get("BOT_BEAT") or 10 * 60))
+_L = threading.RLock()
+ST = {"last_ok": 0.0, "last_err": "", "blocked": False, "msg": "", "user": ""}
+_ON_REVOKE = []
+
+
+def _read(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write(path, d):
+    from .config import atomic_write
+    atomic_write(path, json.dumps(d, ensure_ascii=False), private=True)
+
+
+def _clean_url(u):
+    u = str(u or "").strip().rstrip("/")
+    ok = u.startswith("https://") or (os.environ.get("BOT_ALLOW_LOCAL") == "1" and u.startswith("http://127.0.0.1"))
+    return u if ok and re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d+)?(/[A-Za-z0-9._~/-]*)?", u) else ""
+
+
+def auth_url():
+    return _clean_url(updater.release().get("auth_url"))
+
+
+def enabled():
+    """Bu kopyada giriş yayıncının sunucusundan mı doğrulanıyor?"""
+    return updater.client() and bool(auth_url())
+
+
+def device():
+    with _L:
+        d = _read(DEV)
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", str(d.get("id") or "")):
+            d = {"id": secrets.token_urlsafe(24), "made": time.time()}
+            _write(DEV, d)
+    return {"id": d["id"], "name": (platform.node() or "bilinmiyor")[:64], "os": f"{platform.system()} {platform.release()}".strip()[:64]}
+
+
+def _call(base, path, body=None, key="", timeout=12):
+    """-> (http durumu, yanıt sözlüğü). Bağlantı kurulamazsa (0, {"error": ...})."""
+    h = {"Content-Type": "application/json", "User-Agent": "urunbul-bot"}
+    if key:
+        h["Authorization"] = "Bearer " + key
+    req = urllib.request.Request(base + path, data=json.dumps(body).encode("utf-8") if body is not None else None, headers=h, method="POST" if body is not None else "GET")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw, code = r.read(1_000_000), r.status
+    except urllib.error.HTTPError as e:
+        raw, code = e.read(100_000), e.code
+    except Exception as e:
+        return 0, {"error": f"Sunucuya ulaşılamadı: {str(e)[:120]}"}
+    try:
+        d = json.loads(raw.decode("utf-8"))
+        return code, d if isinstance(d, dict) else {"error": "Sunucu yanıtı okunamadı."}
+    except ValueError:
+        return code, {"error": f"Sunucu yanıtı okunamadı (HTTP {code})."}
+
+
+def _version():
+    from . import server
+    return server.VERSION
+
+
+def _pw_hash(pw, salt):
+    return hashlib.pbkdf2_hmac("sha256", str(pw).encode("utf-8"), bytes.fromhex(salt), 200_000).hex()
+
+
+def login(user, pw):
+    """Dağıtım kopyasında panel girişi. -> (tamam mı, hata iletisi, çevrimdışı mı)"""
+    user = str(user or "").strip().lower()[:64]
+    code, d = _call(auth_url(), "/v1/login", {"user": user, "password": str(pw or "")[:200], "device": device(), "version": _version()})
+    if code == 200 and d.get("ok"):
+        salt = secrets.token_hex(16)
+        ttl = max(1, min(float(d.get("ttl_hours") or GRACE), 24 * 30))
+        _write(GRANT, {"user": d.get("user") or user, "salt": salt, "hash": _pw_hash(pw, salt), "at": time.time(), "until": time.time() + ttl * 3600})
+        ST.update(last_ok=time.time(), last_err="", blocked=False, msg="", user=d.get("user") or user)
+        return True, "", False
+    if code in (401, 403, 429, 400):
+        if code == 403 and _read(GRANT).get("user") == user:
+            _drop_grant()
+        return False, str(d.get("error") or "Giriş reddedildi.")[:200], False
+    g = _read(GRANT)                                      # sunucuya ulaşılamadı: son başarılı girişe göre sınırlı süre çevrimdışı giriş
+    if g.get("hash") and hmac.compare_digest(str(g.get("user") or ""), user) and time.time() < float(g.get("until") or 0) \
+            and hmac.compare_digest(_pw_hash(pw, g["salt"]), g["hash"]):
+        ST.update(user=user, last_err=str(d.get("error") or "")[:160])
+        return True, "", True
+    return False, "Yayıncının sunucusuna ulaşılamadı. İnternet bağlantını denetle; ilk giriş için bağlantı gerekir.", False
+
+
+def _drop_grant():
+    try:
+        os.remove(GRANT)
+    except OSError:
+        pass
+
+
+def on_revoke(fn):
+    _ON_REVOKE.append(fn)
+
+
+def _revoke(msg):
+    ST.update(blocked=True, msg=msg)
+    _drop_grant()
+    for fn in _ON_REVOKE:
+        try:
+            fn()
+        except Exception:
+            pass
+
+
+def ping(event="beat"):
+    """Sunucuya haber verir. Yönetici kullanıcıyı / bilgisayarı kapattıysa ya da çevrimdışı süre dolduysa açık oturumlar düşürülür."""
+    base = auth_url()
+    if not (updater.client() and base):
+        return None
+    g = _read(GRANT)
+    user = g.get("user") or None
+    code, d = _call(base, "/v1/ping", {"device": device(), "version": _version(), "user": user, "event": event}, timeout=10)
+    if code == 200 and d.get("ok"):
+        ST.update(last_ok=time.time(), last_err="")
+        if d.get("blocked"):
+            _revoke(str(d.get("msg") or "Bu bilgisayar yayıncı tarafından engellendi."))
+        elif user and d.get("user_ok") is False:
+            # sunucu deposu değişikliği birkaç on saniyede yayar: girişten hemen sonra gelen ya da tek seferlik "geçersiz" yanıtına güvenme
+            now = time.time()
+            if now - float(g.get("at") or 0) < 150:
+                pass
+            elif ST.get("bad_at") and now - ST["bad_at"] >= 60:
+                ST["bad_at"] = 0
+                _revoke(str(d.get("msg") or "Bu kullanıcı yayıncı tarafından kapatıldı ya da bu bilgisayarın kaydı silindi."))
+            elif not ST.get("bad_at"):
+                ST["bad_at"] = now
+        else:
+            ST.update(blocked=False, msg="", bad_at=0)
+            if user and g.get("hash"):                    # sunucu onayladı: çevrimdışı süreyi yenile
+                g["until"] = time.time() + GRACE * 3600
+                _write(GRANT, g)
+        return d
+    ST["last_err"] = str(d.get("error") or f"HTTP {code}")[:160]
+    if user and time.time() > float(g.get("until") or 0):
+        _revoke(f"Yayıncının sunucusuna {GRACE} saattir ulaşılamıyor; yeniden giriş için internet bağlantısı gerekir.")
+    return None
+
+
+def loop():
+    time.sleep(4)
+    ev = "start"
+    while True:
+        try:
+            if ping(ev) is not None:
+                ev = "beat"
+        except Exception as e:
+            ST["last_err"] = str(e)[:160]
+        time.sleep(min(BEAT, 75) if ST.get("bad_at") else BEAT if ev == "beat" else 120)
+
+
+def status():
+    return {"enabled": enabled(), "user": ST["user"] or _read(GRANT).get("user") or "", "last_ok": ST["last_ok"], "last_err": ST["last_err"], "blocked": ST["blocked"], "msg": ST["msg"]}
+
+
+# ---------------------------------------------------------------- yönetici (yalnızca sahibin botu)
+def admin_conf():
+    d = _read(ADMIN)
+    return {"url": _clean_url(d.get("url")), "key": str(d.get("key") or "")}
+
+
+def admin_set(url=None, key=None):
+    """Sunucu adresini ve yönetici anahtarını kaydeder; adres bot/release.json'a da yazılır (kopyalar oradan okur)."""
+    if updater.client():
+        raise ValueError("Yönetici paneli yalnızca yayıncının botunda bulunur.")
+    d = _read(ADMIN)
+    if url is not None:
+        u = _clean_url(url)
+        if str(url).strip() and not u:
+            raise ValueError("Sunucu adresi https:// ile başlamalı (örnek: https://urunbul-giris.ADIN.workers.dev).")
+        d["url"] = u
+        rel = updater.release()
+        if rel.get("auth_url", "") != u:
+            if u:
+                rel["auth_url"] = u
+            else:
+                rel.pop("auth_url", None)
+            with open(updater.REL, "w", encoding="utf-8") as f:
+                json.dump(rel, f, indent=1)
+    if key is not None and str(key).strip():
+        k = str(key).strip()
+        if len(k) < 16:
+            raise ValueError("Yönetici anahtarı en az 16 karakter olmalı (sunucudaki ADMIN_KEY ile aynı).")
+        d["key"] = k
+    _write(ADMIN, d)
+    return admin_conf()
+
+
+def admin_call(path, body=None):
+    if updater.client():
+        raise ValueError("Yönetici paneli yalnızca yayıncının botunda bulunur.")
+    c = admin_conf()
+    if not c["url"] or not c["key"]:
+        raise ValueError("Önce sunucu adresini ve yönetici anahtarını kaydet.")
+    code, d = _call(c["url"], path, body, key=c["key"], timeout=20)
+    if code != 200 or not d.get("ok"):
+        raise ValueError(str(d.get("error") or f"Sunucu hatası (HTTP {code})")[:300])
+    return d

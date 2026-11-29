@@ -1,0 +1,105 @@
+"""Ed25519 imzası (RFC 8032), yalnızca standart kütüphane ile. Güncelleme paketlerinin gerçekten yayıncıdan geldiğini doğrular."""
+import hashlib
+
+p = 2 ** 255 - 19
+L = 2 ** 252 + 27742317777372353535851937790883648493
+d = -121665 * pow(121666, p - 2, p) % p
+_I = pow(2, (p - 1) // 4, p)
+
+
+def _inv(x):
+    return pow(x, p - 2, p)
+
+
+def _xrec(y):
+    xx = (y * y - 1) * _inv(d * y * y + 1) % p
+    x = pow(xx, (p + 3) // 8, p)
+    if (x * x - xx) % p:
+        x = x * _I % p
+    if (x * x - xx) % p:
+        raise ValueError("eğri üzerinde değil")
+    return p - x if x & 1 else x
+
+
+_By = 4 * _inv(5) % p
+_Bx = _xrec(_By)
+B = (_Bx, _By, 1, _Bx * _By % p)
+
+
+def _add(P, Q):
+    x1, y1, z1, t1 = P
+    x2, y2, z2, t2 = Q
+    a = (y1 - x1) * (y2 - x2) % p
+    b = (y1 + x1) * (y2 + x2) % p
+    c = 2 * t1 * t2 * d % p
+    dd = 2 * z1 * z2 % p
+    e, f, g, h = b - a, dd - c, dd + c, b + a
+    return e * f % p, g * h % p, f * g % p, e * h % p
+
+
+def _mul(s, P):
+    Q = (0, 1, 1, 0)
+    while s:
+        if s & 1:
+            Q = _add(Q, P)
+        P = _add(P, P)
+        s >>= 1
+    return Q
+
+
+def _enc(P):
+    x, y, z, _ = P
+    zi = _inv(z)
+    x, y = x * zi % p, y * zi % p
+    return (y | ((x & 1) << 255)).to_bytes(32, "little")
+
+
+def _dec(b):
+    y = int.from_bytes(b, "little")
+    sign = y >> 255
+    y &= (1 << 255) - 1
+    if y >= p:
+        raise ValueError("geçersiz nokta")
+    x = _xrec(y)
+    if (x & 1) != sign:
+        x = p - x
+    return x, y, 1, x * y % p
+
+
+def _h(m):
+    return int.from_bytes(hashlib.sha512(m).digest(), "little")
+
+
+def _secret(sk):
+    h = hashlib.sha512(sk).digest()
+    a = int.from_bytes(h[:32], "little")
+    a &= (1 << 254) - 8
+    a |= 1 << 254
+    return a, h[32:]
+
+
+def public(sk):
+    return _enc(_mul(_secret(sk)[0], B))
+
+
+def sign(sk, msg):
+    a, prefix = _secret(sk)
+    pk = _enc(_mul(a, B))
+    r = _h(prefix + msg) % L
+    R = _enc(_mul(r, B))
+    s = (r + _h(R + pk + msg) % L * a) % L
+    return R + s.to_bytes(32, "little")
+
+
+def verify(pk, msg, sig):
+    if len(sig) != 64 or len(pk) != 32:
+        return False
+    try:
+        A, R = _dec(pk), _dec(sig[:32])
+    except ValueError:
+        return False
+    s = int.from_bytes(sig[32:], "little")
+    if s >= L:
+        return False
+    k = _h(sig[:32] + pk + msg) % L
+    return _enc(_mul(s, B)) == _enc(_add(R, _mul(k, A)))

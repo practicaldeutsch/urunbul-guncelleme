@@ -1,0 +1,732 @@
+{
+ "updated": "2026-11-28",
+ "notes_tr": "Talep radarının bilgi dosyası. wiki_map başlıkları çevrim dışı derlenmiştir: bot bir başlığı ilk kez kullanmadan önce Wikipedia aramasıyla (wiki_suggest) birebir doğrular; doğrulanmayan ya da okunma verisi olmayan başlık puana girmez ve haftada bir yeniden denenir. Ramazan / Ramazan Bayramı tarihleri ay gözlemine bağlıdır (tahmini). Amazon etkinliklerinde tarih duyurulunca yalnız date_overrides değişir. 60 / 10 günlük son şans süreleri ve Çin Yeni Yılı için 21 günlük kaydırma planlama varsayımıdır, ölçüm değildir.",
+ "lead": {
+  "china_last_days": 60,
+  "europe_last_days": 10,
+  "list_before_demand_days": 7,
+  "cny": {
+   "2027": [
+    "2027-01-23",
+    "2027-02-20"
+   ],
+   "2028": [
+    "2028-01-12",
+    "2028-02-09"
+   ]
+  },
+  "cny_extra_days": 21
+ },
+ "wiki_map": {
+  "product:backmatte_silikon": "Dauerbackfolie",
+  "product:plaetzchen_ausstecher": "Ausstechform",
+  "product:vorratsdosen": "Vorratsdose",
+  "product:meal_prep_boxen": "Meal Prep",
+  "product:airfryer_zubehoer": "Heißluftfritteuse",
+  "product:eiswuerfelform": "Eiswürfel",
+  "product:thermobecher": "Thermobecher",
+  "product:raclette_schaber": "Raclette",
+  "product:weinflaschenverschluss": "Flaschenverschluss",
+  "product:fensterabzieher": "Abzieher (Reinigungsgerät)",
+  "product:duschabzieher": "Abzieher (Reinigungsgerät)",
+  "product:waeschenetz": "Wäschenetz",
+  "product:vakuumbeutel_kleidung": "Vakuumbeutel",
+  "product:duschvorhang": "Duschvorhang",
+  "product:seifenschale": "Seifenschale",
+  "product:kissenbezug_40x40": "Kissen",
+  "product:verdunkelungsrollo_ohne_bohren": "Rollo",
+  "product:duftkerze": "Duftkerze",
+  "product:stabkerzen": "Kerze",
+  "product:christbaumstaender": "Christbaumständer",
+  "product:wichteltuer": "Wichteltür",
+  "product:nikolausstiefel_zum_befuellen": "Nikolausstiefel",
+  "product:schwibbogen": "Schwibbogen",
+  "product:ostereier_zum_aufhaengen": "Osterei",
+  "product:osterhase_deko": "Osterhase",
+  "product:osterkoerbchen": "Osternest",
+  "product:kuerbis_schnitzset": "Jack O’Lantern",
+  "product:deko_kuerbis": "Zierkürbis",
+  "product:laterne_basteln_set": "Laternelaufen",
+  "product:laternenstab_led": "Laternelaufen",
+  "product:grabgesteck_kuenstlich": "Gesteck",
+  "product:silvester_deko": "Silvester",
+  "product:oktoberfest_deko": "Oktoberfest",
+  "product:wimpelkette_gruen_weiss": "Wimpelkette",
+  "product:unkrautstecher": "Unkrautstecher",
+  "product:balkonkastenhalterung": "Blumenkasten",
+  "product:sonnensegel": "Sonnensegel (Sonnenschutz)",
+  "product:meisenknoedelhalter": "Meisenknödel",
+  "product:bollerwagen_faltbar": "Bollerwagen",
+  "product:picknickdecke": "Picknick",
+  "product:zeltheringe": "Hering (Zelt)",
+  "product:regenponcho": "Poncho",
+  "product:bauchtasche": "Gürteltasche",
+  "product:packsack_wasserdicht": "Packsack",
+  "product:strandmuschel": "Strandmuschel",
+  "product:schuhspikes": "Grödel",
+  "product:poporutscher": "Poporutscher",
+  "product:speichenreflektoren": "Speichenreflektor",
+  "product:autofahne_deutschland": "Autofahne",
+  "product:schneeschaufel_auto": "Schneeschaufel",
+  "product:katzenspielzeug": "Katzenspielzeug",
+  "product:tierhaarentferner": "Fusselrolle",
+  "product:zeckenzange_hund": "Zeckenzange",
+  "product:hundemantel": "Hundebekleidung",
+  "product:mullwindeln": "Stoffwindel",
+  "product:schnullerkette": "Schnullerkette",
+  "product:sandspielzeug": "Sandkasten",
+  "product:strassenkreide": "Straßenkreide",
+  "product:seifenblasen": "Seifenblase",
+  "product:kinderdrachen": "Drachen",
+  "product:reflektor_anhaenger": "Rückstrahler",
+  "product:warnweste_kinder": "Warnweste",
+  "product:zuckertuete": "Schultüte",
+  "product:schultuete_fuellung": "Schultüte",
+  "product:einschulung_deko": "Einschulung",
+  "product:brotdose_kinder": "Brotdose",
+  "product:trinkflasche_kinder": "Trinkflasche",
+  "product:terminplaner": "Terminkalender",
+  "product:trennblaetter": "Trennblatt",
+  "product:arbeitshandschuhe": "Schutzhandschuh",
+  "product:heizkoerper_entlueftungsschluessel": "Entlüftungsschlüssel",
+  "product:fitnessbaender": "Theraband",
+  "product:springseil": "Seilspringen",
+  "product:massageball": "Igelball",
+  "product:ballpumpe": "Ballpumpe",
+  "product:kofferwaage": "Kofferwaage",
+  "product:kofferanhaenger": "Kofferanhänger",
+  "product:taschenschirm": "Regenschirm",
+  "product:ohrstoepsel": "Gehörschutzstöpsel",
+  "product:peruecke_bunt": "Perücke",
+  "product:federboa": "Federboa",
+  "product:karneval_schminke": "Schminke",
+  "product:kamellebeutel": "Kamelle",
+  "product:krone_koenig_kostuem": "Sternsinger",
+  "product:trachtenhut": "Tirolerhut",
+  "product:dirndl_kette": "Dirndl",
+  "product:charivari": "Charivari (Schmuck)",
+  "product:happy_birthday_girlande": "Girlande",
+  "product:pappteller": "Pappteller",
+  "product:fotobox_requisiten": "Fotobox",
+  "product:deutschland_fahne": "Flagge Deutschlands",
+  "product:fanartikel_deutschland": "Fanartikel",
+  "product:geschenkband": "Geschenkband",
+  "product:papiertueten_kraftpapier": "Papiertüte",
+  "product:schmuckkaestchen": "Schatulle",
+  "product:taschenwaermer": "Taschenwärmer",
+  "product:zugluftstopper": "Zugluftstopper",
+  "product:handventilator": "Ventilator",
+  "product:sonnenschutzfolie_fenster": "Sonnenschutzfolie",
+  "product:wespenfalle": "Wespenfalle",
+  "product:pollenschutzgitter": "Pollenschutzgitter",
+  "product:sonnenhut_damen": "Sonnenhut (Kopfbedeckung)",
+  "product:kuehltasche": "Kühltasche",
+  "product:manikuere_set": "Maniküre",
+  "product:brillenetui": "Brillenetui",
+  "kw:heißluftfritteuse": "Heißluftfritteuse",
+  "kw:adventskalender": "Adventskalender",
+  "kw:adventskranz": "Adventskranz",
+  "kw:wunderkerzen": "Wunderkerze",
+  "kw:tischfeuerwerk": "Tischfeuerwerk",
+  "kw:fondue set": "Fondue",
+  "kw:konfetti bunt": "Konfetti",
+  "kw:skibrille": "Skibrille",
+  "kw:funkwecker": "Funkuhr",
+  "kw:lichtwecker": "Lichtwecker",
+  "kw:nasendusche": "Nasendusche",
+  "kw:luftreiniger hepa": "Luftreiniger",
+  "kw:hochbeet": "Hochbeet",
+  "kw:gartenschere": "Gartenschere",
+  "kw:fahrradhelm herren": "Fahrradhelm",
+  "kw:fahrradpumpe": "Luftpumpe",
+  "kw:aktenvernichter": "Aktenvernichter",
+  "kw:schlafsack": "Schlafsack",
+  "kw:isomatte selbstaufblasend": "Isomatte",
+  "kw:feuerschale": "Feuerschale",
+  "kw:anzündkamin": "Anzündkamin",
+  "kw:planschbecken": "Planschbecken",
+  "kw:standventilator": "Ventilator",
+  "kw:mobile klimaanlage": "Klimaanlage",
+  "kw:powerbank": "Powerbank",
+  "kw:schulranzen": "Schulranzen",
+  "kw:lederhose herren": "Lederhose",
+  "kw:dirndl damen midi": "Dirndl",
+  "kw:maßkrug 1 liter": "Maßkrug",
+  "kw:heizdecke": "Heizdecke",
+  "kw:luftentfeuchter": "Luftentfeuchter",
+  "kw:schneeketten": "Schneekette",
+  "kw:schneeschieber": "Schneeschieber",
+  "kw:knicklichter": "Knicklicht",
+  "kw:glühweintassen": "Glühwein",
+  "kw:künstlicher weihnachtsbaum": "Weihnachtsbaum",
+  "kw:umzugskartons": "Umzugskarton",
+  "kw:smartwatch damen": "Smartwatch",
+  "kw:e book reader": "E-Book-Reader",
+  "kw:schneeschuhe": "Schneeschuh",
+  "kw:dampfreiniger": "Dampfreiniger",
+  "kw:fieberthermometer": "Fieberthermometer",
+  "kw:inhalator": "Inhalator",
+  "kw:luftbefeuchter": "Luftbefeuchter",
+  "kw:drehmomentschlüssel": "Drehmomentschlüssel",
+  "kw:wagenheber": "Wagenheber",
+  "kw:gebetsteppich": "Gebetsteppich",
+  "kw:bierkrug": "Bierkrug",
+  "kw:ausstechformen weihnachten": "Ausstechform",
+  "kw:teigroller": "Nudelholz",
+  "kw:gästebuch hochzeit": "Gästebuch",
+  "kw:entsafter": "Entsafter",
+  "kw:akkuschrauber": "Akkuschrauber",
+  "kw:zeckenzange": "Zeckenzange",
+  "kw:bollerwagen": "Bollerwagen",
+  "kw:wärmflasche": "Wärmflasche",
+  "event:silvester": "Silvester",
+  "event:dreikoenig": "Erscheinung des Herrn",
+  "event:winterschlussverkauf": "Schlussverkauf",
+  "event:handball_wm_2027": "Handball-Weltmeisterschaft der Männer 2027",
+  "event:valentinstag": "Valentinstag",
+  "event:weiberfastnacht": "Weiberfastnacht",
+  "event:rosenmontag": "Rosenmontag",
+  "event:winterferien_start": "Winterferien",
+  "event:frauentag": "Internationaler Frauentag",
+  "event:zeitumstellung_sommerzeit": "Sommerzeit",
+  "event:pollensaison": "Pollen",
+  "event:ostern": "Ostern",
+  "event:walpurgisnacht": "Walpurgisnacht",
+  "event:steuererklaerung": "Steuererklärung",
+  "event:hafengeburtstag_hamburg": "Hafengeburtstag",
+  "event:muttertag": "Muttertag",
+  "event:vatertag": "Vatertag",
+  "event:pfingsten": "Pfingsten",
+  "event:fronleichnam": "Fronleichnam",
+  "event:grillsaison": "Grillen",
+  "event:balkon_freibadsaison": "Freibad",
+  "event:wandersaison": "Wandern",
+  "event:campingsaison": "Camping",
+  "event:festivalsaison": "Musikfestival",
+  "event:kieler_woche": "Kieler Woche",
+  "event:schuetzenfest": "Schützenfest",
+  "event:hitzewelle": "Hitzewelle",
+  "event:muecken_wespen": "Stechmücken",
+  "event:prime_day": "Amazon Prime",
+  "event:sommerferien_start": "Sommerferien",
+  "event:sommerferien_ende": "Sommerferien",
+  "event:sommerschlussverkauf": "Schlussverkauf",
+  "event:frauen_wm_2027": "Fußball-Weltmeisterschaft der Frauen 2027",
+  "event:euro_2028": "Fußball-Europameisterschaft 2028",
+  "event:bundesliga_start": "Fußball-Bundesliga",
+  "event:einschulung": "Einschulung",
+  "event:schulanfang": "Einschulung",
+  "event:weinlese_federweisser": "Federweißer",
+  "event:weltkindertag": "Kindertag",
+  "event:oktoberfest": "Oktoberfest",
+  "event:cannstatter_wasen": "Cannstatter Volksfest",
+  "event:erntedank": "Erntedankfest",
+  "event:tag_der_deutschen_einheit": "Tag der Deutschen Einheit",
+  "event:herbstferien_start": "Schulferien",
+  "event:winterreifen": "Winterreifen",
+  "event:zeitumstellung_winterzeit": "Sommerzeit",
+  "event:heizsaison": "Heizperiode",
+  "event:halloween": "Halloween",
+  "event:reformationstag": "Reformationstag",
+  "event:allerheiligen": "Allerheiligen",
+  "event:st_martin": "Martinstag",
+  "event:singles_day": "Singles’ Day",
+  "event:karnevalsauftakt": "Karneval, Fastnacht und Fasching",
+  "event:black_friday": "Black Friday",
+  "event:cyber_monday": "Cyber Monday",
+  "event:black_week_start": "Black Friday",
+  "event:advent_1": "Advent",
+  "event:advent_2": "Advent",
+  "event:advent_3": "Advent",
+  "event:advent_4": "Advent",
+  "event:nikolaus": "Nikolaus von Myra",
+  "event:weihnachtsmarkt": "Weihnachtsmarkt",
+  "event:weihnachten": "Weihnachten",
+  "event:wintersport_erster_schnee": "Wintersport",
+  "event:aschermittwoch_fastenzeit": "Aschermittwoch",
+  "event:ramadan": "Ramadan",
+  "event:zuckerfest": "Fest des Fastenbrechens",
+  "event:sommerreifen": "Sommerreifen",
+  "event:zeckensaison": "Zecken",
+  "event:kommunion_konfirmation": "Erstkommunion",
+  "event:jugendweihe": "Jugendweihe",
+  "event:spargelsaison": "Spargel",
+  "event:tag_der_arbeit": "Erster Mai",
+  "event:hochzeitssaison": "Hochzeit",
+  "event:kindertag": "Kindertag",
+  "event:abschluss_abiball": "Abitur",
+  "event:erkaeltungssaison": "Erkältung",
+  "event:backsaison": "Plätzchen",
+  "event:totensonntag": "Totensonntag",
+  "event:chinese_new_year": "Chinesisches Neujahrsfest",
+  "event:basketball_wm_2027": "Basketball-Weltmeisterschaft 2027"
+ },
+ "dated_events": [
+  {
+   "id": "chinese_new_year",
+   "name_de": "Chinesisches Neujahrsfest (Fabrikferien)",
+   "name_tr": "Çin Yeni Yılı (fabrikalar kapalı)",
+   "type": "sourcing",
+   "states": [
+    "ALL"
+   ],
+   "dates": {
+    "2027": [
+     "2027-01-23",
+     "2027-02-20"
+    ],
+    "2028": [
+     "2028-01-12",
+     "2028-02-09"
+    ]
+   },
+   "date_confirmed": true,
+   "demand_starts_weeks_before": 0,
+   "lead_china_weeks": 0,
+   "lead_europe_weeks": 0,
+   "categories_tr": [],
+   "keywords_de": [],
+   "notes_tr": "Yalnız tedarik uyarısıdır, satış etkinliği değildir. Yeni yıl günü 6 Şubat 2027 (resmî tatil 5-13 Şubat); fabrikalar ve nakliyeciler yaklaşık iki hafta önce yavaşlar, iki hafta sonra normale döner. Bu aralığa denk gelen Çin siparişlerinde son şans tarihi 3 hafta öne alınır. 2028 aralığı tahminidir (yeni yıl günü 26 Ocak 2028)."
+  },
+  {
+   "id": "ramadan",
+   "name_de": "Ramadan",
+   "name_tr": "Ramazan",
+   "type": "holiday",
+   "states": [
+    "ALL"
+   ],
+   "dates": {
+    "2027": [
+     "2027-02-08",
+     "2027-03-09"
+    ],
+    "2028": [
+     "2028-01-28",
+     "2028-02-25"
+    ]
+   },
+   "date_confirmed": false,
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 18,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Mevsimlik dekor",
+    "Hediye ve paketleme"
+   ],
+   "keywords_de": [
+    "ramadan kalender kinder",
+    "ramadan deko",
+    "ramadan lichterkette",
+    "datteln box geschenk",
+    "gebetsteppich",
+    "laterne orientalisch",
+    "tischdeko gold"
+   ],
+   "notes_tr": "Tarih ay gözlemine bağlıdır, ±1 gün oynar (tahmini). Almanya'da 5 milyondan fazla Müslüman yaşıyor; çocuklar için Ramazan takvimi ve ev süsleri son yıllarda büyüyen bir niş. Gıda ürünlerinden uzak durun (etiket ve son kullanma kuralları)."
+  },
+  {
+   "id": "zuckerfest",
+   "name_de": "Zuckerfest (Fest des Fastenbrechens)",
+   "name_tr": "Ramazan Bayramı",
+   "type": "holiday",
+   "states": [
+    "ALL"
+   ],
+   "dates": {
+    "2027": [
+     "2027-03-10",
+     "2027-03-10"
+    ],
+    "2028": [
+     "2028-02-27",
+     "2028-02-27"
+    ]
+   },
+   "date_confirmed": false,
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 5,
+   "categories_tr": [
+    "Hediye ve paketleme",
+    "Parti ve kostüm"
+   ],
+   "keywords_de": [
+    "zuckerfest geschenk kinder",
+    "eid mubarak deko",
+    "geschenktüten eid",
+    "luftballons eid mubarak",
+    "baklava box leer"
+   ],
+   "notes_tr": "Tarih ay gözlemine bağlıdır, ±1 gün oynar (tahmini). Çocuklara küçük hediye ve şeker paketi verilir; hediye torbası, balon ve masa süsü satılır."
+  },
+  {
+   "id": "amazon_fruehlingsangebote",
+   "name_de": "Amazon Frühlingsangebote",
+   "name_tr": "Amazon Bahar Fırsatları",
+   "type": "retail",
+   "states": [
+    "ALL"
+   ],
+   "dates": {
+    "2027": [
+     "2027-03-08",
+     "2027-03-22"
+    ]
+   },
+   "date_confirmed": false,
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 18,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Bahçe, balkon ve mangal",
+    "Hırdavat ve DIY"
+   ],
+   "keywords_de": [
+    "gartengeräte set",
+    "hochdruckreiniger zubehör",
+    "fensterputzer",
+    "akkuschrauber",
+    "fahrradzubehör",
+    "balkonmöbel auflagen"
+   ],
+   "notes_tr": "2027 tarihi Amazon tarafından duyurulmadı; gösterilen aralık yalnız olası penceredir (2026'da 10-16 Mart'tı). Tarih açıklanınca yalnız bu dosyadaki tarih değişir."
+  },
+  {
+   "id": "basketball_wm_2027",
+   "name_de": "FIBA Basketball-Weltmeisterschaft 2027 (Katar)",
+   "name_tr": "FIBA Basketbol Dünya Kupası 2027 (Katar)",
+   "type": "sport",
+   "states": [
+    "ALL"
+   ],
+   "dates": {
+    "2027": [
+     "2027-08-27",
+     "2027-09-12"
+    ]
+   },
+   "date_confirmed": true,
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 16,
+   "lead_europe_weeks": 6,
+   "categories_tr": [
+    "Spor ve fitness"
+   ],
+   "keywords_de": [
+    "basketball größe 7",
+    "basketballkorb kinder",
+    "basketball netz",
+    "ballpumpe",
+    "deutschland fahne"
+   ],
+   "notes_tr": "27 Ağustos-12 Eylül 2027, Doha (FIBA etkinlik sayfası). Almanya 2023 şampiyonu; ilgi takımın gidişine bağlıdır, stok riskini küçük tutun. Lisanslı logo ve forma satmayın."
+  },
+  {
+   "id": "totensonntag",
+   "name_de": "Volkstrauertag / Totensonntag",
+   "name_tr": "Ölüleri anma pazarları (Volkstrauertag, Totensonntag)",
+   "type": "holiday",
+   "states": [
+    "ALL"
+   ],
+   "date_confirmed": true,
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 7,
+   "categories_tr": [
+    "Mevsimlik dekor"
+   ],
+   "keywords_de": [
+    "grablicht",
+    "grabschmuck",
+    "grabgesteck",
+    "grabkerze led",
+    "grabvase"
+   ],
+   "notes_tr": "1. Advent'ten iki ve bir hafta önceki pazarlar (2027: 14 ve 21 Kasım). Mezar ziyareti günleri: mezar mumu, aranjman ve vazo satılır; Allerheiligen stokunun devamıdır.",
+   "derive": {
+    "from": "advent_1",
+    "start_days": -14,
+    "end_days": -7
+   }
+  },
+  {
+   "id": "black_week_start",
+   "name_de": "Amazon Black Friday Woche (Start)",
+   "name_tr": "Amazon Black Friday haftası başlangıcı",
+   "type": "retail",
+   "states": [
+    "ALL"
+   ],
+   "date_confirmed": false,
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 17,
+   "lead_europe_weeks": 7,
+   "categories_tr": [],
+   "keywords_de": [],
+   "notes_tr": "Amazon indirim haftası Black Friday'den yaklaşık 8 gün önce başlar (2026: 19-30 Kasım). 2027 başlangıcı tahminidir; Amazon tarihi sonbaharda duyurur.",
+   "derive": {
+    "from": "black_friday",
+    "start_days": -8,
+    "end_days": -8
+   },
+   "keywords_from": "black_friday"
+  }
+ ],
+ "date_overrides": {
+  "prime_day": {
+   "2026": [
+    "2026-06-23",
+    "2026-06-26"
+   ]
+  },
+  "amazon_herbst_deals": {
+   "2026": [
+    "2026-10-06",
+    "2026-10-07"
+   ]
+  },
+  "handball_wm_2027": {
+   "2027": [
+    "2027-01-13",
+    "2027-01-31"
+   ]
+  },
+  "frauen_wm_2027": {
+   "2027": [
+    "2027-06-24",
+    "2027-07-25"
+   ]
+  },
+  "oktoberfest": {
+   "2026": [
+    "2026-09-19",
+    "2026-10-04"
+   ],
+   "2027": [
+    "2027-09-18",
+    "2027-10-03"
+   ],
+   "2028": [
+    "2028-09-16",
+    "2028-10-03"
+   ]
+  }
+ },
+ "unconfirmed": [
+  "prime_day",
+  "amazon_herbst_deals",
+  "bundesliga_start",
+  "kieler_woche",
+  "cannstatter_wasen"
+ ],
+ "end_plus_days": {
+  "aschermittwoch_fastenzeit": 45,
+  "kommunion_konfirmation": 49
+ },
+ "first_school_day": [
+  "einschulung",
+  "schulanfang"
+ ],
+ "groups": {
+  "advent": [
+   "advent_1",
+   "advent_2",
+   "advent_3",
+   "advent_4"
+  ],
+  "karneval": [
+   "weiberfastnacht",
+   "rosenmontag"
+  ],
+  "black_week": [
+   "black_week_start",
+   "black_friday",
+   "cyber_monday"
+  ]
+ },
+ "weather_rules": [
+  {
+   "id": "heat",
+   "label_tr": "sıcak dalgası bekleniyor (30 °C ve üzeri)",
+   "test": {
+    "field": "tmax",
+    "op": ">=",
+    "value": 30,
+    "min_days": 2
+   },
+   "products": [
+    "handventilator",
+    "kuehlhandtuch",
+    "kuehlmatte_hund",
+    "eiswuerfelform",
+    "sonnensegel",
+    "sonnenschutzfolie_fenster",
+    "sonnenschutz_auto_frontscheibe",
+    "verdunkelungsrollo_ohne_bohren",
+    "kuehltasche",
+    "sonnenhut_damen",
+    "kuehlbrille",
+    "leckmatte_hund"
+   ],
+   "keywords": [
+    "ventilator",
+    "ventilator leise",
+    "standventilator",
+    "standventilator leise",
+    "mobile klimaanlage",
+    "kühlmatte hund",
+    "planschbecken",
+    "sonnenschirm balkon",
+    "kühlakku"
+   ]
+  },
+  {
+   "id": "warm",
+   "label_tr": "sıcak ve güneşli günler bekleniyor (25 °C ve üzeri)",
+   "test": {
+    "field": "tmax",
+    "op": ">=",
+    "value": 25,
+    "min_days": 3
+   },
+   "products": [
+    "grillzange",
+    "grillthermometer",
+    "grillhandschuhe",
+    "grillmatte",
+    "picknickdecke",
+    "kuehltasche",
+    "fliegengitter_fenster",
+    "tischdeckenklammern",
+    "seifenblasen",
+    "strassenkreide",
+    "sandspielzeug"
+   ],
+   "keywords": [
+    "sonnencreme",
+    "grillzubehör",
+    "picknickdecke wasserdicht",
+    "wasserspielzeug",
+    "insektenschutz fenster",
+    "planschbecken"
+   ]
+  },
+  {
+   "id": "frost",
+   "label_tr": "don bekleniyor (-3 °C ve altı)",
+   "test": {
+    "field": "tmin",
+    "op": "<=",
+    "value": -3,
+    "min_days": 1
+   },
+   "products": [
+    "eiskratzer",
+    "waermflasche",
+    "koernerkissen",
+    "taschenwaermer",
+    "frontscheibenabdeckung_winter",
+    "zugluftstopper",
+    "dichtungsband_fenster",
+    "touchscreen_handschuhe",
+    "hundemantel",
+    "kuscheldecke",
+    "thermobecher"
+   ],
+   "keywords": [
+    "eiskratzer auto",
+    "scheibenfrostschutz",
+    "wärmflasche",
+    "handwärmer",
+    "thermounterwäsche",
+    "heizlüfter",
+    "frostschutz pflanzen vlies",
+    "türschlossenteiser",
+    "heizdecke"
+   ]
+  },
+  {
+   "id": "snow",
+   "label_tr": "kar yağışı bekleniyor",
+   "test": {
+    "field": "snow",
+    "op": ">=",
+    "value": 3,
+    "sum_days": 7
+   },
+   "products": [
+    "schlitten",
+    "poporutscher",
+    "schneeschaufel_auto",
+    "schuhspikes",
+    "skisocken",
+    "eiskratzer"
+   ],
+   "keywords": [
+    "schneeschieber",
+    "streusalz",
+    "schneeketten",
+    "schneebesen auto",
+    "winterstiefel kinder",
+    "po rutscher",
+    "schneeschuhe"
+   ]
+  },
+  {
+   "id": "rain",
+   "label_tr": "çok yağışlı hafta bekleniyor",
+   "test": {
+    "field": "rain",
+    "op": ">=",
+    "value": 35,
+    "sum_days": 7
+   },
+   "products": [
+    "regenponcho",
+    "taschenschirm",
+    "packsack_wasserdicht"
+   ],
+   "keywords": [
+    "regenschirm sturmfest",
+    "regenjacke",
+    "gummistiefel",
+    "regenhose kinder",
+    "luftentfeuchter"
+   ]
+  }
+ ],
+ "eurostat_groups": {
+  "G476": [
+   "Spor ve fitness",
+   "Kamp ve outdoor",
+   "Bisiklet",
+   "Okul ve kırtasiye",
+   "Bebek ve çocuk",
+   "Parti ve kostüm"
+  ],
+  "G475": [
+   "Mutfak",
+   "Ev düzeni ve temizlik",
+   "Ev tekstili ve dekor",
+   "Banyo",
+   "Hırdavat ve DIY",
+   "Isınma ve serinleme",
+   "Mevsimlik dekor",
+   "Bahçe, balkon ve mangal"
+  ],
+  "G474": [
+   "Ofis ve telefon aksesuarı"
+  ],
+  "G477": [
+   "Sağlık ve kişisel bakım",
+   "Evcil hayvan",
+   "Hediye ve paketleme",
+   "Seyahat"
+  ],
+  "G4791": [
+   "*"
+  ]
+ }
+}

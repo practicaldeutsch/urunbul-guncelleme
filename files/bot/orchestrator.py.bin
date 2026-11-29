@@ -1,0 +1,80 @@
+"""Orchestrator: ajanları sırayla koşturur (Source -> Amazon -> Profit -> Risk -> Report)."""
+from concurrent.futures import ThreadPoolExecutor
+
+from .log import log
+from .db import DB
+from .models import Deal
+from .agents.source import SourceAgent
+from .agents.amazon import AmazonAgent, MockAmazon
+from .agents.profit import ProfitAgent
+from .agents.risk import RiskAgent
+from .agents.report import ReportAgent
+
+
+class Orchestrator:
+    def __init__(self, cfg, demo=None, workers=4, on_deal=None, on_total=None):
+        self.cfg = cfg
+        demo = cfg.get("demo", False) if demo is None else demo
+        self.demo = demo
+        self.source = SourceAgent(cfg)
+        self.amazon = MockAmazon(cfg) if demo else AmazonAgent(cfg)
+        self.profit = ProfitAgent(cfg)
+        self.risk = RiskAgent(cfg)
+        self.report = ReportAgent(cfg)
+        self.db = DB()
+        self.workers = workers if demo else 1   # SP-API throttle için gerçek modda tek iş parçacığı
+        self.on_deal, self.on_total = on_deal, on_total
+
+    def _process(self, item):
+        deal = Deal(item=item)
+        if self.risk.prefilter_ok(item):         # yasaklı marka/kelime/stok yoksa Amazon'a sor (kota)
+            try:
+                deal.listing = self.amazon.lookup(item)
+            except Exception as e:
+                deal.flags.append(f"LOOKUP_ERROR({type(e).__name__})")
+                log(f"[amazon] {item.sku}: {e}")
+            self.profit.evaluate(deal)
+        deal = self.risk.judge(deal)
+        if item.price_kind == "retail":
+            deal.flags.append("TUKETICI_FIYATI")                 # bilgi: gerçek toptan fiyatı daha düşük olabilir
+        if self.on_deal:
+            self.on_deal(deal)
+        return deal
+
+    def _shortlist(self, items):
+        """Amazon sorgu kotasını korumak için: kategori + maliyet tavanı süzgeci, barkodlu ürünler önce, üst sınır."""
+        sel = self.cfg.get("categories", {}).get("selected", [])
+        d = self.cfg.get("discover", {})
+        hi = float(d.get("price_max") or 0)
+        out = []
+        for i in items:
+            if sel and i.category_hint.strip(" |") and not any(c.lower() in i.category_hint.lower() for c in sel):
+                continue                                         # tedarikçinin kategorisi seçilenlerle hiç örtüşmüyor
+            if hi and i.cost > hi * 0.8:
+                continue                                         # satış fiyatı tavanının %80'inden pahalı alışla kâr olmaz
+            out.append(i)
+        out.sort(key=lambda i: (i.kind != "wholesale", i.cost))
+        cap = int(self.cfg.get("analyze_max", 300 if self.demo else 80))
+        return out[:cap] if len(out) > cap else out
+
+    def run_once(self, only=None):
+        items = list(self.source.collect(only))
+        kws = [k.strip().lower() for k in self.cfg.get("discover", {}).get("site_keywords", "").split(",") if k.strip()]
+        if kws:                                          # kriter: başlık/marka anahtar kelime süzgeci (Amazon kotası harcamadan)
+            before = len(items)
+            items = [i for i in items if any(k in f"{i.title} {i.brand}".lower() for k in kws)]
+            log(f"[run] anahtar kelime süzgeci: {before} -> {len(items)} ürün")
+        items = self._shortlist(items)
+        log(f"[run] {len(items)} ürün analiz edilecek")
+        if self.on_total:
+            self.on_total(len(items))
+        with ThreadPoolExecutor(self.workers) as ex:
+            deals = list(ex.map(self._process, items))
+        new = [d for d in deals if d.verdict != "SKIP" and self.db.is_new_or_changed(d)]
+        for d in deals:
+            self.db.record(d)
+        self.report.write(deals)
+        n = self.report.alert(new)
+        c = {v: sum(d.verdict == v for d in deals) for v in ("BUY", "MAYBE", "SKIP")}
+        log(f"[run] sonuç: {c} • yeni/değişen uyarı: {n}")
+        return deals

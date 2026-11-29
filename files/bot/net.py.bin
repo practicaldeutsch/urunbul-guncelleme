@@ -1,0 +1,707 @@
+"""Bağlantı katmanı: botun internete çıkan her isteği buradan geçer.
+
+- http(): tek istek noktası. Geçici hatalarda (zaman aşımı, 429, 5xx) kısa aralıklarla yeniden dener; internet yokken
+  beklemeden hata verir ki sayfalar takılmasın. Her isteğin sonucu ilgili bağlayıcının sağlık kaydına işlenir.
+- Bağlayıcılar (register): her veri kaynağı bir bağlayıcıdır; kendi yenileme aralığı, aç/kapa anahtarı ve durumu vardır.
+- tick(): zamanlayıcı. Günü gelen bağlayıcıyı yeniler; hata olursa 5 dk, 15 dk, 1 saat sonra yeniden dener;
+  internet kesilip geri gelince eksik kalanları hemen tamamlar.
+Sağlık kayıtları output/net.db içinde tutulur, bot yeniden başlasa da kaybolmaz."""
+import contextlib
+from http import client as httpclient
+import json
+import os
+import sqlite3
+import threading
+import time
+import urllib.error
+import urllib.request
+
+PATH = os.path.join("output", "net.db")
+UA = "UrunKesfiBot/1.0 (yerel masaustu araci; kisisel kullanim)"
+_L = threading.RLock()
+_REG = {}                                                    # id -> bağlayıcı tanımı (kayıt sırasıyla)
+_ST = {}                                                     # id -> sağlık kaydı (bellekte; her değişiklikte diske de yazılır)
+_RUNNING = set()
+_EVENTS = []                                                 # son bağlantı olayları (zaman, metin)
+_LOADED = [False]
+ONLINE = {"ok": None, "checked": 0.0, "since": 0.0, "last_ok": 0.0, "probed": 0.0}
+RETRY_AFTER = (300, 900, 3600)                               # art arda hatalarda bekleme: 5 dk, 15 dk, 1 saat
+# Bağlantı denetimi için işletim sistemlerinin ve tarayıcıların kendi kullandığı, bu iş için açık tutulan adresler
+# (yalnızca bir veri isteği başarısız olunca ya da bağlantı kesikken denenir; yanıt gövdesi birebir karşılaştırılır ki otel / kafe giriş sayfası "internet var" sayılmasın)
+PROBES = [("http://www.msftconnecttest.com/connecttest.txt", b"Microsoft Connect Test"),
+          ("http://detectportal.firefox.com/success.txt", b"success")]
+if os.environ.get("BOT_NET_PROBE"):                          # testlerde sahte sunucu
+    PROBES = [(u, None) for u in os.environ["BOT_NET_PROBE"].split(",") if u]
+_log = [lambda msg: None]
+
+
+def set_logger(fn):
+    _log[0] = fn
+
+
+class Partial(Exception):
+    """Bağlayıcı işin bir kısmını yaptı; kalanı için `retry` saniye sonra yeniden çağrılsın. Hata sayılmaz."""
+    def __init__(self, msg, retry=600):
+        super().__init__(msg)
+        self.msg, self.retry = msg, retry
+
+
+class Offline(urllib.error.URLError):
+    def __init__(self):
+        super().__init__("çevrimdışı")
+
+
+# ---------------------------------------------------------------- depo
+@contextlib.contextmanager
+def _conn():
+    os.makedirs(os.path.dirname(PATH), exist_ok=True)
+    c = sqlite3.connect(PATH, timeout=15)
+    c.row_factory = sqlite3.Row
+    c.executescript(
+        "CREATE TABLE IF NOT EXISTS src2(id TEXT PRIMARY KEY, last_ok REAL, last_try REAL, err TEXT, ms INTEGER, fails INTEGER, next_at REAL, msg TEXT, ok_n INTEGER, fail_n INTEGER, run_ok REAL);"
+        "CREATE TABLE IF NOT EXISTS pref(id TEXT PRIMARY KEY, enabled INTEGER, every REAL);")
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
+
+
+def _blank():
+    return {"last_ok": 0.0, "last_try": 0.0, "err": "", "ms": 0, "fails": 0, "next_at": 0.0, "msg": "", "ok_n": 0, "fail_n": 0, "run_ok": 0.0}
+
+
+def _load():
+    if _LOADED[0]:
+        return
+    with _L:
+        if _LOADED[0]:
+            return
+        try:
+            with _conn() as c:
+                for r in c.execute("SELECT * FROM src2"):
+                    _ST[r["id"]] = {k: (r[k] if r[k] is not None else _blank()[k]) for k in _blank()}
+        except sqlite3.Error:
+            pass
+        _LOADED[0] = True
+
+
+def _st(sid):
+    _load()
+    with _L:
+        return _ST.setdefault(sid, _blank())
+
+
+def _save(sid):
+    s = _st(sid)
+    try:
+        with _L, _conn() as c:
+            c.execute("INSERT OR REPLACE INTO src2 VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                      (sid, s["last_ok"], s["last_try"], s["err"], s["ms"], s["fails"], s["next_at"], s["msg"], s["ok_n"], s["fail_n"], s["run_ok"]))
+    except sqlite3.Error:
+        pass
+
+
+def _event(text):
+    with _L:
+        _EVENTS.append((time.time(), text))
+        del _EVENTS[:-60]
+    try:
+        _log[0]("[bağlantı] " + text)
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------- hata metni
+def errtext(e):
+    if isinstance(e, Offline):
+        return "İnternet bağlantısı yok."
+    if isinstance(e, Throttled):
+        return e.text
+    if isinstance(e, urllib.error.HTTPError):
+        return {429: "Kaynak şu an çok istek aldığını söylüyor (HTTP 429); biraz sonra yeniden denenecek.", 404: "Kaynağın adresi bulunamadı (HTTP 404)."}.get(
+            e.code, f"Veri kaynağı hata verdi (HTTP {e.code}).")
+    if isinstance(e, TimeoutError) or "timed out" in str(e).lower():
+        return "Kaynak zamanında yanıt vermedi."
+    if isinstance(e, (urllib.error.URLError, OSError)):
+        return "Veri kaynağına ulaşılamadı."
+    if isinstance(e, (json.JSONDecodeError, UnicodeDecodeError)):
+        return "Veri kaynağının yanıtı okunamadı."
+    if isinstance(e, httpclient.HTTPException):
+        return "Veri kaynağının yanıtı yarıda kesildi."
+    if isinstance(e, ValueError) and e.args and isinstance(e.args[0], str) and e.args[0]:
+        return e.args[0][:200]
+    return "Veri kaynağının yanıtı okunamadı."
+
+
+# ---------------------------------------------------------------- çevrimiçi mi
+def _probe():
+    for url, want in PROBES:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA, "Cache-Control": "no-cache"})
+            with urllib.request.urlopen(req, timeout=5) as r:
+                body = r.read(2000)
+                if r.status in (200, 204) and (want is None or body.strip() == want):
+                    return True
+        except Exception:
+            continue
+    return False
+
+
+def _set_online(ok):
+    now = time.time()
+    with _L:
+        was = ONLINE["ok"]
+        ONLINE.update(ok=ok, checked=now)
+        if ok:
+            ONLINE["last_ok"] = now
+        if was is not ok:
+            ONLINE["since"] = now
+    if was is not None and was is not ok:
+        _event("İnternet bağlantısı geri geldi: eksik kalan veriler yenileniyor." if ok else "İnternet bağlantısı kesildi: bot eldeki son verilerle çalışıyor.")
+        if ok:
+            with _L:
+                for sid, s in _ST.items():                   # kesinti sırasında bekleyenler hemen yenilensin
+                    if s["fails"] or s["err"] or (sid in _REG and _REG[sid].get("fn") and time.time() - s["run_ok"] > _every(sid)):
+                        s["next_at"] = 0.0
+
+
+def online(max_age=45):
+    """İnternete çıkılabiliyor mu. Yakın zamanda başarılı bir istek varsa yeniden denetlemez."""
+    now = time.time()
+    if now - ONLINE["last_ok"] < 90:
+        if ONLINE["ok"] is not True:
+            _set_online(True)
+        return True
+    if ONLINE["ok"] is True and now - ONLINE["checked"] < max(max_age, 120):       # bağlıyken, başka trafik yoksa iki dakikada bir küçük bir yoklama
+        return True
+    if ONLINE["ok"] is False and now - ONLINE["checked"] < max(max_age, 60):
+        return False
+    ok = _probe()
+    _set_online(ok)
+    return ok
+
+
+def _suspect():
+    """Bir istek bağlantı düzeyinde başarısız oldu: sorun kaynakta mı, internette mi? En çok 30 saniyede bir yoklar. -> internet yoksa True"""
+    now = time.time()
+    if now - ONLINE["probed"] < (30 if ONLINE["ok"] is False else 3):           # kesikken 30 sn'de bir; bağlıyken art arda hatalar tek yoklamayı paylaşır
+        return ONLINE["ok"] is False
+    ONLINE["probed"] = now
+    ok = _probe()
+    if not ok:
+        with _L:
+            ONLINE["last_ok"] = 0.0
+    _set_online(ok)
+    return not ok
+
+
+# ---------------------------------------------------------------- istek
+def _note(source, ok, ms=0, err=""):
+    now = time.time()
+    if ok:
+        with _L:
+            ONLINE["last_ok"] = now
+        if ONLINE["ok"] is False:
+            _set_online(True)
+    if not source:
+        return
+    s = _st(source)
+    with _L:
+        s["last_try"] = now
+        if ok:
+            s.update(last_ok=now, ms=int(ms), err="", ok_n=s["ok_n"] + 1)
+        else:
+            s.update(err=err, fail_n=s["fail_n"] + 1)
+    _save(source)
+
+
+def http(url, source="", timeout=8, headers=None, retries=1, max_bytes=8_000_000, data=None, soft=()):
+    """Bir adresi indirir -> bytes. Geçici hatalarda `retries` kez yeniden dener. İnternet yokken beklemeden Offline verir."""
+    if ONLINE["ok"] is False and time.time() - ONLINE["checked"] < 30:
+        _note(source, False, err=errtext(Offline()))
+        raise Offline()
+    bud = _budget_for(url)
+    if bud is None:
+        return _http(url, source, timeout, headers, retries, max_bytes, data, soft)
+    _gate_enter(bud)                                         # sıra, aralık, bekleme süresi ve saatlik / günlük sınır: geçemezse Throttled (ağa çıkılmaz)
+    code, ra = -1, 0.0                                       # -1: yanıt alınamadı (zaman aşımı, bağlantı)
+    try:
+        raw = _http(url, source, timeout, {**bud["headers"], **(headers or {})}, 0, max_bytes, data, soft)       # kapıdan geçen istek yeniden denenmez: her deneme ayrı sıra alır
+        code = 0
+        return raw
+    except urllib.error.HTTPError as e:
+        code, ra = e.code, _retry_after(e)
+        raise
+    finally:
+        _gate_exit(bud, code, ra)
+
+
+def _retry_after(e):
+    """Retry-After başlığı -> saniye (sayı ya da HTTP tarihi); yoksa 0."""
+    v = (e.headers.get("Retry-After") if getattr(e, "headers", None) is not None else None) or ""
+    try:
+        return max(0.0, float(v))
+    except (TypeError, ValueError):
+        pass
+    try:
+        import email.utils
+        return max(0.0, email.utils.parsedate_to_datetime(v).timestamp() - time.time())
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return 0.0
+
+
+def _http(url, source, timeout, headers, retries, max_bytes, data, soft):
+    last = None
+    for i in range(retries + 1):
+        t0 = time.time()
+        try:
+            req = urllib.request.Request(url, data=data, headers={"User-Agent": UA, **(headers or {})})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                raw = r.read(max_bytes + 1)
+            if len(raw) > max_bytes:
+                raise ValueError("Kaynağın yanıtı beklenenden büyük.")
+            _note(source, True, (time.time() - t0) * 1000)
+            return raw
+        except urllib.error.HTTPError as e:
+            last = e
+            with _L:
+                ONLINE["last_ok"] = time.time()              # sunucu yanıt verdi: internet var
+            if e.code in soft:                               # kaynak çalışıyor, yalnızca bu kayıt yok
+                _note(source, True, (time.time() - t0) * 1000)
+                raise
+            if e.code == 429:                                # kaynak yavaşlamamızı istiyor: üstüne gitme, ne kadar bekleneceğini zamanlayıcıya bildir
+                e.retry_after = _retry_after(e)
+                break
+            if e.code in (500, 502, 503, 504) and i < retries:
+                time.sleep(0.8 * (2 ** i))
+                continue
+            break
+        except ValueError as e:
+            last = e
+            break
+        except (urllib.error.URLError, TimeoutError, OSError, httpclient.HTTPException) as e:
+            last = e
+            if _suspect():                                   # sorun kaynakta değil, bağlantıda
+                last = Offline()
+                break
+            if i < retries:
+                time.sleep(0.7 * (3 ** i))
+                continue
+            break
+    _note(source, False, err=errtext(last))
+    raise last
+
+
+# ---------------------------------------------------------------- kaynak bütçesi (nazik kullanım kapısı)
+# Aynı sağlayıcıya giden bütün istekler (hangi bağlayıcıdan ya da sayfadan gelirse gelsin) tek kapıdan geçer:
+# - kesinlikle sırayla (aynı anda tek istek), iki istek arasında en az `gap` saniye;
+# - 429 gelince aralık iki katına çıkar, Retry-After süresi (yoksa 1, 2, 4 ... dakika; en çok 6 saat) boyunca hiç kimse istek atmaz;
+# - 429'dan sonra aralık o gün geri inmez (inseydi aynı sınıra yeniden çarpardık): 24 saat sorunsuz geçince bir kademe, sonra 12 saatte bir kademe iner;
+# - kayan saatlik ve günlük üst sınır; durum output/net.db içinde saklanır, bot yeniden başlayınca sayaç ve bekleme sıfırlanmaz.
+# Arka plan işleri (toplu indirme) ayrıca `pace` saniyede birden sık istek atmaz (budget_take); sayfadan gelen tek tük istek yalnız `gap` bekler.
+_BUD = {}
+COOL_MAX = 6 * 3600
+CALM = 24 * 3600
+
+
+class Throttled(urllib.error.HTTPError):
+    """İstek ağa çıkmadan bütçe kapısında durdu (bekleme süresi, sıra ya da saatlik / günlük sınır). 429 gibi ele alınır: retry_after saniye sonra denenebilir."""
+    def __init__(self, url, wait, text, why):
+        super().__init__(url, 429, text, None, None)
+        self.retry_after, self.text, self.why, self.local = float(max(1.0, wait)), text, why, True
+
+
+def budget(name, prefixes, gap=2.0, gap_max=120.0, pace=20.0, hourly=150, daily=600, max_wait=8.0, headers=None, label="", cool=60.0):
+    """Bir sağlayıcı için ortak bütçe tanımlar (yeniden çağrılırsa ayarları günceller, sayaçlar korunur). prefixes: bu bütçeye giren adres başlangıçları."""
+    with _L:
+        b = _BUD.get(name)
+        if b is None:
+            b = _BUD[name] = {"name": name, "lock": threading.Lock(), "gap_now": float(gap), "cool_until": 0.0, "last_at": 0.0, "last_bg": 0.0, "n429": 0, "streak": 0,
+                              "mins": {}, "last_429": 0.0, "total": 0, "loaded": False, "saved": 0.0}
+        b.update(prefixes=tuple(str(p) for p in prefixes if p), gap=float(gap), gap_max=float(gap_max), pace=float(pace), hourly=int(hourly), daily=int(daily),
+                 max_wait=float(max_wait), headers=dict(headers or b.get("headers") or {}), label=label or b.get("label") or name, cool=float(cool))
+        b["gap_now"] = min(max(b["gap_now"], b["gap"]), max(b["gap_max"], b["gap"]))
+    return b
+
+
+def _budget_for(url):
+    for b in list(_BUD.values()):
+        if any(url.startswith(p) for p in b["prefixes"]):
+            return b
+    return None
+
+
+def _bud_load(b):
+    if b["loaded"]:
+        return
+    b["loaded"] = True
+    try:
+        with _L, _conn() as c:
+            c.execute("CREATE TABLE IF NOT EXISTS budget(name TEXT PRIMARY KEY, body TEXT)")
+            r = c.execute("SELECT body FROM budget WHERE name=?", (b["name"],)).fetchone()
+        d = json.loads(r["body"]) if r else {}
+    except (sqlite3.Error, ValueError):
+        d = {}
+    now = time.time()
+    if isinstance(d, dict):
+        b["mins"] = {int(k): int(v) for k, v in (d.get("mins") or {}).items() if int(k) > now // 60 - 1441}
+        b["cool_until"] = min(float(d.get("cool_until") or 0), now + COOL_MAX)
+        b["last_at"] = min(float(d.get("last_at") or 0), now)
+        b["last_bg"] = min(float(d.get("last_bg") or 0), now)
+        b["last_429"] = float(d.get("last_429") or 0)
+        b["n429"] = int(d.get("n429") or 0)
+        b["total"] = int(d.get("total") or 0)
+        b["gap_now"] = min(max(float(d.get("gap_now") or b["gap"]), b["gap"]), max(b["gap_max"], b["gap"]))
+
+
+def _bud_save(b):
+    b["saved"] = time.time()
+    body = json.dumps({"mins": b["mins"], "cool_until": b["cool_until"], "last_at": b["last_at"], "last_bg": b["last_bg"], "last_429": b["last_429"], "n429": b["n429"],
+                       "total": b["total"], "gap_now": b["gap_now"]})
+    try:
+        with _L, _conn() as c:
+            c.execute("CREATE TABLE IF NOT EXISTS budget(name TEXT PRIMARY KEY, body TEXT)")
+            c.execute("INSERT OR REPLACE INTO budget VALUES(?,?)", (b["name"], body))
+    except sqlite3.Error:
+        pass
+
+
+def _bud_counts(b, now):
+    m = int(now // 60)
+    for k in [k for k in b["mins"] if k <= m - 1440]:
+        del b["mins"][k]
+    return sum(v for k, v in b["mins"].items() if k > m - 60), sum(b["mins"].values())
+
+
+def _bud_free_in(b, now, window, cap):
+    """Kayan penceredeki sayaç `cap` altına inene dek geçecek süre (sn)."""
+    m, left = int(now // 60), sum(v for k, v in b["mins"].items() if k > int(now // 60) - window) - cap + 1
+    for k in sorted(k for k in b["mins"] if k > m - window):
+        left -= b["mins"][k]
+        if left <= 0:
+            return max(1.0, (k + window) * 60 - now)
+    return 60.0
+
+
+def _bud_block(b, now, background=False):
+    """-> (bekleme sn, neden, metin); 0 ise istek şimdi gidebilir."""
+    _bud_load(b)
+    hm = lambda w: time.strftime("%H:%M", time.localtime(now + w))
+    if now < b["cool_until"]:
+        w = b["cool_until"] - now
+        return w, "cooldown", f"{b['label']} yavaşlamamızı istedi (HTTP 429): {hm(w)} saatine kadar istek gönderilmiyor."
+    h, d = _bud_counts(b, now)
+    if b["daily"] and d >= b["daily"]:
+        w = _bud_free_in(b, now, 1440, b["daily"])
+        return w, "daily", f"{b['label']} için günlük istek sınırımız doldu ({d}/{b['daily']}); {hm(w)} saatinde sürer."
+    if b["hourly"] and h >= b["hourly"]:
+        w = _bud_free_in(b, now, 60, b["hourly"])
+        return w, "hourly", f"{b['label']} için saatlik istek sınırımız doldu ({h}/{b['hourly']}); {hm(w)} saatinde sürer."
+    w = b["last_at"] + b["gap_now"] - now
+    if background:                                           # toplu indirme: istekler saate yayılır; kaynak yavaşlattıysa aynı oranda seyrelir
+        w = max(w, b["last_bg"] + b["pace"] * (b["gap_now"] / b["gap"] if b["gap"] > 0 else 1.0) - now)
+    return (w, "pace", f"{b['label']} istekleri aralıklı gönderiliyor; sıradaki {max(1, int(w))} sn sonra.") if w > 0 else (0.0, "", "")
+
+
+def _gate_enter(b):
+    if not b["lock"].acquire(timeout=max(1.0, b["max_wait"])):      # başka bir istek sürüyor: sıra gelmedi
+        raise Throttled(b["prefixes"][0] if b["prefixes"] else "", 5, f"{b['label']} şu an başka bir isteğimizi yanıtlıyor; birazdan yeniden denenecek.", "busy")
+    try:
+        with _L:
+            w, why, text = _bud_block(b, time.time())
+        if w > 0 and (why != "pace" or w > b["max_wait"]):
+            raise Throttled(b["prefixes"][0] if b["prefixes"] else "", w, text, why)
+        if w > 0:
+            time.sleep(w)
+    except BaseException:
+        b["lock"].release()
+        raise
+
+
+def _gate_exit(b, code=0, retry_after=0.0):
+    """İstek bitti (kilit bu iş parçacığında): sayaçları işler, 429 / 503'te bekleme süresini başlatır, kilidi bırakır."""
+    try:
+        msg = None
+        with _L:
+            now = time.time()
+            m = int(now // 60)
+            b["mins"][m] = b["mins"].get(m, 0) + 1
+            b["last_at"], b["total"] = now, b["total"] + 1
+            if code == 429:
+                b["n429"], b["streak"], b["last_429"] = b["n429"] + 1, 0, now
+                b["gap_now"] = min(max(b["gap_now"] * 2, b["gap"]), max(b["gap_max"], b["gap"]))
+                cool = min(COOL_MAX, max(float(retry_after or 0), b["cool"] * 2 ** min(b["n429"] - 1, 9)))        # Retry-After; yoksa (ya da kısaysa) 1, 2, 4 ... dakika
+                b["cool_until"] = now + cool
+                msg = f"{b['label']}: çok istek uyarısı (HTTP 429). {max(1, int(cool // 60))} dakika hiç istek gönderilmeyecek; sonraki istekler arasındaki bekleme {b['gap_now']:.0f} sn."
+            elif code == 503 and retry_after:
+                b["cool_until"] = now + min(COOL_MAX, float(retry_after))
+            elif code in (0, 404):
+                b["streak"] += 1
+                if (b["n429"] or b["gap_now"] > b["gap"]) and now - b["last_429"] > CALM:      # son 429'un üstünden 24 saat sorunsuz geçti: aralık bir kademe (yarıya) iner
+                    b["n429"], b["last_429"] = max(0, b["n429"] - 1), now - CALM / 2             # sonraki kademe için 12 saat daha sorunsuz geçmeli
+                    b["gap_now"] = max(b["gap"], b["gap_now"] / 2)
+            _bud_save(b)                                     # her istekte yazılır: bot kapanıp açılsa da sayaç, aralık ve bekleme kaldığı yerden sürer
+        if msg:
+            _event(msg)
+    finally:
+        b["lock"].release()
+
+
+def budget_take(name):
+    """Arka plan işi için sıra ister. 0 dönerse hemen bir istek atılabilir (sıra alınmıştır); > 0 ise o kadar saniye sonra yeniden sorulmalıdır. Bütçe tanımlı değilse 0."""
+    b = _BUD.get(name)
+    if b is None:
+        return 0.0
+    with _L:
+        now = time.time()
+        w = _bud_block(b, now, background=True)[0]
+        if w <= 0:
+            b["last_bg"] = now
+        return max(0.0, w)
+
+
+def budget_state(name):
+    """Bütçenin anlık durumu (Bağlantılar sayfası ve radar notları için)."""
+    b = _BUD.get(name)
+    if b is None:
+        return None
+    now = time.time()
+    with _L:
+        _bud_load(b)
+        h, d = _bud_counts(b, now)
+        w, why, text = _bud_block(b, now, background=True)
+    return {"name": name, "label": b["label"], "gap": round(b["gap_now"], 2), "gap_base": b["gap"], "pace": round(b["pace"] * (b["gap_now"] / b["gap"] if b["gap"] > 0 else 1.0), 2),
+            "hour": h, "hourly": b["hourly"], "day": d, "daily": b["daily"], "cool_until": b["cool_until"] if b["cool_until"] > now else 0.0, "last_429": b["last_429"],
+            "last_at": b["last_at"], "wait": round(w, 1), "why": why, "text": text, "total": b["total"]}
+
+
+def budget_flush():
+    for b in list(_BUD.values()):
+        if b["loaded"]:
+            _bud_save(b)
+
+
+# ---------------------------------------------------------------- bağlayıcılar
+def register(sid, name, group, what, every=0, fn=None, needs=None, probe=None, provider="", min_every=900, default_on=True, market="", local=False):
+    """Bir veri kaynağını tanıtır.
+    fn():    kaynağı yeniler, kısa bir özet metni döndürür (hata olursa exception). None ise bağlayıcı yalnızca izlenir.
+    needs(): kurulum eksikse nedenini (metin) döndürür; tamamsa None.
+    probe(): kendi durumunu kendi tutan bağlayıcılar için {"last_ok", "msg", "err", "state"?} döndürür."""
+    with _L:
+        _REG[sid] = {"id": sid, "name": name, "group": group, "what": what, "every": every if callable(every) else float(every), "fn": fn, "needs": needs, "probe": probe,
+                     "provider": provider, "min_every": float(min_every), "default_on": bool(default_on), "market": market, "local": bool(local)}
+
+
+def _prefs():
+    try:
+        with _L, _conn() as c:
+            return {r["id"]: (r["enabled"], r["every"]) for r in c.execute("SELECT * FROM pref")}
+    except sqlite3.Error:
+        return {}
+
+
+_PREF = {"at": 0.0, "d": {}}
+
+
+def _pref(sid):
+    if time.time() - _PREF["at"] > 20:
+        _PREF.update(at=time.time(), d=_prefs())
+    return _PREF["d"].get(sid, (None, None))
+
+
+def enabled(sid):
+    e, _ = _pref(sid)
+    return bool(_REG[sid]["default_on"]) if e is None else bool(e)
+
+
+def enabled_safe(sid):
+    """Bağlayıcı kayıtlı, açık ve zamanlayıcı çalışıyor mu (sayfalar veriyi beklemeden gösterebilir mi)."""
+    return sid in _REG and enabled(sid) and TICKING[0] > time.time() - 180
+
+
+TICKING = [0.0]
+
+
+def _every(sid):
+    r = _REG.get(sid)
+    if not r:
+        return 86400.0
+    ev = r["every"]() if callable(r["every"]) else r["every"]
+    _, custom = _pref(sid)
+    if custom and not callable(r["every"]):
+        ev = max(r["min_every"], float(custom))
+    return float(ev or 0)
+
+
+def set_pref(sid, on=None, every=None):
+    if sid not in _REG:
+        raise ValueError("Bağlayıcı tanınmadı.")
+    r = _REG[sid]
+    if not r["fn"] or (not callable(r["every"]) and not r["every"]):
+        raise ValueError("Bu bağlayıcının ayarı bu sayfadan değiştirilmez.")
+    e, ev = _prefs().get(sid, (None, None))
+    if on is not None:
+        if not isinstance(on, bool):
+            raise ValueError("Geçersiz istek.")
+        e = 1 if on else 0
+    if every is not None:
+        if callable(r["every"]):
+            raise ValueError("Bu bağlayıcının aralığı Ayarlar sayfasından değiştirilir.")
+        if isinstance(every, bool) or not isinstance(every, (int, float)) or every != every:
+            raise ValueError("Aralık sayı olmalı.")
+        ev = float(every)
+        if not _REG[sid]["min_every"] <= ev <= 31 * 86400:
+            raise ValueError(f"Aralık en az {int(_REG[sid]['min_every'] // 60)} dakika, en çok 31 gün olabilir.")
+    with _L, _conn() as c:
+        c.execute("INSERT OR REPLACE INTO pref VALUES(?,?,?)", (sid, e, ev))
+    _PREF["at"] = 0.0
+    st = _st(sid)
+    with _L:
+        if on:
+            st["next_at"] = 0.0 if time.time() - st["run_ok"] > _every(sid) else st["run_ok"] + _every(sid)
+        if every is not None and st["run_ok"] and not st["fails"]:
+            st["next_at"] = st["run_ok"] + _every(sid)           # yeni aralık hemen geçerli olsun
+    _save(sid)
+    return True
+
+
+def run(sid, force=False):
+    """Bağlayıcıyı şimdi yeniler. -> {"ok", "msg" | "error"}"""
+    r = _REG.get(sid)
+    if not r or not r["fn"]:
+        return {"ok": False, "error": "Bu bağlayıcı elle yenilenmez."}
+    why = r["needs"]() if r["needs"] else None
+    if why:
+        return {"ok": False, "error": why, "setup": True}
+    with _L:
+        if sid in _RUNNING:
+            return {"ok": False, "error": "Yenileme zaten sürüyor.", "busy": True}
+        _RUNNING.add(sid)
+    s = _st(sid)
+    now = time.time()
+    try:
+        if not r["local"] and not online(max_age=10 if force else 45):
+            raise Offline()
+        nxt = _every(sid)
+        try:
+            msg = r["fn"]()
+        except Partial as part:
+            msg, nxt = part.msg, min(part.retry, nxt)
+        with _L:
+            had = s["fails"]
+            s.update(last_ok=time.time(), run_ok=time.time(), last_try=time.time(), err="", fails=0, msg=str(msg or "")[:160], next_at=time.time() + nxt)
+        if had >= 2:
+            _event(f"{r['name']}: yeniden çalışıyor.")
+        return {"ok": True, "msg": s["msg"]}
+    except Exception as e:
+        off = isinstance(e, Offline)
+        if not off and isinstance(e, (urllib.error.URLError, TimeoutError, OSError, httpclient.HTTPException)) and not isinstance(e, urllib.error.HTTPError) and _suspect():
+            off = True                                       # bağlantı hatası ve internet de yok: kaynağın suçu değil
+            e = Offline()
+        with _L:
+            s["last_try"] = now
+            s["err"] = errtext(e)
+            if off:                                          # bağlantı yok: kaynağın suçu değil, sayaç artmaz; bağlantı gelince hemen denenir
+                s["next_at"] = now + 60
+            elif isinstance(e, Throttled):                   # kendi bütçe kapımız durdurdu (ağa çıkılmadı): arıza değil, süre dolunca denenir
+                s["next_at"] = now + min(max(e.retry_after, 60), COOL_MAX)
+            else:
+                s["fails"] += 1
+                s["next_at"] = now + min(RETRY_AFTER[min(s["fails"] - 1, len(RETRY_AFTER) - 1)], max(_every(sid), 300))
+                ra = getattr(e, "retry_after", 0) or 0
+                if isinstance(e, urllib.error.HTTPError) and e.code == 429:
+                    s["next_at"] = now + min(max(ra, 900), 6 * 3600)
+                if s["fails"] == 2:
+                    _event(f"{r['name']}: {s['err']}")
+        return {"ok": False, "error": s["err"], "offline": off}
+    finally:
+        _save(sid)
+        with _L:
+            _RUNNING.discard(sid)
+
+
+def tick():
+    """Zamanlayıcı adımı (yaklaşık 30 saniyede bir çağrılır): günü gelen bağlayıcıları sırayla yeniler."""
+    _load()
+    TICKING[0] = time.time()
+    on = online()
+    n = 0
+    now = time.time()
+    for sid, r in list(_REG.items()):
+        if not r["fn"] or not enabled(sid) or _every(sid) <= 0 or (not on and not r["local"]):
+            continue
+        if r["needs"] and r["needs"]():
+            continue
+        s = _st(sid)
+        if s["next_at"] == 0.0 and s["run_ok"] and not s["fails"] and not s["err"]:      # bot yeniden başladı: son başarılı yenilemeden hesapla
+            s["next_at"] = s["run_ok"] + _every(sid)
+        if now >= s["next_at"]:
+            run(sid)
+            n += 1
+            on = on and ONLINE["ok"] is not False
+    return n
+
+
+def run_all():
+    out = {}
+    for sid, r in list(_REG.items()):
+        if r["fn"] and enabled(sid) and not (r["needs"] and r["needs"]()):
+            out[sid] = run(sid, force=True)
+            if out[sid].get("offline"):
+                break
+    return out
+
+
+def _state(sid, now):
+    r, s = _REG[sid], dict(_st(sid))
+    if r["fn"] and not r["probe"]:
+        s["last_ok"] = s["run_ok"]                           # "son veri" = bağlayıcının son tam yenilemesi (tek tük sayfa isteği sayılmaz)
+    why = r["needs"]() if r["needs"] else None
+    ev = _every(sid)
+    out = {"id": sid, "name": r["name"], "group": r["group"], "what": r["what"], "provider": r["provider"], "market": r["market"], "every": ev, "min_every": r["min_every"],
+           "can_run": bool(r["fn"]), "can_toggle": bool(r["fn"]) and (callable(r["every"]) or bool(r["every"])), "local": r["local"], "enabled": enabled(sid), "running": sid in _RUNNING, "fixed_every": callable(r["every"])}
+    if r["probe"]:
+        try:
+            p = r["probe"]() or {}
+        except Exception as e:
+            p = {"err": errtext(e)}
+        for k in ("last_ok", "msg", "err"):
+            if p.get(k):
+                s[k] = p[k]
+        if p.get("state"):
+            out["forced"] = p["state"]
+        if p.get("every"):
+            out["every"] = ev = float(p["every"])
+    out.update(last_ok=s["last_ok"], last_try=s["last_try"], err=s["err"], msg=s["msg"], ms=s["ms"], fails=s["fails"],
+               next_at=s["next_at"] if r["fn"] and out["enabled"] and not why else 0)
+    if why:
+        st = "setup"
+        out["setup"] = why
+    elif not out["enabled"]:
+        st = "off"
+    elif out.get("forced"):
+        st = out["forced"]
+    elif not s["last_ok"]:
+        st = "error" if s["err"] and s["fails"] else "wait"
+    elif ev and now - s["last_ok"] > ev * 1.5 + 900:
+        st = "stale"
+    else:
+        st = "warn" if s["fails"] and s["err"] else "ok"     # veri hâlâ taze ama son deneme başarısız: bot yeniden deneyecek
+    out["state"] = st
+    return out
+
+
+def status():
+    _load()
+    now = time.time()
+    items = [_state(sid, now) for sid in list(_REG)]
+    on = ONLINE["ok"]
+    live = [x for x in items if x["state"] not in ("off", "setup")]
+    bad = [x for x in live if x["state"] in ("stale", "error")]
+    with _L:
+        ev = [{"at": a, "text": t} for a, t in _EVENTS[-25:]][::-1]
+    return {"online": on, "since": ONLINE["since"], "checked": ONLINE["checked"], "now": now, "items": items,
+            "summary": {"total": len(items), "ok": sum(1 for x in live if x["state"] in ("ok", "warn")), "bad": len(bad), "setup": sum(1 for x in items if x["state"] == "setup"),
+                        "off": sum(1 for x in items if x["state"] == "off"), "wait": sum(1 for x in live if x["state"] == "wait"), "bad_names": [x["name"] for x in bad][:6]},
+            "events": ev}

@@ -1,0 +1,15 @@
+// Amazon sekmesinden gelen sayfa verisini bu bilgisayardaki bota iletir. Yalnızca 127.0.0.1 adresine istek atar.
+chrome.runtime.onMessage.addListener(function (msg, sender, reply) {
+  if (!msg || msg.kind !== "capture") return;
+  chrome.storage.local.get(["key", "origin"], function (s) {
+    if (!s.key || !s.origin) { reply({ error: "pair" }); return; }
+    fetch(s.origin + "/api/capture_ext", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Capture-Key": s.key },
+      body: JSON.stringify({ payload: msg.payload })
+    }).then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); })
+      .then(function (r) { reply(r.status === 200 ? { ok: r.body } : { error: r.status === 403 ? "pair" : "bad", message: r.body && r.body.error }); })
+      .catch(function () { reply({ error: "off" }); });
+  });
+  return true; // yanıt eşzamansız
+});

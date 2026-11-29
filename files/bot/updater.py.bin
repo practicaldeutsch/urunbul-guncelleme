@@ -1,0 +1,264 @@
+"""Botun kendini internetten güncellemesi.
+
+Yayıncı (botun sahibi) `yayinla.py` ile imzalı bir paket üretir ve bir web adresine yükler:
+    <adres>/manifest.json      sürüm, dosya listesi (sha256), Ed25519 imzası
+    <adres>/files/<yol>        dosyaların kendisi
+Bot bu adresi belirli aralıklarla denetler; daha yeni bir sürüm varsa imzayı ve her dosyanın özetini doğrular,
+eski dosyaları yedekler, yenilerini yazar ve kendini yeniden başlatır. Yeni sürüm açılamazsa gözetmen (ui.py) yedeğe döner.
+Açık anahtar bot/release.json içindedir; imzası tutmayan paket asla kurulmaz."""
+import hashlib
+import json
+import os
+import re
+import shutil
+import time
+import urllib.request
+
+from . import ed25519
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REL = os.path.join(ROOT, "bot", "release.json")
+STATE = os.path.join("output", "update_state.json")
+TMP = os.path.join("output", "update_tmp")
+BACKUP = os.path.join("output", "update_backup")
+FILES = os.path.join("output", "update_files.json")
+ALLOWED_TOP = ("bot", "eklenti", "ui.py", "KILAVUZ.md", "00_BASLAT_BOT.bat", "README.md", "main.py", "config.example.json")
+MAX_FILE = 8 * 1024 * 1024
+MAX_FILES = 400
+
+
+def release():
+    try:
+        with open(REL, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def client():
+    """Bu kopya başkasına verilmiş bir dağıtım kopyası mı? (kökte dagitim.json varsa evet; dosya güncelleme paketine girmez)"""
+    return os.path.isfile(os.path.join(ROOT, "dagitim.json"))
+
+
+def owner():
+    """Yayıncının kendi klasörü mü? (gizli imza anahtarı buradaysa evet: sahibinin çalışma kopyası yayından kendiliğinden EZİLMEZ)"""
+    return os.path.isfile(os.path.join(ROOT, "yayin_anahtari.key"))
+
+
+def auto(cfg):
+    if owner():
+        return False
+    return True if client() else bool((cfg.get("update") or {}).get("auto", True))
+
+
+def base_url(cfg):
+    # dağıtım kopyasında adres yalnızca yayıncının bot/release.json dosyasından gelir (adres değişirse güncellemeyle birlikte taşınır)
+    # (kopya adres belli olmadan hazırlandıysa adres Ayarlar'dan bir kez yazılabilir; imza yine yayıncının anahtarıyla doğrulanır)
+    ru = str(release().get("url") or "").strip()
+    u = (ru if (client() and ru) else str((cfg.get("update") or {}).get("url") or ru or "")).strip().rstrip("/")
+    if u.endswith("/manifest.json"):
+        u = u[:-len("/manifest.json")]
+    return u
+
+
+def _url_ok(u):
+    return u.startswith("https://") or (os.environ.get("BOT_ALLOW_LOCAL") == "1" and u.startswith("http://127.0.0.1"))
+
+
+def vtuple(v):
+    return tuple(int(x) for x in re.findall(r"\d+", str(v)))
+
+
+def safe_rel(rel):
+    if not isinstance(rel, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./-]{0,180}", rel):
+        return False
+    parts = rel.split("/")
+    return not any(x in ("", ".", "..") or x.startswith(".") for x in parts) and parts[0] in ALLOWED_TOP and not rel.endswith("/")
+
+
+def signed_bytes(version, files):
+    return json.dumps({"version": version, "files": files}, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
+
+
+def _get(url, limit):
+    req = urllib.request.Request(url, headers={"User-Agent": "urun-kesfi-bot-updater", "Cache-Control": "no-cache"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = r.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("dosya beklenenden büyük")
+    return data
+
+
+def _sha_file(path):
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            for b in iter(lambda: f.read(1 << 16), b""):
+                h.update(b)
+    except OSError:
+        return ""
+    return h.hexdigest()
+
+
+def read_state():
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def write_state(d):
+    from .config import atomic_write
+    atomic_write(STATE, json.dumps(d, ensure_ascii=False))
+
+
+def check(cfg, current):
+    """-> {ok, available, version, notes, changed:[yollar], error}. Hiçbir dosyaya dokunmaz."""
+    url = base_url(cfg)
+    out = {"ok": False, "available": False, "version": None, "current": current, "url": url, "at": time.time()}
+    if not url:
+        return dict(out, error="Güncelleme adresi tanımlı değil.")
+    if not _url_ok(url):
+        return dict(out, error="Güncelleme adresi https:// ile başlamalı.")
+    pub = str(release().get("pubkey") or "")
+    if not re.fullmatch(r"[0-9a-f]{64}", pub):
+        return dict(out, error="Bu kopyada yayıncı anahtarı yok (bot/release.json); güncelleme doğrulanamaz.")
+    try:
+        m = json.loads(_get(url + "/manifest.json?t=%d" % (time.time() // 120), 2 * 1024 * 1024).decode("utf-8"))
+        version, files, sig = str(m["version"]), m["files"], bytes.fromhex(m["sig"])
+        if not isinstance(files, dict) or not (0 < len(files) <= MAX_FILES):
+            raise ValueError("dosya listesi geçersiz")
+        for rel, meta in files.items():
+            if not safe_rel(rel) or not re.fullmatch(r"[0-9a-f]{64}", str(meta.get("sha256"))) or not (0 <= int(meta.get("size", -1)) <= MAX_FILE):
+                raise ValueError(f"izin verilmeyen dosya: {str(rel)[:60]}")
+    except Exception as e:
+        return dict(out, error=f"Güncelleme bilgisi okunamadı: {e}")
+    if not ed25519.verify(bytes.fromhex(pub), signed_bytes(version, files), sig):
+        return dict(out, error="Güncelleme paketinin imzası doğrulanamadı; kurulmadı.")
+    out.update(ok=True, version=version, notes=str(m.get("notes") or "")[:500])
+    if vtuple(version) <= vtuple(current):
+        return out
+    if read_state().get("failed") == version:            # bu sürüm denendi ve açılamadı: aynı paketi yeniden kurma
+        return dict(out, ok=False, error=f"{version} sürümü bu bilgisayarda açılamadı ve geri alındı. Düzeltilmiş yeni bir sürüm yayınlanınca kurulacak.")
+    changed = [rel for rel, meta in files.items() if _sha_file(os.path.join(ROOT, *rel.split("/"))) != meta["sha256"]]
+    return dict(out, available=True, changed=sorted(changed), _files=files)
+
+
+def apply(cfg, current, log=print):
+    """Yeni sürümü indirir, doğrular, yedekler ve yazar. -> check() sonucu + applied. Yazdıktan sonra bot kendini yeniden başlatır."""
+    if read_state().get("pending"):                      # bir sürüm kuruldu, yeniden başlatma / onay bekleniyor: yedeğe dokunma
+        return {"ok": False, "available": False, "version": None, "current": current, "url": base_url(cfg), "at": time.time(),
+                "error": "Bir güncelleme az önce kuruldu; bot yeniden başlayınca yeniden denetlenecek."}
+    r = check(cfg, current)
+    if not r.get("available"):
+        return r
+    files, url = r.pop("_files"), r["url"]
+    try:                                                 # önceki paketin dosya listesi: yeni pakette olmayanlar silinir
+        with open(FILES, encoding="utf-8") as f:
+            prev = [x for x in json.load(f) if safe_rel(x)]
+    except (OSError, ValueError):
+        prev = []
+    gone = [x for x in prev if x not in files and os.path.isfile(os.path.join(ROOT, *x.split("/")))]
+    shutil.rmtree(TMP, ignore_errors=True)
+    try:
+        for rel in r["changed"]:                         # önce HEPSİNİ indir ve doğrula; biri bile tutmazsa hiçbir şey değişmez
+            data = _get(f"{url}/files/{rel}.bin?h={files[rel]['sha256'][:12]}", MAX_FILE)      # .bin: barındırıcı .html / .py dosyalarını yönlendirmesin, dönüştürmesin
+            if hashlib.sha256(data).hexdigest() != files[rel]["sha256"]:
+                raise ValueError(f"{rel}: içerik özeti tutmuyor")
+            dst = os.path.join(TMP, *rel.split("/"))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(dst, "wb") as f:
+                f.write(data)
+    except Exception as e:
+        shutil.rmtree(TMP, ignore_errors=True)
+        return dict(r, ok=False, error=f"İndirme başarısız, hiçbir dosya değiştirilmedi: {e}")
+    shutil.rmtree(BACKUP, ignore_errors=True)
+    new_files = []
+    for rel in r["changed"] + gone:
+        cur = os.path.join(ROOT, *rel.split("/"))
+        if os.path.isfile(cur):
+            b = os.path.join(BACKUP, *rel.split("/"))
+            os.makedirs(os.path.dirname(b), exist_ok=True)
+            shutil.copy2(cur, b)
+        else:
+            new_files.append(rel)
+    write_state({"pending": True, "from": current, "to": r["version"], "at": time.time(), "files": r["changed"] + gone, "new_files": new_files})
+    try:
+        for rel in r["changed"]:
+            cur = os.path.join(ROOT, *rel.split("/"))
+            os.makedirs(os.path.dirname(cur) or ".", exist_ok=True)
+            for n in range(5):                           # Windows: dosya kısa süre kilitli olabilir
+                try:
+                    os.replace(os.path.join(TMP, *rel.split("/")), cur)
+                    break
+                except PermissionError:
+                    if n == 4:
+                        raise
+                    time.sleep(0.5)
+        for rel in gone:
+            os.remove(os.path.join(ROOT, *rel.split("/")))
+    except OSError as e:                                 # yarım kurulum bırakma: yedekten geri yükle
+        for rel in r["changed"] + gone:
+            cur, b = os.path.join(ROOT, *rel.split("/")), os.path.join(BACKUP, *rel.split("/"))
+            try:
+                if os.path.isfile(b):
+                    shutil.copy2(b, cur)
+                elif rel in new_files and os.path.isfile(cur):
+                    os.remove(cur)
+            except OSError:
+                pass
+        write_state({"pending": False, "from": current, "to": None, "at": time.time()})
+        shutil.rmtree(TMP, ignore_errors=True)
+        return dict(r, ok=False, error=f"Dosyalar yazılamadı, önceki sürüm geri yüklendi: {e}")
+    shutil.rmtree(TMP, ignore_errors=True)
+    try:
+        with open(FILES, "w", encoding="utf-8") as f:
+            json.dump(sorted(files), f)
+    except OSError:
+        pass
+    log(f"[güncelleme] {current} -> {r['version']}: {len(r['changed'])} dosya yenilendi")
+    return dict(r, applied=True)
+
+
+def selftest():
+    """Çalışan sürüm bir SONRAKİ güncellemeyi alabilecek durumda mı? Değilse onaylanmaz, gözetmen önceki sürüme döner."""
+    pub = str(release().get("pubkey") or "")
+    if not re.fullmatch(r"[0-9a-f]{64}", pub):
+        raise ValueError("yayıncı anahtarı okunamıyor")
+    ed25519.verify(bytes.fromhex(pub), signed_bytes("0", {}), bytes(64))
+    if not safe_rel("bot/server.py") or safe_rel("../x"):
+        raise ValueError("yol denetimi bozuk")
+    return True
+
+
+def confirm(running):
+    """Yeni sürüm sorunsuz açıldı: bekleyen işaretini kaldır. Yalnızca ÇALIŞAN sürüm indirilen sürümse (eski süreç onaylamasın)."""
+    s = read_state()
+    if s.get("pending") and s.get("to") == running:
+        s["pending"] = False
+        s["ok_at"] = time.time()
+        write_state(s)
+
+
+def rollback(log=print):
+    """Yeni sürüm açılamadıysa yedeği geri yükler (gözetmen çağırır). -> geri alındı mı"""
+    s = read_state()
+    if not s.get("pending"):
+        return False
+    for rel in s.get("files", []):
+        if not safe_rel(rel):
+            continue
+        cur, b = os.path.join(ROOT, *rel.split("/")), os.path.join(BACKUP, *rel.split("/"))
+        try:
+            if os.path.isfile(b):
+                shutil.copy2(b, cur)
+            elif rel in s.get("new_files", []) and os.path.isfile(cur):
+                os.remove(cur)
+        except OSError as e:
+            log(f"[güncelleme] geri alınamadı {rel}: {e}")
+    s.update(pending=False, failed=s.get("to"), failed_at=time.time())
+    write_state(s)
+    log(f"[güncelleme] {s.get('to')} sürümü açılamadı; önceki sürüme ({s.get('from')}) dönüldü")
+    return True

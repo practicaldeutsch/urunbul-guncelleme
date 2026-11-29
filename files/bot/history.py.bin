@@ -1,0 +1,213 @@
+"""Fiyat geçmişi, takip ve uyarılar (Keepa mantığı, tedarikçi sitelerine uygulanmış).
+
+Her taramada her ürünün fiyatı ve stok durumu son kayıtla karşılaştırılır; DEĞİŞTİYSE geçmişe bir satır eklenir
+(Keepa'nın basamaklı grafiği gibi: iki kayıt arasında fiyat sabittir). Böylece indirimler sitenin beyan ettiği
+"eski fiyat"a göre değil, botun kendi gözlemine göre hesaplanır.
+Anahtar: "site_key|sku". Pazar, site anahtarının ilk harfinden bulunur (catalog.market_of)."""
+import contextlib
+import os
+import sqlite3
+import threading
+import time
+
+from .catalog import market_of
+
+PATH = os.path.join("output", "history.db")
+_L = threading.RLock()
+DAY = 86400.0
+REV = [0]                                               # fiyat/stok kaydı her değiştiğinde artar (takip listesi değişince artmaz)
+
+
+@contextlib.contextmanager
+def _conn():
+    os.makedirs("output", exist_ok=True)
+    c = sqlite3.connect(PATH, timeout=30)
+    c.row_factory = sqlite3.Row
+    c.executescript("""
+        CREATE TABLE IF NOT EXISTS hist(key TEXT, at REAL, cost REAL, stock INTEGER);
+        CREATE INDEX IF NOT EXISTS hist_k ON hist(key, at);
+        CREATE TABLE IF NOT EXISTS last(key TEXT PRIMARY KEY, cost REAL, stock INTEGER, at REAL, first REAL);
+        CREATE TABLE IF NOT EXISTS watches(hk TEXT PRIMARY KEY, title TEXT, source TEXT, url TEXT, target REAL, created REAL,
+                                           base REAL, alerted REAL);
+        CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL, hk TEXT, title TEXT, source TEXT, url TEXT,
+                                          kind TEXT, old REAL, new REAL, seen INTEGER DEFAULT 0);
+    """)
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
+
+
+def record(site_key, items, full=True, now=None):
+    """Bir sitenin bu taramadaki ürünlerini geçmişe işler. full=True ise bu taramada görünmeyen ürünler 'stokta yok' sayılır.
+    -> (yeni ürün, fiyatı değişen) sayıları"""
+    now = now or time.time()
+    cur = {}
+    for i in items:
+        if i.cost and i.cost > 0:
+            cur[f"{site_key}|{i.sku}"] = (round(float(i.cost), 4), 1 if i.in_stock else 0)
+    new = changed = 0
+    with _L, _conn() as c:
+        prev = {r["key"]: r for r in c.execute("SELECT * FROM last WHERE key >= ? AND key < ?", (site_key + "|", site_key + "}"))}
+        ins, up = [], []
+        for k, (cost, stock) in cur.items():
+            p = prev.get(k)
+            if p is None:
+                ins.append((k, now, cost, stock))
+                up.append((k, cost, stock, now, now))
+                new += 1
+            elif abs(p["cost"] - cost) > 0.004 or p["stock"] != stock:
+                ins.append((k, now, cost, stock))
+                up.append((k, cost, stock, now, p["first"]))
+                changed += abs(p["cost"] - cost) > 0.004
+        if full and cur:                                 # listeden düşen ürün: stokta yok (fiyatı son bilinen)
+            for k, p in prev.items():
+                if k not in cur and p["stock"]:
+                    ins.append((k, now, p["cost"], 0))
+                    up.append((k, p["cost"], 0, now, p["first"]))
+        c.executemany("INSERT INTO hist VALUES(?,?,?,?)", ins)
+        c.executemany("INSERT OR REPLACE INTO last VALUES(?,?,?,?,?)", up)
+    if ins:
+        REV[0] += 1
+    return new, changed
+
+
+def _price_at(seq, t):
+    """seq: [(at, cost, stock)] zamana göre sıralı. t anında geçerli fiyat (o andan önceki son kayıt); yoksa None."""
+    v = None
+    for at, cost, _ in seq:
+        if at <= t:
+            v = cost
+        else:
+            break
+    return v
+
+
+def _avg(seq, t0, now):
+    """[t0, now] aralığında stokta olduğu sürelere göre zaman ağırlıklı ortalama fiyat ve stokta olmama oranı (%).
+    Aralığın başından önce kayıt yoksa takip başlangıcından itibaren hesaplanır. -> (ortalama | None, oos %, gözlenen gün)"""
+    tot = ins = acc = 0.0
+    for i, (at, cost, stock) in enumerate(seq):
+        a, b = max(at, t0), (seq[i + 1][0] if i + 1 < len(seq) else now)
+        d = b - a
+        if d <= 0:
+            continue
+        tot += d
+        if stock:
+            ins += d
+            acc += cost * d
+    return (acc / ins if ins else None), (round((tot - ins) / tot * 100) if tot else 0), tot / DAY
+
+
+def stats(market, now=None):
+    """Pazardaki her ürün için geçmiş özeti: {hk: {first, n, lo, hi, p1, p7, p30, prev, chg_at, back_at, site_first}}"""
+    now = now or time.time()
+    out, seqs = {}, {}
+    with _L, _conn() as c:
+        for r in c.execute("SELECT key, at, cost, stock FROM hist ORDER BY key, at"):
+            if market_of(r["key"]) == market:
+                seqs.setdefault(r["key"], []).append((r["at"], r["cost"], r["stock"]))
+    site_first = {}
+    for k, s in seqs.items():
+        sk = k.split("|", 1)[0]
+        site_first[sk] = min(site_first.get(sk, 9e18), s[0][0])
+    for k, s in seqs.items():
+        costs = [x[1] for x in s]
+        prev = chg_at = back_at = None
+        for a, b in zip(s, s[1:]):
+            if abs(a[1] - b[1]) > 0.004:
+                prev, chg_at = a[1], b[0]
+            if not a[2] and b[2]:
+                back_at = b[0]
+        out[k] = {"first": s[0][0], "n": sum(1 for a, b in zip(s, s[1:]) if abs(a[1] - b[1]) > 0.004), "lo": min(costs), "hi": max(costs),
+                  "p1": _price_at(s, now - DAY), "p7": _price_at(s, now - 7 * DAY), "p30": _price_at(s, now - 30 * DAY),
+                  "prev": prev, "chg_at": chg_at, "back_at": back_at, "site_first": site_first[k.split("|", 1)[0]],
+                  "lo_at": next(x[0] for x in s if x[1] == min(costs)), "hi_at": next(x[0] for x in s if x[1] == max(costs))}
+        for days in (30, 90):
+            av, oos, seen = _avg(s, now - days * DAY, now)
+            out[k]["avg%d" % days] = round(av, 4) if av is not None else None
+            out[k]["oos%d" % days] = oos
+        out[k]["days"] = round((now - s[0][0]) / DAY, 1)
+    return out
+
+
+def series(hk):
+    with _L, _conn() as c:
+        return [{"at": r["at"], "cost": r["cost"], "stock": r["stock"]} for r in c.execute("SELECT at, cost, stock FROM hist WHERE key=? ORDER BY at", (hk,))]
+
+
+def watch_set(hk, title, source, url, target, base):
+    """target boşsa takip kaldırılır."""
+    with _L, _conn() as c:
+        if target is None:
+            c.execute("DELETE FROM watches WHERE hk=?", (hk,))
+        else:
+            c.execute("INSERT OR REPLACE INTO watches VALUES(?,?,?,?,?,?,?,NULL)", (hk, title[:200], source[:100], url[:400], float(target), time.time(), base))
+
+
+def watches(market):
+    with _L, _conn() as c:
+        ws = [dict(r) for r in c.execute("SELECT * FROM watches ORDER BY created DESC")]
+        last = {r["key"]: r for r in c.execute("SELECT * FROM last WHERE key IN (%s)" % ",".join("?" * len(ws)), [w["hk"] for w in ws])} if ws else {}
+    out = []
+    for w in ws:
+        if market_of(w["hk"]) != market:
+            continue
+        l = last.get(w["hk"])
+        w["cost"] = l["cost"] if l else None
+        w["stock"] = bool(l["stock"]) if l else False
+        w["hit"] = bool(l and l["stock"] and l["cost"] <= w["target"] + 1e-9)
+        out.append(w)
+    return out
+
+
+def alerts(market, limit=50):
+    with _L, _conn() as c:
+        return [dict(r) for r in c.execute("SELECT * FROM alerts ORDER BY at DESC LIMIT 400") if market_of(r["hk"]) == market][:limit]
+
+
+def alerts_seen(market):
+    with _L, _conn() as c:
+        ids = [r["id"] for r in c.execute("SELECT id, hk FROM alerts WHERE seen=0") if market_of(r["hk"]) == market]
+        c.executemany("UPDATE alerts SET seen=1 WHERE id=?", [(i,) for i in ids])
+
+
+def check_watches():
+    """Tarama sonrası: takipteki ürün hedef fiyata indiyse (ve stoktaysa) uyarı üretir. Aynı fiyat için tekrar uyarmaz;
+    fiyat hedefin üstüne çıkıp yeniden inerse ya da daha da düşerse yeniden uyarır (Keepa'daki yeniden kurulma)."""
+    made = []
+    with _L, _conn() as c:
+        ws = [dict(r) for r in c.execute("SELECT * FROM watches")]
+        for w in ws:
+            l = c.execute("SELECT * FROM last WHERE key=?", (w["hk"],)).fetchone()
+            if not l:
+                continue
+            if w["base"] and l["cost"] < 0.3 * w["base"] and l["at"] > time.time() - 7200:
+                continue                                 # %70'ten büyük ani düşüş: site hatası olabilir, sonraki taramada doğrulanınca uyar
+            if l["stock"] and l["cost"] <= w["target"] + 1e-9:
+                if w["alerted"] is None or l["cost"] < w["alerted"] - 0.004:
+                    c.execute("INSERT INTO alerts(at,hk,title,source,url,kind,old,new) VALUES(?,?,?,?,?,?,?,?)",
+                              (time.time(), w["hk"], w["title"], w["source"], w["url"], "target", w["base"], l["cost"]))
+                    c.execute("UPDATE watches SET alerted=? WHERE hk=?", (l["cost"], w["hk"]))
+                    made.append(dict(w, new=l["cost"]))
+            elif w["alerted"] is not None:
+                c.execute("UPDATE watches SET alerted=NULL WHERE hk=?", (w["hk"],))        # hedefin üstüne çıktı: yeniden kur
+    return made
+
+
+def seed_from_catalog():
+    """Geçmiş boşsa katalogdaki mevcut fiyatları başlangıç kaydı olarak yazar (ilk taramayı beklemeden)."""
+    from . import catalog
+    with _L, _conn() as c:
+        if c.execute("SELECT 1 FROM last LIMIT 1").fetchone():
+            return 0
+    with catalog._L, catalog._conn() as c:
+        rows = [dict(r) for r in c.execute("SELECT site_key, sku, cost, in_stock, seen_at FROM products WHERE cost>0")]
+    now = time.time()
+    with _L, _conn() as c:
+        data = {(f"{r['site_key']}|{r['sku']}"): (round(float(r["cost"]), 4), 1 if r["in_stock"] else 0, float(r["seen_at"] or now)) for r in rows}
+        c.executemany("INSERT INTO hist VALUES(?,?,?,?)", [(k, v[2], v[0], v[1]) for k, v in data.items()])
+        c.executemany("INSERT OR REPLACE INTO last VALUES(?,?,?,?,?)", [(k, v[0], v[1], v[2], v[2]) for k, v in data.items()])
+    REV[0] += 1
+    return len(data)

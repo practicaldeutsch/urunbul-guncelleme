@@ -1,0 +1,20 @@
+"""Basit ortak log: konsola yazar, arayüz için bellekte son satırları tutar."""
+import threading
+import time
+
+_lines = []
+_lock = threading.Lock()
+
+
+def log(*a):
+    msg = " ".join(str(x) for x in a)
+    print(msg, flush=True)
+    with _lock:
+        _lines.append(f"{time.strftime('%H:%M:%S')} {msg}")
+        del _lines[:-200]
+
+
+def tail(n=60):
+    with _lock:
+        return list(_lines[-n:])
+# yeniden başlatma denemesi

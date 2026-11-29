@@ -1,0 +1,6 @@
+/*
+  X-Robots-Tag: noindex
+/manifest.json
+  Cache-Control: no-store
+/files/*
+  Cache-Control: no-cache

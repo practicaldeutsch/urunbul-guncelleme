@@ -1,0 +1,597 @@
+{
+ "updated": "2026-11-28",
+ "notes_tr": "Nüfus: 31.12.2025 (Zensus 2022 tabanlı güncelleme). share_pct ve density_per_km2 bu dosyada nüfus/toplam ve nüfus/alan olarak hesaplanmıştır (türetilmiş değer). Satın alma gücü endeksi: NIQ (eski GfK) Kaufkraft 2026 tahmini, Almanya=100. Kişi başı GSYH: VGRdL, 2025, cari fiyatlarla, geçici sonuç. urban, climate_tr, profile_tr ve strong_categories_tr editoryal değerlendirmedir (ölçülmüş satış verisi değildir). catholic_holidays: eyalet genelinde Fronleichnam ve/veya Allerheiligen resmî tatilse true (Hessen'de yalnız Fronleichnam vardır).",
+ "germany": {
+  "population": 83467117,
+  "population_date": "2025-12-31",
+  "gdp_per_capita_eur": 53516,
+  "gdp_year": 2025,
+  "purchasing_power_per_capita_eur": 31193,
+  "ppi_year": 2026
+ },
+ "sources": [
+  {
+   "what": "Nüfus (31.12.2025) ve yüzölçümü, eyalet bazında – Statistische Ämter des Bundes und der Länder",
+   "url": "https://www.statistikportal.de/de/bevoelkerung/flaeche-und-bevoelkerung"
+  },
+  {
+   "what": "Almanya toplam nüfusu 31.12.2025 = 83 467 117 (Destatis tablosu)",
+   "url": "https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Bevoelkerung/Bevoelkerungsstand/Tabellen/zensus-geschlecht-staatsangehoerigkeit-2025.html"
+  },
+  {
+   "what": "Destatis basın bülteni: 2025'te nüfus %0,1 azaldı; eyalet bazında değişimler",
+   "url": "https://www.destatis.de/DE/Presse/Pressemitteilungen/2026/06/PD26_203_124.html"
+  },
+  {
+   "what": "NIQ Kaufkraft Deutschland 2026 – eyalet bazında satın alma gücü endeksi (basın bülteni PDF, 14.01.2026)",
+   "url": "https://develop.nielseniq.com/global/en/wp-content/uploads/sites/4/2026/01/20260114_PM_Kaufkraft_Deutschland_2026_dfin.pdf"
+  },
+  {
+   "what": "NIQ basın bülteni (web sürümü)",
+   "url": "https://nielseniq.com/global/de/news-center/2026/kaufkraft-der-deutschen-steigt-2026-um-5-prozent-auf-31193-euro/"
+  },
+  {
+   "what": "VGRdL broşürü: 2025 kişi başı GSYH, cari fiyatlar (Berechnungsstand Ağustos 2025/Şubat 2026)",
+   "url": "https://www.statistikportal.de/sites/default/files/2026-08/vgrdl_faltblatt_bs2025_0.pdf"
+  },
+  {
+   "what": "Eyaletlere göre resmî tatiller (Fronleichnam, Allerheiligen, Reformationstag vb.)",
+   "url": "https://de.wikipedia.org/wiki/Gesetzliche_Feiertage_in_Deutschland"
+  }
+ ],
+ "states": [
+  {
+   "code": "BW",
+   "iso": "DE-BW",
+   "nuts": "DE1",
+   "name_de": "Baden-Württemberg",
+   "name_tr": "Baden-Württemberg",
+   "capital": "Stuttgart",
+   "lat": 48.776,
+   "lon": 9.183,
+   "population": 11238761,
+   "population_year": 2025,
+   "share_pct": 13.5,
+   "purchasing_power_index": 105.2,
+   "ppi_year": 2026,
+   "gdp_per_capita_eur": 59335,
+   "gdp_year": 2025,
+   "area_km2": 35747.85,
+   "density_per_km2": 314,
+   "urban": "mixed",
+   "climate_tr": "Ren vadisi Almanya'nın en ılık bölgelerinden; Kara Orman ve Schwäbische Alb'de kışlar soğuk ve karlı.",
+   "profile_tr": "Satın alma gücü Almanya ortalamasının üzerinde (endeks 105,2); otomotiv ve makine sanayisi güçlü, müstakil ev ve bahçe sahipliği yaygın. Kara Orman ve Bodensee turizmi, şarap bölgeleri (Baden, Württemberg) ve Cannstatter Wasen talebi şekillendirir.",
+   "strong_categories_tr": [
+    "Bahçe ve balkon",
+    "El aletleri ve yapı market",
+    "Yürüyüş ve outdoor",
+    "Kış sporları",
+    "Şarap aksesuarları",
+    "Dirndl ve Tracht (Wasen)"
+   ],
+   "catholic_holidays": true,
+   "regional_public_holidays_de": [
+    "Heilige Drei Könige",
+    "Fronleichnam",
+    "Allerheiligen"
+   ]
+  },
+  {
+   "code": "BY",
+   "iso": "DE-BY",
+   "nuts": "DE2",
+   "name_de": "Bayern",
+   "name_tr": "Bavyera",
+   "capital": "München",
+   "lat": 48.137,
+   "lon": 11.575,
+   "population": 13245503,
+   "population_year": 2025,
+   "share_pct": 15.9,
+   "purchasing_power_index": 107.9,
+   "ppi_year": 2026,
+   "gdp_per_capita_eur": 62200,
+   "gdp_year": 2025,
+   "area_km2": 70541.77,
+   "density_per_km2": 188,
+   "urban": "mixed",
+   "climate_tr": "Kışlar soğuk ve karlı (Alpler ve Alp önü), yazlar ılık; güneyde yağış fazla.",
+   "profile_tr": "Almanya'nın en yüksek satın alma gücüne sahip eyaleti (endeks 107,9); Münih çevresi çok yüksek gelirli, kırsal kesimde ev ve bahçe sahipliği yaygın. Alp turizmi, kış sporları, Oktoberfest ve canlı Tracht geleneği belirgin mevsimsel talep yaratır.",
+   "strong_categories_tr": [
+    "Dirndl ve Tracht",
+    "Kış sporları",
+    "Yürüyüş ve dağcılık",
+    "Bahçe ve balkon",
+    "Bisiklet aksesuarları",
+    "Bira bardağı ve parti malzemesi"
+   ],
+   "catholic_holidays": true,
+   "regional_public_holidays_de": [
+    "Heilige Drei Könige",
+    "Fronleichnam",
+    "Mariä Himmelfahrt (Katolik belediyeler)",
+    "Allerheiligen",
+    "Augsburger Friedensfest (yalnız Augsburg)"
+   ]
+  },
+  {
+   "code": "BE",
+   "iso": "DE-BE",
+   "nuts": "DE3",
+   "name_de": "Berlin",
+   "name_tr": "Berlin",
+   "capital": "Berlin",
+   "lat": 52.52,
+   "lon": 13.405,
+   "population": 3700577,
+   "population_year": 2025,
+   "share_pct": 4.4,
+   "purchasing_power_index": 96.7,
+   "ppi_year": 2026,
+   "gdp_per_capita_eur": 59097,
+   "gdp_year": 2025,
+   "area_km2": 891.12,
+   "density_per_km2": 4153,
+   "urban": "city-state",
+   "climate_tr": "Karasal etkili ılıman iklim; yazlar sıcak ve kurak, kışlar soğuk ama az karlı.",
+   "profile_tr": "Şehir eyaleti: nüfusun büyük kısmı kiracı ve küçük dairelerde yaşıyor, öğrenci ve genç yetişkin oranı yüksek; satın alma gücü ortalamanın biraz altında (endeks 96,7). Bahçe yerine balkon, araba yerine bisiklet ve toplu taşıma ağırlıklı bir tüketim görülür.",
+   "strong_categories_tr": [
+    "Küçük daire ve saklama çözümleri",
+    "Balkon ürünleri",
+    "Bisiklet aksesuarları",
+    "Taşınma ve öğrenci ev eşyası",
+    "Parti ve festival",
+    "Evcil hayvan ürünleri"
+   ],
+   "catholic_holidays": false,
+   "regional_public_holidays_de": [
+    "Internationaler Frauentag"
+   ]
+  },
+  {
+   "code": "BB",
+   "iso": "DE-BB",
+   "nuts": "DE4",
+   "name_de": "Brandenburg",
+   "name_tr": "Brandenburg",
+   "capital": "Potsdam",
+   "lat": 52.396,
+   "lon": 13.058,
+   "population": 2551889,
+   "population_year": 2025,
+   "share_pct": 3.1,
+   "purchasing_power_index": 97.5,
+   "ppi_year": 2026,
+   "gdp_per_capita_eur": 40759,
+   "gdp_year": 2025,
+   "area_km2": 29654.36,
+   "density_per_km2": 86,
+   "urban": "mostly rural",
+   "climate_tr": "Almanya'nın en kurak bölgelerinden; yazlar sıcak ve kuru, kışlar soğuk.",
+   "profile_tr": "Seyrek nüfuslu, göl ve orman bakımından zengin bir eyalet; Berlin çevresindeki kuşakta (Speckgürtel) müstakil evli aileler yoğun, uzak kırsalda nüfus yaşlı. Bahçe, kamp ve su sporları talebi öne çıkar.",
+   "strong_categories_tr": [
+    "Bahçe ve sulama",
+    "Kamp ve karavan",
+    "Balıkçılık ve su sporları",
+    "Bisiklet aksesuarları",
+    "El aletleri ve yapı market"
+   ],
+   "catholic_holidays": false,
+   "regional_public_holidays_de": [
+    "Reformationstag"
+   ]
+  },
+  {
+   "code": "HB",
+   "iso": "DE-HB",
+   "nuts": "DE5",
+   "name_de": "Bremen",
+   "name_tr": "Bremen",
+   "capital": "Bremen",
+   "lat": 53.079,
+   "lon": 8.802,
+   "population": 706915,
+   "population_year": 2025,
+   "share_pct": 0.8,
+   "purchasing_power_index": 87.1,
+   "ppi_year": 2026,
+   "gdp_per_capita_eur": 60974,
+   "gdp_year": 2025,
+   "area_km2": 419.61,
+   "density_per_km2": 1685,
+   "urban": "city-state",
+   "climate_tr": "Kuzey Denizi etkisinde ılıman okyanus iklimi; rüzgârlı ve yağışlı, kışlar ılıman.",
+   "profile_tr": "İki şehirden (Bremen ve Bremerhaven) oluşan liman eyaleti; kişi başı GSYH yüksek olsa da satın alma gücü eyaletler arasında en düşük (endeks 87,1). Fiyat duyarlılığı yüksek, kentsel ve kiracı ağırlıklı bir pazar.",
+   "strong_categories_tr": [
+    "Yağmur ve rüzgâr giyimi",
+    "Bisiklet aksesuarları",
+    "Uygun fiyatlı ev eşyası",
+    "Balkon ürünleri",
+    "Küçük daire ve saklama çözümleri"
+   ],
+   "catholic_holidays": false,
+   "regional_public_holidays_de": [
+    "Reformationstag"
+   ]
+  },
+  {
+   "code": "HH",
+   "iso": "DE-HH",
+   "nuts": "DE6",
+   "name_de": "Hamburg",
+   "name_tr": "Hamburg",
+   "capital": "Hamburg",
+   "lat": 53.551,
+   "lon": 9.994,
+   "population": 1869473,
+   "population_year": 2025,
+   "share_pct": 2.2,
+   "purchasing_power_index": 105.9,
+   "ppi_year": 2026,
+   "gdp_per_capita_eur": 90208,
+   "gdp_year": 2025,
+   "area_km2": 755.09,
+   "density_per_km2": 2476,
+   "urban": "city-state",
+   "climate_tr": "Ilıman okyanus iklimi; sık yağmur ve rüzgâr, kışlar ılıman.",
+   "profile_tr": "Kişi başı GSYH'si en yüksek eyalet ve satın alma gücünde ikinci (endeks 105,9); genç, kentsel ve yüksek gelirli bir nüfus. Liman, Elbe ve denizcilik kültürü, bisiklet kullanımı ve küçük daireler talebi belirler.",
+   "strong_categories_tr": [
+    "Yağmur ve rüzgâr giyimi",
+    "Bisiklet aksesuarları",
+    "Denizci temalı dekor ve hediyelik",
+    "Premium ev ve mutfak",
+    "Balkon ürünleri",
+    "Yelken ve su sporları"
+   ],
+   "catholic_holidays": false,
+   "regional_public_holidays_de": [
+    "Reformationstag"
+   ]
+  },
+  {
+   "code": "HE",
+   "iso": "DE-HE",
+   "nuts": "DE7",
+   "name_de": "Hessen",
+   "name_tr": "Hessen",
+   "capital": "Wiesbaden",
+   "lat": 50.083,
+   "lon": 8.24,
+   "population": 6278594,
+   "population_year": 2025,
+   "share_pct": 7.5,
+   "purchasing_power_index": 102.4,
+   "ppi_year": 2026,
+   "gdp_per_capita_eur": 60894,
+   "gdp_year": 2025,
+   "area_km2": 21115.64,
+   "density_per_km2": 297,
+   "urban": "mixed",
+   "climate_tr": "Ren-Main ovası ılık ve kurak; Taunus, Rhön ve Vogelsberg yüksekliklerinde kışlar daha soğuk.",
+   "profile_tr": "Frankfurt/Ren-Main metropol bölgesi yüksek gelirli ve uluslararası; satın alma gücü ortalamanın üzerinde (endeks 102,4). Kuzey ve orta Hessen daha kırsal; Rheingau şarap bölgesi ile Mainz-Wiesbaden çevresinde Fastnacht geleneği vardır.",
+   "strong_categories_tr": [
+    "Ofis ve iş seyahati ürünleri",
+    "Bahçe ve balkon",
+    "Karnaval (Fastnacht) kostümleri",
+    "Şarap aksesuarları",
+    "Yürüyüş ve outdoor"
+   ],
+   "catholic_holidays": true,
+   "regional_public_holidays_de": [
+    "Fronleichnam"
+   ]
+  },
+  {
+   "code": "MV",
+   "iso": "DE-MV",
+   "nuts": "DE8",
+   "name_de": "Mecklenburg-Vorpommern",
+   "name_tr": "Mecklenburg-Vorpommern",
+   "capital": "Schwerin",
+   "lat": 53.629,
+   "lon": 11.413,
+   "population": 1573685,
+   "population_year": 2025,
+   "share_pct": 1.9,
+   "purchasing_power_index": 91.3,
+   "ppi_year": 2026,
+   "gdp_per_capita_eur": 40495,
+   "gdp_year": 2025,
+   "area_km2": 23294.83,
+   "density_per_km2": 68,
+   "urban": "mostly rural",
+   "climate_tr": "Baltık kıyısında ılıman deniz iklimi; yazlar serin ve rüzgârlı, iç kesimde daha karasal.",
+   "profile_tr": "Almanya'nın en seyrek nüfuslu eyaleti; satın alma gücü düşük (endeks 91,3) ve nüfus ortalamadan yaşlı. Baltık kıyısı (Rügen, Usedom) ve göller bölgesi nedeniyle yazın yoğun tatil turizmi, kamp ve su sporları talebi oluşur.",
+   "strong_categories_tr": [
+    "Plaj ve yüzme",
+    "Kamp ve karavan",
+    "Balıkçılık ve su sporları",
+    "Bahçe ve sulama",
+    "Rüzgâr ve yağmur giyimi"
+   ],
+   "catholic_holidays": false,
+   "regional_public_holidays_de": [
+    "Internationaler Frauentag",
+    "Reformationstag"
+   ]
+  },
+  {
+   "code": "NI",
+   "iso": "DE-NI",
+   "nuts": "DE9",
+   "name_de": "Niedersachsen",
+   "name_tr": "Aşağı Saksonya",
+   "capital": "Hannover",
+   "lat": 52.375,
+   "lon": 9.732,
+   "population": 8000826,
+   "population_year": 2025,
+   "share_pct": 9.6,
+   "purchasing_power_index": 97.1,
+   "ppi_year": 2026,
+   "gdp_per_capita_eur": 49907,
+   "gdp_year": 2025,
+   "area_km2": 47709.9,
+   "density_per_km2": 168,
+   "urban": "mixed",
+   "climate_tr": "Kuzeyde okyanus etkili, rüzgârlı ve yağışlı; Harz dağlarında kışlar karlı.",
+   "profile_tr": "Geniş tarım alanları ve çok sayıda müstakil ev bulunan yüzölçümü büyük bir eyalet; satın alma gücü ortalamaya yakın (endeks 97,1). Kuzey Denizi kıyısı ve adaları, Lüneburger Heide, Harz ve köklü Schützenfest geleneği talebi etkiler.",
+   "strong_categories_tr": [
+    "Bahçe ve sulama",
+    "Evcil hayvan ve at binicilik ürünleri",
+    "Plaj ve rüzgâr koruma",
+    "Kamp ve karavan",
+    "Bisiklet aksesuarları",
+    "Schützenfest ve parti malzemesi"
+   ],
+   "catholic_holidays": false,
+   "regional_public_holidays_de": [
+    "Reformationstag"
+   ]
+  },
+  {
+   "code": "NW",
+   "iso": "DE-NW",
+   "nuts": "DEA",
+   "name_de": "Nordrhein-Westfalen",
+   "name_tr": "Kuzey Ren-Vestfalya",
+   "capital": "Düsseldorf",
+   "lat": 51.227,
+   "lon": 6.773,
+   "population": 17986214,
+   "population_year": 2025,
+   "share_pct": 21.5,
+   "purchasing_power_index": 97.7,
+   "ppi_year": 2026,
+   "gdp_per_capita_eur": 50470,
+   "gdp_year": 2025,
+   "area_km2": 34112.65,
+   "density_per_km2": 527,
+   "urban": "mostly urban",
+   "climate_tr": "Ilıman okyanus iklimi; kışlar ılıman ve yağışlı, Sauerland ve Eifel'de kar görülür.",
+   "profile_tr": "Almanya nüfusunun beşte birinden fazlasını barındıran en büyük pazar; Ren-Ruhr yoğun kentsel bölge, çok sayıda üniversite şehri var. Köln-Düsseldorf karnavalı, St. Martin fener alayları, Schützenfest ve güçlü futbol kültürü belirgin mevsimsel talep yaratır.",
+   "strong_categories_tr": [
+    "Karnaval kostümleri ve aksesuarları",
+    "St. Martin fenerleri",
+    "Futbol taraftar ve parti ürünleri",
+    "Balkon ürünleri",
+    "Öğrenci ev eşyası",
+    "Schützenfest ve parti malzemesi"
+   ],
+   "catholic_holidays": true,
+   "regional_public_holidays_de": [
+    "Fronleichnam",
+    "Allerheiligen"
+   ]
+  },
+  {
+   "code": "RP",
+   "iso": "DE-RP",
+   "nuts": "DEB",
+   "name_de": "Rheinland-Pfalz",
+   "name_tr": "Renanya-Palatina",
+   "capital": "Mainz",
+   "lat": 49.993,
+   "lon": 8.247,
+   "population": 4123022,
+   "population_year": 2025,
+   "share_pct": 4.9,
+   "purchasing_power_index": 97.8,
+   "ppi_year": 2026,
+   "gdp_per_capita_eur": 44915,
+   "gdp_year": 2025,
+   "area_km2": 19857.96,
+   "density_per_km2": 208,
+   "urban": "mixed",
+   "climate_tr": "Ren ve Mosel vadileri ılık ve güneşli (bağcılık iklimi); Eifel, Hunsrück ve Westerwald daha serin.",
+   "profile_tr": "Almanya'nın en büyük şarap üreticisi eyaleti (Pfalz, Rheinhessen, Mosel); küçük şehirler ve köyler ağırlıkta, ev sahipliği yaygın. Şarap festivalleri, Mainz Fastnacht'ı ve yürüyüş/bisiklet turizmi öne çıkar.",
+   "strong_categories_tr": [
+    "Şarap aksesuarları",
+    "Karnaval (Fastnacht) kostümleri",
+    "Bahçe ve balkon",
+    "Yürüyüş ve outdoor",
+    "St. Martin fenerleri",
+    "Mangal ve açık hava"
+   ],
+   "catholic_holidays": true,
+   "regional_public_holidays_de": [
+    "Fronleichnam",
+    "Allerheiligen"
+   ]
+  },
+  {
+   "code": "SL",
+   "iso": "DE-SL",
+   "nuts": "DEC",
+   "name_de": "Saarland",
+   "name_tr": "Saarland",
+   "capital": "Saarbrücken",
+   "lat": 49.24,
+   "lon": 6.997,
+   "population": 1007342,
+   "population_year": 2025,
+   "share_pct": 1.2,
+   "purchasing_power_index": 91.9,
+   "ppi_year": 2026,
+   "gdp_per_capita_eur": 42765,
+   "gdp_year": 2025,
+   "area_km2": 2572.01,
+   "density_per_km2": 392,
+   "urban": "mostly urban",
+   "climate_tr": "Ilıman ve nispeten ılık; yağışlı batı rüzgârları etkili.",
+   "profile_tr": "Fransa ve Lüksemburg sınırındaki küçük eyalet; ev sahipliği oranı yüksek, nüfus yaşlanıyor, satın alma gücü düşük (endeks 91,9). 'Schwenken' adı verilen mangal geleneği ve Faasend (karnaval) bölgeye özgüdür.",
+   "strong_categories_tr": [
+    "Mangal (Schwenkgrill) ve aksesuarları",
+    "Bahçe ve balkon",
+    "El aletleri ve yapı market",
+    "Karnaval kostümleri",
+    "Sağlık ve konfor ürünleri"
+   ],
+   "catholic_holidays": true,
+   "regional_public_holidays_de": [
+    "Fronleichnam",
+    "Mariä Himmelfahrt",
+    "Allerheiligen"
+   ]
+  },
+  {
+   "code": "SN",
+   "iso": "DE-SN",
+   "nuts": "DED",
+   "name_de": "Sachsen",
+   "name_tr": "Saksonya",
+   "capital": "Dresden",
+   "lat": 51.05,
+   "lon": 13.738,
+   "population": 4026599,
+   "population_year": 2025,
+   "share_pct": 4.8,
+   "purchasing_power_index": 92.4,
+   "ppi_year": 2026,
+   "gdp_per_capita_eur": 41693,
+   "gdp_year": 2025,
+   "area_km2": 18449.86,
+   "density_per_km2": 218,
+   "urban": "mixed",
+   "climate_tr": "Karasal etkili; kışlar soğuk, Erzgebirge'de (Cevher Dağları) uzun ve karlı.",
+   "profile_tr": "Leipzig ve Dresden büyüyen, genç ve üniversiteli şehirler; kırsal kesimde nüfus belirgin biçimde yaşlı ve satın alma gücü düşük (endeks 92,4). Erzgebirge'nin Noel el sanatları geleneği (Schwibbogen, Räuchermännchen, piramit) ve kış sporları güçlüdür.",
+   "strong_categories_tr": [
+    "Noel dekoru (Erzgebirge tarzı)",
+    "Kış sporları",
+    "Yürüyüş ve outdoor",
+    "Sağlık ve konfor ürünleri",
+    "Öğrenci ev eşyası",
+    "Bahçe (Kleingarten)"
+   ],
+   "catholic_holidays": false,
+   "regional_public_holidays_de": [
+    "Reformationstag",
+    "Buß- und Bettag",
+    "Fronleichnam (yalnız bazı Katolik belediyeler)"
+   ]
+  },
+  {
+   "code": "ST",
+   "iso": "DE-ST",
+   "nuts": "DEE",
+   "name_de": "Sachsen-Anhalt",
+   "name_tr": "Saksonya-Anhalt",
+   "capital": "Magdeburg",
+   "lat": 52.131,
+   "lon": 11.64,
+   "population": 2120252,
+   "population_year": 2025,
+   "share_pct": 2.5,
+   "purchasing_power_index": 91.9,
+   "ppi_year": 2026,
+   "gdp_per_capita_eur": 38452,
+   "gdp_year": 2025,
+   "area_km2": 20554.84,
+   "density_per_km2": 103,
+   "urban": "mostly rural",
+   "climate_tr": "Harz'ın yağmur gölgesinde kurak; yazlar sıcak, Harz'da kışlar karlı.",
+   "profile_tr": "Kişi başı GSYH'si en düşük eyalet; nüfus azalıyor ve Almanya'nın en yaşlı nüfuslarından biri, satın alma gücü düşük (endeks 91,9). Harz bölgesi (Brocken, Walpurgisnacht) yürüyüş ve kış turizmi çeker; Kleingarten kültürü yaygındır.",
+   "strong_categories_tr": [
+    "Sağlık ve konfor ürünleri",
+    "Bahçe (Kleingarten)",
+    "Yürüyüş ve outdoor",
+    "Uygun fiyatlı ev eşyası",
+    "Walpurgis/cadı kostümleri"
+   ],
+   "catholic_holidays": false,
+   "regional_public_holidays_de": [
+    "Heilige Drei Könige",
+    "Reformationstag"
+   ]
+  },
+  {
+   "code": "SH",
+   "iso": "DE-SH",
+   "nuts": "DEF",
+   "name_de": "Schleswig-Holstein",
+   "name_tr": "Schleswig-Holstein",
+   "capital": "Kiel",
+   "lat": 54.323,
+   "lon": 10.123,
+   "population": 2958519,
+   "population_year": 2025,
+   "share_pct": 3.5,
+   "purchasing_power_index": 99.9,
+   "ppi_year": 2026,
+   "gdp_per_capita_eur": 44344,
+   "gdp_year": 2025,
+   "area_km2": 15804.31,
+   "density_per_km2": 187,
+   "urban": "mixed",
+   "climate_tr": "İki deniz arasında serin okyanus iklimi; çok rüzgârlı, yazlar ılıman.",
+   "profile_tr": "Kuzey Denizi ve Baltık kıyılarıyla güçlü bir tatil bölgesi (Sylt, Fehmarn, Lübeck Körfezi); satın alma gücü tam ortalamada (endeks 99,9), Hamburg çevresi daha varlıklı. Yelken (Kieler Woche), plaj ve rüzgâr sporları talebi belirgindir.",
+   "strong_categories_tr": [
+    "Yelken ve su sporları",
+    "Plaj ve rüzgâr koruma",
+    "Rüzgâr ve yağmur giyimi",
+    "Kamp ve karavan",
+    "Bisiklet aksesuarları",
+    "Bahçe ve balkon"
+   ],
+   "catholic_holidays": false,
+   "regional_public_holidays_de": [
+    "Reformationstag"
+   ]
+  },
+  {
+   "code": "TH",
+   "iso": "DE-TH",
+   "nuts": "DEG",
+   "name_de": "Thüringen",
+   "name_tr": "Thüringen",
+   "capital": "Erfurt",
+   "lat": 50.978,
+   "lon": 11.029,
+   "population": 2078946,
+   "population_year": 2025,
+   "share_pct": 2.5,
+   "purchasing_power_index": 91.9,
+   "ppi_year": 2026,
+   "gdp_per_capita_eur": 38591,
+   "gdp_year": 2025,
+   "area_km2": 16202.39,
+   "density_per_km2": 128,
+   "urban": "mostly rural",
+   "climate_tr": "Thüringen Havzası kurak ve ılık; Thüringer Wald'da kışlar soğuk ve karlı.",
+   "profile_tr": "Küçük şehirlerden oluşan, nüfusu azalan ve yaşlanan bir eyalet; satın alma gücü düşük (endeks 91,9). Thüringer Wald ve Rennsteig yürüyüş ve kış sporları (Oberhof) merkezi; Rostbratwurst ile mangal kültürü güçlüdür, Jena ve Erfurt üniversite şehirleridir.",
+   "strong_categories_tr": [
+    "Mangal ve aksesuarları",
+    "Yürüyüş ve outdoor",
+    "Kış sporları",
+    "Sağlık ve konfor ürünleri",
+    "Bahçe (Kleingarten)"
+   ],
+   "catholic_holidays": false,
+   "regional_public_holidays_de": [
+    "Weltkindertag",
+    "Reformationstag",
+    "Fronleichnam (yalnız bazı Katolik belediyeler)"
+   ]
+  }
+ ]
+}

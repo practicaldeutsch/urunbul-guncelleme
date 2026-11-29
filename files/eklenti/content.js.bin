@@ -1,0 +1,117 @@
+// Amazon sayfasında çalışır. Yalnızca senin açtığın sayfada o an görünen bilgiyi okur; kendi başına sayfa açmaz, tıklamaz, istek atmaz.
+(function () {
+  var d = document, sent = {}, timer = null, lastUrl = "", lastCount = -1, name0 = "";
+  function q(s, r) { return (r || d).querySelector(s); }
+  function t(e) { return e ? (e.textContent || "").replace(/\s+/g, " ").trim() : ""; }
+  function it(e) { return e ? (e.innerText || "").replace(/\s+/g, " ").trim() : ""; }
+  function cards(sel) { return [].slice.call(d.querySelectorAll(sel)); }
+  // Fiyat: Amazon tam ve kuruş kısmını ayrı kutularda yazar ("5" + "99"); düz metinde ayırıcı kaybolabildiği için parçalardan kurulur.
+  function price(root) {
+    var ps = root ? root.querySelectorAll(".a-price") : [], i, p, w, f;
+    for (i = 0; i < ps.length; i++) {
+      p = ps[i];
+      if (/a-text-price/.test(p.className) || p.getAttribute("data-a-strike") === "true") continue; // üstü çizili liste fiyatı
+      w = t(q(".a-price-whole", p)).replace(/\D/g, ""); f = t(q(".a-price-fraction", p)).replace(/\D/g, "");
+      if (w) return Number(w + "." + (f || "00"));
+    }
+    var x = root && q('[class*="p13n-sc-price"]', root);
+    return x ? t(x) : "";
+  }
+  function bought(root) { var m = it(root).match(/[\d.,]+\s*(?:K|Tsd\.?|M|Mio\.?)?\+?\s*(?:bought in past month|Mal im letzten Monat gekauft)/i); return m ? m[0] : ""; }
+  var orig = {}; // çeviri açılmadan önce okunan özgün ürün adları
+  function title0(asin, title) { if (!translated() && title) orig[asin] = title; return orig[asin] || title; }
+  function translated() { return /\btranslated-(ltr|rtl)\b/.test(d.documentElement.className); }
+  function env(o) { o.lang = d.documentElement.lang || ""; o.translated = translated(); o.loc = t(q("#glow-ingress-line2")).slice(0, 40); o.url = location.origin + location.pathname + (o.type === "bestsellers" && o.page > 1 ? "?pg=" + o.page : ""); return o; }
+
+  function listItems() {
+    var g = cards('[id="gridItemRoot"]');
+    if (!g.length) g = cards('[id^="p13n-asin-index-"]');
+    return g.map(function (b, i) {
+      var a = q("[data-asin]", b), l = q('a[href*="/dp/"]', b), m = l && (l.getAttribute("href") || "").match(/\/dp\/([A-Z0-9]{10})/),
+        im = q("img", b), ic = q(".a-icon-alt", b), rv = ic && ic.closest("a") ? t(ic.closest("a").parentNode).replace(t(ic), "") : "";
+      return { asin: (a && a.getAttribute("data-asin")) || (m && m[1]) || "", rank: t(q(".zg-bdg-text", b)).replace(/\D/g, "") || i + 1,
+        title: (im && im.alt) || t(l), price: price(b), rating: t(ic), reviews: rv, image: im ? im.src : "" };
+    });
+  }
+  function searchItems() {
+    return cards('[data-component-type="s-search-result"][data-asin]').map(function (b) {
+      var im = q("img.s-image", b), ic = q(".a-icon-alt", b), rv = q('a[href*="#customerReviews"]', b);
+      return { asin: b.getAttribute("data-asin") || "", title: t(q("h2", b)) || (im && im.alt) || "", price: price(b),
+        rating: t(ic), reviews: rv ? (rv.getAttribute("aria-label") || t(rv)) : "", image: im ? im.src : "", bought: bought(b) };
+    }).filter(function (x) { return x.asin && x.title; });
+  }
+  function product() {
+    var m = location.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})/), a = (q("#ASIN") || q('input[name="ASIN"]') || {}).value || (m && m[1]);
+    if (!a) return null;
+    var p = ["#corePrice_feature_div", "#corePriceDisplay_desktop_feature_div", "#apex_desktop", "#price", "#buybox"]
+      .map(function (s) { return price(q(s)); }).filter(Boolean)[0] || t(q("#priceblock_ourprice"));
+    return { asin: a, title: t(q("#productTitle")), brand: t(q("#bylineInfo")), price: p,
+      rating: (q("#acrPopover") || {}).title || t(q("#acrPopover .a-icon-alt")), reviews: t(q("#acrCustomerReviewText")),
+      bsr: (t(q("#detailBulletsWrapper_feature_div")) + " " + t(q("#productDetails_detailBullets_sections1")) + " " + t(q("#prodDetails")) + " " + t(q("#productDetails_db_sections"))).slice(0, 4000),
+      image: (q("#landingImage") || q("#imgTagWrapperId img") || {}).src || "",
+      offers: (it(q("#olpLinkWidget_feature_div")) || it(q("#olp_feature_div")) || it(q("#dynamic-aod-ingress-box"))).slice(0, 300),
+      bought: bought(q("#socialProofingAsinFaceout_feature_div") || q("#centerCol")) };
+  }
+  function read() {
+    var o = { v: 1, host: location.hostname, page: (location.search.match(/[?&](?:pg|page)=(\d+)/) || [0, 1])[1] }, path = location.pathname;
+    if (/\/(dp|gp\/product|gp\/aw\/d)\//.test(path)) {
+      o.type = "product"; o.product = product();
+      if (!o.product || !o.product.title) return null;
+      o.product.title = title0(o.product.asin, o.product.title);
+      return env(o);
+    }
+    if (/\/(zgbs|bestsellers|gp\/bestsellers)(\/|$)/i.test(path)) {
+      var sel = q('[class*="zg-selected"]'), m = d.title.match(/ in (.+)$/);
+      o.type = "bestsellers"; o.name = name0 || (name0 = (sel ? t(sel).replace(/\s*\((Current|Aktuell)[^)]*\)\s*$/i, "") : "") || (m && m[1]) || t(q("h1")) || d.title);
+      o.items = listItems();
+    } else if (path === "/s" || /^\/s\//.test(path)) { o.type = "search"; o.items = searchItems(); }
+    else return null;
+    o.items.forEach(function (x) { x.title = title0(x.asin, x.title); });
+    return o.items.length >= (o.type === "search" ? 1 : 3) ? env(o) : null;
+  }
+
+  function badge(text, ok) {
+    var b = d.getElementById("urunkesfi-badge");
+    if (!b) {
+      b = d.createElement("div"); b.id = "urunkesfi-badge";
+      b.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:2147483647;font:13px/1.35 system-ui,sans-serif;padding:7px 11px;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.3);max-width:340px;cursor:pointer";
+      b.title = "Kapatmak için tıkla"; b.addEventListener("click", function () { b.remove(); });
+      d.documentElement.appendChild(b);
+    }
+    b.style.background = ok ? "#14532d" : "#7a1c12"; b.style.color = "#fff"; b.textContent = text;
+    clearTimeout(badge.t); if (ok) badge.t = setTimeout(function () { b.remove(); }, 4000);
+  }
+  function show(r) {
+    if (!r) return;
+    if (r.error === "off") return badge("Ürün Keşfi: bot kapalı, bu sayfa kaydedilmedi. Botu başlat ve sayfayı yenile.", false);
+    if (r.error === "pair") return badge("Ürün Keşfi: eklenti bota bağlı değil. Bot panelini (127.0.0.1) bir kez aç.", false);
+    if (r.error) return badge("Ürün Keşfi: " + (r.message || "bu sayfa okunamadı"), false);
+    var j = r.ok, cur = j.market === "DE" ? "€" : "$", w = [], loc = t(q("#glow-ingress-line2")), lang = (d.documentElement.lang || "").toLowerCase();
+    if (j.type === "product" ? j.price == null : j.noprice) w.push("Fiyat yok: Amazon bu teslimat konumuna (" + (loc || "?") + ") fiyat göstermiyor. Sol üstteki teslimat konumunu " + (j.market === "DE" ? "bir Almanya posta kodu (ör. 10115)" : "bir ABD posta kodu (ör. 60601)") + " yap.");
+    if (translated()) w.push("Chrome sayfayı çeviriyor; ürün adları bozulur. Çeviri simgesinden bu siteyi çevirmeyi kapat.");
+    else if (lang && lang.indexOf(j.market === "DE" ? "de" : "en") !== 0) w.push("Amazon dili " + (j.market === "DE" ? "Deutsch" : "English") + " değil; katalogla eşleşme için site dilini " + (j.market === "DE" ? "Deutsch" : "English") + " yap.");
+    if (w.length) setTimeout(function () { badge("Ürün Keşfi ✓ kaydedildi, ama: " + w.join(" "), false); }, 50);
+    if (j.type === "product") badge("Ürün Keşfi ✓ " + (j.status === "new" ? "arşive eklendi" : j.status === "changed" ? "değişim kaydedildi" : "güncel") +
+      (j.price != null ? " · " + cur + Number(j.price).toFixed(2) : "") + (j.bsr != null ? " · #" + j.bsr : "") + (j.missing && j.missing.length ? " · okunamadı: " + j.missing.join(", ") : ""), true);
+    else if (j.type === "bestsellers") badge("Ürün Keşfi ✓ çok satanlar listesi: " + j.n + " ürün" + (j.few ? " (sayfayı sonuna kadar kaydır)" : ""), true);
+    else badge("Ürün Keşfi ✓ " + j.n + " ürün arşive işlendi (" + j.added + " yeni)", true);
+  }
+  function capture() {
+    var o;
+    try { o = read(); } catch (e) { return; }
+    if (!o) return;
+    var n = o.items ? o.items.length : 1, sig = location.href + "|" + n + "|" + (o.product ? o.product.price + "|" + o.product.asin : "");
+    if (sent[sig]) return;
+    sent[sig] = 1;
+    try { chrome.runtime.sendMessage({ kind: "capture", payload: o }, function (r) { if (chrome.runtime.lastError) return; show(r); }); } catch (e) { /* eklenti yenilendi: sayfa yenilenince düzelir */ }
+  }
+  function schedule(ms) { clearTimeout(timer); timer = setTimeout(capture, ms); }
+
+  schedule(300); // Chrome çevirisi başlamadan özgün metni oku
+  setTimeout(capture, 4500); // geç yüklenen fiyat için ikinci okuma (değişiklik yoksa gönderilmez)
+  // Adres değişirse (renk/beden seçimi) ya da liste aşağı kaydırıldıkça yeni ürünler yüklenirse yeniden oku.
+  setInterval(function () {
+    var c = d.querySelectorAll('[id="gridItemRoot"],[data-component-type="s-search-result"]').length;
+    if (location.href !== lastUrl || c !== lastCount) { var first = !lastUrl; lastUrl = location.href; lastCount = c; if (!first) schedule(2000); }
+  }, 1500);
+})();

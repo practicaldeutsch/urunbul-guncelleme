@@ -1,0 +1,422 @@
+"""Chrome köprüsü: botun, bilgisayardaki Chrome'u (ya da Edge'i) kendisi açıp bir web sayfasını okuyabilmesi.
+
+Üçüncü taraf eklenti gerekmez: tarayıcının kendi uzaktan denetim arayüzü (Chrome DevTools Protocol) kullanılır.
+Köprü ayrı bir tarayıcı profiliyle (output/chrome-bridge) açılır; günlük kullandığın Chrome profiline, çerezlerine ve
+parolalarına dokunmaz. Denetim kapısı yalnızca bu bilgisayara (127.0.0.1) açıktır.
+
+Kurallar (kodda uygulanır):
+- Köprü yalnızca kullanıcı bir ürün için "canlı fiyata bak" dediğinde sayfa açar; kendi kendine toplu tarama yapmaz.
+- Sayfalar arasında en az birkaç saniye bekler ve saatte en çok HOURLY sayfa açar.
+- Site "robot musun" doğrulaması gösterirse köprü durur; doğrulamayı çözmeye çalışmaz, 30 dakika yeni sayfa açmaz.
+- Amazon'un kullanım koşulları otomatik erişimi yasaklar. Köprü bu yüzden düşük hızlı ve kullanıcı tetiklemelidir;
+  kalıcı ve risksiz yol resmi kaynaklardır (Keepa anahtarı ya da satıcı hesabıyla SP-API)."""
+import base64
+import json
+import os
+import random
+import re
+import shutil
+import socket
+import struct
+import subprocess
+import threading
+import time
+import urllib.parse
+import urllib.request
+
+PROFILE = os.path.join("output", "chrome-bridge")
+STATE = os.path.join("output", "bridge.json")
+HOURLY = 40                                                  # saatte en çok bu kadar sayfa
+GAP = (5.0, 9.0)                                             # iki sayfa arasında beklenen süre (sn, rastgele)
+_L = threading.RLock()
+_NAV = threading.Lock()                                      # aynı anda tek sayfa
+_S = {"proc": None, "port": 0, "err": "", "last": 0.0, "hits": [], "paused_until": 0.0, "pause_why": "", "amazon": {}, "browser": ""}
+DOMAIN = {"DE": "www.amazon.de", "US": "www.amazon.com"}
+if os.environ.get("BOT_BRIDGE_AMAZON"):                      # testlerde sahte sayfa sunucusu
+    DOMAIN = {"DE": os.environ["BOT_BRIDGE_AMAZON"], "US": os.environ["BOT_BRIDGE_AMAZON"]}
+SCHEME = "http" if os.environ.get("BOT_BRIDGE_AMAZON") else "https"
+
+
+class BridgeError(ValueError):
+    pass
+
+
+# ---------------------------------------------------------------- ayar
+def settings():
+    d = {"zip": {"DE": "47279", "US": ""}}
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            s = json.load(f)
+        for k in ("DE", "US"):
+            v = str((s.get("zip") or {}).get(k) or "")
+            if re.fullmatch(r"[0-9A-Za-z -]{0,10}", v):
+                d["zip"][k] = v
+    except (OSError, ValueError, AttributeError):
+        pass
+    return d
+
+
+def set_zip_setting(market, z):
+    z = str(z or "").strip()
+    if market not in ("DE", "US") or not re.fullmatch(r"[0-9]{5}(-[0-9]{4})?|", z):
+        raise BridgeError("Posta kodu 5 haneli olmalı (ör. 47279).")
+    d = settings()
+    d["zip"][market] = z
+    from .config import atomic_write
+    atomic_write(STATE, json.dumps(d))
+    return d
+
+
+# ---------------------------------------------------------------- tarayıcıyı bul / başlat
+def find_browser():
+    env = os.environ.get("BOT_CHROME")
+    if env and os.path.isfile(env):
+        return env, "Chrome"
+    cands = []
+    for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"), os.environ.get("LocalAppData")):
+        if base:
+            cands.append((os.path.join(base, "Google", "Chrome", "Application", "chrome.exe"), "Chrome"))
+    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
+        if base:
+            cands.append((os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe"), "Edge"))
+    for name, label in (("google-chrome", "Chrome"), ("chromium", "Chromium"), ("chromium-browser", "Chromium"), ("microsoft-edge", "Edge")):
+        p = shutil.which(name)
+        if p:
+            cands.append((p, label))
+    cands.append(("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "Chrome"))
+    for p, label in cands:
+        if os.path.isfile(p):
+            return p, label
+    return None, ""
+
+
+def _free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+def _http(path, method="GET", timeout=4):
+    req = urllib.request.Request(f"http://127.0.0.1:{_S['port']}{path}", method=method)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read(2_000_000).decode("utf-8"))
+
+
+def alive():
+    with _L:
+        if not _S["port"]:                                   # (Windows'ta başlatıcı süreç işi asıl tarayıcı sürecine devredip kapanabilir: kapıya bakılır)
+            return False
+    try:
+        _http("/json/version", timeout=2)
+        return True
+    except Exception:
+        return False
+
+
+def start():
+    """Köprü penceresini açar (zaten açıksa dokunmaz)."""
+    with _L:
+        if alive():
+            return True
+        exe, label = find_browser()
+        if not exe:
+            _S["err"] = "Chrome ya da Edge bulunamadı."
+            raise BridgeError("Bu bilgisayarda Chrome ya da Edge bulunamadı. Köprü için ikisinden biri kurulu olmalı.")
+        port = _free_port()
+        os.makedirs(PROFILE, exist_ok=True)
+        args = [exe, f"--remote-debugging-port={port}", "--user-data-dir=" + os.path.abspath(PROFILE), "--no-first-run", "--no-default-browser-check",
+                "--disable-features=Translate,TranslateUI", "--window-size=1200,860", "about:blank"]
+        if os.environ.get("BOT_BRIDGE_HEADLESS") == "1":     # yalnızca otomatik testler için
+            args[1:1] = ["--headless=new", "--no-sandbox", "--disable-gpu"]
+        try:
+            proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as e:
+            _S["err"] = f"Tarayıcı başlatılamadı: {e}"
+            raise BridgeError(_S["err"])
+        _S.update(proc=proc, port=port, err="", browser=label)
+    for _ in range(40):
+        if alive():
+            return True
+        time.sleep(0.5)
+    stop()
+    _S["err"] = "Tarayıcı açıldı ama köprü bağlantısı kurulamadı."
+    raise BridgeError(_S["err"])
+
+
+def stop():
+    with _L:
+        p = _S["proc"]
+        _S.update(proc=None, port=0)
+    if p and p.poll() is None:
+        try:
+            p.terminate()
+        except OSError:
+            pass
+    return True
+
+
+# ---------------------------------------------------------------- WebSocket (yalnızca köprünün gereksindiği kadar)
+class _WS:
+    def __init__(self, url, timeout=30):
+        u = urllib.parse.urlparse(url)
+        self.s = socket.create_connection((u.hostname, u.port), timeout=timeout)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.s.sendall((f"GET {u.path} HTTP/1.1\r\nHost: {u.hostname}:{u.port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                        f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            c = self.s.recv(4096)
+            if not c:
+                raise BridgeError("Tarayıcı bağlantıyı kapattı.")
+            buf += c
+        if b" 101 " not in buf.split(b"\r\n", 1)[0]:
+            raise BridgeError("Tarayıcı köprü bağlantısını reddetti.")
+        self.buf = buf.split(b"\r\n\r\n", 1)[1]
+        self.n = 0
+
+    def _read(self, n):
+        while len(self.buf) < n:
+            c = self.s.recv(65536)
+            if not c:
+                raise BridgeError("Tarayıcı bağlantıyı kapattı.")
+            self.buf += c
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def send(self, text):
+        data = text.encode("utf-8")
+        mask = os.urandom(4)
+        n = len(data)
+        head = b"\x81" + (bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + struct.pack(">H", n) if n < 65536 else bytes([0x80 | 127]) + struct.pack(">Q", n))
+        self.s.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    def recv(self):
+        parts = []
+        while True:
+            b1, b2 = self._read(2)
+            op, n = b1 & 0x0F, b2 & 0x7F
+            if n == 126:
+                n = struct.unpack(">H", self._read(2))[0]
+            elif n == 127:
+                n = struct.unpack(">Q", self._read(8))[0]
+            if n > 30_000_000:
+                raise BridgeError("Tarayıcının yanıtı çok büyük.")
+            mask = self._read(4) if b2 & 0x80 else None
+            data = self._read(n)
+            if mask:
+                data = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+            if op == 0x8:
+                raise BridgeError("Tarayıcı bağlantıyı kapattı.")
+            if op == 0x9:                                    # ping -> pong
+                self.s.sendall(b"\x8a\x80" + os.urandom(4))
+                continue
+            if op in (0x1, 0x0, 0x2):
+                parts.append(data)
+                if b1 & 0x80:
+                    return b"".join(parts).decode("utf-8", "replace")
+
+    def call(self, method, params=None, timeout=40):
+        self.n += 1
+        i = self.n
+        self.send(json.dumps({"id": i, "method": method, "params": params or {}}))
+        end = time.time() + timeout
+        while time.time() < end:
+            self.s.settimeout(max(1, end - time.time()))
+            m = json.loads(self.recv())
+            if m.get("id") == i:
+                if "error" in m:
+                    raise BridgeError("Tarayıcı komutu reddetti: " + str(m["error"].get("message"))[:120])
+                return m.get("result") or {}
+        raise BridgeError("Tarayıcı zamanında yanıt vermedi.")
+
+    def close(self):
+        try:
+            self.s.close()
+        except OSError:
+            pass
+
+
+def _tab():
+    tabs = [t for t in _http("/json/list") if t.get("type") == "page" and t.get("webSocketDebuggerUrl")]
+    if not tabs:
+        try:
+            tabs = [_http("/json/new?about:blank", method="PUT")]
+        except Exception:
+            tabs = [_http("/json/new?about:blank")]
+    return tabs[0]
+
+
+def _eval(ws, js, timeout=40):
+    r = ws.call("Runtime.evaluate", {"expression": js, "returnByValue": True, "awaitPromise": True}, timeout=timeout)
+    if r.get("exceptionDetails"):
+        raise BridgeError("Sayfa okunamadı (sayfa yapısı değişmiş olabilir).")
+    return (r.get("result") or {}).get("value")
+
+
+def _budget():
+    now = time.time()
+    with _L:
+        if now < _S["paused_until"]:
+            raise BridgeError(f"Köprü {int((_S['paused_until'] - now) // 60) + 1} dakika duraklatıldı: {_S['pause_why']}")
+        _S["hits"] = [t for t in _S["hits"] if now - t < 3600]
+        if len(_S["hits"]) >= HOURLY:
+            raise BridgeError(f"Saatlik sayfa sınırına ulaşıldı ({HOURLY}). Köprü siteleri yormamak için bekliyor; biraz sonra yeniden dene.")
+        wait = _S["last"] + random.uniform(*GAP) - now
+    if wait > 0:
+        time.sleep(min(wait, GAP[1]))
+    with _L:
+        _S["hits"].append(time.time())
+        _S["last"] = time.time()
+
+
+def read_page(url, js, settle=1.5, timeout=35):
+    """Köprü penceresinde bir adresi açar, sayfa yüklenince `js` ifadesini çalıştırıp sonucunu döndürür."""
+    with _NAV:
+        start()
+        _budget()
+        ws = _WS(_tab()["webSocketDebuggerUrl"])
+        try:
+            ws.call("Page.enable")
+            ws.call("Page.navigate", {"url": url})
+            end = time.time() + timeout
+            while time.time() < end:
+                time.sleep(0.5)
+                try:
+                    if _eval(ws, "document.readyState", timeout=10) == "complete":
+                        break
+                except BridgeError:
+                    continue
+            time.sleep(settle)
+            return _eval(ws, js)
+        finally:
+            ws.close()
+
+
+# ---------------------------------------------------------------- Amazon sayfa okuyucuları (sayfanın içinde çalışır)
+_JS_COMMON = r"""
+const q=s=>document.querySelector(s),t=s=>((q(s)||{}).innerText||"").replace(/\s+/g," ").trim();
+const robot=/captcha|robot check|bot check/i.test(document.title)||!!q('form[action*="validateCaptcha"]')||/Geben Sie die (unten|angezeigten) Zeichen|Enter the characters you see/i.test((document.body.innerText||"").slice(0,800));
+const loc=(t("#glow-ingress-line1")+" "+t("#glow-ingress-line2")).trim(),signed=!/sign in|anmelden|oturum/i.test(t("#nav-link-accountList-nav-line-1"))&&!!t("#nav-link-accountList-nav-line-1");
+const price=el=>{if(!el)return "";const off=el.querySelector(".a-offscreen");if(off&&/\d/.test(off.textContent))return off.textContent.trim();const w=el.querySelector(".a-price-whole"),f=el.querySelector(".a-price-fraction");return w?w.textContent.replace(/[^\d.,]/g,"").replace(/[.,]$/,"")+","+(f?f.textContent.replace(/\D/g,""):"00")+" €":""};
+"""
+JS_DP = "(()=>{" + _JS_COMMON + r"""
+const box=q("#corePrice_feature_div .a-price, #corePriceDisplay_desktop_feature_div .a-price, #apex_desktop .a-price, #price_inside_buybox, #newBuyBoxPrice");
+const det=[...document.querySelectorAll("#productDetails_detailBullets_sections1 tr,#detailBullets_feature_div li,#productDetails_techSpec_section_1 tr,#prodDetails tr")].map(e=>e.innerText.replace(/\s+/g," ").trim());
+const pick=rx=>det.find(x=>rx.test(x))||"";
+return {robot,loc,signed,url:location.href,asin:(location.pathname.match(/\/dp\/([A-Z0-9]{10})/)||[])[1]||"",title:t("#productTitle").slice(0,200),
+ price:box?(box.classList&&box.classList.contains("a-price")?price(box):box.innerText.trim()):"",avail:t("#availability").slice(0,120),
+ seller:t("#sellerProfileTriggerId")||t("#merchantInfoFeature_feature_div .offer-display-feature-text")||t("#merchant-info").slice(0,80),
+ ships:t("#fulfillerInfoFeature_feature_div .offer-display-feature-text").slice(0,60),offers:t("#olpLinkWidget_feature_div, #dynamic-aod-ingress-box").slice(0,120),
+ rating:t("#acrPopover .a-icon-alt")||t("#acrPopover").slice(0,30),reviews:t("#acrCustomerReviewText"),bought:t("#social-proofing-faceout-title-tk_bought"),
+ bsr:pick(/Bestseller|Best Sellers Rank/i).slice(0,260),dims:pick(/Abmessung|Dimensions/i).slice(0,160),weight:pick(/gewicht|Weight/i).slice(0,100)}})()"""
+JS_SEARCH = "(()=>{" + _JS_COMMON + r"""
+const items=[...document.querySelectorAll('[data-component-type="s-search-result"]')].slice(0,12).map(e=>({asin:e.dataset.asin||"",title:((e.querySelector("h2")||{}).innerText||"").replace(/\s+/g," ").trim().slice(0,200),
+ price:price(e.querySelector(".a-price")),sponsored:/Gesponsert|Sponsored/i.test(e.innerText.slice(0,200)),rating:((e.querySelector(".a-icon-alt")||{}).textContent||"").slice(0,30),
+ reviews:((e.querySelector('[aria-label*="Bewertung"], [aria-label*="rating"], .s-underline-text')||{}).textContent||"").trim().slice(0,20)}));
+return {robot,loc,signed,url:location.href,items}})()"""
+JS_ZIP = r"""(async()=>{const q=s=>document.querySelector(s),sl=ms=>new Promise(r=>setTimeout(r,ms));const zip=%s;
+const link=q("#nav-global-location-popover-link");if(!link)return {ok:false,why:"nolink"};link.click();await sl(3000);
+const inp=q("#GLUXZipUpdateInput");if(!inp)return {ok:false,why:q("#GLUXSignInButton")?"login":"noinput"};
+const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;set.call(inp,zip);inp.dispatchEvent(new Event("input",{bubbles:true}));inp.dispatchEvent(new Event("change",{bubbles:true}));
+const b=q("#GLUXZipUpdate input, #GLUXZipUpdate");if(!b)return {ok:false,why:"nobutton"};b.click();await sl(3000);
+const done=q('.a-popover-footer #GLUXConfirmClose, [name="glowDoneButton"], #GLUXConfirmClose');if(done)done.click();await sl(1200);return {ok:true}})()"""
+
+
+def _note_amazon(market, d):
+    """Sayfadan okunan ortak bilgiyi (konum, oturum, robot doğrulaması) duruma işler."""
+    if not isinstance(d, dict):
+        raise BridgeError("Sayfa okunamadı.")
+    with _L:
+        _S["amazon"][market] = {"loc": str(d.get("loc") or "")[:80], "signed": bool(d.get("signed")), "at": time.time()}
+        if d.get("robot"):
+            _S.update(paused_until=time.time() + 1800, pause_why="Amazon insan doğrulaması istedi. Köprü penceresinde doğrulamayı kendin tamamlayabilirsin; köprü bunu yapmaz.")
+    if d.get("robot"):
+        raise BridgeError("Amazon insan doğrulaması istedi; köprü durdu ve 30 dakika yeni sayfa açmayacak. Köprü penceresinde doğrulamayı kendin tamamlayabilirsin.")
+
+
+def _price(market, text):
+    from . import amazon
+    try:
+        v = amazon.parse_price(text)
+    except Exception:
+        v = None
+    return float(v) if isinstance(v, (int, float)) and v > 0 else None
+
+
+def _words(s):
+    return set(w for w in re.findall(r"[a-z0-9äöüß]{3,}", str(s or "").lower()))
+
+
+def lookup(market, asin="", ean="", q=""):
+    """Bir ürünün Amazon'daki güncel durumunu köprü penceresinden okur.
+    Sıra: ASIN verilmişse ürün sayfası; yoksa EAN ile (o da yoksa adla) arama, ilk uygun sonucun ürün sayfası."""
+    if market not in DOMAIN:
+        raise BridgeError("Pazar tanınmadı.")
+    base = f"{SCHEME}://{DOMAIN[market]}"
+    out = {"market": market, "at": time.time(), "how": "asin" if asin else "ean" if ean else "ad", "matches": []}
+    asin = asin if re.fullmatch(r"[A-Z0-9]{10}", str(asin or "")) else ""
+    if not asin:
+        term = re.sub(r"\D", "", str(ean or "")) or str(q or "").strip()[:120]
+        if not term:
+            raise BridgeError("Aramak için ASIN, EAN ya da ürün adı gerekli.")
+        s = read_page(f"{base}/s?k={urllib.parse.quote_plus(term)}", JS_SEARCH)
+        _note_amazon(market, s)
+        items = [x for x in (s.get("items") or []) if x.get("asin") and not x.get("sponsored")]
+        for x in items:
+            x["price_num"] = _price(market, x.get("price"))
+        if not ean and q:                                    # adla aramada başlığı en çok örtüşen sonuç
+            qa = _words(q)
+            items.sort(key=lambda x: -len(qa & _words(x.get("title"))))
+        out["matches"] = [{k: x.get(k) for k in ("asin", "title", "price", "price_num", "rating", "reviews")} for x in items[:5]]
+        out["loc"], out["signed"] = s.get("loc"), s.get("signed")
+        if not items:
+            out["found"] = False
+            return out
+        asin = items[0]["asin"]
+        out["exact"] = bool(ean)                             # EAN ile bulunan ilk sonuç aynı ürün sayılır; adla bulunan benzerdir
+    d = read_page(f"{base}/dp/{asin}", JS_DP)
+    _note_amazon(market, d)
+    out.update(found=True, asin=asin, title=d.get("title"), price=d.get("price"), price_num=_price(market, d.get("price")), avail=d.get("avail"), seller=d.get("seller"),
+               ships=d.get("ships"), offers=d.get("offers"), rating=d.get("rating"), reviews=d.get("reviews"), bought=d.get("bought"), bsr=d.get("bsr"),
+               dims=d.get("dims"), weight=d.get("weight"), loc=d.get("loc"), signed=d.get("signed"), url=f"https://{DOMAIN[market]}/dp/{asin}")
+    if out["price_num"] is None and out["matches"]:          # ürün sayfasında fiyat yoksa arama sonucundaki fiyat
+        m = next((x for x in out["matches"] if x["asin"] == asin and x.get("price_num")), None)
+        if m:
+            out.update(price=m["price"], price_num=m["price_num"], price_from="arama sonucu")
+    return out
+
+
+def open_amazon(market):
+    """Köprü penceresinde Amazon'u açar (oturum açmak ve teslimat adresini görmek için)."""
+    d = read_page(f"{SCHEME}://{DOMAIN[market]}/", "(()=>{" + _JS_COMMON + "return {robot,loc,signed}})()")
+    _note_amazon(market, d)
+    return status()
+
+
+def apply_zip(market):
+    """Kayıtlı posta kodunu Amazon'un teslimat konumu olarak ayarlamayı dener."""
+    z = settings()["zip"].get(market) or ""
+    if not z:
+        raise BridgeError("Önce posta kodunu kaydet.")
+    r = read_page(f"{SCHEME}://{DOMAIN[market]}/", JS_ZIP % json.dumps(z), settle=1.0, timeout=35)
+    if not isinstance(r, dict) or not r.get("ok"):
+        why = (r or {}).get("why")
+        raise BridgeError({"login": "Amazon bu bağlantıdan posta kodu girmeye izin vermiyor: önce köprü penceresinde Amazon hesabına giriş yap (parolayı yalnızca sen yazarsın), sonra yeniden dene.",
+                           "nolink": "Amazon sayfasında konum bağlantısı bulunamadı."}.get(why, "Posta kodu kutusu bulunamadı (Amazon sayfa yapısını değiştirmiş olabilir). Köprü penceresinde konumu elle seçebilirsin."))
+    return open_amazon(market)
+
+
+def status():
+    exe, label = find_browser()
+    now = time.time()
+    with _L:
+        hits = [t for t in _S["hits"] if now - t < 3600]
+        st = {"browser": label or "", "found": bool(exe), "running": False, "err": _S["err"], "hour": len(hits), "hourly": HOURLY,
+              "paused": max(0, int(_S["paused_until"] - now)), "pause_why": _S["pause_why"] if now < _S["paused_until"] else "", "amazon": dict(_S["amazon"]), "zip": settings()["zip"]}
+    st["running"] = alive()
+    for mk, a in st["amazon"].items():
+        z = st["zip"].get(mk) or ""
+        a["zip_ok"] = bool(z) and z in (a.get("loc") or "")
+    return st
