@@ -132,7 +132,7 @@ def get():
 
 def probe():
     d = _S["data"] or {}
-    out = {"msg": (" · ".join(f"{x['name']} {x['v']:.2f} ₺" for x in d.get("items") or []) + (f" · kaynak saati {d.get('src_time')}" if d.get("src_time") else "")) if d else "sayfa açıkken birkaç saniyede bir yenilenir"}
+    out = {"msg": (" · ".join(f"{x['name']} " + f"{x['v']:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " ₺" for x in d.get("items") or []) + (f" · kaynak saati {d.get('src_time')}" if d.get("src_time") else "")) if d else "sayfa açıkken birkaç saniyede bir yenilenir"}
     if _S["at"]:
         out["last_ok"] = _S["at"]
     out["state"] = "error" if _S["fails"] >= 3 and _S["err"] else "ok"

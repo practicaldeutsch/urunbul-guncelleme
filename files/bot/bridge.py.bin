@@ -123,7 +123,7 @@ def start():
         exe, label = find_browser()
         if not exe:
             _S["err"] = "Chrome ya da Edge bulunamadı."
-            raise BridgeError("Bu bilgisayarda Chrome ya da Edge bulunamadı. Köprü için ikisinden biri kurulu olmalı.")
+            raise BridgeError("Bu bilgisayarda Chrome ya da Edge bulunamadı. Amazon penceresi için ikisinden biri kurulu olmalı.")
         port = _free_port()
         os.makedirs(PROFILE, exist_ok=True)
         args = [exe, f"--remote-debugging-port={port}", "--user-data-dir=" + os.path.abspath(PROFILE), "--no-first-run", "--no-default-browser-check",
@@ -141,7 +141,7 @@ def start():
             return True
         time.sleep(0.5)
     stop()
-    _S["err"] = "Tarayıcı açıldı ama köprü bağlantısı kurulamadı."
+    _S["err"] = "Tarayıcı açıldı ama bot pencereye bağlanamadı."
     raise BridgeError(_S["err"])
 
 
@@ -172,7 +172,7 @@ class _WS:
                 raise BridgeError("Tarayıcı bağlantıyı kapattı.")
             buf += c
         if b" 101 " not in buf.split(b"\r\n", 1)[0]:
-            raise BridgeError("Tarayıcı köprü bağlantısını reddetti.")
+            raise BridgeError("Tarayıcı botun bağlantısını reddetti.")
         self.buf = buf.split(b"\r\n\r\n", 1)[1]
         self.n = 0
 
@@ -259,10 +259,10 @@ def _budget():
     now = time.time()
     with _L:
         if now < _S["paused_until"]:
-            raise BridgeError(f"Köprü {int((_S['paused_until'] - now) // 60) + 1} dakika duraklatıldı: {_S['pause_why']}")
+            raise BridgeError(f"Amazon penceresi {int((_S['paused_until'] - now) // 60) + 1} dakika duraklatıldı: {_S['pause_why']}")
         _S["hits"] = [t for t in _S["hits"] if now - t < 3600]
         if len(_S["hits"]) >= HOURLY:
-            raise BridgeError(f"Saatlik sayfa sınırına ulaşıldı ({HOURLY}). Köprü siteleri yormamak için bekliyor; biraz sonra yeniden dene.")
+            raise BridgeError(f"Saatlik sayfa sınırına ulaşıldı ({HOURLY}). Bot siteleri yormamak için bekliyor; biraz sonra yeniden dene.")
         wait = _S["last"] + random.uniform(*GAP) - now
     if wait > 0:
         time.sleep(min(wait, GAP[1]))
@@ -331,9 +331,9 @@ def _note_amazon(market, d):
     with _L:
         _S["amazon"][market] = {"loc": str(d.get("loc") or "")[:80], "signed": bool(d.get("signed")), "at": time.time()}
         if d.get("robot"):
-            _S.update(paused_until=time.time() + 1800, pause_why="Amazon insan doğrulaması istedi. Köprü penceresinde doğrulamayı kendin tamamlayabilirsin; köprü bunu yapmaz.")
+            _S.update(paused_until=time.time() + 1800, pause_why="Amazon insan doğrulaması istedi. Amazon penceresinde doğrulamayı kendin tamamlayabilirsin; bot bunu yapmaz.")
     if d.get("robot"):
-        raise BridgeError("Amazon insan doğrulaması istedi; köprü durdu ve 30 dakika yeni sayfa açmayacak. Köprü penceresinde doğrulamayı kendin tamamlayabilirsin.")
+        raise BridgeError("Amazon insan doğrulaması istedi; bot durdu ve 30 dakika yeni sayfa açmayacak. Amazon penceresinde doğrulamayı kendin tamamlayabilirsin.")
 
 
 def _price(market, text):
@@ -403,8 +403,8 @@ def apply_zip(market):
     r = read_page(f"{SCHEME}://{DOMAIN[market]}/", JS_ZIP % json.dumps(z), settle=1.0, timeout=35)
     if not isinstance(r, dict) or not r.get("ok"):
         why = (r or {}).get("why")
-        raise BridgeError({"login": "Amazon bu bağlantıdan posta kodu girmeye izin vermiyor: önce köprü penceresinde Amazon hesabına giriş yap (parolayı yalnızca sen yazarsın), sonra yeniden dene.",
-                           "nolink": "Amazon sayfasında konum bağlantısı bulunamadı."}.get(why, "Posta kodu kutusu bulunamadı (Amazon sayfa yapısını değiştirmiş olabilir). Köprü penceresinde konumu elle seçebilirsin."))
+        raise BridgeError({"login": "Amazon bu bağlantıdan posta kodu girmeye izin vermiyor: önce Amazon penceresinde Amazon hesabına giriş yap (parolayı yalnızca sen yazarsın), sonra yeniden dene.",
+                           "nolink": "Amazon sayfasında konum bağlantısı bulunamadı."}.get(why, "Posta kodu kutusu bulunamadı (Amazon sayfa yapısını değiştirmiş olabilir). Amazon penceresinde konumu elle seçebilirsin."))
     return open_amazon(market)
 
 

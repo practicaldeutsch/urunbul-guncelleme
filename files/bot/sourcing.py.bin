@@ -1,4 +1,7 @@
-"""Tedarik bölümleri: Çin'den (teklif -> iniş maliyeti) ve Avrupa'dan (EAN'lı fiyat listesi) ürün seçimi.
+"""Tedarik bölümü: Avrupa'dan / ABD'den (EAN'lı fiyat listesi) ürün seçimi.
+
+"Çin'den tedarik" bölümü 2026.11.29-19 sürümünde kaldırıldı: MODES yalnızca "eu" içerir, "cn" isteği REMOVED_TR iletisiyle geri çevrilir.
+Veritabanındaki eski mode='cn' satırlarına dokunulmaz (silinmez, gösterilmez, değiştirilmez).
 
 Botun işi burada adayları hesaplayıp sıralamaktır; hangi ürünün alınacağına kullanıcı karar verir ("Seçtim").
 Bütün tutarlar seçili pazarın para birimindedir (DE: EUR, US: USD); tekliflerdeki başka para birimleri kurla çevrilir.
@@ -18,7 +21,22 @@ from xml.etree import ElementTree as ET
 PATH = os.path.join("output", "sourcing.db")
 HERE = os.path.dirname(os.path.abspath(__file__))
 _L = threading.RLock()
-MODES = ("cn", "eu")
+MODES = ("eu",)
+REMOVED_MODES = ("cn",)                                       # kaldırılan bölüm: eski satırlar diskte durur ama hiçbir uç bunları okumaz ya da yazmaz
+REMOVED_TR = "Çin'den tedarik bölümü kaldırıldı. Tedarikçi aramak için ürün satırlarındaki \"Alibaba'da ara\" düğmesini kullan."
+
+
+class ModeRemoved(ValueError):
+    """Kaldırılan bölüme (cn) gelen istek."""
+
+
+def check_mode(mode):
+    """Bölüm adını doğrular: kaldırılan bölüm için ModeRemoved (sunucu 410 verir), tanınmayan ad için ValueError (400)."""
+    if mode in REMOVED_MODES:
+        raise ModeRemoved(REMOVED_TR)
+    if mode not in MODES:
+        raise ValueError("Sayfa bulunamadı. Sayfayı yenile.")
+    return mode
 
 # ---------------------------------------------------------------- ayarlar
 DEFAULTS = {
@@ -290,32 +308,10 @@ def landed(it, P, market=""):
     if unit <= 0:
         return None
     qty = max(int(_f(it.get("qty")) or _f(it.get("moq")) or 1), 1)
-    kg = _f(it.get("weight_g")) / 1000.0
     out = {"unit": round(unit, 4), "qty": qty}
-    if it.get("mode") == "cn":
-        agent = unit * _f(P.get("agent_pct"))
-        d = [_f(it.get(k)) for k in ("len_cm", "wid_cm", "hei_cm")]
-        est = not (kg and all(d))
-        kg = kg or 0.3                                       # ağırlık yoksa 300 g varsayılır (tahmini)
-        cbm = d[0] * d[1] * d[2] / 1e6 if all(d) else kg / 200.0                    # ölçü yoksa 200 kg/m³ yoğunluk varsayımı
-        if it.get("freight") == "air":
-            vol_kg = cbm * 167.0
-            freight = max(kg, vol_kg) * _f(P.get("air_per_kg"))
-        else:
-            freight = cbm * _f(P.get("sea_per_cbm")) + _f(P.get("sea_fixed")) / qty
-        duty_pct = _f(it.get("duty_pct"), -1)
-        if duty_pct < 0 or it.get("duty_pct") in (None, ""):
-            duty_pct = _f(P.get("duty_pct"))
-        duty = (unit if market == "US" else unit + freight) * duty_pct       # ABD gümrüğü mal bedeli (FOB) üzerinden, AB mal + navlun (CIF) üzerinden hesaplar
-        fixed = _f(it.get("fixed_costs")) / qty
-        out.update(agent=agent, freight=freight, duty=duty, duty_pct=duty_pct, fixed=fixed, prep=_f(P.get("prep_unit")),
-                   freight_est=est)
-        total = unit + agent + freight + duty + fixed + out["prep"]
-    else:
-        ship = _f(P.get("eu_ship_unit"))
-        out.update(ship=ship, prep=_f(P.get("prep_unit")))
-        total = unit + ship + out["prep"]
-    out["total"] = total
+    ship = _f(P.get("eu_ship_unit"))
+    out.update(ship=ship, prep=_f(P.get("prep_unit")))
+    out["total"] = unit + ship + out["prep"]
     return {k: (round(v, 4) if isinstance(v, float) else v) for k, v in out.items()}
 
 
@@ -349,11 +345,9 @@ def evaluate(market, it, P):
             r.update(profit=round(profit, 2), roi=round(profit / L["total"], 3) if L["total"] > 0 else None,
                      margin=round(profit / s["net"], 3) if s["net"] > 0 else None, hit=bool(L["total"] > 0 and profit / L["total"] >= tr - 0.0005),
                      order_cost=round(L["total"] * L["qty"], 2) if L["qty"] > 1 else None, order_profit=round(profit * L["qty"], 2) if L["qty"] > 1 else None)
-            if it.get("mode") == "cn" and L["unit"] > 0:                      # hedef kâr için tedarikçiden en çok birim fiyat
-                r["max_unit"] = _max_unit(market, it, P, s["left"], tr)
     if L:
         r["need_price"] = _need_price(market, it, P, L["total"], tr)
-    r["approx"] = bool((r.get("sale") or {}).get("fee_approx") or (L or {}).get("freight_est"))
+    r["approx"] = bool((r.get("sale") or {}).get("fee_approx"))
     if _f(it.get("rrp")) > 0 and L:
         s2 = sale(market, it, _f(it.get("rrp")), P)
         r["rrp_roi"] = round((s2["left"] - L["total"]) / L["total"], 3) if L["total"] > 0 else None
@@ -399,22 +393,6 @@ def _need_price(market, it, P, total, tr):
                 a = m
         return b / 100.0
     return None
-
-
-def _max_unit(market, it, P, left, tr):
-    lo, hi = 0.0, max(left, 0.01) * 3
-    cur = str(it.get("cur") or "").upper() or None
-    fx = _f((P.get("fx") or {}).get(cur), 1.0) if cur else 1.0
-    if fx <= 0:
-        return None
-    for _ in range(40):
-        mid = (lo + hi) / 2
-        L = landed(dict(it, cost=mid / fx), P, market)
-        if L and L["total"] * (1 + tr) <= left:
-            lo = mid
-        else:
-            hi = mid
-    return int(lo / fx * 100) / 100.0 if lo > 0 else 0.0          # aşağı yuvarlanır: yazılan fiyat hedefi tutsun
 
 
 # ---------------------------------------------------------------- depo
@@ -584,7 +562,8 @@ def fx_pull():
             raise ValueError("Güncel kur alınamadı.")
         src = "AMB kurları, Frankfurter üzerinden"
     fx_apply(day, rates)
-    return f"{day} ({src}): 1 EUR = {rates['USD']:.4f} USD = {rates['CNY']:.4f} CNY"
+    tr = lambda v: f"{v:.4f}".replace(".", ",")              # Türkçe sayı: ondalık virgül
+    return f"{day} ({src}): 1 € = {tr(rates['USD'])} $ = {tr(rates['CNY'])} ¥"
 
 
 def _ean_ok(s):
@@ -664,8 +643,7 @@ def column_decimal(values):
 
 def clean(d, market, mode):
     """İstemciden / dosyadan gelen alanları doğrular."""
-    if mode not in MODES:
-        raise ValueError("Bölüm tanınmadı.")
+    check_mode(mode)
     o = {"market": market, "mode": mode}
     for k, n in _TEXT.items():
         o[k] = re.sub(r"\s+", " ", str(d.get(k) or "")).strip()[:n]
@@ -790,7 +768,7 @@ def one(market, item_id):
     """Tek satırın güncel hesabı (satır içi düzenlemeden sonra tabloyu yeniden çizmeden göstermek için)."""
     with _L, _conn() as c:
         r = c.execute("SELECT * FROM items WHERE id=? AND market=?", (int(item_id), market)).fetchone()
-    if not r:
+    if not r or r["mode"] not in MODES:                      # kaldırılan bölümün (cn) eski satırları yok sayılır
         return None
     it = dict(r)
     it["calc"] = evaluate(market, it, params(market))

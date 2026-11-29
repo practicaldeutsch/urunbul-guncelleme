@@ -536,10 +536,10 @@ def _every(sid):
 
 def set_pref(sid, on=None, every=None):
     if sid not in _REG:
-        raise ValueError("Bağlayıcı tanınmadı.")
+        raise ValueError("Veri kaynağı bulunamadı. Sayfayı yenile.")
     r = _REG[sid]
     if not r["fn"] or (not callable(r["every"]) and not r["every"]):
-        raise ValueError("Bu bağlayıcının ayarı bu sayfadan değiştirilmez.")
+        raise ValueError("Bu kaynağın ayarı bu sayfadan değiştirilmez.")
     e, ev = _prefs().get(sid, (None, None))
     if on is not None:
         if not isinstance(on, bool):
@@ -547,7 +547,7 @@ def set_pref(sid, on=None, every=None):
         e = 1 if on else 0
     if every is not None:
         if callable(r["every"]):
-            raise ValueError("Bu bağlayıcının aralığı Ayarlar sayfasından değiştirilir.")
+            raise ValueError("Bu kaynağın yenileme sıklığı Ayarlar sayfasından değiştirilir.")
         if isinstance(every, bool) or not isinstance(every, (int, float)) or every != every:
             raise ValueError("Aralık sayı olmalı.")
         ev = float(every)
@@ -570,7 +570,7 @@ def run(sid, force=False):
     """Bağlayıcıyı şimdi yeniler. -> {"ok", "msg" | "error"}"""
     r = _REG.get(sid)
     if not r or not r["fn"]:
-        return {"ok": False, "error": "Bu bağlayıcı elle yenilenmez."}
+        return {"ok": False, "error": "Bu kaynak yalnızca kendiliğinden yenilenir."}
     why = r["needs"]() if r["needs"] else None
     if why:
         return {"ok": False, "error": why, "setup": True}

@@ -22,7 +22,7 @@ from .agents.audit import audit, apply_fix
 from .log import log, tail
 from .orchestrator import Orchestrator
 
-VERSION = "2026.11.29-18"
+VERSION = "2026.11.29-20"
 TOKEN = secrets.token_urlsafe(24)
 SESS = auth.Sessions()
 HERE = os.path.dirname(__file__)
@@ -37,14 +37,15 @@ _ERRLOG_LOCK = threading.Lock()
 
 LOGIN_HTML = """<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Giriş</title>
 <style>body{font:16px system-ui,sans-serif;background:#e4e9ed;display:grid;place-items:center;min-height:100vh;margin:0}
-form{background:#fff;border:1px solid #c5ced6;padding:28px;width:min(340px,92vw)}h1{font-size:22px;margin:0 0 16px}label{display:block;margin:12px 0 4px}
+form{background:#fff;border:1px solid #c5ced6;padding:28px;box-sizing:border-box;width:min(400px,92vw)}h1{font-size:22px;margin:0 0 16px}label{display:block;margin:12px 0 4px}
 input{width:100%;box-sizing:border-box;padding:10px;font:inherit;border:1px solid #131c27}button{margin-top:18px;width:100%;padding:11px;font:inherit;font-weight:600;background:#f5c518;border:1px solid #f5c518;cursor:pointer}
 #err{color:#b3261e;min-height:1.4em;margin-top:10px}</style>
-<form id="f"><h1>Ürün Bul: giriş</h1><label for="u">Kullanıcı adı</label><input id="u" autocomplete="username" autofocus required>
+<form id="f"><h1>Ürün Bul'a giriş</h1><label for="u">Kullanıcı adı</label><input id="u" autocomplete="username" autofocus required>
 <label for="p">Parola</label><input id="p" type="password" autocomplete="current-password" required><div id="err" role="alert"></div><button>Giriş yap</button><!--NOTE--></form>
-<script>document.getElementById("f").addEventListener("submit",async e=>{e.preventDefault();const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},
+<script>document.getElementById("f").addEventListener("submit",async e=>{e.preventDefault();const E=document.getElementById("err"),M="Giriş yapılamadı. Bot penceresi açık mı? Sayfayı yenileyip yeniden dene.";
+try{const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},
 body:JSON.stringify({user:document.getElementById("u").value,password:document.getElementById("p").value})});const j=await r.json().catch(()=>({}));
-if(r.ok)go();else document.getElementById("err").textContent=j.error||"Giriş yapılamadı"});
+if(r.ok)go();else E.textContent=j.error||M}catch(x){E.textContent=M}});
 function go(){location.replace("/?t="+Date.now()+location.hash)}
 /* Amazon sekmesinden açılan sayfada oturum çerezi ilk istekte gönderilmez (SameSite=Strict); oturum zaten açıksa sayfayı kendi adresimizden yeniden yükle. */
 if(location.hash.indexOf("#yakala=")===0&&!/[?&]t=/.test(location.search))fetch("/",{credentials:"same-origin"}).then(r=>r.text()).then(t=>{if(t.indexOf('id="main"')>=0)go()}).catch(()=>{})</script></html>"""
@@ -588,7 +589,7 @@ def _capture_do(cfg, payload):
         if not n:
             raise ValueError("Bu sayfada ürün bulunamadı.")
         return {"type": "search", "market": mk, "n": n, "added": added, "noprice": not any(amazon.parse_price(x.get("price")) for x in raw)}
-    raise ValueError("Bu sayfa türü tanınmadı.")
+    raise ValueError("Bu sayfa türü bulunamadı. Sayfayı yenile.")
 
 
 _AMZ_CACHE = {}
@@ -1094,7 +1095,7 @@ def _board(cfg):
     home = {"DE": "EUR", "US": "USD"}.get(mk, "USD")
     out = {"market": mk, "today": today.isoformat(), "weekday": today.weekday(), "peak": sourcing.peak_now(mk), "target_roi": P.get("target_roi"),
            "fx": {k: v for k, v in (P.get("fx") or {}).items() if k != home}, "fx_at": P.get("fx_at") or "", "fx_auto": bool(P.get("fx_auto")), "tasks": [], "cands": {}}
-    for mode in ("cn", "eu"):
+    for mode in sourcing.MODES:                              # yalnız "eu": Çin adayları bölümü kaldırıldı, eski satırlar fişe girmez
         try:
             v = sourcing.view(mk, mode, sort="roi", per=300)
             its = v["items"]
@@ -1222,7 +1223,7 @@ def _update(cfg, do_apply):
     from . import updater
     with LOCK:
         if UPD["busy"]:
-            return UPD["last"] or {"ok": False, "error": "Denetim sürüyor."}
+            return UPD["last"] or {"ok": False, "error": "Kontrol sürüyor; bitince yeniden dene."}
         UPD["busy"] = True
         crawling = CRAWL["running"] or STATE["running"]
         if not crawling:
@@ -1352,7 +1353,7 @@ def _net_setup():
 
     def fees_probe():
         f = sourcing.fees_info()
-        out = {"msg": f"tablo tarihi {f['updated']}" + (" (yerleşik yaklaşık değerler)" if f["builtin"] else ""), "state": "ok"}
+        out = {"msg": f"tablo tarihi {f['updated']}" + (" (hazır gelen yaklaşık değerler)" if f["builtin"] else ""), "state": "ok"}
         nxt = ", ".join(f"{'amazon.de' if m == 'DE' else 'amazon.com'} {v['next_change'][:10]}" for m, v in f["markets"].items() if re.match(r"\d{4}-\d{2}-\d{2}", v.get("next_change") or ""))
         if f["builtin"] or (f["age_days"] or 0) > 120:
             out.update(state="stale", err="Tablo 4 aydan eski olabilir: Ayarlar sayfasından yenile." if not f["builtin"] else "Ücret dosyası yok: yaklaşık değerler kullanılıyor.")
@@ -1420,13 +1421,13 @@ def _net_setup():
         msg = (f"{st['browser']} bulundu" if st["found"] else "Chrome ya da Edge bulunamadı") + (" · pencere açık" if st["running"] else " · pencere kapalı") + \
               (f" · Amazon konumu: {a.get('loc')}" if a.get("loc") else "") + f" · bu saat {st['hour']}/{st['hourly']} sayfa"
         return {"msg": msg, "state": "error" if not st["found"] else "off" if not st["running"] else "ok", "err": st["pause_why"] or st["err"]}
-    R("bridge", "Chrome köprüsü", "Canlı veri", "Bot, bilgisayardaki Chrome'u ayrı bir profille kendisi açar ve senin istediğin ürünün Amazon sayfasını okur. Eklenti gerekmez; yalnızca sen bir ürün için istediğinde çalışır.",
+    R("bridge", "Amazon penceresi", "Canlı veri", "Bot, bilgisayardaki Chrome'u ayrı bir pencerede açar ve senin istediğin ürünün Amazon sayfasını okur. Yalnızca sen bir ürün için istediğinde çalışır.",
       probe=bridge_probe, provider="bu bilgisayardaki Chrome / Edge")
     R("update", "Bot güncellemesi", "Bot", "Botun yeni sürümlerini, bilgi tabanlarını ve Amazon ücret tablosunu senin belirlediğin adresten indirir; imzası doğrulanmayan paket kurulmaz.",
       every=lambda: 3600 if _is_client() else max(1, float((config.load().get("update") or {}).get("hours", 6) or 6)) * 3600, fn=upd_run, needs=upd_need, provider="senin güncelleme adresin")
     R("fees", "Amazon ücret tablosu", "Bot", "Komisyon ve FBA ücretleri. Bot Amazon sayfalarını okumaz; tablo bot güncellemesiyle ya da Ayarlar'dan dosya yükleyerek yenilenir.",
       probe=fees_probe, provider="bot güncellemesi")
-    R("fx", "Döviz kurları", "Tedarik hesabı", "EUR, USD, CNY ve GBP kurları. Çin'den ve Avrupa'dan tedarik hesaplarındaki kurlar her gün resmî kurla yenilenir.",
+    R("fx", "Döviz kurları", "Tedarik hesabı", "EUR, USD, CNY ve GBP kurları. Tedarik hesaplarındaki kurlar her gün resmî kurla yenilenir.",
       every=H6, fn=sourcing.fx_pull, provider="Avrupa Merkez Bankası", min_every=3600)
     R("sites", "Tedarikçi siteleri", "Tedarik hesabı", "Eklediğin toptancı sitelerindeki ürün ve fiyatlar.", fn=sites_run, needs=sites_need, probe=sites_probe, provider="eklediğin siteler")
     R("holidays", "Resmî ve okul tatilleri", "Almanya trendleri", "16 eyaletin resmî tatilleri ve okul tatilleri; takvim ve sipariş tarihleri bunlardan hesaplanır.",
@@ -1664,9 +1665,9 @@ class H(BaseHTTPRequestHandler):
             pass
         try:
             if isinstance(e, PermissionError) or (isinstance(e, sqlite3.OperationalError) and "locked" in str(e)):
-                self._send(503, {"error": "Bir dosya şu an başka bir program (ör. antivirüs ya da yedekleme) tarafından kullanılıyor; işlem yapılamadı. Birkaç saniye sonra yeniden dene."})
+                self._send(503, {"error": "Bir dosya şu an başka bir program (örn: antivirüs ya da yedekleme) tarafından kullanılıyor; işlem yapılamadı. Birkaç saniye sonra yeniden dene."})
             else:
-                self._send(500, {"error": f"Sunucu hatası: {type(e).__name__}: {e}"[:400]})
+                self._send(500, {"error": "Beklenmeyen bir hata oldu. Yeniden dene; sürerse output/server_error.log dosyasını yayıncıya gönder."})      # ayrıntı yalnızca günlükte
         except Exception:
             pass
 
@@ -1735,8 +1736,12 @@ class H(BaseHTTPRequestHandler):
             from . import sourcing
             q = urllib.parse.parse_qs(u.query)
             g = lambda k, d="": q.get(k, [d])[0][:200]
-            if g("mode") not in sourcing.MODES:
-                return self._send(400, {"error": "Bölüm tanınmadı."})
+            try:
+                sourcing.check_mode(g("mode"))
+            except sourcing.ModeRemoved as e:
+                return self._send(410, {"error": str(e)})
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
             try:
                 page = int(g("page", "1") or 1)
             except ValueError:
@@ -1763,7 +1768,7 @@ class H(BaseHTTPRequestHandler):
                     return self._send(200, de_radar.item(g("id"), g("event") or None, st, tp))
                 return self._send(200, de_radar.get(st, g("event") or None, int(g("limit")) if re.fullmatch(r"[0-9]{1,3}", g("limit")) else 8, tp))
             except (ValueError, OverflowError) as e:
-                return self._send(400, {"error": str(e) or "Geçersiz istek."})
+                return self._send(400, {"error": str(e) or "İstek okunamadı. Sayfayı yenileyip yeniden dene."})
         # --- de_radar end
         if u.path in ("/api/de_products", "/api/de_product", "/api/de_report", "/api/de_reports"):
             from . import de_products
@@ -1784,11 +1789,11 @@ class H(BaseHTTPRequestHandler):
                 if u.path == "/api/de_product":
                     r = next((x for x in data["items"] if x["id"] == g("id")), None)
                     if not r:
-                        return self._send(404, {"error": "Ürün bulunamadı."})
+                        return self._send(404, {"error": "Ürün bulunamadı. Liste değişmiş olabilir; sayfayı yenile."})
                     return self._send(200, {"product": r, "series": de_products.wiki_series(r["id"])})
                 return self._send(200, data)
             except (ValueError, OverflowError) as e:
-                return self._send(400, {"error": str(e) or "Geçersiz istek."})
+                return self._send(400, {"error": str(e) or "İstek okunamadı. Sayfayı yenileyip yeniden dene."})
         if u.path in ("/api/de", "/api/de_weather", "/api/de_terms", "/api/de_term", "/api/de_top"):
             from . import germany
             q = urllib.parse.parse_qs(u.query)
@@ -1820,7 +1825,7 @@ class H(BaseHTTPRequestHandler):
                 if u.path == "/api/de_top":
                     return self._send(200, {**germany.wiki_top(), "google": germany.google_hot()})
             except (ValueError, OverflowError) as e:
-                return self._send(400, {"error": str(e) or "Geçersiz istek."})
+                return self._send(400, {"error": str(e) or "İstek okunamadı. Sayfayı yenileyip yeniden dene."})
             return self._send(404, {"error": "yok"})
         if u.path == "/api/fees":
             from . import sourcing, updater
@@ -1828,8 +1833,12 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/src_csv":
             from . import sourcing
             mode = urllib.parse.parse_qs(u.query).get("mode", [""])[0]
-            if mode not in sourcing.MODES:
-                return self._send(400, {"error": "Bölüm tanınmadı."})
+            try:
+                sourcing.check_mode(mode)
+            except sourcing.ModeRemoved as e:
+                return self._send(410, {"error": str(e)})
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
             return self._send(200, sourcing.picked_csv(cfg.get("marketplace", "US"), mode).encode("utf-8-sig"), "text/csv")
         if u.path == "/api/amz":
             from . import amazon
@@ -2115,9 +2124,9 @@ class H(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
-            return self._send(400, {"error": "Content-Length geçersiz"})
+            return self._send(400, {"error": "İstek okunamadı. Sayfayı yenileyip yeniden dene."})
         if n < 0:
-            return self._send(400, {"error": "Content-Length geçersiz"})
+            return self._send(400, {"error": "İstek okunamadı. Sayfayı yenileyip yeniden dene."})
         if n > MAX_UPLOAD:
             left = n if n <= 10 * MAX_UPLOAD else 0          # gövdeyi (belleğe almadan) oku ki tarayıcı "bağlantı koptu" yerine bu iletiyi görsün
             while left > 0:
@@ -2132,7 +2141,7 @@ class H(BaseHTTPRequestHandler):
             self._post(urllib.parse.urlparse(self.path), raw)
         except (ValueError, KeyError, TypeError, AttributeError, OverflowError) as e:    # bozuk JSON / şema
             msg = str(e) if isinstance(e, ValueError) and str(e).startswith("İstek okunamadı") else \
-                "Geçersiz istek: beklenen bir alan eksik ya da türü yanlış" + (f" ({e.args[0]})" if isinstance(e, KeyError) and e.args and isinstance(e.args[0], str) and len(e.args[0]) < 40 else "") + "."
+                "İstek okunamadı. Sayfayı yenileyip yeniden dene."
             self._send(400, {"error": msg})
 
     def _post(self, u, raw):
@@ -2142,9 +2151,9 @@ class H(BaseHTTPRequestHandler):
             try:
                 d = json.loads(raw or b"{}", parse_constant=no_const)
             except (ValueError, RecursionError):
-                raise ValueError("İstek okunamadı: gönderilen veri geçerli JSON değil.") from None
+                raise ValueError("İstek okunamadı. Sayfayı yenileyip yeniden dene.") from None
             if not isinstance(d, dict):
-                raise ValueError("İstek okunamadı: bir JSON nesnesi ({…}) bekleniyor.")
+                raise ValueError("İstek okunamadı. Sayfayı yenileyip yeniden dene.")
             return d
         cfg = config.load()
         if u.path != "/api/config":
@@ -2163,7 +2172,7 @@ class H(BaseHTTPRequestHandler):
             config.save(new)
             return self._send(200, {"ok": True})
         if u.path in ("/api/run", "/api/discover_run") and not cfg.get("demo") and not _linked(cfg):
-            return self._send(400, {"error": "Önce Ayarlar sekmesinde Amazon bağlantısını kur."})
+            return self._send(400, {"error": "Önce Ayarlar sayfasında Amazon bağlantısını kur."})
         if u.path == "/api/track_set":
             from . import history
             b = body()
@@ -2318,7 +2327,7 @@ class H(BaseHTTPRequestHandler):
             f = body()
             key = (cfg.get("keepa") or {}).get("api_key", "")
             if not key:
-                return self._send(400, {"error": "Keepa anahtarı yok. Ayarlar sekmesine gir."})
+                return self._send(400, {"error": "Keepa anahtarı yok. Ayarlar sayfasında gir."})
             try:
                 res = keepa.finder(key, cfg.get("marketplace", "US"), f, config.CATEGORY_NODES, int(f.get("limit") or 20))
             except Exception as e:
@@ -2331,7 +2340,7 @@ class H(BaseHTTPRequestHandler):
                 raise ValueError("only")
             with LOCK:                                   # kontrol + işaretleme atomik (çift tıklama yarışı)
                 if STATE["running"]:
-                    return self._send(409, {"error": "Tarama zaten çalışıyor."})
+                    return self._send(409, {"error": "Tarama zaten sürüyor."})
                 STATE["running"] = True
             threading.Thread(target=_run, args=(only,), daemon=True).start()
             return self._send(200, {"ok": True})
@@ -2340,7 +2349,7 @@ class H(BaseHTTPRequestHandler):
             if only is not None and not isinstance(only, str):
                 raise ValueError("only")
             if not _start_crawl(only):
-                return self._send(409, {"error": "Tarama zaten çalışıyor."})
+                return self._send(409, {"error": "Tarama zaten sürüyor."})
             return self._send(200, {"ok": True})
         if u.path == "/api/site_add":
             from .agents.source import url_is_public
@@ -2365,7 +2374,7 @@ class H(BaseHTTPRequestHandler):
             from .agents import listing
             keys = body().get("keys")
             if not isinstance(keys, list) or len(keys) > 500 or not all(isinstance(x, str) for x in keys):
-                return self._send(400, {"error": "Geçersiz liste."})
+                return self._send(400, {"error": "İstek okunamadı. Sayfayı yenileyip yeniden dene."})
             new = listing.build(cfg, _deal_rows(), set(keys))
             have = {d["key"]: d for d in listing.load()}
             for d in new:
@@ -2379,7 +2388,7 @@ class H(BaseHTTPRequestHandler):
             drafts = listing.load()
             d = next((x for x in drafts if x["key"] == b.get("key")), None)
             if not d:
-                return self._send(404, {"error": "Taslak bulunamadı."})
+                return self._send(404, {"error": "Taslak bulunamadı. Liste değişmiş olabilir; sayfayı yenile."})
             if b.get("remove"):
                 drafts.remove(d)
             else:
@@ -2389,7 +2398,7 @@ class H(BaseHTTPRequestHandler):
                     if "quantity" in b:
                         d["quantity"] = max(1, min(int(b["quantity"]), 100000))
                 except (TypeError, ValueError):
-                    return self._send(400, {"error": "Geçersiz sayı."})
+                    return self._send(400, {"error": "Sayı yaz (örn: 12,5)."})
                 if "sku" in b:
                     sku = re.sub(r"[^A-Za-z0-9._-]", "", str(b["sku"]))[:40]
                     if sku:
@@ -2401,7 +2410,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/supplier_track":
             ids = body().get("ids")
             if not isinstance(ids, list) or len(ids) > 400 or not all(isinstance(x, int) for x in ids):
-                return self._send(400, {"error": "Geçersiz liste."})
+                return self._send(400, {"error": "İstek okunamadı. Sayfayı yenileyip yeniden dene."})
             n = _track_suppliers(cfg, ids)
             config._fix_sites(cfg["sources"]["sites"])
             config.save(cfg)
@@ -2411,7 +2420,7 @@ class H(BaseHTTPRequestHandler):
             sid = str(body().get("id", ""))
             site = next((x for x in cfg["sources"]["sites"] if x["id"] == sid), None)
             if not site:
-                return self._send(404, {"error": "Site bulunamadı."})
+                return self._send(404, {"error": "Site bulunamadı. Liste değişmiş olabilir; sayfayı yenile."})
             if not site.get("start_urls"):
                 return self._send(400, {"error": "Önce bir başlangıç adresi gir ve kaydet."})
             res = (ShopifySource if site.get("platform") == "shopify" else JsonLdSource)(site).probe()
@@ -2422,7 +2431,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/discover_run":
             with LOCK:
                 if STATE["running"]:
-                    return self._send(409, {"error": "Bir işlem zaten çalışıyor."})
+                    return self._send(409, {"error": "Başka bir tarama sürüyor; bitince yeniden dene."})
                 STATE["running"] = True
             threading.Thread(target=_run_discover, daemon=True).start()
             return self._send(200, {"ok": True})
@@ -2448,7 +2457,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, de_radar.alert_set(b["ids"] if isinstance(b.get("ids"), list) else b.get("id"), str(b.get("action") or "")[:20], b.get("days", 3),
                                                           st if st in de_radar.CODES else None))
             except (ValueError, OverflowError) as e:
-                return self._send(400, {"error": str(e) or "Geçersiz istek."})
+                return self._send(400, {"error": str(e) or "İstek okunamadı. Sayfayı yenileyip yeniden dene."})
         # --- de_radar end
         if u.path in ("/api/de_volume_import", "/api/de_volume_clear", "/api/de_report_save"):
             from . import de_products
@@ -2463,12 +2472,12 @@ class H(BaseHTTPRequestHandler):
                     return self._send(200, {"deleted": de_products.volume_clear(str(b.get("source") or "")[:20])})
                 mon = str(b.get("month") or "")[:7]
                 if not re.fullmatch(r"(20\d{2}|2100)-(0[1-9]|1[0-2])", mon):   # ay geçersizse pahalı liste hesabına girmeden hemen reddet
-                    raise ValueError("Ay tanınmadı.")
+                    raise ValueError("Ay bulunamadı. Sayfayı yenile.")
                 rep = de_products.report(mon, _de_products(cfg, fresh=True))
                 de_products.report_save(rep)
                 return self._send(200, {"ok": True, "month": rep["month"]})
             except (ValueError, OverflowError) as e:
-                return self._send(400, {"error": str(e) or "Geçersiz istek."})
+                return self._send(400, {"error": str(e) or "İstek okunamadı. Sayfayı yenileyip yeniden dene."})
         if u.path in ("/api/de_trends_import", "/api/de_suggest", "/api/de_term_add", "/api/de_term_set", "/api/de_term_del", "/api/de_term_refresh"):
             from . import germany
             try:
@@ -2499,7 +2508,7 @@ class H(BaseHTTPRequestHandler):
                 if u.path == "/api/de_term_refresh":
                     return self._send(200, germany.term_refresh(tid))
             except (ValueError, OverflowError) as e:
-                return self._send(400, {"error": str(e) or "Geçersiz istek."})
+                return self._send(400, {"error": str(e) or "İstek okunamadı. Sayfayı yenileyip yeniden dene."})
             return self._send(404, {"error": "yok"})
         if u.path.startswith("/api/bridge_"):
             from . import bridge, sourcing
@@ -2521,10 +2530,10 @@ class H(BaseHTTPRequestHandler):
                     if b.get("id") is not None:
                         iid = b.get("id")
                         if isinstance(iid, bool) or not isinstance(iid, (int, float)) or not 0 < iid < 2 ** 53:
-                            raise ValueError("Kayıt bulunamadı.")
+                            raise ValueError("Kayıt bulunamadı. Liste değişmiş olabilir; sayfayı yenile.")
                         it = sourcing.one(mk, int(iid))
                         if not it:
-                            raise ValueError("Kayıt bulunamadı.")
+                            raise ValueError("Kayıt bulunamadı. Liste değişmiş olabilir; sayfayı yenile.")
                     r = bridge.lookup(mk, asin=(it or b).get("asin") or "", ean=(it or b).get("ean") or "", q=(it or {}).get("title") or str(b.get("q") or ""))
                     if it and r.get("found"):
                         f = {}
@@ -2538,10 +2547,10 @@ class H(BaseHTTPRequestHandler):
                         r["item"] = sourcing.one(mk, int(it["id"]))
                     return self._send(200, r)
             except (bridge.BridgeError, ValueError) as e:
-                return self._send(400, {"error": str(e) or "Köprü çalışmadı.", "status": bridge.status()})
+                return self._send(400, {"error": str(e) or "Amazon penceresi çalışmadı.", "status": bridge.status()})
             except Exception as e:
                 log(f"[köprü] HATA: {type(e).__name__}: {e}")
-                return self._send(400, {"error": "Köprü tarayıcıyla konuşamadı. Köprü penceresini kapatıp yeniden açmayı dene.", "status": bridge.status()})
+                return self._send(400, {"error": "Bot Amazon penceresiyle konuşamadı. Pencereyi kapatıp yeniden aç.", "status": bridge.status()})
             return self._send(404, {"error": "yok"})
         if u.path in ("/api/admin_set", "/api/admin_user", "/api/admin_user_delete", "/api/admin_device"):
             from . import license as lic
@@ -2564,9 +2573,9 @@ class H(BaseHTTPRequestHandler):
                 if u.path == "/api/net_set":
                     hrs = b.get("hours")
                     if hrs is not None and (isinstance(hrs, bool) or not isinstance(hrs, (int, float))):
-                        raise ValueError("Aralık sayı olmalı.")
+                        raise ValueError("Yenileme sıklığı için listeden bir değer seç.")
                     if "enabled" in b and not isinstance(b["enabled"], bool):
-                        raise ValueError("Geçersiz istek.")
+                        raise ValueError("İstek okunamadı. Sayfayı yenileyip yeniden dene.")
                     if str(b.get("id") or "") == "update" and b.get("enabled") is False and _is_client():
                         raise ValueError("Bu kopyada güncelleme denetimi kapatılamaz.")
                     net.set_pref(str(b.get("id") or ""), on=b.get("enabled"), every=hrs * 3600 if hrs is not None else None)
@@ -2576,16 +2585,16 @@ class H(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True, "started": True})
                 sid = str(b.get("id") or "")
                 if sid not in net._REG:
-                    raise ValueError("Bağlayıcı tanınmadı.")
+                    raise ValueError("Veri kaynağı bulunamadı. Sayfayı yenile.")
                 if not net._REG[sid]["fn"]:
-                    raise ValueError("Bu bağlayıcı elle yenilenmez.")
+                    raise ValueError("Bu kaynak yalnızca kendiliğinden yenilenir.")
                 why = net._REG[sid]["needs"]() if net._REG[sid]["needs"] else None
                 if why:
                     raise ValueError(why)
                 threading.Thread(target=net.run, args=(sid, True), daemon=True).start()
                 return self._send(200, {"ok": True, "started": True})
             except (ValueError, TypeError) as e:
-                return self._send(400, {"error": str(e) or "Geçersiz istek."})
+                return self._send(400, {"error": str(e) or "İstek okunamadı. Sayfayı yenileyip yeniden dene."})
         if u.path == "/api/fees_install":
             from . import sourcing
             try:
@@ -2625,7 +2634,7 @@ class H(BaseHTTPRequestHandler):
                     iid = sourcing.add({"title": row.get("title"), "brand": row.get("brand"), "ean": row.get("upc"), "cost": row.get("cost_net") or row.get("cost"),
                                         "cur": cfg.get("currency") or ("EUR" if mk == "DE" else "USD"), "supplier": row.get("source"), "url": url,
                                         "weight_g": row.get("weight_g") or None, "category": cat,
-                                        "note": ("Perakende fiyatı: gerçek toptan fiyat için tedarikçiden teklif al. " if retail else "") + "Katalogdan eklendi " + time.strftime("%d.%m.%Y")}, mk, "eu")
+                                        "note": ("Perakende fiyat: toptan fiyat için tedarikçiden teklif iste. " if retail else "") + "Katalogdan eklendi " + time.strftime("%d.%m.%Y")}, mk, "eu")
                     existed = False
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
@@ -2649,11 +2658,11 @@ class H(BaseHTTPRequestHandler):
                                                 "numbers": sourcing.preview_numbers(headers, data, mp0), "categories": sourcing.categories(mk)})
                     mp = json.loads(g("mapping", "{}"))
                     if not isinstance(mp, dict):
-                        raise ValueError("Sütun eşlemesi okunamadı.")
+                        raise ValueError("İstek okunamadı. Sayfayı yenileyip yeniden dene.")
                     mp = {k: int(v) for k, v in mp.items() if k in sourcing.SYN and isinstance(v, int) and not isinstance(v, bool) and 0 <= v < len(headers)}
                     cur = g("cur", "EUR" if mk == "DE" else "USD").upper()
                     if cur not in ("EUR", "USD", "GBP", "CNY"):
-                        raise ValueError("Para birimi tanınmadı.")
+                        raise ValueError("Para birimi bulunamadı. Sayfayı yenile.")
                     r = sourcing.import_rows(mk, headers, data, mp, g("list") or name.rpartition(".")[0], g("supplier")[:120], cur, g("category")[:80])
                     r["cut"] = cut
                     return self._send(200, r)
@@ -2661,18 +2670,17 @@ class H(BaseHTTPRequestHandler):
                 mode = b.get("mode")
                 if u.path == "/api/src_params":
                     return self._send(200, {"params": sourcing.params_set(mk, b.get("params"))})
-                if mode not in sourcing.MODES:
-                    raise ValueError("Bölüm tanınmadı.")
+                sourcing.check_mode(mode)
                 if u.path == "/api/src_add":
                     if not isinstance(b.get("item"), dict):
                         raise ValueError("Ürün bilgisi okunamadı.")
                     return self._send(200, {"id": sourcing.add(b["item"], mk, mode)})
                 if u.path == "/api/src_set":
                     if not isinstance(b.get("fields"), dict):
-                        raise ValueError("Alanlar okunamadı.")
+                        raise ValueError("İstek okunamadı. Sayfayı yenileyip yeniden dene.")
                     iid = b.get("id")
                     if isinstance(iid, bool) or not isinstance(iid, (int, float)) or not 0 < iid < 2 ** 53:
-                        raise ValueError("Kayıt bulunamadı.")
+                        raise ValueError("Kayıt bulunamadı. Liste değişmiş olabilir; sayfayı yenile.")
                     sourcing.update(int(iid), {k: v for k, v in b["fields"].items() if k != "list_name"}, mk)
                     return self._send(200, {"ok": True, "item": sourcing.one(mk, int(iid))})
                 if u.path == "/api/src_del":
@@ -2701,8 +2709,10 @@ class H(BaseHTTPRequestHandler):
                         else:
                             miss += 1
                     return self._send(200, {"done": done, "miss": miss, "tokens_left": left})
+            except sourcing.ModeRemoved as e:
+                return self._send(410, {"error": str(e)})
             except (ValueError, OverflowError) as e:
-                return self._send(400, {"error": str(e) or "Geçersiz istek."})
+                return self._send(400, {"error": str(e) or "İstek okunamadı. Sayfayı yenileyip yeniden dene."})
             return self._send(404, {"error": "yok"})
         if u.path == "/api/upload":
             q = urllib.parse.parse_qs(u.query)

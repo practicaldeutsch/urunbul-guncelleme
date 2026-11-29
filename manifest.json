@@ -1,5 +1,5 @@
 {
- "version": "2026.11.29-18",
+ "version": "2026.11.29-20",
  "notes": "",
  "files": {
   "00_BASLAT_BOT.bat": {
@@ -7,8 +7,8 @@
    "size": 1236
   },
   "KILAVUZ.md": {
-   "sha256": "136b8af6e6455c676a282bffc406b2f68e0e3afca7f9906d8ff44814ff87fddc",
-   "size": 74225
+   "sha256": "be98631706e44ab91217a43c17ef7ef63d433bf80d1f68aef2d7e3ac6af11c7d",
+   "size": 78503
   },
   "README.md": {
    "sha256": "a21aadd294eb3cb8e57c70dce5eec19d5c5484f2b7082e522e6baa93239d26ca",
@@ -75,8 +75,8 @@
    "size": 9943
   },
   "bot/bridge.py": {
-   "sha256": "aeb229b55866d559e7406167b14707cf8d83d230c0336b0dc3932d3fd987f27b",
-   "size": 21142
+   "sha256": "d083ed0c16de9904136ecb983789c0aff686926d5a3f82f71e91ba1a33f6095e",
+   "size": 21136
   },
   "bot/catalog.py": {
    "sha256": "03124a03ff6127b6370bc836144a7be863c4c9d9fed7bf5aefd9f339767cbdf7",
@@ -159,8 +159,8 @@
    "size": 3636
   },
   "bot/net.py": {
-   "sha256": "7e00d3088bde81967ca6478a63461376bcf171cbf37a92a3d3fe9da795c977b0",
-   "size": 31676
+   "sha256": "484d9ce5d11688a2e6a063cf1ba509365f840120912304335e37b998e358ea71",
+   "size": 31706
   },
   "bot/orchestrator.py": {
    "sha256": "ed2de8f8a7fd7c9b59572621651ba6070b75379dbb9d06697cb4e0b5f63bd68f",
@@ -175,8 +175,8 @@
    "size": 14598
   },
   "bot/server.py": {
-   "sha256": "a7aa6209fabece9b45aa2974909bac8dcd37e406bcf76c85da412e3193bbc801",
-   "size": 159955
+   "sha256": "302d3250c9a439ea3e5a5b92bfd250c8e4597c80f7e5e2ebe45e17a40202aa85",
+   "size": 161322
   },
   "bot/similar.py": {
    "sha256": "9cae8abf7c90c0106d848a7f7e9ca6e039885c1633fdc3d3cbdd4ca1578ecad1",
@@ -187,20 +187,20 @@
    "size": 1706
   },
   "bot/sourcing.py": {
-   "sha256": "d0d4c090ad1e0935833e259c57c029a840c53a20af46c411ca3ae8ca1fcee0ee",
-   "size": 56560
+   "sha256": "f75686965bdb86e3895ab5c5bda1ee4554a8e2f33bdadf2d62ba17a33d57bf0e",
+   "size": 55522
   },
   "bot/textsearch.py": {
    "sha256": "63d7f6a523bacec221ddb39fddf9776bccebef6aba3c9e237f4704004004317c",
    "size": 24657
   },
   "bot/ticker.py": {
-   "sha256": "cc9ee042cd411cbec1f11a24feafccf4809fc78a06246caeca27e91ef0e41b35",
-   "size": 6657
+   "sha256": "9a358db27596ccef29924f3f43dd8a3afa2bec264797e7aa05c89a3633623311",
+   "size": 6723
   },
   "bot/ui/index.html": {
-   "sha256": "bec347477971032bc13410d1157292c7fb03c03dd3e5ee7471f1be60a6ce4b5e",
-   "size": 356943
+   "sha256": "7fe3f40895af00da3bebc12373225e733c5150b3d355454a4964735951d5c448",
+   "size": 364573
   },
   "bot/updater.py": {
    "sha256": "f7bbfb366ef120f18b2cd120dba5fd5cc1b90b4f51ed4f50a17b4c420c1accd3",
@@ -235,5 +235,5 @@
    "size": 8596
   }
  },
- "sig": "26cec2f6d1a49bead20a0c8db14a52460115884f5bc2755642400dc4a1bf454fc731501815b38daedce59a4e273bf02098a2a1771371d1bb3d0aa5074ae1840a"
+ "sig": "510e2695f1b9ca49a6df659e96cf507e44caa8a27705455a58185d8039789fe11686d6778867b911480a0df1c9b7876f41901ad6d0f99073b3a5e4dc7bd73308"
 }
