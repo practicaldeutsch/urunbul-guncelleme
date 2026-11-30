@@ -21,11 +21,12 @@ def _norm(s):
     return re.sub(r"[^a-z0-9 ]", " ", (s or "").lower())
 
 
-def title_similarity(a, b):
-    ta, tb = set(_norm(a).split()), set(_norm(b).split())
-    jac = len(ta & tb) / max(1, len(ta | tb))
-    seq = difflib.SequenceMatcher(None, _norm(a), _norm(b)).ratio()
-    return 0.5 * jac + 0.5 * seq
+def title_similarity(a, b, brand_a="", brand_b="", upc_a="", upc_b=""):
+    """Botun TEK karar işleviyle (similar) eşleşme güveni, 0-1. Eşik altı (aynı ürün sayılmayan) eşleşmeler 0.79'u geçemez:
+    paket adedi, ölçü, renk, model çelişkisi olan ilan yüksek kelime benzerliğiyle "eşleşmiş" görünmesin."""
+    from .. import similar
+    r = similar.similarity({"title": a, "brand": brand_a, "upc": upc_a}, {"title": b, "brand": brand_b, "upc": upc_b})
+    return r["score"] / 100 if r["ok"] else min(r["score"], 79) / 100
 
 
 def parse_pack_qty(title):
@@ -117,18 +118,24 @@ class AmazonAgent:
 
     def _pick(self, item: SourceItem):
         """(catalog_summary_item, confidence, method) döndürür."""
-        if item.upc:
-            r = self.api.catalog_by_upc(item.upc)
-            if r and r.get("items"):
-                return r["items"][0], 1.0, "upc"
+        from .. import similar
+        code = similar.gtin(item.upc)                    # geçerli üretici barkodu: mağaza içi / hatalı kodla Amazon'da aranmaz
+        if code:
+            r = self.api.catalog_by_upc(code.lstrip("0").zfill(12))
+            best, best_s = None, -1.0
+            for it in (r or {}).get("items", []):        # barkod aynı; yine de adlardaki paket adedi / ölçü çelişkisi aranır
+                s = (it.get("summaries") or [{}])[0]
+                sim = title_similarity(item.title, s.get("itemName", ""), item.brand, s.get("brand", "") or "", code, code) if item.title else 1.0
+                if sim > best_s:
+                    best, best_s = it, sim
+            if best:
+                return best, round(best_s, 2), "upc"
         if item.title:
             r = self.api.catalog_search(f"{item.brand} {item.title}"[:150])
             best, best_s = None, 0.0
             for it in (r or {}).get("items", []):
                 s = (it.get("summaries") or [{}])[0]
-                sim = title_similarity(item.title, s.get("itemName", ""))
-                if item.brand and item.brand.lower() in (s.get("brand", "") or "").lower():
-                    sim = min(1.0, sim + 0.15)
+                sim = title_similarity(item.title, s.get("itemName", ""), item.brand, s.get("brand", "") or "")
                 if sim > best_s:
                     best, best_s = it, sim
             if best:

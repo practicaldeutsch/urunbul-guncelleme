@@ -22,7 +22,7 @@ from .agents.audit import audit, apply_fix
 from .log import log, tail
 from .orchestrator import Orchestrator
 
-VERSION = "2026.11.29-20"
+VERSION = "2026.11.30-21"
 TOKEN = secrets.token_urlsafe(24)
 SESS = auth.Sessions()
 HERE = os.path.dirname(__file__)
@@ -105,20 +105,174 @@ def _linked(cfg):
     return bool(sp.get("client_id") and sp.get("client_secret") and sp.get("refresh_token") and sp.get("seller_id"))
 
 
-_ROWS_CACHE = {}                                        # pazar -> {"key", "rows", "at"}; pazar değiştirince baştan kurulmasın
+_ROWS_CACHE = {}                                        # pazar -> {"key", "rows", "at", "memo"}; pazar değiştirince baştan kurulmasın
 
 
 _ROWS_LOCK = threading.Lock()
 
 
 _ROWS_BG, _ROWS_BG_L = set(), threading.Lock()
+# --- kalıcı ürün listesi (hız): kurulan liste output/cache/rows_<PAZAR>.bin dosyasına yazılır; bot yeniden açılınca 70 bin satır baştan
+# kurulmaz, dosyadan okunur (0,3 sn). Dosya; satır alanlarının sürümü (ROWS_SCHEMA), listeyi üreten program dosyalarının özeti ve
+# katalog / geçmiş veritabanlarının (değişiklik zamanı, boyut) çiftiyle doğrulanır. Veritabanı değişmişse eldeki liste HEMEN kullanılır,
+# yenisi arka planda kurulur. Kurulum artımlıdır: adı, markası, sitesi değişmeyen ürünün pahalı alanları (kategori, risk, anahtar) eski
+# satırdan alınır. SATIRA ALAN EKLEYEN: alanı _rows_build içinde ekle ve ROWS_SCHEMA'yı bir artır (eski dosya kendiliğinden atılır).
+ROWS_SCHEMA = 1
+ROWS_MAX_AGE = 6 * 3600                                  # diskteki liste bundan eskiyse (fiyat değişim yüzdeleri güne bağlı) arka planda yenilenir
+_ROWS_DISK, _ROWS_SAVED, _CODE_SIG = set(), {}, [None]
+_ROWS_CODE = ("server.py", "config.py", "catalog.py", "history.py", "marketplaces.py", "similar.py", os.path.join("agents", "source.py"), os.path.join("agents", "crawl.py"),
+              os.path.join("data", "suppliers_de.json"), os.path.join("data", "suppliers_il.json"), os.path.join("data", "suppliers_review.json"))
+
+
+def _rows_name(cfg, mkt):
+    return "rows_" + re.sub(r"[^A-Za-z0-9]", "", str(mkt))[:8] + ("_demo" if cfg.get("demo") else "")
+
+
+def _rows_disk_key(cfg, mkt):
+    """Diskteki listenin doğrulama anahtarı. schema / code / market / path tutmuyorsa dosya hiç kullanılmaz;
+    yalnızca catalog / history farklıysa liste "eski ama kullanılabilir" sayılır."""
+    import hashlib
+    from . import catalog, history
+    if _CODE_SIG[0] is None:
+        h = hashlib.sha256()
+        for n in _ROWS_CODE:
+            try:
+                with open(os.path.join(HERE, n), "rb") as f:
+                    h.update(f.read())
+            except OSError:
+                h.update(b"-")
+        _CODE_SIG[0] = h.hexdigest()[:24]
+
+    def st(p):
+        try:
+            x = os.stat(p)
+            return [x.st_mtime_ns, x.st_size]
+        except OSError:
+            return None
+    return {"schema": ROWS_SCHEMA, "code": _CODE_SIG[0], "market": mkt, "path": os.path.abspath(catalog.PATH), "catalog": st(catalog.PATH), "history": st(history.PATH)}
+
+
+_ROW_KEYS = {}
+
+
+def _row_keys(cfg):
+    """Bugünkü programın bir ürün satırına koyduğu alan adları (sıralı): örnek bir ürünle gerçek kurulum kodundan öğrenilir."""
+    mkt = cfg.get("marketplace", "US")
+    if mkt not in _ROW_KEYS:
+        from .models import SourceItem
+        it = SourceItem(source="Ornek", sku="1", title="Ornek urun", cost=1.0, brand="", upc="", url="", in_stock=True, kind="alibaba", price_kind="retail", alts=[], site_key="s0")
+        _ROW_KEYS[mkt] = sorted(_rows_build(cfg, _probe=[it])[0])
+    return _ROW_KEYS[mkt]
+
+
+def _rows_from_disk(cfg, mkt):
+    """Bellekte liste yokken bir kez denenir. Dosya geçerliyse listeyi belleğe alır (-> True)."""
+    from . import catalog, history, perf
+    name = _rows_name(cfg, mkt)
+    if name in _ROWS_DISK:
+        return False
+    _ROWS_DISK.add(name)
+    t0 = time.time()
+    try:
+        catalog.configure(cfg)
+        want = _rows_disk_key(cfg, mkt)
+        got = perf.cache_load(name)
+        if not got:
+            perf.note(name, "dosya yok ya da bozuk: liste baştan kurulur")
+            return False
+        key, at, chunks = got
+        if not isinstance(key, dict) or any(key.get(k) != want[k] for k in ("schema", "market", "path")) or not chunks or not want["catalog"]:
+            perf.note(name, "dosya başka sürüme ait: liste baştan kurulur")
+            return False
+        sigs, rows = chunks[0], [r for ch in chunks[1:] for r in ch]
+        if len(sigs) != len(rows) or not rows:
+            return False
+        if sorted(rows[0]) != _row_keys(cfg):            # satır alanları bugünkü programın ürettiğinden farklı (ROWS_SCHEMA artırılmamış olsa bile): kullanma
+            perf.note(name, "dosyadaki satır alanları farklı: liste baştan kurulur")
+            return False
+        same_code = key.get("code") == want["code"]      # program güncellendiyse liste yine HEMEN kullanılır ama arka planda tümüyle (eski satırdan alan almadan) yeniden kurulur
+        names = {}
+        for r in rows:                                   # yinelenen kısa metinler tek kopya tutulur (bellek)
+            for k in ("source", "cat", "kind", "gen", "price_kind", "reg", "brand"):
+                v = r.get(k)
+                if isinstance(v, str):
+                    r[k] = names.setdefault(v, v)
+        fresh = same_code and key.get("catalog") == want["catalog"] and key.get("history") == want["history"] and time.time() - float(at or 0) < ROWS_MAX_AGE
+        _ROWS_CACHE[mkt] = {"key": (catalog.PATH, want["catalog"][0], history.REV[0]) if fresh else (catalog.PATH, 0, -1), "rows": rows, "at": time.time(),
+                            "memo": {r["hk"]: (sg, r) for sg, r in zip(sigs, rows)} if same_code else {}}
+        if fresh:
+            _ROWS_SAVED[name] = time.time()
+        perf.note(name, f"diskten okundu: {len(rows)} satır, {round(time.time() - t0, 2)} sn, {'güncel' if fresh else 'eski (arka planda yenilenecek)'}")
+        perf.mark(f"ürün listesi diskten ({mkt})")
+        return True
+    except Exception as e:
+        log(f"[katalog] kayıtlı ürün listesi okunamadı ({mkt}): {type(e).__name__}: {e}")
+        return False
+
+
+def _rows_save(cfg, mkt, force=False):
+    """Bellekteki listeyi diske yazar (arka planda). Tarama sürerken liste 90 saniyede bir yenilenir; dosya 10 dakikada birden sık yazılmaz."""
+    from . import perf
+    name = _rows_name(cfg, mkt)
+    hit = _ROWS_CACHE.get(mkt)
+    if not hit or not hit.get("rows") or not hit.get("dkey") or hit.get("saved"):
+        return False
+    if not force and CRAWL["running"] and time.time() - _ROWS_SAVED.get(name, 0) < 600:
+        return False
+    hit["saved"] = True
+    _ROWS_SAVED[name] = time.time()
+
+    def run():
+        try:
+            rows, memo = hit["rows"], hit.get("memo") or {}
+            n = perf.cache_save(name, hit["dkey"], [[(memo.get(r["hk"]) or ("",))[0] for r in rows]] + [rows[i:i + 1000] for i in range(0, len(rows), 1000)])
+            perf.note(name + "_saved", f"{len(rows)} satır, {n} bayt, {time.strftime('%H:%M:%S')}")
+        except Exception as e:
+            log(f"[katalog] ürün listesi diske yazılamadı ({mkt}): {type(e).__name__}: {e}")
+    threading.Thread(target=run, daemon=True, name="rows-save-" + mkt).start()
+    return True
+
+
+def _rows_peek(cfg):
+    """Eldeki liste (eski de olsa) ya da None: liste hazır değilse BEKLEMEZ, kurulumu arka planda başlatır."""
+    mkt = cfg.get("marketplace", "US")
+    hit = _ROWS_CACHE.get(mkt)
+    if hit is not None and hit["key"]:
+        return _rows(cfg)
+    if _ROWS_LOCK.acquire(blocking=False):
+        try:
+            if _rows_from_disk(cfg, mkt):
+                return _rows(cfg)
+        finally:
+            _ROWS_LOCK.release()
+    with _ROWS_BG_L:
+        start = mkt not in _ROWS_BG
+        _ROWS_BG.add(mkt)
+    if start:
+        threading.Thread(target=_rows_bg, args=(dict(cfg), mkt), daemon=True, name="rows-" + mkt).start()
+    return None
 
 
 def _rows(cfg):
     """Aynı anda gelen istekler listeyi ayrı ayrı kurmasın: biri kurar, diğerleri bekleyip önbellekten alır.
     Eldeki liste eskidiyse (katalog değişti) istek bekletilmez: eski liste hemen verilir, yenisi arka planda kurulur.
-    (Liste 5-15 saniyede kurulur; eskiden her tarama sonrası ilk istekler bu kadar bekliyor, arkalarında kuyruk oluşuyordu.)"""
+    Bellekte liste yoksa önce diskteki kayıtlı liste okunur (bkz. ROWS_SCHEMA); o da yoksa liste kurulur (ilk açılış: 5-15 sn)."""
     mkt = cfg.get("marketplace", "US")
+    if _ROWS_CACHE.get(mkt) is None and _rows_name(cfg, mkt) not in _ROWS_DISK:
+        with _ROWS_LOCK:
+            if _ROWS_CACHE.get(mkt) is None:
+                _rows_from_disk(cfg, mkt)
+    r = _rows_usable(cfg, mkt)
+    if r is not None:
+        return r
+    from . import perf
+    with perf.urgent("rows"), _ROWS_LOCK:                # bir istek bu kurulumu bekliyorsa arka plandaki kurulum yol vermeyi bırakır
+        r = _rows_usable(cfg, mkt)                       # beklerken başka bir iş parçacığı listeyi hazırladıysa (ör. diskten okudu) o kullanılır
+        return r if r is not None else _rows_build(cfg)
+
+
+def _rows_usable(cfg, mkt):
+    """Bellekte kullanılabilir (eski de olsa) liste varsa onu verir, eskiyse yenilemeyi arka planda başlatır. Yoksa None."""
     hit = _ROWS_CACHE.get(mkt)
     if hit and hit["rows"] and hit["key"]:
         from . import catalog, history as _h
@@ -134,13 +288,20 @@ def _rows(cfg):
                     _ROWS_BG.add(mkt)
                 if start:
                     threading.Thread(target=_rows_bg, args=(dict(cfg), mkt), daemon=True, name="rows-" + mkt).start()
+            elif key == hit["key"]:
+                _rows_save(cfg, mkt)                     # tarama bitince kurulan son liste de diske yazılsın (çoğu çağrıda hiçbir şey yapmaz)
             return hit["rows"]
-    with _ROWS_LOCK:
-        return _rows_build(cfg)
+    return None
 
 
 def _rows_bg(cfg, mkt):
     try:
+        with _ROWS_LOCK:                                 # kilit boşalınca bak: liste bu arada diskten okunmuş olabilir
+            if not (_ROWS_CACHE.get(mkt) or {}).get("rows"):
+                _rows_build(cfg)                         # elde hiç liste yok: hemen kur
+                return
+        from . import perf
+        perf.bg_wait()                                   # eldeki (eski) liste kullanılıyor: yenileme, açılışta ilk sayfa sunulana kadar bekler
         with _ROWS_LOCK:
             _rows_build(cfg)
     except Exception as e:
@@ -150,8 +311,9 @@ def _rows_bg(cfg, mkt):
             _ROWS_BG.discard(mkt)
 
 
-def _rows_build(cfg):
-    """Katalogdaki ürünler (her ürün için en ucuz site), kategori ve indirim yüzdesiyle. Katalog dosyası değişene dek önbellekten."""
+def _rows_build(cfg, _probe=None):
+    """Katalogdaki ürünler (her ürün için en ucuz site), kategori ve indirim yüzdesiyle. Katalog dosyası değişene dek önbellekten.
+    _probe: yalnızca _row_keys kullanır; verilen örnek ürünlerin satırlarını döndürür, önbelleğe ve veritabanına dokunmaz."""
     from . import catalog
     from .agents.source import CatalogSource
     catalog.configure(cfg)
@@ -161,7 +323,7 @@ def _rows_build(cfg):
         key = (catalog.PATH, os.stat(catalog.PATH).st_mtime_ns, _h.REV[0])     # takip listesi değişince liste baştan kurulmaz
     except OSError:
         key = None
-    hit = _ROWS_CACHE.get(mkt)
+    hit = None if _probe is not None else _ROWS_CACHE.get(mkt)
     if hit and key and hit["key"] == key:
         return hit["rows"]
     if hit and hit["rows"] and CRAWL["running"] and time.time() - hit["at"] < 90:
@@ -173,11 +335,18 @@ def _rows_build(cfg):
     kinds = {x["name"]: x.get("kind", "") for x in all_sites(cfg) if x["market"] == cfg.get("marketplace", "US")}
     from . import history
     try:
-        hs = history.stats(cfg.get("marketplace", "US"))
+        hs = {} if _probe is not None else history.stats(cfg.get("marketplace", "US"))
     except Exception:
         hs = {}
     nowt = time.time()
-    for it in CatalogSource(cfg).fetch():
+    import hashlib
+    from . import perf
+    dkey = _rows_disk_key(cfg, mkt)                      # kurulum başlamadan önceki dosya durumu: kurulurken katalog değişirse liste "eski" sayılır
+    memo, memo2, nrow = (hit or {}).get("memo") or {}, {}, 0
+    for it in (_probe if _probe is not None else CatalogSource(cfg).fetch()):
+        nrow += 1
+        if nrow % 200 == 0:
+            perf.breathe("rows")                         # o anda yanıtlanan sayfa isteği varsa ona yol ver
         was = it.compare_at
         if not (math.isfinite(was) and it.cost < was <= 20 * it.cost):      # saçma eski fiyat (ör. 999) indirim sayılmaz
             was = 0
@@ -185,25 +354,35 @@ def _rows_build(cfg):
             ratio = was / it.cost
             if (ratio >= 1.95 and abs(ratio - round(ratio)) <= 0.01 * ratio) or (1 - it.cost / was) > 0.70:
                 was = 0                                  # eski fiyat fiyatın tam katı (koli fiyatı) ya da %70'ten büyük "indirim": güvenilmez
-        title = clean_title(it.title, it.source)
-        brand = re.sub(r"\s*(\*\*|\{P\}|\(P\))\s*$", "", it.brand or "").strip()
-        bn, sn = alnum(brand), alnum(it.source)
-        own = (not bn) or bn in ("mystore",) or (len(bn) >= 4 and (bn in sn or sn in bn))
-        words = re.sub(r"\(.*?\)|\b\d+ ?(pc|pk|pcs|pack|ct|count)\b|final sale( only)?|discontinued|\|", " ", title, flags=re.I)
-        aq = re.sub(r"\s{2,}", " ", (("" if own or bn in alnum(title) else brand + " ") + words)).strip()[:120]
-        vw = [w for w in re.findall(r"[a-zäöüß]+", title.lower()) if w not in ("pack", "pcs", "pc", "set", "of", "inch", "er", "the", "x")]
-        vk = (it.source, bn, round(it.cost, 2), " ".join(vw[:3]))
         kind = kinds.get(it.source, "")
         mkt_ = cfg.get("marketplace", "US")
-        cat = config.category_of_title(title, mkt_) or config.category_of(it.category_hint) or "Diğer"
-        # gen: generic = markasız/toptancı malı; maker = satıcının kendi markası (üretici olabilir); brand = başka firmanın markası
-        gen = "brand" if (not own or kind == "retail") else ("maker" if (bn and bn not in ("mystore",)) or kind == "brand" else "unknown")
-        risk = [k for k, _, rx in _RISK_RX if rx.search(title)]
-        if re.match(r"^UN\d{4}$", brand or "") and "hazmat" not in risk:
-            risk.append("hazmat")                        # marka alanında UN numarası: tehlikeli madde
+        hk = f"{it.site_key}|{it.sku}"
+        # Artımlı kurulum: ürünün adı, markası, sitesi, kategori ipucu, barkodu ve site türü aynıysa yalnızca bunlardan türeyen (pahalı) alanlar
+        # eski satırdan alınır. Bu alanlara yenisini ekleyen, hesabında kullandığı girdiyi aşağıdaki imzaya da eklemelidir.
+        sig = hashlib.blake2b("\x1f".join((it.title or "", it.brand or "", it.source or "", it.category_hint or "", it.upc or "", kind, mkt_)).encode("utf-8", "replace"), digest_size=8).hexdigest()
+        old = memo.get(hk)
+        if old and old[0] == sig:
+            o = old[1]
+            title, brand, own, aq, cat, gen, risk, akey = o["title"], o["brand"], o["own"], o["aq"], o["cat"], o["gen"], o["risk"], o["akey"]
+            bn = alnum(brand)
+        else:
+            title = clean_title(it.title, it.source)
+            brand = re.sub(r"\s*(\*\*|\{P\}|\(P\))\s*$", "", it.brand or "").strip()
+            bn, sn = alnum(brand), alnum(it.source)
+            own = (not bn) or bn in ("mystore",) or (len(bn) >= 4 and (bn in sn or sn in bn))
+            words = re.sub(r"\(.*?\)|\b\d+ ?(pc|pk|pcs|pack|ct|count)\b|final sale( only)?|discontinued|\|", " ", title, flags=re.I)
+            aq = re.sub(r"\s{2,}", " ", (("" if own or bn in alnum(title) else brand + " ") + words)).strip()[:120]
+            cat = config.category_of_title(title, mkt_) or config.category_of(it.category_hint) or "Diğer"
+            # gen: generic = markasız/toptancı malı; maker = satıcının kendi markası (üretici olabilir); brand = başka firmanın markası
+            gen = "brand" if (not own or kind == "retail") else ("maker" if (bn and bn not in ("mystore",)) or kind == "brand" else "unknown")
+            risk = [k for k, _, rx in _RISK_RX if rx.search(title)]
+            if re.match(r"^UN\d{4}$", brand or "") and "hazmat" not in risk:
+                risk.append("hazmat")                    # marka alanında UN numarası: tehlikeli madde
+            akey = ("u:" + it.upc.zfill(14)) if it.upc else ("t:" + _norm(it.title) + "|" + _norm(it.brand))[:300]
+        vw = [w for w in re.findall(r"[a-zäöüß]+", title.lower()) if w not in ("pack", "pcs", "pc", "set", "of", "inch", "er", "the", "x")]
+        vk = (it.source, bn, round(it.cost, 2), " ".join(vw[:3]))
         # Almanya'da marka ve perakende siteleri fiyatı KDV dahil gösterir; maliyet hesabı KDV hariç fiyatla yapılır
         cost_net = round(it.cost / 1.19, 4) if (mkt_ == "DE" and kind in ("brand", "retail")) else it.cost
-        hk = f"{it.site_key}|{it.sku}"
         h = hs.get(hk) or {}
 
         def chg(ref):                                    # gözlenen değişim yüzdesi (eksi = düşüş); o kadar eski kayıt yoksa None
@@ -220,14 +399,25 @@ def _rows_build(cfg):
                     "pct": min(95, round((1 - it.cost / was) * 100)) if was else 0, "source": it.source, "url": it.url or "",
                     "price_kind": it.price_kind, "alts": it.alts, "image": it.image, "own": own, "aq": aq, "vk": "|".join(map(str, vk)),
                     "cat": cat,
-                    "akey": ("u:" + it.upc.zfill(14)) if it.upc else ("t:" + _norm(it.title) + "|" + _norm(it.brand))[:300]})
+                    "akey": akey})
+        memo2[hk] = (sig, out[-1])
+    if _probe is not None:
+        return out
     from collections import Counter                       # tüm siteye aynı oranda yapıştırılmış "indirim" gerçek fırsat değildir
     per_src, same = Counter(r["source"] for r in out), Counter((r["source"], r["pct"]) for r in out if r["pct"])
     blanket = {k for k, n in same.items() if per_src[k[0]] >= 20 and n > 0.6 * per_src[k[0]]}
     for r in out:
         if r["pct"] and (r["source"], r["pct"]) in blanket:
             r["was"], r["pct"] = 0, 0
-    _ROWS_CACHE[mkt] = {"key": key, "rows": out, "at": time.time()}
+    try:                                                 # yeni liste yayınlanmadan ÖNCE arama metinleri ve ana sayfa dizileri hazırlanır: yoksa listeyi ilk kullanan istek 0,5-1 sn bunları kurardı
+        _rows_prewarm(mkt, out, hit, memo, memo2)
+    except Exception as e:
+        log(f"[katalog] ön hazırlık atlandı ({mkt}): {type(e).__name__}: {e}")
+    _ROWS_CACHE[mkt] = {"key": key, "rows": out, "at": time.time(), "memo": memo2, "dkey": dkey}
+    perf.note("rows_build_" + mkt, f"{len(out)} satır, {round(time.time() - nowt, 2)} sn, {sum(1 for k, v in memo2.items() if (memo.get(k) or ('',))[0] == v[0])} satır eskisinden")
+    perf.mark(f"ürün listesi kuruldu ({mkt})")
+    if out and key:
+        _rows_save(cfg, mkt)
     return out
 
 
@@ -375,6 +565,36 @@ def _hays(mkt, rows):
     return c[1]
 
 
+def _rows_prewarm(mkt, rows, old_hit=None, memo=None, memo2=None):
+    """Ürün listesine bağlı türetilmiş yapıları (arama metni, kelime dağarcığı, çeşitleri toplanmış ve fiyata dizilmiş liste) arka planda hazırlar.
+    Adı ve markası değişmeyen ürünün arama metni eski listeden alınır. Bir istek listeyi bekliyorsa (ilk açılış) atlanır: o zaman ilk kullanan kurar."""
+    from . import perf
+    if perf.URGENT.get("rows") or perf.is_fg():
+        return
+    old = _HAY.get(mkt)
+    reuse = {}
+    if old and old_hit and old[0] is old_hit.get("rows") and memo and memo2:
+        reuse = {r["hk"]: h for r, h in zip(old[0], old[1]) if (memo.get(r["hk"]) or ("",))[0] == (memo2.get(r["hk"]) or (None,))[0]}
+    hays = []
+    for i, r in enumerate(rows):
+        if i % 500 == 0:
+            perf.breathe("rows")
+        h = reuse.get(r["hk"])
+        hays.append(h if h is not None else textsearch.hay(r["title"], r["brand"], mkt))
+    v = {}
+    for i, h in enumerate(hays):
+        if i % 2000 == 0:
+            perf.breathe("rows")
+        for w in set(re.findall(r"[a-z]{2,}", h)):
+            v[w] = v.get(w, 0) + 1
+    col = _collapse_pairs(rows)
+    perf.breathe("rows")
+    bycost = sorted(col, key=lambda x: x[0]["cost"])
+    _HAY[mkt] = (rows, hays, {"v": v})
+    _DERIVED["col_" + mkt] = (rows, col)
+    _DERIVED["bycost_" + mkt] = (rows, bycost)
+
+
 def _vocab(mkt, hays):
     c = _HAY[mkt][2]
     if "v" not in c:
@@ -407,25 +627,42 @@ def _amazon_match(cfg, mk, upc, title, brand, asin=""):
     ama benzerlik puanı yine hesaplanıp gösterilir."""
     from .agents import keepa
     key = (cfg.get("keepa") or {}).get("api_key", "")
-    r = keepa.lookup(key, mk, upc, title, asin)
+    g, gflag = similar.gtin_info(upc)
+    code = similar.gtin(upc)                             # yalnızca geçerli üretici barkoduyla aranır (mağaza içi / hatalı kodlar başka ürüne gider)
+    kcode = code.lstrip("0").zfill(12 if len(re.sub(r"\D", "", str(upc))) == 12 else 13) if code else ""      # UPC-A 12, diğerleri EAN-13 biçiminde sorulur
+    r = keepa.lookup(key, mk, kcode, title, asin)
     if not r.get("found"):
         return r
     cands = r.pop("candidates", None) or [dict(r)]
     ms = _minsim(cfg)
-    top, res = similar.best({"title": title, "brand": brand}, [{"title": c.get("title", ""), "brand": c.get("brand", ""), "_c": c} for c in cands], ms)
-    c = (top or {}).get("_c") or cands[0]
     by = r.get("by")
+    # Keepa bu ilanları barkodla bulduysa ilanın barkodu bizimkiyle aynıdır: karar işlevine iki tarafta da aynı barkod verilir
+    top, res = similar.best({"title": title, "brand": brand, "upc": code if by == "code" else ""},
+                            [{"title": c.get("title", ""), "brand": c.get("brand", ""), "upc": code if by == "code" else "", "_c": c} for c in cands], ms)
+    c = (top or {}).get("_c") or cands[0]
+    res = _manual(cfg, res, {"title": title, "brand": brand}, {"asin": c.get("asin"), "title": c.get("title")}, mk)
     out = {**c, "found": True, "tokens_left": r.get("tokens_left"), "by": by, "sim": res["score"], "sim_reasons": res["reasons"], "sim_agree": res["agree"],
-           "min_sim": ms, "candidates_n": len(cands)}
-    if by == "asin" or (by == "code" and len(cands) == 1):
-        out["exact"] = True                              # ASIN'i kullanıcı verdi / barkod tek ilana gidiyor
-        out["match"] = "same" if res["score"] >= ms else "check"      # ad çok farklıysa (çoklu paket ilanı olabilir) uyar
-    elif res["score"] >= ms:
-        out["exact"] = False
+           "sim_label": res["label"], "sim_verdict": res["verdict"], "sim_diff": res["diff"], "sim_manual": res.get("manual"), "min_sim": ms, "candidates_n": len(cands)}
+    if upc and not code and gflag not in ("empty",):
+        out["barcode_note"] = similar.GTIN_FLAG_TR.get(gflag, "barkod kullanılamadı")
+    if by == "asin":
+        out["exact"] = True                              # ASIN'i kullanıcı verdi: ilan onun seçimi; ad çok farklıysa yine de uyarılır
+        out["match"] = "same" if res["ok"] else "check"
+    elif res["ok"]:
+        out["exact"] = by == "code" and res["score"] >= 100
         out["match"] = res["verdict"]
-    else:
+    else:                                                # barkodla bulunsa bile paket adedi / ölçü çelişiyorsa kendiliğinden eşleşme sayılmaz
         out.update(found=False, exact=False, match="none", nearest={"asin": c.get("asin"), "title": c.get("title"), "brand": c.get("brand"), "price": c.get("price")})
     return out
+
+
+def _manual(cfg, res, a, b, mk=None):
+    """Kullanıcının bu iki ilan için elle verdiği karar varsa sonuca işler (bkz. matchdb). a, b: {'id'?, 'asin'?, 'title', 'brand'?}"""
+    from . import matchdb
+    mk = mk or cfg.get("marketplace", "US")
+    if not matchdb.any_for(mk):
+        return res
+    return similar.with_manual(res, matchdb.get(mk, similar.listing_id(a), similar.listing_id(b)), _minsim(cfg))
 
 
 _SIMIDX = {}
@@ -437,24 +674,46 @@ def _simidx(cfg):
     rows = _rows(cfg)
     c = _SIMIDX.get(mkt)
     if not c or c[0] is not rows:
-        feats = [similar.features(r["title"], r["brand"], r["upc"]) for r in rows]
-        inv = {}
+        t0 = time.time()
+        feats = [similar.features(r["title"], r["brand"], r["upc"], r["cost"]) for r in rows]
+        # hatalı tedarikçi verisi: aynı barkod birbirinden farklı ürünlere yazılmışsa o barkod eşleştirmede kullanılmaz (kara liste)
+        bad = similar.find_blacklist((f["gtin"], f, r["source"]) for f, r in zip(feats, rows))
+        if bad - similar.BLACKLIST:
+            similar.BLACKLIST |= bad
+        inv, byg, flags = {}, {}, {}
         for i, f in enumerate(feats):
+            if f["gtin"] in similar.BLACKLIST:
+                f["gtin"] = f["upc"] = ""
+                f["gflag"] = "black"
+            if f["gtin"]:
+                byg.setdefault(f["gtin"], []).append(i)
+            if f["gflag"]:
+                flags[f["gflag"]] = flags.get(f["gflag"], 0) + 1
             for w in f["wset"] | f["codes"]:
                 inv.setdefault(w, []).append(i)
-        c = (rows, feats, inv, {r["hk"]: i for i, r in enumerate(rows)})
+        c = (rows, feats, inv, {r["hk"]: i for i, r in enumerate(rows)}, byg,
+             {"n": len(rows), "with_barcode": sum(1 for r in rows if r.get("upc")), "usable": sum(1 for f in feats if f["gtin"]), "flags": flags, "sec": round(time.time() - t0, 2)})
         _SIMIDX[mkt] = c
     return c
 
 
-def _sim_candidates(cfg, f, skip=None, floor=55, top=400):
+def _sim_candidates(cfg, f, skip=None, floor=55, top=400, tid=None):
     """Verilen ürüne (features) katalogda en çok benzeyenler: [(puan sonucu, katalog satırı)] puana göre sıralı.
-    Önce en ayırt edici ortak kelimelerle aday seçilir, sonra her aday kimlik bilgileriyle puanlanır."""
-    rows, feats, inv, _pos = _simidx(cfg)
-    if f["upc"] and len(f["upc"]) >= 8:                  # barkod varsa doğrudan
-        hit = [(similar.compare(f, feats[j]), rows[j]) for j in range(len(rows)) if j != skip and feats[j]["upc"] == f["upc"]]
-        if hit:
-            return hit
+    Önce en ayırt edici ortak kelimelerle aday seçilir, sonra her aday TEK karar işleviyle (similar.compare) puanlanır.
+    tid verilirse (hedefin kimliği) kullanıcının elle verdiği kararlar sonuca işlenir."""
+    from . import matchdb
+    rows, feats, inv, _pos, byg = _simidx(cfg)[:5]
+    mk = cfg.get("marketplace", "US")
+    man = (lambda r, j: similar.with_manual(r, matchdb.get(mk, tid, "c:" + rows[j]["hk"]), ms)) if tid and matchdb.any_for(mk) else (lambda r, j: r)
+    ms, done, out = _minsim(cfg), set(), []
+    if f["gtin"]:                                        # geçerli barkod varsa önce barkodu aynı olanlar (paket çelişkisi yine denetlenir)
+        for j in byg.get(f["gtin"], ()):
+            if j != skip:
+                done.add(j)
+                out.append((man(similar.compare(f, feats[j], ms), j), rows[j]))
+        if any(r["ok"] for r, _x in out):
+            out.sort(key=lambda x: (-x[0]["score"], x[1]["cost"]))
+            return out
     score = {}
     keys = sorted((w for w in f["wset"] | f["codes"] if w in inv), key=lambda w: len(inv[w]))[:8]
     for w in keys:
@@ -465,48 +724,69 @@ def _sim_candidates(cfg, f, skip=None, floor=55, top=400):
                 score[j] = score.get(j, 0) + 1
     need = 2 if len(keys) >= 3 else 1
     cand = sorted((j for j, n in score.items() if n >= need), key=lambda j: -score[j])[:top]
-    ms, out = _minsim(cfg), []
     for j in cand:
-        r = similar.compare(f, feats[j], ms)
-        if r["score"] >= floor:
+        if j in done:
+            continue
+        r = man(similar.compare(f, feats[j], ms), j)
+        if r["score"] >= floor or r.get("manual"):
             out.append((r, rows[j]))
-    out.sort(key=lambda x: (-x[0]["score"], x[1]["cost"]))
+    out.sort(key=lambda x: (0 if x[0].get("manual") == "same" else 1, -x[0]["score"], x[1]["cost"]))
     return out
 
 
+def _mres(r):
+    """Karar sonucunun panele giden alanları (her eşleştirme ekranı aynı alanları gösterir)."""
+    return {"score": r["score"], "verdict": r["verdict"], "label": r["label"], "reasons": r["reasons"], "agree": r["agree"], "diff": r["diff"], "ok": r["ok"],
+            "manual": r.get("manual"), "bot_label": r.get("bot_label")}
+
+
 def _similar_rows(cfg, hk, limit=8):
-    """Katalogda (aynı pazarda) verilen ürüne en benzer ürünler: başka sitedeki aynısı ya da en yakınları."""
-    rows, feats, inv, pos = _simidx(cfg)
+    """Katalogda (aynı pazarda) verilen ürüne en benzer ürünler: başka sitedeki aynısı ya da en yakınları.
+    Aynı sitedeki başka ilan (barkodu aynı değilse) aynı ürün sayılmaz: site aynı ürünü iki kez listelemez, fark çeşittedir."""
+    rows, feats, inv, pos = _simidx(cfg)[:4]
     i = pos.get(hk)
     if i is None:
         return None
     ms = _minsim(cfg)
-    out = [{"hk": x["hk"], "title": x["title"], "brand": x["brand"], "source": x["source"], "cost": x["cost"], "url": x["url"], "image": x.get("image", ""),
-            "same_site": x["source"] == rows[i]["source"], "score": r["score"], "verdict": r["verdict"], "reasons": r["reasons"], "agree": r["agree"]}
-           for r, x in _sim_candidates(cfg, feats[i], skip=i)]
-    ok = [x for x in out if x["score"] >= ms]
-    return {"min": ms, "matches": ok[:limit], "nearest": [x for x in out if x["score"] < ms][:5], "base": {"title": rows[i]["title"], "source": rows[i]["source"], "cost": rows[i]["cost"]}}
+    out = []
+    for r, x in _sim_candidates(cfg, feats[i], skip=i, tid="c:" + hk):
+        same_site = x["source"] == rows[i]["source"]
+        if same_site and not r.get("manual"):
+            r = similar.same_site(r, ms)
+        out.append({"hk": x["hk"], "title": x["title"], "brand": x["brand"], "source": x["source"], "cost": x["cost"], "url": x["url"], "image": x.get("image", ""),
+                    "same_site": same_site, **_mres(r)})
+    out.sort(key=lambda x: (not x["ok"], -x["score"], x["cost"]))
+    return {"min": ms, "matches": [x for x in out if x["ok"]][:limit], "nearest": [x for x in out if not x["ok"]][:5],
+            "base": {"hk": hk, "title": rows[i]["title"], "source": rows[i]["source"], "cost": rows[i]["cost"]}}
 
 
 _BS_CACHE = {}
 
 
-def _amz_match(cfg, title, brand, price, upc=""):
+def _pick_match(cands):
+    """Adaylardan gösterilecek olan: aynı ürün sayılanlar (eşik üstü ya da elle doğrulanmış) içinde en ucuzu; yoksa en yakını.
+    Elle "aynı değil" denen aday hiçbir zaman eşleşme olarak seçilmez. -> (sonuç, satır, aynı sayılanların sayısı)"""
+    same = [c for c in cands if c[0]["ok"]]
+    if same:
+        r, x = min(same, key=lambda c: (0 if c[0].get("manual") == "same" else 1, c[1]["cost_net"]))
+        return r, x, len(same)
+    rest = [c for c in cands if c[0].get("manual") != "different"] or cands
+    return rest[0][0], rest[0][1], 0
+
+
+def _amz_match(cfg, title, brand, price, upc="", asin=""):
     """Bir Amazon ürünü için katalogdaki aynı (ya da en yakın) ürün ve Amazon fiyatına göre kâr. Çok satanlar ile aynı kural."""
     k = _calc(cfg)
     ms, den = _minsim(cfg), 1 / (1 + k["vat"]) - k["fee_pct"]
     if not title:
         return None, None
-    cands = _sim_candidates(cfg, similar.features(title, brand, upc), floor=70, top=250)
+    cands = _sim_candidates(cfg, similar.features(title, brand, upc), floor=70, top=250, tid=similar.listing_id({"asin": asin, "title": title, "brand": brand}))
     if not cands:
         return None, None
-    r, x = cands[0]
-    same = [c for c in cands if c[0]["score"] >= ms]
-    if same:
-        r, x = min(same, key=lambda c: c[1]["cost_net"])
+    r, x, n_same = _pick_match(cands)
     landed = x["cost_net"] + k["extra"]
     m = {"hk": x["hk"], "title": x["title"], "brand": x["brand"], "source": x["source"], "cost": x["cost"], "cost_net": x["cost_net"], "url": x["url"],
-         "score": r["score"], "verdict": r["verdict"], "reasons": r["reasons"], "agree": r["agree"], "n_same": len(same), "landed": round(landed, 2)}
+         **_mres(r), "n_same": n_same, "landed": round(landed, 2)}
     if price:
         net = price / (1 + k["vat"]) - price * k["fee_pct"] - k["fee_fixed"] - landed
         m.update(net=round(net, 2), roi=round(net / landed, 3) if landed else 0, margin=round(net / (price / (1 + k["vat"])), 3), cheaper=round((1 - x["cost"] / price) * 100),
@@ -617,6 +897,47 @@ def _de_matcher(kw, vocab):
     return ok
 
 
+DEP_SCHEMA = 1                                           # Almanya ürün listesinin biçimi değişince artır: diskteki eski liste kullanılmaz
+_DEP_CODE = ("server.py", "de_products.py", "textsearch.py", "sourcing.py", "bestsellers.py", os.path.join("data", "de_products.json"), os.path.join("data", "amazon_fees.json"))
+
+
+def _dep_code():
+    import hashlib
+    if not _DEP.get("code"):
+        h = hashlib.sha256()
+        for n in _DEP_CODE:
+            try:
+                with open(os.path.join(HERE, n), "rb") as f:
+                    h.update(f.read())
+            except OSError:
+                h.update(b"-")
+        _DEP["code"] = h.hexdigest()[:24]
+    return _DEP["code"]
+
+
+def _dep_from_disk():
+    """Kayıtlı Almanya ürün listesini (output/cache/de_products.bin) belleğe alır: bot yeniden açılınca sayfa 8-13 sn beklemez.
+    Liste "eski" işaretiyle alınır: ilk istekte hemen verilir, gün / katalog / hacim değiştiyse arka planda yenilenir. -> alındı mı"""
+    from . import perf
+    if _DEP.get("disk"):
+        return _DEP["data"] is not None
+    _DEP["disk"] = True
+    try:
+        got = perf.cache_load("de_products")
+        if not got:
+            return False
+        key, at, chunks = got
+        if not isinstance(key, dict) or key.get("schema") != DEP_SCHEMA or not chunks or not isinstance(chunks[0], dict) or "items" not in chunks[0]:
+            return False
+        if _DEP["data"] is None:                             # program güncellendiyse (code farklı) liste yine hemen verilir, arka planda yeniden kurulur
+            _DEP.update(key=None, data=chunks[0], at=float(at or 0) if (key.get("day") == time.strftime("%Y-%m-%d") and key.get("code") == _dep_code()) else 0)
+            perf.mark("Almanya ürün listesi diskten")
+        return True
+    except Exception as e:
+        log(f"[almanya] kayıtlı ürün listesi okunamadı: {type(e).__name__}: {e}")
+        return False
+
+
 def _de_products(cfg, fresh=False):
     """Almanya ürün listesi: bilgi tabanı + katalog örnekleri + kayıtlı çok satanlar + yüklenen hacimler. 10 dakika önbellekte tutulur."""
     from . import bestsellers, de_products, sourcing
@@ -627,6 +948,8 @@ def _de_products(cfg, fresh=False):
             try:
                 key = (id(_rows(cfgd)), time.strftime("%Y-%m-%d"), json.dumps(de_products.volume_info(), sort_keys=True))
                 current = _DEP["key"] == key and time.time() - _DEP["at"] < 600
+                if not current and CRAWL["running"] and time.time() - _DEP["at"] < 600:
+                    current = True                       # tarama sürerken ürün listesi 90 saniyede bir yenilenir: bu liste her seferinde değil, 10 dakikada bir kurulur
             finally:
                 _DEP_LOCK.release()
             if not current and not _DEP.get("bg"):
@@ -634,6 +957,8 @@ def _de_products(cfg, fresh=False):
 
                 def bg():
                     try:
+                        from . import perf
+                        perf.bg_wait()                   # açılışta: ilk sayfa sunulduktan sonra
                         _de_products(cfg, fresh=True)
                     except Exception as e:
                         log(f"[almanya] ürün listesi yenilenemedi: {type(e).__name__}: {e}")
@@ -641,7 +966,10 @@ def _de_products(cfg, fresh=False):
                         _DEP["bg"] = False
                 threading.Thread(target=bg, daemon=True, name="de-products").start()
         return _DEP["data"]
-    with _DEP_LOCK:
+    from . import perf
+    if not fresh and _DEP["data"] is None and _dep_from_disk():
+        return _de_products(cfg)                         # diskteki kayıtlı liste hemen verilir; eskiyse yukarıdaki yol arka planda yeniler
+    with perf.urgent("dep"), _DEP_LOCK:                  # bir istek bu listeyi bekliyorsa kurulum yol vermeden biter
         base = _rows(cfgd)
         key = (id(base), time.strftime("%Y-%m-%d"), json.dumps(de_products.volume_info(), sort_keys=True))
         if not fresh and _DEP["key"] == key and time.time() - _DEP["at"] < 600:
@@ -657,6 +985,7 @@ def _de_products(cfg, fresh=False):
         P = sourcing.params("DE")
         cat_hits, bs_hits = {}, {}
         for p in items:
+            perf.breathe("dep")                          # arka planda kurulurken sayfa isteklerine yol ver
             ok = _de_matcher(p["keyword_de"], vocab)
             if not ok:
                 continue
@@ -679,6 +1008,9 @@ def _de_products(cfg, fresh=False):
         data["catalog_size"] = len(base)
         data["bs_lists"] = len(bestsellers.cats("DE"))
         _DEP.update(key=key, data=data, at=time.time())
+        if not CRAWL["running"] or time.time() - _DEP.get("saved", 0) > 600:
+            _DEP["saved"] = time.time()
+            threading.Thread(target=lambda: perf.cache_save("de_products", {"schema": DEP_SCHEMA, "code": _dep_code(), "day": key[1], "vol": key[2]}, [data]), daemon=True, name="dep-save").start()
         return data
 
 
@@ -686,7 +1018,8 @@ def _amz_view(cfg):
     """Arşivdeki ürünler + katalog eşleşmesi. Eşleştirme pahalıdır; ürün, katalog ve ayarlar değişmedikçe önbellekten gelir."""
     from . import amazon
     mk = cfg.get("marketplace", "US")
-    base = (id(_rows(cfg)), _minsim(cfg), json.dumps(_calc(cfg), sort_keys=True))
+    from . import matchdb
+    base = (id(_rows(cfg)), _minsim(cfg), json.dumps(_calc(cfg), sort_keys=True), matchdb.REV[0])
     if _AMZ_CACHE.get("base") != (mk, base):
         _AMZ_CACHE.clear()
         _AMZ_CACHE["base"] = (mk, base)
@@ -695,7 +1028,7 @@ def _amz_view(cfg):
         key = (p_["title"], p_["brand"], p_["price"])
         hit = _AMZ_CACHE.get(p_["asin"])
         if not hit or hit[0] != key:
-            hit = (key, _amz_match(cfg, p_["title"], p_["brand"], p_["price"]))
+            hit = (key, _amz_match(cfg, p_["title"], p_["brand"], p_["price"], asin=p_["asin"]))
             _AMZ_CACHE[p_["asin"]] = hit
         m, be = hit[1]
         out.append({**p_, "match": m, "be": be})
@@ -753,7 +1086,8 @@ def _bs_view(cfg, cat_id):
     its = bestsellers.items(mkt, cat_id)
     rows = _rows(cfg)
     k = _calc(cfg)
-    key = (mkt, cat_id, id(rows), its[0]["fetched_at"] if its else 0, _minsim(cfg), json.dumps(k, sort_keys=True))
+    from . import matchdb
+    key = (mkt, cat_id, id(rows), its[0]["fetched_at"] if its else 0, _minsim(cfg), json.dumps(k, sort_keys=True), matchdb.REV[0])
     hit = _BS_CACHE.get((mkt, cat_id))
     if hit and hit[0] == key:
         return hit[1]
@@ -763,17 +1097,14 @@ def _bs_view(cfg, cat_id):
     for it in its:
         landed = 0.0
         f = similar.features(it["title"], it["brand"], it["upc"])
-        cands = _sim_candidates(cfg, f, floor=70, top=250) if it["title"] else []
+        tid = similar.listing_id({"asin": it["asin"], "title": it["title"], "brand": it["brand"]})
+        cands = _sim_candidates(cfg, f, floor=70, top=250, tid=tid) if it["title"] else []
         m = None
         if cands:
-            r, x = cands[0]
-            same = [c for c in cands if c[0]["score"] >= ms]
-            if same:                                     # aynı ürünü satanlar içinde en ucuzu
-                r, x = min(same, key=lambda c: c[1]["cost_net"])
+            r, x, n_same = _pick_match(cands)             # aynı ürünü satanlar içinde en ucuzu
             landed = x["cost_net"] + k["extra"]
             m = {"hk": x["hk"], "title": x["title"], "brand": x["brand"], "source": x["source"], "cost": x["cost"], "cost_net": x["cost_net"], "url": x["url"],
-                 "price_kind": x.get("price_kind"), "score": r["score"], "verdict": r["verdict"], "reasons": r["reasons"], "agree": r["agree"],
-                 "n_same": len(same), "landed": round(landed, 2)}
+                 "price_kind": x.get("price_kind"), **_mres(r), "n_same": n_same, "landed": round(landed, 2)}
             p = it["price"]
             if p:
                 net = p / (1 + k["vat"]) - p * k["fee_pct"] - k["fee_fixed"] - landed
@@ -825,6 +1156,20 @@ def _collapse(rows):
             keep.append(f)
         else:
             f["variants"] += 1
+    return keep
+
+
+def _collapse_pairs(rows):
+    """_collapse ile aynı gruplama, satırları kopyalamadan: [[ilk satır, kalan çeşit sayısı]] (önbellekte tutulur; satırlar değiştirilmez)."""
+    first, keep = {}, []
+    for r in rows:
+        f = first.get(r["vk"])
+        if f is None:
+            f = [r, 0]
+            first[r["vk"]] = f
+            keep.append(f)
+        else:
+            f[1] += 1
     return keep
 
 
@@ -992,22 +1337,40 @@ def _search(cfg, qs, per_default=50):
     return {"items": items, "total": len(out), "page": page, "per": per, **{k: v for k, v in info.items() if v is not None}}
 
 
+_DERIVED = {}
+
+
+def _derived(rows, name, fn):
+    """Ürün listesinden türetilen yapı: liste nesnesi değişene dek saklanır. Saklanan satırlar DEĞİŞTİRİLMEZ (kullanan kopyalar)."""
+    c = _DERIVED.get(name)
+    if c is None or c[0] is not rows:
+        c = (rows, fn())
+        _DERIVED[name] = c
+    return c[1]
+
+
 def _home(cfg, qs):
     from . import catalog
     rows = _rows(cfg)
     lo, hi, per, dmin = _qnum(qs, "min", 0.5), _qnum(qs, "max", 3.0), max(1, min(int(_qnum(qs, "per", 8)), 60)), _qnum(qs, "disc", 30)
 
-    def pick(rs, n, cap):                            # çeşit: bir siteden en fazla cap ürün öne alınır
+    def pick(rs, n, cap):                            # çeşit: bir siteden en fazla cap ürün öne alınır; rs = [(satır, çeşit sayısı)] -> çeşit sayısı eklenmiş KOPYA satırlar
         first, rest, seen = [], [], {}
-        for r in rs:
-            seen[r["source"]] = seen.get(r["source"], 0) + 1
-            (first if seen[r["source"]] <= cap else rest).append(r)
-        return (first + rest)[:n]
-    disc = sorted([r for r in _collapse(rows) if r["pct"] >= dmin], key=lambda r: (r["pct"] >= 80, -r["pct"], r["cost"]))   # %80+ şüpheli: sona
+        for x in rs:
+            src = x[0]["source"]
+            seen[src] = seen.get(src, 0) + 1
+            (first if seen[src] <= cap else rest).append(x)
+        return [dict(x[0], variants=x[1]) for x in (first + rest)[:n]]
+    # hız: çeşitleri toplanmış ve fiyata göre dizilmiş liste, ürün listesi değişene dek saklanır (her istekte 2 x 30 bin satır kopyalanıp dizilmesin).
+    # Saklanan yapı satırları kopyalamaz: [(satır, çeşit sayısı)]; yalnızca sayfaya giden birkaç yüz satır kopyalanır.
+    mk_ = cfg.get("marketplace", "US")
+    col = _derived(rows, "col_" + mk_, lambda: _collapse_pairs(rows))
+    bycost = _derived(rows, "bycost_" + mk_, lambda: sorted(col, key=lambda x: x[0]["cost"]))
+    disc = sorted([x for x in col if x[0]["pct"] >= dmin], key=lambda x: (x[0]["pct"] >= 80, -x[0]["pct"], x[0]["cost"]))   # %80+ şüpheli: sona
     groups = {}
-    for r in sorted(_collapse(rows), key=lambda r: r["cost"]):
-        if lo <= r["cost"] <= hi:
-            groups.setdefault(r["cat"], []).append(r)
+    for x in bycost:
+        if lo <= x[0]["cost"] <= hi:
+            groups.setdefault(x[0]["cat"], []).append(x)
     order = list(config.CATEGORIES) + ["Diğer"]
     cats = [{"name": n, "items": _with_asin(cfg, pick(groups[n], per, 2)), "count": len(groups[n])} for n in order if n in groups]
     catalog.configure(cfg)
@@ -1034,11 +1397,27 @@ _CAT_DE = {"Kitchen & Dining": "Kitchen", "Home & Kitchen": "Home products", "He
            "Arts, Crafts & Sewing": "Everything else", "Electronics": "Consumer Electronics", "Clothing, Shoes & Jewelry": "Clothing & Accessories"}      # katalog kategorisi -> amazon.de ücret tablosu adı
 
 
+_FEE_MEMO = {"sig": None, "at": 0.0, "d": {}}
+
+
+_SNOTES = {}
+
+
+def _site_notes(cfg):
+    """Pazarın tedarikçi notları {site adı: not}. Liste dosyadan okunduğu için 60 sn bellekte tutulur (her arama / ana sayfa isteğinde yeniden okunmasın)."""
+    mk = cfg.get("marketplace", "US")
+    hit = _SNOTES.get(mk)
+    if not hit or time.time() - hit[0] > 60:
+        from .agents.crawl import all_sites              # eskiden içe aktarılmadığı için NameError oluyor, hata yutulduğundan not hiç görünmüyordu
+        hit = _SNOTES[mk] = (time.time(), {x["name"]: x["note"] for x in all_sites(cfg) if x.get("note") and x["market"] == mk})
+    return hit[1]
+
+
 def _fee_need(cfg, items):
     """Katalog satırlarına, tedarik sayfalarıyla AYNI ücret tablosundan hesaplanan "hedef ROI için gereken Amazon fiyatı"nı ekler
     (arama ve tedarik sayfaları aynı sonucu göstersin diye)."""
     try:                                                 # tedarikçinin erişim / sipariş koşulu notu: karar verilen satırda görünsün
-        notes = {x["name"]: x.get("note", "") for x in all_sites(cfg) if x.get("note")}
+        notes = _site_notes(cfg)
         for r in items:
             n = notes.get(r.get("source"))
             if n:
@@ -1051,6 +1430,12 @@ def _fee_need(cfg, items):
         P = sourcing.params(mk)
         names = set(sourcing.categories(mk))
         home = "EUR" if mk == "DE" else "USD"
+        # hız: aynı (maliyet, kategori, ağırlık) için sonuç 5 dakika saklanır; ana sayfa her istekte 100+ ürün için aynı hesabı yineliyordu.
+        # Hesap ölçütleri (hedef ROI, kur, ücretler) değişince anahtar değiştiği için bellek boşalır.
+        sig = (mk, json.dumps(P, sort_keys=True, default=str))
+        if _FEE_MEMO["sig"] != sig or time.time() - _FEE_MEMO["at"] > 300 or len(_FEE_MEMO["d"]) > 50000:
+            _FEE_MEMO.update(sig=sig, at=time.time(), d={})
+        memo = _FEE_MEMO["d"]
         for r in items:
             try:
                 cat = r.get("cat") or ""
@@ -1059,7 +1444,10 @@ def _fee_need(cfg, items):
                 c = r.get("cost_net") or r.get("cost")
                 if not c or c <= 0:
                     continue
-                ev = sourcing.evaluate(mk, {"mode": "eu", "cost": c, "cur": home, "category": cat if cat in names else "", "weight_g": r.get("weight_g") or None}, P)
+                mkey = (c, cat if cat in names else "", r.get("weight_g") or None)
+                ev = memo.get(mkey)
+                if ev is None:
+                    ev = memo[mkey] = {"need_price": sourcing.evaluate(mk, {"mode": "eu", "cost": c, "cur": home, "category": mkey[1], "weight_g": mkey[2]}, P).get("need_price")}
                 if ev.get("need_price"):
                     r["fee_need"] = ev["need_price"]
                     r["fee_roi"] = P.get("target_roi")
@@ -1110,9 +1498,10 @@ def _board(cfg):
     except Exception:
         pass
     try:
-        rows = _rows(cfg)
-        out["cover"] = {"n": len(rows), "barcode": sum(1 for r in rows if r.get("upc")), "other_brand": sum(1 for r in rows if not r.get("own")),
-                        "wholesale": sum(1 for r in rows if r.get("price_kind") == "wholesale")}
+        rows = _rows_peek(cfg)                           # liste henüz kurulmadıysa fiş beklemez; arayüz birkaç saniye sonra yeniden sorar
+        out["cover"] = {"pending": True} if rows is None else _derived(rows, "cover_" + mk, lambda: {
+            "n": len(rows), "barcode": sum(1 for r in rows if r.get("upc")), "other_brand": sum(1 for r in rows if not r.get("own")),
+            "wholesale": sum(1 for r in rows if r.get("price_kind") == "wholesale")})
     except Exception as e:
         out["cover"] = {"error": str(e)[:120]}
     if mk == "DE":
@@ -1248,8 +1637,7 @@ def _update(cfg, do_apply):
 
 def _scheduler():
     """Siteleri her auto_refresh_minutes dakikada bir (varsayılan 60) kendiliğinden yeniler. 0 = kapalı."""
-    from . import catalog
-    time.sleep(5)
+    from . import catalog, perf
     try:
         from . import history
         catalog.configure(config.load())
@@ -1259,24 +1647,50 @@ def _scheduler():
     except Exception as e:
         log(f"[geçmiş] HATA: {e}")
 
-    def warm():                                          # açılışta ürün listelerini arka planda hazırla: ilk sayfa 5-15 sn beklemesin
-        for m in marketplaces.ENABLED:
+    def warm():
+        """Açılışta ürün listelerini hazırlar: önce seçili pazar. Diskte kayıtlı liste varsa okunur (0,3 sn); yoksa seçili pazarın listesi hemen,
+        diğer pazarınki ilk sayfa sunulduktan sonra kurulur (açılışta işlemciyi sayfa istekleriyle paylaşmasın)."""
+        cur = config.load().get("marketplace", "US")
+        for i, m in enumerate(sorted(marketplaces.ENABLED, key=lambda x: x != cur)):
             try:
-                _rows(marketplaces.sync(json.loads(json.dumps(dict(config.load(), marketplace=m)))))
+                c = marketplaces.sync(json.loads(json.dumps(dict(config.load(), marketplace=m))))
+                if i:
+                    with _ROWS_LOCK:
+                        have = _ROWS_CACHE.get(m) is not None or _rows_from_disk(c, m)
+                    if not have:
+                        perf.bg_wait()
+                _rows(c)
             except Exception as e:
                 log(f"[katalog] açılış hazırlığı ({m}): {type(e).__name__}: {e}")
+        perf.mark("ürün listeleri hazır")
+        for m in list(_ROWS_CACHE):                      # diskten okunan listenin arama metinleri: ilk aramayı beklemeden, sayfa isteklerine yol vererek
+            try:
+                h = _ROWS_CACHE.get(m)
+                if h and h.get("rows") and not (_HAY.get(m) and _HAY[m][0] is h["rows"]):
+                    _rows_prewarm(m, h["rows"])
+            except Exception as e:
+                log(f"[katalog] ön hazırlık ({m}): {type(e).__name__}: {e}")
         try:
             if "DE" in marketplaces.ENABLED:
+                if not _dep_from_disk():
+                    perf.bg_wait()
                 _de_products(config.load())              # Almanya ürün listesi (8-13 sn): ilk açan sayfa beklemesin
+                perf.mark("Almanya ürün listesi hazır")
         except Exception as e:
             log(f"[almanya] açılış hazırlığı: {type(e).__name__}: {e}")
     threading.Thread(target=warm, daemon=True, name="warm").start()
-    t0 = time.time()
+    perf.bg_wait()                                       # tarama, güncelleme denetimi, çok satanlar: ilk sayfa sunulduktan sonra (en geç 60 sn)
+    perf.mark("zamanlayıcı başladı")
+    t0 = perf.T0
+    dumped = False
     while True:
         try:
             _crawl_watchdog()
         except Exception:
             pass
+        if not dumped and time.time() - perf.T0 > 180:
+            dumped = True
+            _perf_dump()
         try:
             from . import updater
             if time.time() - t0 > 90:
@@ -1453,7 +1867,9 @@ def _net_setup():
         hays = _hays("DE", base)
         vocab = _vocab("DE", hays)
         out = {}
+        from . import perf
         for kw in de_radar.keyword_terms():
+            perf.breathe("radar")                            # arka plan hesabı: sayfa isteklerine yol ver (istek iş parçacığında beklemez)
             ok = _de_matcher(kw, vocab)
             rs = sorted((base[i] for i, h in enumerate(hays) if ok(h)), key=lambda r: r["cost"]) if ok else []
             costs = [r["cost"] for r in rs if r["cost"] > 0]
@@ -1495,9 +1911,30 @@ def _net_setup():
       probe=lambda: {"msg": "listeler günde bir yenilenir"}, provider="Keepa (ücretli)")
 
 
+def _perf_report():
+    from . import perf
+    return {**perf.report(), "version": VERSION, "crawl": {k: CRAWL.get(k) for k in ("running", "done", "total")},
+            "rows": {m: {"n": len(h.get("rows") or []), "age_s": round(time.time() - h.get("at", 0)), "saved": bool(h.get("saved"))} for m, h in list(_ROWS_CACHE.items())}}
+
+
+def _perf_dump():
+    """Açılıştan 3 dakika sonra bir kez: hız ölçümünü output/perf_report.json dosyasına yazar (yavaşlık şikâyetinde bu dosya istenir)."""
+    try:
+        with open(os.path.join("output", "perf_report.json.tmp"), "w", encoding="utf-8") as f:
+            json.dump(_perf_report(), f, ensure_ascii=False, indent=1)
+        os.replace(os.path.join("output", "perf_report.json.tmp"), os.path.join("output", "perf_report.json"))
+    except (OSError, ValueError):
+        pass
+
+
 def _net_loop():
-    from . import net
-    time.sleep(8)
+    from . import net, perf
+    try:
+        net.online()                                     # küçük bir bağlantı yoklaması: üstteki bağlantı göstergesi beklemesin
+    except Exception:
+        pass
+    perf.bg_wait(1)                                      # bağlayıcılar (indirme + hesap) ilk sayfa sunulduktan sonra başlar
+    perf.mark("bağlayıcılar başladı")
     while True:
         try:
             net.tick()
@@ -1583,6 +2020,7 @@ class H(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype="application/json"):
         if not isinstance(body, bytes):
             body = json.dumps(body, ensure_ascii=False, allow_nan=False).encode()
+        self._pcode, self._psize = code, len(body)       # hız ölçümü (/api/perf)
         self.send_response(code)
         self.send_header("Content-Type", ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -1672,10 +2110,15 @@ class H(BaseHTTPRequestHandler):
             pass
 
     def do_GET(self):
+        from . import perf
+        t0 = perf.req_begin()
+        self._pcode = self._psize = 0
         try:
             self._do_GET()
         except Exception as e:
             self._fail(e)
+        finally:
+            perf.req_end(t0, "GET", self.path, self._pcode, self._psize)
 
     def do_OPTIONS(self):
         org = self.headers.get("Origin") or ""           # yalnızca tarayıcı eklentisinin ön isteği yanıtlanır
@@ -1691,10 +2134,15 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
+        from . import perf
+        t0 = perf.req_begin()
+        self._pcode = self._psize = 0
         try:
             self._do_POST()
         except Exception as e:
             self._fail(e)
+        finally:
+            perf.req_end(t0, "POST", self.path, self._pcode, self._psize)
 
     def _do_GET(self):
         u = urllib.parse.urlparse(self.path)
@@ -1709,9 +2157,17 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, LOGIN_HTML.replace("<!--NOTE-->", note).encode(), "text/html")
             with open(os.path.join(HERE, "ui", "index.html"), encoding="utf-8") as f:
                 html = f.read().replace("__TOKEN__", TOKEN)
+            from . import perf
+            perf.page_served()                               # ağır arka plan işleri bundan birkaç saniye sonra başlar
             return self._send(200, html.encode(), "text/html")
+        if u.path == "/api/perf" and self._ok_host() and SESS.valid(self._sid()):
+            # Hız ölçümü: açılış aşamaları, en yavaş istekler, uzun süren isteğin beklediği satır, önbellek dosyaları. Yalnızca okunur; giriş yapılmış
+            # tarayıcıda adres çubuğundan (http://127.0.0.1:8765/api/perf) açılabilsin diye oturum çerezi yeter. Panel kilitliyken de yanıtlanır.
+            return self._send(200, _perf_report())
         if not self._guard():
             return
+        from . import perf
+        perf.page_served()
         if u.path == "/api/security":
             from . import security
             return self._send(200, {"seal": security.status(), **security.overview(), "default_login": auth.is_default(config.load()), "listen": "127.0.0.1", "version": VERSION})
@@ -1719,7 +2175,7 @@ class H(BaseHTTPRequestHandler):
             return
         cfg = self._mcfg(config.load())
         if u.path == "/api/config":
-            return self._send(200, {"config": config.masked(cfg), "categories": list(config.CATEGORIES), "markets": [marketplaces.MARKETS[c] for c in marketplaces.ENABLED], "version": VERSION,  "calc": _calc(cfg), "plp": _plp(cfg), "default_login": auth.is_default(cfg), "keepa_linked": bool((cfg.get("keepa") or {}).get("api_key")), "linked": bool(cfg["sp_api"].get("client_id") and cfg["sp_api"].get("client_secret") and cfg["sp_api"].get("refresh_token") and cfg["sp_api"].get("seller_id"))})
+            return self._send(200, {"config": config.masked(cfg), "stored_market": cfg.get("_stored_market") or cfg.get("marketplace"), "categories": list(config.CATEGORIES), "markets": [marketplaces.MARKETS[c] for c in marketplaces.ENABLED], "version": VERSION,  "calc": _calc(cfg), "plp": _plp(cfg), "default_login": auth.is_default(cfg), "keepa_linked": bool((cfg.get("keepa") or {}).get("api_key")), "linked": bool(cfg["sp_api"].get("client_id") and cfg["sp_api"].get("client_secret") and cfg["sp_api"].get("refresh_token") and cfg["sp_api"].get("seller_id"))})
         if u.path == "/api/bs":
             from . import bestsellers
             mk = cfg.get("marketplace", "US")
@@ -1729,9 +2185,9 @@ class H(BaseHTTPRequestHandler):
             items_ = _bs_view(cfg, cat) if cat and any(c["cat_id"] == cat for c in cs) else []
             ms = _minsim(cfg)
             return self._send(200, {"cats": cs, "cat": cat, "items": items_, "min_sim": ms, "keepa": bool((cfg.get("keepa") or {}).get("api_key")),
-                                    "summary": {"n": len(items_), "same": sum(1 for x in items_ if x["match"] and x["match"]["score"] >= ms),
-                                                "possible": sum(1 for x in items_ if x["match"] and 80 <= x["match"]["score"] < ms),
-                                                "profit": sum(1 for x in items_ if x["match"] and x["match"]["score"] >= ms and x["match"].get("hit"))}})
+                                    "summary": {"n": len(items_), "same": sum(1 for x in items_ if x["match"] and x["match"]["ok"]),
+                                                "possible": sum(1 for x in items_ if x["match"] and not x["match"]["ok"] and x["match"]["verdict"] == "unsure" and not x["match"].get("manual")),
+                                                "profit": sum(1 for x in items_ if x["match"] and x["match"]["ok"] and x["match"].get("hit"))}})
         if u.path == "/api/src":
             from . import sourcing
             q = urllib.parse.parse_qs(u.query)
@@ -1748,7 +2204,30 @@ class H(BaseHTTPRequestHandler):
                 page = 1
             v = sourcing.view(cfg.get("marketplace", "US"), g("mode"), g("q"), g("sort", "roi"), g("only"), g("list"), page)
             v["keepa"] = bool((cfg.get("keepa") or {}).get("api_key"))
+            try:                                             # tedarikçi linki: ürün sayfası mı, yalnız site mi; son kontrol sonucu, sitede arama linkleri
+                from . import links
+                mk_ = cfg.get("marketplace", "US")
+                bare = [x for x in v["items"] if links.kind(x.get("url") or "") != "page" and not x.get("link_at")]
+                if bare:                                     # ürün linki olmayan aday: katalogdan ürün sayfası ARKA PLANDA aranır (70 bin satırda arama aday başına
+                    links.check_later(mk_, [x["id"] for x in bare])      # ~0,1 sn sürüyor, sayfayı bekletiyordu); panel link_pending görünce satırları yeniden çeker
+                links.decorate(v["items"], mk_)
+                v["link_pending"] = links.pending()
+            except Exception as e:
+                log(f"[link] aday linkleri hazırlanamadı: {type(e).__name__}: {e}")
             return self._send(200, v)
+        if u.path == "/api/catalog_gone":
+            # Aramada gizlenen ürünler: sitesinin son taramalarında görülmeyen ("kaldırılmış olabilir") ya da sayfası artık ürün olmayanlar.
+            from . import catalog
+            catalog.configure(cfg)
+            q = urllib.parse.parse_qs(u.query)
+            mk_ = cfg.get("marketplace", "US")
+            if q.get("count"):
+                return self._send(200, {"total": catalog.gone_count(mk_)})
+            rows_, total = catalog.gone_rows(mk_, q.get("q", [""])[0][:120], 200)
+            now = time.time()
+            return self._send(200, {"total": total, "after": catalog.GONE_AFTER, "items": [
+                {"title": r["title"], "source": r["source"], "cost": r["cost"], "url": r["url"] or "", "upc": r["upc"] or "",
+                 "days": int(max(0, now - (r["seen_at"] or now)) // 86400), "sure": r["miss"] >= catalog.GONE_SURE} for r in rows_]})
         # --- de_radar begin
         if u.path in ("/api/de_radar", "/api/de_radar_item", "/api/de_alerts"):       # Talep radarı: son kaydedilen hesabı okur, ağa çıkmaz
             from . import de_radar
@@ -1991,7 +2470,11 @@ class H(BaseHTTPRequestHandler):
             with LOCK:
                 cr = dict(CRAWL)
             cr["text"] = _crawl_text()
-            return self._send(200, {"sites": rows, "crawl": cr, "products": len(_rows(cfg)), "sources": sorted({r["source"] for r in _rows(cfg)}, key=str.lower)})
+            pr = _rows_peek(cfg)                             # liste henüz kurulmadıysa (ilk açılış) bu uç BEKLEMEZ: sayılar site kayıtlarından yaklaşık verilir, liste arka planda kurulur
+            if pr is None:
+                return self._send(200, {"sites": rows, "crawl": cr, "products": sum(int(x["n"] or 0) for x in rows if x["status"] == "ok"), "rows_ready": False,
+                                        "sources": sorted({x["name"] for x in rows if x["status"] == "ok" and x["n"]}, key=str.lower)})
+            return self._send(200, {"sites": rows, "crawl": cr, "products": len(pr), "sources": _derived(pr, "sources_" + cfg.get("marketplace", "US"), lambda: sorted({r["source"] for r in pr}, key=str.lower))})
         if u.path == "/api/listing":
             from .agents import listing
             return self._send(200, {"drafts": listing.load(), "checklist": listing.checklist(cfg)})
@@ -2269,8 +2752,23 @@ class H(BaseHTTPRequestHandler):
             if not str(a_.get("title") or "").strip() or not str(b_.get("title") or "").strip():
                 return self._send(400, {"error": "İki ürünün de adı gerekli."})
             ms = _minsim(cfg)
-            r = similar.similarity(cut(a_), cut(b_), ms)
-            return self._send(200, {**r, "min": ms, "ok": r["score"] >= ms})
+            ida = lambda d: {"id": str(d.get("id") or "")[:200], "asin": str(d.get("asin") or "")[:10], "title": str(d.get("title") or "")[:400], "brand": str(d.get("brand") or "")[:100]}
+            r = _manual(cfg, similar.similarity(cut(a_), cut(b_), ms), ida(a_), ida(b_))
+            return self._send(200, {**r, "min": ms})
+        if u.path == "/api/match_decide":
+            # kullanıcının elle kararı: "bu iki ilan aynı ürün" / "aynı değil" / kararı geri al. Kalıcıdır; bir daha sorulmaz.
+            from . import matchdb
+            b = body()
+            a_, b_ = b.get("a") or {}, b.get("b") or {}
+            dec = str(b.get("decision") or "")
+            if dec not in ("same", "different", "") or not isinstance(a_, dict) or not isinstance(b_, dict):
+                return self._send(400, {"error": "Karar anlaşılamadı."})
+            ida, idb = similar.listing_id(a_), similar.listing_id(b_)
+            if not (a_.get("id") or a_.get("asin") or str(a_.get("title") or "").strip()) or not (b_.get("id") or b_.get("asin") or str(b_.get("title") or "").strip()):
+                return self._send(400, {"error": "İki ürünün de adı ya da kimliği gerekli."})
+            sc = b.get("score")
+            matchdb.put(cfg.get("marketplace", "US"), ida, idb, dec, a_.get("title") or "", b_.get("title") or "", sc if isinstance(sc, (int, float)) and not isinstance(sc, bool) else None)
+            return self._send(200, {"ok": True, "decision": dec or None})
         if u.path == "/api/update_check":
             return self._send(200, _update(cfg, bool(body().get("apply"))))
         if u.path == "/api/alerts_seen":
@@ -2534,7 +3032,11 @@ class H(BaseHTTPRequestHandler):
                         it = sourcing.one(mk, int(iid))
                         if not it:
                             raise ValueError("Kayıt bulunamadı. Liste değişmiş olabilir; sayfayı yenile.")
-                    r = bridge.lookup(mk, asin=(it or b).get("asin") or "", ean=(it or b).get("ean") or "", q=(it or {}).get("title") or str(b.get("q") or ""))
+                    r = bridge.lookup(mk, asin=(it or b).get("asin") or "", ean=(it or b).get("ean") or "", q=(it or {}).get("title") or str(b.get("q") or ""),
+                                      brand=(it or {}).get("brand") or "", min_sim=_minsim(cfg))
+                    if r.get("found") and r.get("sim") and (it or {}).get("title") and r.get("how") != "asin":       # elle verilmiş karar varsa o geçerli
+                        sm = _manual(cfg, r["sim"], {"title": it["title"], "brand": it.get("brand") or ""}, {"asin": r.get("asin"), "title": r.get("title")}, mk)
+                        r["sim"], r["exact"] = _mres(sm), bool(sm["ok"])
                     if it and r.get("found"):
                         f = {}
                         if r.get("price_num") and (r.get("exact") or r.get("how") == "asin"):      # yalnızca birebir eşleşmede fiyat kendiliğinden yazılır
@@ -2639,8 +3141,23 @@ class H(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
             it = sourcing.one(mk, int(iid))
+            stale, lkind = None, ""
+            try:                                             # katalog satırı bayat mı? + yeni adayın linki arka planda kontrol edilir
+                from . import catalog, links
+                lkind = links.kind(url)
+                cr = catalog.row(*hk.split("|", 1)) if "|" in hk else None
+                if cr:
+                    days = int(max(0, time.time() - (cr.get("seen_at") or time.time())) // 86400)
+                    if (cr.get("miss") or 0) >= 1 or days >= 7:
+                        stale = {"miss": int(cr.get("miss") or 0), "days": days,
+                                 "text": ("Bu ürün sitesinin son taramasında görülmedi; kaldırılmış olabilir." if (cr.get("miss") or 0) >= 1
+                                          else f"Bu ürün en son {days} gün önce sitede görüldü; link eskimiş olabilir.") + " Link şimdi kontrol ediliyor."}
+                if not existed:
+                    links.check_later(mk, [int(iid)])
+            except Exception as e:
+                log(f"[link] {type(e).__name__}: {e}")
             return self._send(200, {"ok": True, "id": iid, "existed": existed, "retail": retail, "need_price": (it or {}).get("calc", {}).get("need_price"),
-                                    "target_roi": sourcing.params(mk).get("target_roi")})
+                                    "target_roi": sourcing.params(mk).get("target_roi"), "stale": stale, "link_kind": lkind})
         if u.path.startswith("/api/src_"):
             from . import sourcing
             mk = cfg.get("marketplace", "US")
@@ -2665,6 +3182,13 @@ class H(BaseHTTPRequestHandler):
                         raise ValueError("Para birimi bulunamadı. Sayfayı yenile.")
                     r = sourcing.import_rows(mk, headers, data, mp, g("list") or name.rpartition(".")[0], g("supplier")[:120], cur, g("category")[:80])
                     r["cut"] = cut
+                    try:                                     # listedeki ilk 25 linkli aday arka planda kontrol edilir; kalanı panelden "Linkleri kontrol et" ile
+                        from . import links
+                        chk = sourcing.link_ids(mk, "eu", True, 25)
+                        links.check_later(mk, chk)
+                        r["link_check"] = len(chk)
+                    except Exception as e:
+                        log(f"[link] {type(e).__name__}: {e}")
                     return self._send(200, r)
                 b = body()
                 mode = b.get("mode")
@@ -2674,15 +3198,33 @@ class H(BaseHTTPRequestHandler):
                 if u.path == "/api/src_add":
                     if not isinstance(b.get("item"), dict):
                         raise ValueError("Ürün bilgisi okunamadı.")
-                    return self._send(200, {"id": sourcing.add(b["item"], mk, mode)})
+                    new_id = sourcing.add(b["item"], mk, mode)
+                    from . import links
+                    links.check_later(mk, [new_id])          # linki arka planda kontrol et (ana sayfa linkiyse katalogdan ürün sayfası ara)
+                    return self._send(200, {"id": new_id, "link_kind": links.kind(str(b["item"].get("url") or "").strip())})
                 if u.path == "/api/src_set":
                     if not isinstance(b.get("fields"), dict):
                         raise ValueError("İstek okunamadı. Sayfayı yenileyip yeniden dene.")
                     iid = b.get("id")
                     if isinstance(iid, bool) or not isinstance(iid, (int, float)) or not 0 < iid < 2 ** 53:
                         raise ValueError("Kayıt bulunamadı. Liste değişmiş olabilir; sayfayı yenile.")
-                    sourcing.update(int(iid), {k: v for k, v in b["fields"].items() if k != "list_name"}, mk)
-                    return self._send(200, {"ok": True, "item": sourcing.one(mk, int(iid))})
+                    from . import links
+                    if sourcing.update(int(iid), {k: v for k, v in b["fields"].items() if k != "list_name"}, mk):
+                        links.check_later(mk, [int(iid)])    # link değişti: yeniden kontrol
+                    return self._send(200, {"ok": True, "item": (links.decorate([sourcing.one(mk, int(iid))], mk) or [None])[0]})
+                if u.path == "/api/src_linkcheck":
+                    # Seçilen adayların tedarikçi linkini şimdi kontrol eder (istek başına en çok 5; kalanlar `left` ile döner, panel sırayla ister).
+                    from . import links
+                    ids = [int(x) for x in (b.get("ids") if isinstance(b.get("ids"), list) else [])[:200] if isinstance(x, (int, float)) and not isinstance(x, bool) and 0 < x < 2 ** 53]
+                    if b.get("unchecked"):
+                        ids = sourcing.link_ids(mk, mode, True, 25)
+                    done = []
+                    for i in ids[:5]:
+                        it = sourcing.one(mk, i)
+                        if it and it["mode"] == mode:
+                            links.check_item(it, mk)
+                            done.append(sourcing.one(mk, i))
+                    return self._send(200, {"ok": True, "items": links.decorate(done, mk), "left": ids[5:]})
                 if u.path == "/api/src_del":
                     if b.get("list") is not None:
                         return self._send(200, {"deleted": sourcing.delete(mk, mode, list_name=str(b["list"])[:120])})
@@ -2694,12 +3236,12 @@ class H(BaseHTTPRequestHandler):
                     if not key:
                         raise ValueError("Amazon fiyatını kendiliğinden getirmek için Keepa anahtarı gerekir (Ayarlar). Anahtar yoksa fiyatı elle yaz.")
                     ids = {int(x) for x in (b.get("ids") if isinstance(b.get("ids"), list) else [])[:20] if isinstance(x, (int, float)) and not isinstance(x, bool) and 0 < x < 2 ** 53}
-                    done, miss, left = 0, 0, None
+                    done, miss, left, rej = 0, 0, None, []
                     for it in sourcing.rows(mk, mode):
                         if it["id"] not in ids or not (it["ean"] or it["asin"]):
                             continue
-                        try:
-                            r = keepa.lookup(key, mk, it["ean"], it["title"], it["asin"])
+                        try:                             # aynı karar işlevi: barkodla bulunsa bile paket/ölçü çelişen ilanın fiyatı yazılmaz
+                            r = _amazon_match(cfg, mk, it["ean"], it["title"], it.get("brand") or "", it["asin"] if ASIN_RE.match(it["asin"] or "") else "")
                         except Exception as e:
                             return self._send(502, {"error": f"Keepa: {e}"[:200], "done": done})
                         left = r.get("tokens_left", left)
@@ -2708,7 +3250,9 @@ class H(BaseHTTPRequestHandler):
                             done += 1
                         else:
                             miss += 1
-                    return self._send(200, {"done": done, "miss": miss, "tokens_left": left})
+                            if r.get("nearest"):
+                                rej.append({"id": it["id"], "title": it["title"], "nearest": r["nearest"], "sim": r.get("sim"), "label": r.get("sim_label"), "reasons": r.get("sim_reasons")})
+                    return self._send(200, {"done": done, "miss": miss, "rejected": rej, "tokens_left": left})
             except sourcing.ModeRemoved as e:
                 return self._send(410, {"error": str(e)})
             except (ValueError, OverflowError) as e:
@@ -2759,6 +3303,14 @@ def serve(port=8765):
         log(f"HATA: {port} portu dolu. Bot zaten çalışıyor olabilir: eski bot penceresini kapatıp yeniden dene.")
         raise SystemExit(4)
     _SRV["srv"] = srv
+    from . import perf
+    perf.mark("port dinleniyor")
+    try:                                                 # başlatıcı (ui.py) tarayıcıyı bu dosyayı görünce açar: sabit bekleme yok
+        os.makedirs("output", exist_ok=True)
+        with open(os.path.join("output", "server_ready.json"), "w", encoding="utf-8") as f:
+            json.dump({"pid": os.getpid(), "port": port, "at": time.time()}, f)
+    except OSError:
+        pass
     threading.Thread(target=_scheduler, daemon=True).start()
     try:
         _net_setup()
@@ -2775,4 +3327,5 @@ def serve(port=8765):
     except Exception as e:
         log(f"[bağlantı] HATA: {e}")
     log(f"Kontrol paneli: http://127.0.0.1:{port}  (sürüm {VERSION})")
+    perf.mark("istekler yanıtlanıyor")
     srv.serve_forever()

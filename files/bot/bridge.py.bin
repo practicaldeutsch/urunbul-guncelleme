@@ -349,16 +349,25 @@ def _words(s):
     return set(w for w in re.findall(r"[a-z0-9äöüß]{3,}", str(s or "").lower()))
 
 
-def lookup(market, asin="", ean="", q=""):
+def lookup(market, asin="", ean="", q="", brand="", min_sim=90):
     """Bir ürünün Amazon'daki güncel durumunu köprü penceresinden okur.
-    Sıra: ASIN verilmişse ürün sayfası; yoksa EAN ile (o da yoksa adla) arama, ilk uygun sonucun ürün sayfası."""
+    Sıra: ASIN verilmişse ürün sayfası; yoksa GEÇERLİ barkodla (o da yoksa adla) arama.
+    Bulunan sayfanın AYNI ürün olup olmadığına botun tek karar işlevi (similar) bakar: out['sim'] kararı, out['exact'] "aynı ürün" demektir.
+    Barkodla aranınca Amazon tek ilan döndürdüyse ve adlar çelişmiyorsa barkod eşleşmiş sayılır; marka/model/paket adedi çelişirse 'exact' olmaz.
+    Birden çok sonuç (Amazon barkodu tanımadı, benzerlerini gösterdi) ya da adla aramada adı en çok benzeyen ilan seçilir, eşik aranır."""
+    from . import similar
     if market not in DOMAIN:
         raise BridgeError("Pazar tanınmadı.")
     base = f"{SCHEME}://{DOMAIN[market]}"
     out = {"market": market, "at": time.time(), "how": "asin" if asin else "ean" if ean else "ad", "matches": []}
     asin = asin if re.fullmatch(r"[A-Z0-9]{10}", str(asin or "")) else ""
+    code = similar.gtin(ean)                             # mağaza içi / kontrol basamağı tutmayan / uydurma barkodla aranmaz
+    out["barcode"] = "" if code or not re.sub(r"\D", "", str(ean or "")) else similar.GTIN_FLAG_TR.get(similar.gtin_info(ean)[1], "barkod kullanılamadı")
+    ean = code.lstrip("0").zfill(13 if len(code.lstrip("0")) > 12 or len(re.sub(r"\D", "", str(ean))) != 12 else 12) if code else ""
+    single = False
     if not asin:
-        term = re.sub(r"\D", "", str(ean or "")) or str(q or "").strip()[:120]
+        out["how"] = "ean" if ean else "ad"
+        term = ean or str(q or "").strip()[:120]
         if not term:
             raise BridgeError("Aramak için ASIN, EAN ya da ürün adı gerekli.")
         s = read_page(f"{base}/s?k={urllib.parse.quote_plus(term)}", JS_SEARCH)
@@ -366,21 +375,34 @@ def lookup(market, asin="", ean="", q=""):
         items = [x for x in (s.get("items") or []) if x.get("asin") and not x.get("sponsored")]
         for x in items:
             x["price_num"] = _price(market, x.get("price"))
-        if not ean and q:                                    # adla aramada başlığı en çok örtüşen sonuç
+        single = bool(ean) and len(items) == 1               # barkod aramasında tek ilan: Amazon barkodu tanıdı
+        if q and not single and len(items) > 1:              # birden çok sonuç: adı en çok benzeyen (aynı karar işlevi)
+            fq = similar.features(q, brand)
+            for x in items:
+                x["_s"] = similar.compare(fq, similar.features(x.get("title") or ""), min_sim)["score"]
             qa = _words(q)
-            items.sort(key=lambda x: -len(qa & _words(x.get("title"))))
+            items.sort(key=lambda x: (-x["_s"], -len(qa & _words(x.get("title")))))
         out["matches"] = [{k: x.get(k) for k in ("asin", "title", "price", "price_num", "rating", "reviews")} for x in items[:5]]
         out["loc"], out["signed"] = s.get("loc"), s.get("signed")
         if not items:
             out["found"] = False
             return out
         asin = items[0]["asin"]
-        out["exact"] = bool(ean)                             # EAN ile bulunan ilk sonuç aynı ürün sayılır; adla bulunan benzerdir
     d = read_page(f"{base}/dp/{asin}", JS_DP)
     _note_amazon(market, d)
     out.update(found=True, asin=asin, title=d.get("title"), price=d.get("price"), price_num=_price(market, d.get("price")), avail=d.get("avail"), seller=d.get("seller"),
                ships=d.get("ships"), offers=d.get("offers"), rating=d.get("rating"), reviews=d.get("reviews"), bought=d.get("bought"), bsr=d.get("bsr"),
                dims=d.get("dims"), weight=d.get("weight"), loc=d.get("loc"), signed=d.get("signed"), url=f"https://{DOMAIN[market]}/dp/{asin}")
+    if q and d.get("title"):                                 # bulunan sayfa aynı ürün mü? (adlar karar işlevinden geçer)
+        res = similar.compare(similar.features(q, brand), similar.features(d.get("title"), ""), min_sim)
+        out["sim"] = {k: res[k] for k in ("score", "verdict", "label", "reasons", "agree", "diff", "ok")}
+        if single and not res["ok"] and not res["hard"] and res["score"] >= 75:
+            # barkod aramasında Amazon TEK ilan döndürdü ve adlarda çelişki yok (yalnızca tek tarafta yazan bilgi var): barkod eşleşmesi sayılır.
+            # Adlar çelişiyorsa (başka marka/model, paket adedi) tek sonuç olsa da kabul edilmez: Amazon tanımadığı barkodda benzer ürün gösterebilir.
+            out["sim"].update(ok=True, verdict="likely", label="büyük olasılıkla aynı (barkod aramasında tek ilan, adlar çelişmiyor)", agree=["barkodla bulundu"] + res["agree"])
+        out["exact"] = bool(out["sim"]["ok"]) if out["how"] != "asin" else True
+    elif out["how"] != "asin":
+        out["exact"] = single                                # karşılaştıracak ad yok: yalnızca tek sonuçlu barkod araması kesin sayılır
     if out["price_num"] is None and out["matches"]:          # ürün sayfasında fiyat yoksa arama sonucundaki fiyat
         m = next((x for x in out["matches"] if x["asin"] == asin and x.get("price_num")), None)
         if m:

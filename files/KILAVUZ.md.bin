@@ -37,22 +37,57 @@
 - Anahtar kelime istenen diğer kutular (keşif, site süzgeci, "şu kelimeler geçmesin") için de aynı kural geçerlidir.
 
 ## Ürün benzerliği: "aynı ürün mü?"
-Amazon'da satacağın ürün, tedarikçiden aldığın ürünle **birebir aynı** olmalıdır. Bot bu yüzden iki ilanı yalnızca adına bakarak eşleştirmez; kimlik bilgilerini karşılaştırır: barkod, marka, model kodu, paket adedi, ölçü (hacim, ağırlık, uzunluk, watt, GB…), beden, renk, sürüm/nesil ve aksesuar/yedek parça işaretleri.
+Amazon'da satacağın ürün, tedarikçiden aldığın ürünle **birebir aynı** olmalıdır: aynı marka, aynı model, aynı çeşit, aynı paket adedi. Bot bu yüzden tek bir benzerlik puanına bakmaz; sırayla dört şeye bakar ve kararının nedenini yazar.
 
-| Puan | Anlamı | Bot ne yapar |
+1. **Barkod.** İki tarafta da geçerli aynı barkod (EAN / UPC) varsa ürün aynıdır. Baştaki sıfırlar önemli değildir (12 haneli UPC ile 13 haneli EAN aynı koda çevrilir).
+2. **Marka + model kodu.** Marka ve model kodu aynıysa (FW-550F, FW550F ve "FW 550 F" aynı sayılır) ürün güçlü adaydır; yine de üçüncü adımdaki çelişkiler aranır.
+3. **Özellikler.** Adlardan şu bilgiler çıkarılıp karşılaştırılır: paket adedi (2er Set, Pack of 6, 12x85 g), miktar ve birim (1 l = 1000 ml), ölçüler, renk, beden, model kodu, sürüm sayıları, aksesuar ya da yedek parça olması ("Ersatzfilter für …", "Case for …"), yenilenmiş ya da kullanılmış olması. **Biri çelişiyorsa ürün farklıdır**; adların geri kalanı ne kadar benzerse benzesin bu karar değişmez.
+4. **Ad benzerliği.** Yalnızca son adımdır: çelişki yoksa ve adlar aynı kelimelerden oluşuyorsa ürün aynı sayılır.
+
+### Barkod kuralları
+Bot barkodun kontrol basamağını denetler. Şu barkodlar eşleştirmede **kullanılmaz** ve ürünün yanında belirtilir:
+- kontrol basamağı tutmayan ya da uydurma görünen kodlar;
+- **mağaza içi kodlar** (20–29 ile başlayan 13 haneli, 0 ya da 2 ile başlayan 8 haneli kodlar): bunları mağaza kendisi verir, başka mağazada başka ürüne ait olabilir;
+- aynı sitede birbirinden farklı ürünlere yazılmış kodlar (tedarikçi verisi hatalı).
+
+Barkod aynı olsa bile adlardaki paket adedi ya da ölçü çelişiyorsa ("6x400 g" ile "400 g") ya da iki sitedeki fiyat kat kat farklıysa bot **"barkod aynı, paket farklı olabilir"** der ve eşleşmeyi kendiliğinden kabul etmez.
+
+Kullanılamayan barkod ürünü listeden düşürmez: aynı sitede adı aynı, barkodu farklı ilanlar ayrı ürün olarak görünmeye devam eder.
+
+### Kararlar
+
+| Puan | Karar | Ne olur |
 |---|---|---|
-| %100 | Barkod aynı | Eşleşme sayar |
-| %97–99 | Kimlik bilgileri uyuşuyor, adlar aynı kelimelerden oluşuyor (sıra, çoğul, birim yazımı önemsiz) | Eşleşme sayar |
-| %90–96 | Aynı; adlardan birinde fazladan tanıtım kelimeleri var ama model kodu iki tarafta da aynı | Eşleşme sayar |
-| %80–89 | **Muhtemelen aynı:** çelişki yok ama bir tarafta fazladan kelime ya da bilgi var (çeşit, koku, sürüm olabilir) | Eşleşme saymaz; ilanı açıp kendin doğrularsın |
-| %80 altı | **Aynı ürün değil:** adet, ölçü, beden, renk, model ya da marka farklı | Eşleşme saymaz, nedenini yazar |
+| 95–100 | **aynı ürün** | Eşleşme kabul edilir; Amazon fiyatı yazılır, kâr hesaplanır. |
+| 90–94 | **büyük olasılıkla aynı** | Kabul edilir ama etiketi ayrıdır: marka ve model kodu aynı, adlardan birinde fazladan bilgi var. |
+| 75–89 | **emin değil: elle kontrol et** | Çelişki yok ama bir bilgi yalnızca bir tarafta yazıyor (renk, ağırlık, fazladan kelime). Fiyat kendiliğinden yazılmaz, kâr "ürün aynıysa geçerli" notuyla gösterilir. |
+| 50–74 | **benzer ama farklı** | Kesin bir çelişki var; nedeni yazılır. Eşleşme sayılmaz. |
+| 0–49 | **farklı** | İlgisiz ürün. |
 
-- Kural bilerek **tutucudur**: yanlış ürünü "aynı" saymaktansa emin olmadığı ürünü sana bırakır. Kısa tedarikçi adı ile uzun Amazon başlığı çoğu zaman %80–89 çıkar; bu, "aynı olabilir, doğrula" demektir.
-- **Karşılaştırma listem:** "Amazon ilanının başlığı ve benzerlik" sütununa Amazon'daki başlığı yapıştır; puan ve farklar (ör. "paket adedi farklı: 5 / 10") çıkar. %80–89 ise ilanı kontrol edip **Aynı ürün, doğruladım** düğmesine basabilirsin. Eşiğin altındaki ve doğrulanmamış ürünlerde kâr hücresi uyarı verir.
-- **Keepa anahtarı varsa** bot Amazon'dan gelen aday ilanların hepsini puanlar, en benzerini seçer; hiçbiri eşiği geçmezse ASIN kaydetmez, en yakın ilanı puanıyla gösterir.
-- **Geçmiş / takip penceresi:** "Aynı ürün başka yerde var mı?" bölümü yüklü sitelerdeki aynı ürünü, yoksa en yakın ürünleri puanıyla listeler.
-- Eşik Ayarlar > Ürün eşleştirme'den değişir (varsayılan %90). Düşürmek yanlış eşleşme riskini artırır.
-- Sınır: bot yalnızca ilan adındaki ve marka/barkod alanındaki bilgiyi görür. Adı birebir aynı yazılmış ama içeriği farklı iki ürünü (ör. aynı adlı kitabın farklı baskısı) ayıramaz; son kontrol sende.
+Eşik Ayarlar > Gelişmiş > Ürün eşleştirme'deki "En az benzerlik" değeridir (varsayılan %90). Bunun altındaki hiçbir ilan kendiliğinden eşleşme sayılmaz; düşürmek yanlış eşleşme riskini artırır. Kural bilerek **tutucudur**: bot yanlış ürünü "aynı" saymaktansa emin olmadığı ürünü sana bırakır.
+
+### "Emin değil" çıkınca: elle onay
+Bot hangi bilgilerin uyuşmadığını sarı etiketlerle gösterir ("Uyuşmayan: renk, paket adedi"). İlanı açıp bak, sonra düğmeyle karar ver:
+- **Kontrol ettim: aynı ürün**: eşleşme kabul edilir ve **"✔ Elle doğrulandı"** diye görünür; botun kendi kararı yanında yazmaya devam eder.
+- **Aynı ürün değil**: eşleşme reddedilir, kâr hesabı geçersiz sayılır.
+- **Kararımı geri al**: bot kendi kararına döner.
+
+Kararın saklanır (`output/match.db`); aynı iki ilan için bir daha sorulmaz. Bu düğmeler Karşılaştırma listemde, Amazon çok satanlar'da ve Fiyat geçmişi penceresindeki "Aynı ürün başka yerde var mı?" bölümünde bulunur. Botun "aynı ürün" dediği bir eşleşme yanlışsa **Yanlış eşleşme: aynı ürün değil** ile düzeltebilirsin.
+
+### Nerelerde kullanılır
+Aynı kural her yerde geçerlidir: Karşılaştırma listemde Amazon başlığını yapıştırınca, Keepa ile Amazon fiyatı getirilirken, Amazon penceresinden (**Amazon fiyatını getir**) fiyat okunurken, Amazon çok satanlar'da katalog eşleşmesi aranırken ve "aynı ürün başka sitede" gösterilirken. Amazon fiyatı bir adaya **yalnızca karar "aynı" ya da "büyük olasılıkla aynı" ise** (ya da ASIN'i sen yazdıysan) kendiliğinden yazılır.
+
+Aynı sitedeki iki ayrı ilan, adları aynı görünse bile aynı ürün sayılmaz: site aynı ürünü iki kez listelemez, fark çeşittedir.
+
+### Botun adlardan karar veremeyeceği durumlar
+- Amazon başlığında tedarikçi adında olmayan kelimeler varsa ("Royal Canin Mini Adult" ile "Royal Canin Mini Adult Sterilised"): fazladan kelime tanıtım da olabilir, başka çeşit de. Bot "emin değil" der.
+- Renk, ağırlık ya da paket adedi yalnızca bir tarafta yazıyorsa.
+- Marka ve model kodu aynı ama ürün türü kelimesi farklıysa (makinenin kendisi mi, parçası mı).
+- Markasız, genel adlı ürünlerde ("Water Bottle"): iki site aynı adı kullansa da aynı fabrikanın malı olduğu bilinemez.
+- Adlar farklı dillerdeyse (Almanca / İngilizce): bot sık geçen kelimeleri çevirir ama yalnızca çeviriyle eşleşen adı kendiliğinden kabul etmez.
+- Bot yalnızca ilan adındaki ve marka / barkod alanındaki bilgiyi görür. Adı birebir aynı yazılmış ama içeriği farklı iki ürünü (ör. aynı adlı kitabın farklı baskısı) ayıramaz; son kontrol sende.
+
+Bu durumlarda en güvenilir yol barkoddur: tedarikçiden EAN'lı fiyat listesi iste ya da ilanı açıp elle doğrula.
 
 ## Almanya trendleri (yalnızca amazon.de)
 
@@ -157,7 +192,7 @@ Bot, bilgisayarındaki Chrome'u (yoksa Edge'i) **kendi ayrı profiliyle** açıp
 
 - **İlk kurulum (bir kez):** Bağlantılar sayfasında (başlığı "Veri kaynakları ve bağlantı") **Amazon penceresini aç**'a bas. Açılan pencerede Amazon'a kendi hesabınla giriş yap (parolayı yalnızca sen yazarsın) (satıcı hesabınla değil, ayrı bir alıcı hesabıyla) ve teslimat adresinin Almanya'da olduğundan emin ol. Türkiye konumunda amazon.de fiyat göstermez; bu yüzden giriş şarttır. Oturum bu pencerede kalır.
 - **Posta kodu:** Almanya için 47279 kayıtlıdır. "Kaydet ve Amazon'a uygula" düğmesi bu kodu Amazon'un teslimat konumu yapmayı dener; Amazon giriş istiyorsa önce giriş yapman gerekir.
-- **Kullanım:** Avrupa'dan / ABD'den tedarik sayfasında her satırda **Amazon fiyatını getir** düğmesi var. Bot ürünü ASIN'iyle, yoksa EAN'ıyla, o da yoksa adıyla Amazon'da arar; fiyatı, satıcıyı, sıralamayı okur. Birebir eşleşmede (ASIN ya da EAN) fiyat adaya kendiliğinden yazılır; adla bulunan benzer üründe yazılmaz, yalnızca gösterilir.
+- **Kullanım:** Avrupa'dan / ABD'den tedarik sayfasında her satırda **Amazon fiyatını getir** düğmesi var. Bot ürünü ASIN'iyle, yoksa EAN'ıyla, o da yoksa adıyla Amazon'da arar; fiyatı, satıcıyı, sıralamayı okur. Bulunan ilan "Ürün benzerliği" bölümündeki karar kuralından geçer: karar "aynı ürün" ya da "büyük olasılıkla aynı" ise (ya da ASIN'i sen yazdıysan) fiyat adaya kendiliğinden yazılır. Bot emin değilse fiyatı **yazmaz** ve bunu açıkça söyler: bildirimde kararı ("emin değil: elle kontrol et"), nedeni (ör. "renk yalnızca birinde yazıyor") ve Amazon'da bulduğu ilanın adı ile fiyatı yazar. O zaman **Amazon ↗** ile ilanı aç; aynı ürünse ASIN'ini **Düzenle** ile adaya yaz ve düğmeye yeniden bas. Barkod mağaza içi kodsa ya da geçersizse bot barkodla aramaz, adla arar ve bunu bildirimde belirtir.
 - **Sınırlar:** bot Amazon'u yalnızca sen düğmeye bastığında okur, sayfalar arasında birkaç saniye bekler, saatte en çok 40 sayfa açar. Amazon "robot musun" doğrulaması gösterirse bot durur ve 30 dakika yeni sayfa açmaz; doğrulamayı Amazon penceresinde kendin tamamlayabilirsin.
 - **Bilmen gereken:** Amazon'un kullanım koşulları otomatik erişimi yasaklar. Bot bu yüzden yavaş ve yalnızca sen istediğinde çalışır; yine de risk sana aittir. Satıcı hesabınla aynı Amazon hesabını bu pencerede kullanmamanı öneririm. Kalıcı ve risksiz yol resmi kaynaklardır: Keepa anahtarı (ayda yaklaşık 49 €; EAN ile arama, fiyat geçmişi, sıralama, paket ölçüleri) ya da Professional satıcı hesabıyla Amazon bağlantısı (SP-API: canlı teklifler, kesin ücretler, "bu ürünü satabilir miyim" denetimi).
 
@@ -173,6 +208,7 @@ Soldaki **Güvenlik** sayfasında iki şey vardır.
 - "Mührü kur" bölümüne bir **kurucu parolası** yaz (en az 8 karakter; yalnızca rakamdan oluşamaz, harf ve rakam karışık olması önerilir). Bu parola giriş parolasından ayrıdır, hiçbir yere kaydedilmez ve geri getirilemez; bir yere not et.
 - Mühür kurulunca botun program dosyalarının (bot klasörü, `ui.py`, başlatıcı) özetleri imzalanır. Bir dosya değişir, eklenir ya da silinirse **panel kilitlenir**: hiçbir sayfa açılmaz, hangi dosyaların değiştiği gösterilir ve kilit yalnızca kurucu parolasıyla açılır.
 - Değişikliği sen yaptıysan (ör. bot güncellemesi, Ayarlar'dan ücret tablosu yükleme) parolanı yazıp onayla. Sen yapmadıysan onaylama; dosyaları yedekten geri yükle.
+- Bot dosyalara en çok 2 saniyede bir bakar (her istekte yeniden bakmak açılışı yavaşlatıyordu); bir değişiklik en geç 2 saniye içinde fark edilir ve panel kilitlenir.
 - Mühür dosyası (`output/seal.json`) silinir ya da taklit edilirse de panel kilitlenir ve olay kaydına düşer.
 - Parolayı unutursan: bot kapalıyken `output/seal.json` ve `output/security.db` dosyalarını sil; mühür sıfırlanır (giriş kayıtları da silinir).
 - Sınırı: mühür bir kilit ve alarm sistemidir. Bilgisayarına Windows hesabınla tam erişimi olan biri denetimi yapan kodu da silebilir; bu yüzden Windows oturumunu parolayla koru ve klasörü başkasıyla paylaşma.
@@ -206,6 +242,34 @@ Amerika bölümünde aynı sayfa **ABD'den tedarik** adıyla çalışır: dolar,
 4. Umut veren satırda **Amazon ↗** bağlantısına bas (EAN ile arar), gördüğün satış fiyatını kutuya yaz: net kâr ve ROI çıkar. Keepa anahtarı varsa "Amazon fiyatlarını getir" düğmesi sayfadaki ilk 20 ürünü kendiliğinden doldurur.
 5. Süzgeçler: hedef kârı tutanlar, fiyatı girilenler, fiyat bekleyenler, seçtiklerim. Beğendiğini **Seç** ile işaretle.
 
+### Tedarikçi linkleri: ürün sayfası mı, çalışıyor mu?
+
+Tedarik sayfasında her adayın altında linkin ne olduğu açıkça yazar.
+
+| Satırda yazan | Anlamı |
+|---|---|
+| **Ürün sayfası ↗** + **Link çalışıyor** | Link doğrudan ürüne gider; sayfa açılıyor ve ürün adı (ya da barkodu) uyuyor. Yanında son kontrolün tarihi durur. |
+| **Ürün sayfası ↗** + **Ürün kaldırılmış olabilir** | Sayfa artık yok (404 / 410), site ana sayfaya ya da kategoriye yönlendiriyor ya da "sayfa bulunamadı" diyor. |
+| **Ürün sayfası ↗** + **Bu link ürün sayfası değil** | Sayfa tek ürün değil, bir ürün listesi (kategori). |
+| **Ürün sayfası ↗** + **Link kontrol edilemedi** | Site yanıt vermedi, botları engelliyor ya da internet yok. Linki kendin açıp bak. |
+| **Tedarikçi sitesi ↗** + **Ürün linki yok** | Yazılan link yalnızca sitenin ana sayfası (ör. `https://www.salzmann-restwaren.de/`). Bot bunu ürün linki diye göstermez. |
+
+Link yoksa ya da çalışmıyorsa satırda yedekler çıkar:
+- **Katalogda bu tedarikçide bulundu: … Bu linki kullan**: bot aynı ürünü (barkod ya da marka + model, aynı fiyat) o tedarikçinin taranmış ürünleri arasında bulduysa gerçek ürün sayfasını önerir. **Bu linki kullan**'a basınca link adaya yazılır ve hemen kontrol edilir. Öneri, sayfa açıldıktan bir iki saniye sonra satıra gelir (katalogda arama arka planda yapılır, sayfa bunu beklemez).
+- **Ürünü bulmak için: Sitede ara ↗ · Google'da bu sitede ara ↗**: bunlar *arama* linkleridir, ürün linki değildir. "Sitede ara" yalnızca altyapısı bilinen sitelerde (Shopify, WooCommerce) çıkar; diğerlerinde yalnızca Google araması verilir.
+- **Aynı ürün şu sitede de var: …**: aynı ürün başka bir tedarikçide de katalogdaysa fiyatıyla listelenir.
+
+**Ne zaman kontrol edilir?** Aday eklenince (Aday yap, Elle aday ekle, fiyat listesindeki ilk 25 linkli satır) kendiliğinden; istediğin zaman satırdaki **Linki kontrol et** ya da üstteki **Linkleri kontrol et** (Seç ile işaretlediklerin; işaretli yoksa sayfadakiler, en çok 25) ile. Bot her linki bir kez, nazikçe açar: sitenin robots.txt kuralına uyar, aynı siteye 2 saniyede birden sık istek atmaz, Amazon adreslerini hiç açmaz.
+
+### Kaldırılmış olabilecek ürünler
+
+Bir ürün, sitesinin art arda **2 başarılı taramasında** görülmezse "kaldırılmış olabilir" sayılır: silinmez ama Ana sayfa, Ürün ara ve indirimlerde gizlenir. **Ürün ara** sonuçlarının altında kaç ürünün gizli olduğu yazar; **Göster** ile listeyi (son fiyat, en son görülme, eski link) açabilirsin. Site ürünü yeniden gösterirse ürün kendiliğinden geri gelir; 45 gün boyunca geri gelmeyen satır silinir.
+
+- Taranamayan (hata veren, süre sınırına takılan) bir sitenin ürünleri bu yüzden eskimiş sayılmaz.
+- **Aday yap**'a bastığın ürün son taramada görülmediyse ya da 7 günden eskiyse bot uyarır ve linki hemen kontrol eder.
+- Site haritasından sayfa sayfa okunan sitelerde (Fressnapf, Tchibo, Salzmann…) her taramada payın dörtte biri eski ürünleri yeniden doğrulamaya ayrılır; sayfası artık ürün olmayanlar hemen gizlenir.
+- Bu sürümle ilk taramada bir kerelik onarım yapılır: eski okuyucunun ürün sanıp kaydettiği kategori sayfaları (zooplus ve Salzmann'da yaklaşık 1.000 satır) katalogdan silinir; gerçek ürünler sonraki taramalarda yeniden okunur.
+
 ### Hesap nasıl yapılır
 
 - Net kâr (birim) = Amazon fiyatı − KDV (Almanya %19) − Amazon komisyonu − FBA ücreti − reklam ve iade payı − iniş maliyeti.
@@ -226,10 +290,10 @@ Seçili pazarın (amazon.com ya da amazon.de) kategori kategori **çok satanlar 
 **Tabloda ne var?**
 - **Sıra ve değişim:** önceki yenilemeye göre ▲ yükseldi, ▼ düştü, "yeni" listeye yeni girdi.
 - **Amazon'daki ürün:** ad, marka, ASIN, puan, yorum sayısı, (Keepa'da) aylık satış.
-- **Katalogdaki aynısı / daha ucuzu:** benzerlik puanı (kural "Ürün benzerliği" bölümündeki gibi: en az %90 aynı ürün; %80–89 "muhtemelen aynı, elle doğrula"), tedarikçi, fiyat, Amazon'dan yüzde kaç ucuz. Aynısı birkaç sitede varsa en ucuzu gösterilir.
-- **Kâr:** Amazon fiyatı listede olduğu için burada kâr gerçekten hesaplanır: net kâr, ROI, marj, başabaş fiyat ve hedef kârı tutup tutmadığı. "Muhtemelen aynı" satırlarda önce ürünün aynı olduğunu doğrula.
+- **Katalogdaki aynısı / daha ucuzu:** benzerlik puanı (kural "Ürün benzerliği" bölümündeki gibi: en az %90 aynı ürün; %75–89 "emin değil: elle kontrol et"), tedarikçi, fiyat, Amazon'dan yüzde kaç ucuz. Aynısı birkaç sitede varsa en ucuzu gösterilir.
+- **Kâr:** Amazon fiyatı listede olduğu için burada kâr gerçekten hesaplanır: net kâr, ROI, marj, başabaş fiyat ve hedef kârı tutup tutmadığı. "Emin değil" satırlarda önce ilanı açıp ürünün aynı olduğunu doğrula (**Kontrol ettim: aynı ürün**).
 - **Katalogda yoksa:** Google Alışveriş, idealo (Almanya) ve toptancı araması bağlantıları çıkar. Bot tüm interneti tarayamaz; arama yalnızca yüklü sitelerin kataloğunda yapılır. Kataloğu büyütmek için Siteler bölümünden site ekle.
-- Süzgeçler: yalnızca aynısı bulunanlar, aynısı ve muhtemelen aynı olanlar, hedef kârı tutanlar.
+- Süzgeçler: yalnızca aynısı bulunanlar, aynısı ve emin olunamayanlar, hedef kârı tutanlar.
 
 Sınırlar: Amazon fiyatı listenin alındığı andaki fiyattır. Markalı bir ürünü Amazon'da satmak için marka izni (ungating) gerekebilir; bot bunu bilemez. Keepa bölümü yalnızca deneme sunucusuyla sınandı; gerçek anahtarla ilk kullanımda sonuçları kontrol et.
 
@@ -364,16 +428,57 @@ Kopyada yalnızca program dosyaları, kılavuz ve taranmış katalog ile fiyat g
 - **Amazon fiyatı otomatik gelmez.** Amazon fiyatını kendin bakıp yazarsın. Otomatik gelmesi için ücretli Keepa anahtarı ya da Amazon satıcı hesabı (SP-API) gerekir; girince **Amazon araçları** menüsü açılır (Amazon'da ara, Kâr analizi, Satışa hazırla).
 - **Kâr hesabı tahmindir.** Gider = satış fiyatı × (Amazon komisyonu + reklam payı + iade payı) + ürün başına FBA/gönderim ücreti + nakliye ve hazırlık. Değerler Ayarlar'da, her pazar için ayrıdır. Almanya'da satış fiyatından %19 KDV düşülür.
 - **İndirimler sitenin kendi gösterdiği eski fiyata göredir.** Eski fiyat yeni fiyatın tam katıysa (koli fiyatı) ya da indirim %70'ten büyükse bot bunu indirim saymaz.
-- **Bot şunları listelemez:** stokta olmayanlar, 0,50 doların altı, hizmet / numune / üyelik / hediye kartı / palet kalemleri, bir sitenin normal fiyatlarının çok üstündeki koli fiyatları.
+- **Bot şunları listelemez:** stokta olmayanlar, sitesinin son iki taramasında görülmeyenler ("kaldırılmış olabilir"; Ürün ara'nın altındaki **Göster** ile görülür), 0,50 doların altı, hizmet / numune / üyelik / hediye kartı / palet kalemleri, bir sitenin normal fiyatlarının çok üstündeki koli fiyatları.
 - **ASIN:** ürünün Amazon kimliği (B0 ile başlayan 10 karakter). Karşılaştırma listesinde ASIN yazarsan bağlantı doğrudan o ürün sayfasına gider. ASIN ve fiyat her pazar için ayrı saklanır.
 - **Görseller** ürünler yeniden tarandıkça gelir.
 - Bot sitelerin robots.txt kurallarına uyar; izin vermeyen ya da okunamayan siteleri taramaz. İnternet yoksa tarama durur, katalog ve site durumları korunur.
+
+## Açılış hızı: ne değişti, yavaşlarsa nereye bakılır
+
+### Ne değişti (2026.11.30-21)
+- **Tarayıcı, bot hazır olunca açılır.** `00_BASLAT_BOT.bat` artık 3 saniye bekleyip tarayıcıyı açmaz; tarayıcıyı bot kendisi, yanıt vermeye başladığı anda açar. Bot geç açılırsa "siteye ulaşılamıyor" sayfası çıkmaz, erken açılırsa boşuna beklenmez.
+- **Sayfa hemen çizilir.** Menü ve sayfa iskeleti ayar bilgisi gelir gelmez görünür; her bölüm kendi verisini beklerken "Yükleniyor…" yazar. Eskiden sayfa, en yavaş isteği (ürün listesinin kurulmasını) bekleyip boş duruyordu.
+- **Ürün listesi diske kaydedilir.** Bot, tedarikçi kataloğundan kurduğu ürün listesini `output/cache/` klasörüne yazar (`rows_DE.bin`, `rows_US.bin`, `de_products.bin`; toplam 8–15 MB). Yeniden açılışta 70 bin ürün baştan işlenmez, liste dosyadan yarım saniyeden kısa sürede okunur.
+- Katalog değiştiyse (tarama yeni ürün getirdi, fiyat değişti, kaldırılmış ürünler gizlendi) eldeki liste hemen gösterilir, yenisi arka planda kurulur ve yerine geçer; yalnızca değişen ürünler yeniden işlenir. Bu yüzden açılıştan sonraki ilk 10 saniye kadar liste bir önceki hâliyle görünebilir.
+- Bot güncellendiyse liste yine hemen gösterilir; arka planda tümüyle yeniden kurulur.
+- Dosya bozulursa ya da silinirse bot bunu fark eder ve listeyi baştan kurar (ilk açılıştaki gibi 5–15 saniye; bu sırada sayfa açıktır, ana sayfada "Yükleniyor…" yazar). **`output/cache/` klasörünü silmek zararsızdır.** Bu klasör başkasına verilen kopyaya ve güncelleme paketine girmez; her bilgisayar kendi listesini kurar.
+- **Ağır işler ilk sayfadan sonra başlar.** Site taraması, veri kaynaklarının yenilenmesi, Almanya radar hesabı ve liste yenilemeleri, panel sayfası açıldıktan 6 saniye sonra başlar ve bir sayfa isteği geldiğinde ona yol verir. Panele hiç girilmese de en geç 60 saniye sonra başlar; bot gözetimsiz çalışırken tarama ve radar beklemede kalmaz.
+- **Siyah pencere sakin.** Tarama sırasında her okuma uyarısı için bir satır yazılmaz: dakikada ilk 6 satır, sonra tek satırlık özet ("… benzer 37 satır daha"). Ayrıntı Tedarikçi siteleri sayfasında durur.
+
+### İlk açılış ve güncelleme sonrası
+- Botun bu sürümle **ilk** açılışında kayıtlı liste yoktur: sayfa hemen açılır ama ana sayfadaki ürünler 5–15 saniye sonra gelir (bilgisayara göre daha uzun olabilir). Sonraki açılışlarda beklenmez.
+- Mühür kullanıyorsan: bu sürüm program dosyalarını değiştirdiği ve üç yeni dosya eklediği için (`bot/links.py`, `bot/matchdb.py`, `bot/perf.py`) panel bir kez kurucu parolasıyla onay ister.
+
+### Yavaşlık şikâyetinde ölçüm: `/api/perf`
+1. Botu kapat, `00_BASLAT_BOT.bat` ile aç, panele gir, ana sayfa gelene kadar bekle.
+2. Aynı tarayıcıda adres çubuğuna `http://127.0.0.1:8765/api/perf` yaz. Çıkan metni kopyalayıp yayıncıya gönder. Bot ayrıca açılıştan 3–4 dakika sonra aynı bilgiyi `output/perf_report.json` dosyasına yazar; o dosya da gönderilebilir.
+
+| Alan | Ne gösterir |
+|---|---|
+| `phases` | Açılış aşamaları, botun başlatıldığı andan itibaren saniye: `python başladı`, `modüller yüklendi`, `port dinleniyor`, `panel sayfası sunuldu`, `ürün listesi diskten (DE)`, `ilk içerik yanıtı (/api/home)`. |
+| `slow` | En uzun süren 40 istek (`ms`). |
+| `stalls` | Yarım saniyeyi aşan isteğin o anda beklediği program satırı (kilit mi, disk mi, hesap mı belli olur). |
+| `by_path` | Uç başına ortalama ve en uzun süre. Ana sayfa için `/api/home`, `/api/board`, `/api/sites`, `/api/config` önemlidir; ısınmış botta hepsi 0,5 saniyenin altında olmalıdır. |
+| `cache` | Kayıtlı liste dosyaları ve yaşları. |
+| `notes` | Kayıtlı liste kullanılamadıysa nedeni. |
+| `rss_mb` | Botun kullandığı bellek. |
+
+- `python başladı` 2 saniyeden büyükse **antivirüs** Python'u ve bot dosyalarını her açılışta tarıyordur: bot klasörünü antivirüsün gerçek zamanlı tarama dışı listesine ekle.
+- Aynı belirti klasör **OneDrive**'da "yalnızca çevrimiçi" duruyorsa da görülür: klasöre sağ tıkla, "Bu cihazda her zaman tut"u seç.
+- `ürün listesi diskten` yerine `ürün listesi kuruldu` görünüyorsa kayıtlı liste kullanılamamış; nedeni `notes` altında yazar.
+
+### Bilinen sınırlar
+- Tarama sürerken (özellikle binlerce yeni ürün geldiğinde) liste arka planda yeniden kurulur; bu sırada tek tük istek 0,5–1 saniye sürebilir.
+- Bot klasörü OneDrive altındaysa veritabanları her taramada buluta yeniden yüklenir. Bot bununla çalışır; ama en hızlısı klasörü OneDrive dışında bir yere (ör. `C:\UrunBul`) taşımaktır.
 
 ## Sorun çözme
 
 - **Bot penceresinde "Bot durdu" yazıyor:** bir tuşa basıp pencereyi kapat, `00_BASLAT_BOT.bat` ile yeniden başlat. Bot beklenmedik şekilde kapanırsa artık kendiliğinden yeniden başlar. Botu ikinci kez başlatırsan sorun olmaz: ikinci pencere botun zaten çalıştığını anlar, paneli tarayıcıda açar ve kendiliğinden kapanır; çalışan bota dokunulmaz.
 - **"Bot eski sürümle çalışıyor" uyarısı:** siyah bot penceresini kapat, `00_BASLAT_BOT.bat` ile yeniden başlat, sayfayı yenile.
 - **Sayfa açılmıyor:** bot penceresi kapalıdır; `00_BASLAT_BOT.bat` ile başlat.
+- **Bot yavaş açılıyor ya da sayfalar geç geliyor:** "Açılış hızı" bölümündeki ölçümü yap (`/api/perf`); en sık neden antivirüs taraması ya da OneDrive'da "yalnızca çevrimiçi" duran klasördür.
+- **Adayın linki "Tedarikçi sitesi · Ürün linki yok" görünüyor:** link ürün sayfasına değil sitenin ana sayfasına gidiyor. Satırdaki **Bu linki kullan** önerisine bas ya da "Sitede ara" ile ürünü bulup linkini **Düzenle** ile yaz ("Tedarikçi linkleri" bölümü).
+- **Amazon fiyatını getir fiyatı yazmadı:** bildirimde nedeni yazar. "emin değil: elle kontrol et" diyorsa bot bulduğu ilanın aynı ürün olduğundan emin olamamıştır; ilanı açıp bak, aynıysa ASIN'ini adaya yaz.
 - **Giriş bilgilerini unuttum:** `config.json` dosyasındaki `auth` bölümünü sil; giriş yeniden 1234 / 1234 olur.
 - **Arama sonuç vermiyor:** Amerika'da ürün adları İngilizce, Almanya'da Almancadır; fiyat aralığını genişlet ya da **Sıfırla**'ya bas.
 - **Bir site ürün vermiyor:** Siteler bölümünde durum süzgecinden nedenine bak (okunamadı, ürün verisi yok, robots engelliyor).
@@ -385,6 +490,7 @@ Kopyada yalnızca program dosyaları, kılavuz ve taranmış katalog ile fiyat g
 
 ## Son güncellemeler
 
+- **2026.11.30-21:** Üç iş birden. **Tedarikçi linkleri:** tedarik sayfasında her adayın linkinin ürün sayfası mı yoksa yalnızca tedarikçi sitesi mi olduğu ve çalışıp çalışmadığı yazar (**Linki kontrol et**); link yoksa katalogdaki gerçek ürün sayfası **Bu linki kullan** ile önerilir, sitede ve Google'da arama linkleri verilir. Sitesinin son iki taramasında görülmeyen ürünler "kaldırılmış olabilir" diye gizlenir (Ürün ara'nın altında **Göster**); ürün sanılıp kaydedilmiş kategori sayfaları katalogdan temizlenir. **Ürün eşleştirme:** "aynı ürün" kararı katmanlı verilir (geçerli barkod, marka + model kodu, özellik çelişkileri, ad) ve nedeni yazılır; kararlar aynı ürün / büyük olasılıkla aynı / emin değil / benzer ama farklı / farklı; "emin değil"de **Kontrol ettim: aynı ürün** ile elle onay verilir ve saklanır; mağaza içi ve geçersiz barkodlar eşleştirmede kullanılmaz; **Amazon fiyatını getir** emin olmadığında fiyatı yazmaz ve nedenini söyler. **Açılış hızı:** tarayıcı bot hazır olunca açılır, sayfa hemen çizilir, ürün listesi `output/cache/` klasöründen okunur, ağır işler ilk sayfadan sonra başlar; ölçüm için `/api/perf`. Ayrıca: Ürün ara satırlarında tedarikçinin sipariş koşulu notu artık gerçekten görünüyor (uzun notun başı yazar, tıklayınca kalanı açılır).
 - **2026.11.29-20:** Arayüz sadeleşti ve her ekran boyutuna uyduruldu. **Dil:** aynı şey artık her yerde aynı adla geçiyor (Canlı fiyat → **Amazon fiyatını getir**; Geçmiş / takip → **Fiyat geçmişi**; Siteler → **Tedarikçi siteleri**; Chrome köprüsü → **Amazon penceresi**; iniş maliyeti → **toplam maliyet**; gereken fiyat → **en az satış fiyatı**; private label → **kendi markan**; Almanya trendlerinde Talep radarı → **Yaklaşan tarihler**, Ürün listesi → **Ürün fikirleri**, Rafı aç → **Ürünlerini gör**). Fiyatlar tek biçimde yazılıyor (4,90 €), tarihler "29 Kasım" gibi; hata iletileri ne yapacağını söylüyor. **Düzen:** menü iş sırasına göre dizildi; Ürün ara'da **Ara** düğmesi en üstte, öteki süzgeçler **Gelişmiş süzgeçler** altında; ana sayfadaki arama kutusu sonucu Ürün ara'da açıyor; ana sayfa sıradaki işi sarı düğmeyle gösteriyor; tedarik sayfasının başında aday ekleme düğmeleri var; Ayarlar'da seyrek gerekenler **Gelişmiş** altında. **Ekran boyutları:** geniş tablolar artık kesilmiyor (düğmeler alt satıra iniyor, gerekirse tablo yana kayıyor); telefon, tablet ve %150 büyütmede menü iki pazar sekmesi ve kayan bir şerit oluyor, tablolar başlıklı kartlara dönüyor, düğmeler parmakla basılacak boyda; uzun iletiler daha uzun duruyor ve tıklayınca kapanıyor; açılan pencerelerde **Kapat** hep görünür; Kılavuz'daki numaralı adımlar doğru sayılıyor.
 - **2026.11.29-19:** "Çin'den tedarik" sayfası iki bölümden de kaldırıldı. Yerine ürün gördüğün her yerde **Alibaba'da ara ↗** düğmesi var (Ürün ara, Ana sayfa kartları, tedarik listesi, Almanya trendleri, Talep radarı, Amazon çok satanlar): ürünü Alibaba'da yeni sekmede arar. "Çin adayı yap" düğmeleri kalktı. Eski adayların silinmedi, yalnızca gösterilmiyor. Takvim ve Talep radarındaki Çin sipariş tarihleri yerinde duruyor.
 - **2026.11.29-18:** Güncelleme adresi GitHub'a bağlandı: verdiğin kopyalar yeni sürümü oradan alır. Kopyada Ayarlar > Güncelleme bölümünde tek düğme var: **Güncellemeyi denetle ve kur**. `02_GUNCELLEME_YAYINLA.bat` artık soru sormadan paketi hazırlar; paketi GitHub'a asistan yükler.

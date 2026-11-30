@@ -15,10 +15,20 @@ def configure(cfg):
 _L = threading.Lock()
 
 
+_READY = {}                                              # hız: yol -> tablolar ve sütun geçişleri bu süreçte denetlendi (her bağlantıda yinelenmez)
+_SITES = {"key": None, "data": None}                     # hız: sites() önbelleği (dosya değişene dek)
+
+
 def _db():
     os.makedirs("output", exist_ok=True)
+    try:
+        fresh = os.stat(PATH).st_size == 0
+    except OSError:
+        fresh = True                                     # dosya yok (ilk açılış ya da elle silindi): tablolar yeniden kurulur
     c = sqlite3.connect(PATH, timeout=30)
     c.row_factory = sqlite3.Row
+    if _READY.get(PATH) and not fresh:
+        return c
     c.execute("""CREATE TABLE IF NOT EXISTS products(
         source TEXT, sku TEXT, title TEXT, brand TEXT, upc TEXT, cost REAL, url TEXT, in_stock INTEGER,
         price_kind TEXT, category_hint TEXT, amazon_cats TEXT, site_key TEXT, seen_at REAL, PRIMARY KEY(site_key, sku))""")
@@ -28,8 +38,12 @@ def _db():
         c.execute("ALTER TABLE products ADD COLUMN image TEXT DEFAULT ''")
     if "weight_g" not in [r[1] for r in c.execute("PRAGMA table_info(products)")]:
         c.execute("ALTER TABLE products ADD COLUMN weight_g REAL DEFAULT 0")
+    if "miss" not in [r[1] for r in c.execute("PRAGMA table_info(products)")]:
+        c.execute("ALTER TABLE products ADD COLUMN miss INTEGER DEFAULT 0")             # sitesinin art arda kaç başarılı taramasında görülmedi (GONE_AFTER ve üstü: kaldırılmış olabilir)
     c.execute("""CREATE TABLE IF NOT EXISTS sites(
         site_key TEXT PRIMARY KEY, name TEXT, url TEXT, status TEXT, n_products INTEGER, msg TEXT, updated_at REAL)""")
+    c.commit()
+    _READY[PATH] = True                                  # yeni sütun geçişi ekleyen: yukarıdaki "if ... not in table_info" satırlarının yanına ekle, başka bir şey gerekmez
     return c
 
 
@@ -40,6 +54,8 @@ def _conn():
         with c:
             yield c
     finally:
+        if c.total_changes:
+            _SITES["key"] = None                         # bu bağlantı bir şey yazdı: sites() önbelleği geçersiz
         c.close()
 
 
@@ -48,19 +64,155 @@ def site_urls(site_key):
         return {r[0] for r in c.execute("SELECT url FROM products WHERE site_key=?", (site_key,))}
 
 
-def replace_site_products(site_key, source, items, amazon_cats="", merge=False):
-    """Bir sitenin ürünlerini yeniler (eski satırlar silinir; site artık sunmadığı ürünü göstermesin).
-    merge=True: sayfa sayfa okunan sitelerde eskiler korunur, yeniler eklenir; 21 günden eski satırlar atılır. -> sitedeki toplam ürün."""
+GONE_AFTER = 2                                    # sitesinin art arda bu kadar başarılı taramasında görülmeyen ürün "kaldırılmış olabilir" sayılır (silinmez, gizlenir)
+GONE_SURE = 9                                     # sayfası açılıp bakıldı: artık ürün sayfası değil (404, liste sayfası). Yeniden ürün olarak okunana dek gizli kalır
+GONE_KEEP_DAYS = 45                               # kaldırılmış görünen satır bu kadar gün sonra silinir (katalog sonsuza dek büyümesin)
+
+
+def replace_site_products(site_key, source, items, amazon_cats="", merge=False, complete=True, gone_urls=(), listed_urls=None):
+    """Bir sitenin ürünlerini bu taramanın sonucuyla yeniler. -> sitedeki (kaldırılmamış) ürün sayısı.
+    Bu taramada görülen ürünler yazılır (miss=0). Görülmeyenler SİLİNMEZ; yalnızca bu fonksiyon çağrıldığında, yani site başarıyla
+    tarandığında yaşlanır (süre sınırına takılan ya da hata veren site ürünlerini yaşlandırmaz):
+    - tam akış (merge=False, complete=True): görülmeyen her ürünün miss sayacı 1 artar; GONE_AFTER olunca "kaldırılmış olabilir".
+      Akış kesikse (complete=False: ürün sınırına takıldı) ya da bir öncekinin yarısından azsa kimse yaşlandırılmaz.
+    - sayfa sayfa okunan siteler (merge=True): her taramada yalnızca birkaç sayfa okunur; görülmemek kanıt değildir.
+      gone_urls: bu taramada açılıp ürün çıkmayan sayfalar (hemen GONE_SURE); listed_urls: site haritasındaki bütün ürün adresleri
+      (haritadan düşen ürünün sayacı artar, haritada olan sıfırlanır). 21 gündür görülmeyen satır atılır."""
     now = time.time()
+    seen = {str(i.sku)[:80] for i in items}
     with _L, _conn() as c:
+        old = c.execute("SELECT sku, url, COALESCE(miss,0) FROM products WHERE site_key=?", (site_key,)).fetchall()
         if merge:
             c.execute("DELETE FROM products WHERE site_key=? AND seen_at<?", (site_key, now - 21 * 86400))
+            gone = {u for u in gone_urls if u}
+            up = []
+            for sku, url, miss in old:
+                if sku in seen:
+                    continue
+                if url in gone:
+                    up.append((GONE_SURE, site_key, sku))
+                elif listed_urls is not None and miss < GONE_SURE:
+                    new = 0 if url in listed_urls else min(miss + 1, GONE_SURE - 1)
+                    if new != miss:
+                        up.append((new, site_key, sku))
+            c.executemany("UPDATE products SET miss=? WHERE site_key=? AND sku=?", up)
         else:
-            c.execute("DELETE FROM products WHERE site_key=?", (site_key,))
-        c.executemany("INSERT OR REPLACE INTO products(source,sku,title,brand,upc,cost,url,in_stock,price_kind,category_hint,amazon_cats,site_key,seen_at,compare_at,image,weight_g) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [
+            live = sum(1 for _, _, m in old if m < GONE_AFTER)
+            if not complete:                                 # kesik akış: görülmeyenler belki sınırın ötesinde; 21 gün görülmezse atılır
+                c.execute("DELETE FROM products WHERE site_key=? AND seen_at<?", (site_key, now - 21 * 86400))
+            elif items and not (live >= 20 and len(seen) < 0.5 * live):
+                c.executemany("UPDATE products SET miss=MIN(COALESCE(miss,0)+1,?) WHERE site_key=? AND sku=?",
+                              [(GONE_SURE - 1, site_key, sku) for sku, _, _ in old if sku not in seen])
+            c.execute("DELETE FROM products WHERE site_key=? AND COALESCE(miss,0)>=? AND seen_at<?", (site_key, GONE_AFTER, now - GONE_KEEP_DAYS * 86400))
+        c.executemany("INSERT OR REPLACE INTO products(source,sku,title,brand,upc,cost,url,in_stock,price_kind,category_hint,amazon_cats,site_key,seen_at,compare_at,image,weight_g,miss) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)", [
             (source, str(i.sku)[:80], str(i.title)[:200], str(i.brand)[:80], i.upc, float(i.cost), i.url, int(bool(i.in_stock)),
              i.price_kind, (i.category_hint or "")[:80], amazon_cats, site_key, now, float(getattr(i, "compare_at", 0) or 0), str(getattr(i, "image", "") or "")[:400], float(getattr(i, "weight_g", 0) or 0)) for i in items])
-        return c.execute("SELECT COUNT(*) FROM products WHERE site_key=?", (site_key,)).fetchone()[0]
+        return c.execute("SELECT COUNT(*) FROM products WHERE site_key=? AND COALESCE(miss,0)<?", (site_key, GONE_AFTER)).fetchone()[0]
+
+
+def mark_gone(site_key, urls):
+    """Açılıp bakılan ve ürün çıkmayan sayfalar (tarama o sitede başka ürün bulamasa bile işaretlenir). -> işaretlenen satır sayısı"""
+    urls = [u for u in urls if u]
+    if not urls:
+        return 0
+    with _L, _conn() as c:
+        return sum(c.execute("UPDATE products SET miss=? WHERE site_key=? AND url=? AND COALESCE(miss,0)<?", (GONE_SURE, site_key, u, GONE_SURE)).rowcount for u in urls)
+
+
+def site_url_ages(site_key):
+    """Sitenin katalogdaki ürün adresleri -> son görülme anı (site haritası okuyucusu en eskileri yeniden doğrular)."""
+    with _L, _conn() as c:
+        return {r[0]: r[1] or 0 for r in c.execute("SELECT url, seen_at FROM products WHERE site_key=?", (site_key,))}
+
+
+def row(site_key, sku):
+    """Tek ürün satırı (kaldırılmış olsa da) ya da None."""
+    with _L, _conn() as c:
+        r = c.execute("SELECT * FROM products WHERE site_key=? AND sku=?", (site_key, sku)).fetchone()
+    return dict(r) if r else None
+
+
+def gone_count(market=None):
+    with _L, _conn() as c:
+        rows = c.execute("SELECT site_key, COUNT(*) FROM products WHERE COALESCE(miss,0)>=? AND cost>0 GROUP BY site_key", (GONE_AFTER,)).fetchall()
+    return sum(n for k, n in rows if not market or market_of(k) == market)
+
+
+def gone_rows(market=None, q="", limit=200):
+    """Kaldırılmış olabilecek ürünler (aramada gizlenenler); q: başlıkta / sitede geçen kelimeler."""
+    words = [w for w in str(q or "").casefold().split() if w][:6]
+    with _L, _conn() as c:
+        rows = [dict(r) for r in c.execute("SELECT site_key, sku, source, title, brand, upc, cost, url, seen_at, COALESCE(miss,0) AS miss FROM products "
+                                           "WHERE COALESCE(miss,0)>=? AND cost>0 ORDER BY seen_at DESC", (GONE_AFTER,))]
+    hay = lambda r: f"{r['title']} {r['source']} {r['upc']}".casefold()
+    rows = [r for r in rows if (not market or market_of(r["site_key"]) == market) and all(w in hay(r) for w in words)]
+    return rows[:limit], len(rows)
+
+
+def find(market=None, ean="", words=(), limit=60):
+    """Link yedeği için hızlı arama: aynı barkodlu ya da başlığında / adresinde verilen kelimelerin HEPSİ geçen, kaldırılmamış ürünler
+    (model kodu çoğu sitede başlıkta değil adreste yazar: …/ewt-desk-friend-ddf250w-…)."""
+    out = []
+    with _L, _conn() as c:
+        e = "".join(ch for ch in str(ean or "") if ch.isdigit()).lstrip("0")
+        if len(e) >= 7:
+            out += [dict(r) for r in c.execute("SELECT * FROM products WHERE cost>0 AND COALESCE(miss,0)<? AND LTRIM(upc,'0')=? LIMIT ?", (GONE_AFTER, e, limit))]
+        ws = [w for w in words if len(w) >= 2][:4]
+        if ws:
+            sql = "SELECT * FROM products WHERE cost>0 AND COALESCE(miss,0)<?" + " AND (LOWER(title) LIKE ? OR LOWER(url) LIKE ?)" * len(ws) + " LIMIT ?"
+            out += [dict(r) for r in c.execute(sql, [GONE_AFTER] + [x for w in ws for x in ("%" + w.lower() + "%",) * 2] + [limit])]
+    seen, res = set(), []
+    for r in out:
+        k = (r["site_key"], r["sku"])
+        if k not in seen and (not market or market_of(r["site_key"]) == market):
+            seen.add(k)
+            res.append(r)
+    return res
+
+
+def site_samples():
+    """site_key -> (bir ürün adresi, ürün sayısı, adresi WooCommerce biçiminde (/product/ad/ ya da /produkt/ad/) olan ürün sayısı).
+    Sitenin altyapısını ve kök adresini tahmin etmek için."""
+    with _L, _conn() as c:
+        return {r[0]: (r[1], r[2], r[3]) for r in c.execute(
+            "SELECT site_key, MAX(url), COUNT(*), SUM(url LIKE '%/product/%/' OR url LIKE '%/produkt/%/') FROM products WHERE url LIKE 'http%' GROUP BY site_key")}
+
+
+def repair_links():
+    """Bir kerelik onarım (eski okuyucunun hatası): site haritasından okunan sitelerde KATEGORİ / liste sayfaları ürün diye kaydedilmişti
+    (sayfadaki ilk ürünün adı ve fiyatı, kategori adresiyle). Belirti: bir "ürün" adresi, aynı sitenin başka bir ürün adresinin üst klasörü.
+    - Böyle satırlar silinir; sitenin satırlarının %5'inden fazlası böyleyse sitenin bütün satırları silinir (hepsi liste sayfası: yeniden okunacak);
+    - üst klasör olan satırlarla aynı ilk klasörü paylaşan azınlık satırlar da (ör. /products/… kategori ağacı, ürünler /product/… altındayken) silinir.
+    -> {"sites": [...], "rows": silinen satır}. Yalnız bir kez çalışır (PRAGMA user_version)."""
+    from urllib.parse import urlparse
+    res = {"sites": [], "rows": 0}
+    with _L, _conn() as c:
+        if c.execute("PRAGMA user_version").fetchone()[0] >= 1:
+            return res
+        by = {}
+        for k, sku, url in c.execute("SELECT p.site_key, p.sku, p.url FROM products p JOIN sites s ON s.site_key=p.site_key WHERE s.msg LIKE 'Site harita%' OR s.msg LIKE 'Sayfa verisi%'"):
+            by.setdefault(k, []).append((sku, (url or "").split("?")[0].split("#")[0].rstrip("/")))
+        for k, rows in by.items():
+            urls = sorted({u for _, u in rows if u})
+            parents = {a for a, b in zip(urls, urls[1:]) if b.startswith(a + "/")}
+            if not parents:
+                continue
+            seg = lambda u: (urlparse(u).path.strip("/").split("/") or [""])[0]
+            bad_seg = {seg(u) for u in parents}
+            n_seg = sum(1 for _, u in rows if seg(u) in bad_seg)
+            if len(parents) >= 0.05 * len(rows):
+                kill = [s for s, _ in rows]
+            elif n_seg <= 0.2 * len(rows):
+                kill = [s for s, u in rows if seg(u) in bad_seg]
+            else:
+                kill = [s for s, u in rows if u in parents]
+            c.executemany("DELETE FROM products WHERE site_key=? AND sku=?", [(k, s) for s in kill])
+            res["sites"].append({"site_key": k, "rows": len(kill), "all": len(kill) == len(rows)})
+            res["rows"] += len(kill)
+            left = c.execute("SELECT COUNT(*) FROM products WHERE site_key=?", (k,)).fetchone()[0]
+            c.execute("UPDATE sites SET n_products=? WHERE site_key=?", (left, k))
+        c.execute("PRAGMA user_version=1")
+    return res
 
 
 def set_status(site_key, name, url, status, n=0, msg=""):
@@ -68,9 +220,30 @@ def set_status(site_key, name, url, status, n=0, msg=""):
         c.execute("INSERT OR REPLACE INTO sites VALUES(?,?,?,?,?,?,?)", (site_key, name, url, status, n, msg[:200], time.time()))
 
 
+def _stamp():
+    try:
+        st = os.stat(PATH)
+        return PATH, st.st_mtime_ns, st.st_size
+    except OSError:
+        return PATH, 0, 0
+
+
 def sites():
-    with _L, _conn() as c:
-        return {r["site_key"]: dict(r) for r in c.execute("SELECT * FROM sites")}
+    """Site durumları. Hız: katalog dosyası değişmediyse bellekteki kopya verilir (sayfa istekleri, tarama veritabanına yazarken kilidi beklemez)."""
+    key = _stamp()
+    if _SITES["key"] == key and _SITES["data"] is not None and key[1]:
+        return {k: dict(v) for k, v in _SITES["data"].items()}
+    # Tarama veritabanına yazarken kilit doludur: elde bir kopya varsa en çok 0,1 sn beklenir, alınamazsa birkaç saniyelik eski kopya verilir
+    if not _L.acquire(timeout=0.1 if _SITES["data"] is not None else -1):
+        return {k: dict(v) for k, v in _SITES["data"].items()}
+    try:
+        with _conn() as c:
+            key = _stamp()
+            data = {r["site_key"]: dict(r) for r in c.execute("SELECT * FROM sites")}
+    finally:
+        _L.release()
+    _SITES.update(key=key, data=data)
+    return {k: dict(v) for k, v in data.items()}
 
 
 def market_of(site_key):
@@ -79,8 +252,10 @@ def market_of(site_key):
 
 
 def products(market=None):
+    # hız: pazar süzgeci SQL'de (market_of ile aynı kural: d / x = Almanya); diğer pazarın on binlerce satırı Python'a hiç taşınmaz
+    q = {"DE": " AND substr(site_key,1,1) IN ('d','x')", "US": " AND substr(site_key,1,1) NOT IN ('d','x')"}.get(market, "")
     with _L, _conn() as c:
-        rows = [dict(r) for r in c.execute("SELECT * FROM products WHERE in_stock=1 AND cost>0")]
+        rows = [dict(r) for r in c.execute("SELECT * FROM products WHERE in_stock=1 AND cost>0 AND COALESCE(miss,0)<?" + q, (GONE_AFTER,))]     # kaldırılmış olabilecekler gizli (gone_rows ile görülür)
     return [r for r in rows if market_of(r["site_key"]) == market] if market else rows
 
 
@@ -119,14 +294,30 @@ def _aconn():
         c.close()
 
 
+_AL = threading.Lock()                                   # hız: asins.db ayrı dosyadır; katalog kilidini (tarama yazarken dolu) beklemez
+_AMAP = {}                                               # pazar -> ((mtime, boyut), eşleşmeler): her arama / ana sayfa isteğinde dosya yeniden okunmaz
+
+
 def asin_map(market):
-    """Ürün anahtarı -> o pazardaki ASIN eşleşmesi."""
-    with _L, _aconn() as c:
-        return {r["akey"]: dict(r) for r in c.execute("SELECT * FROM asins WHERE market=?", (market,))}
+    """Ürün anahtarı -> o pazardaki ASIN eşleşmesi. (Dönen sözlük paylaşılır: değiştirme.)"""
+    try:
+        st = os.stat(os.path.join("output", "asins.db"))
+        key = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        key = None
+    hit = _AMAP.get(market)
+    if key and hit and hit[0] == key:
+        return hit[1]
+    with _AL, _aconn() as c:
+        data = {r["akey"]: dict(r) for r in c.execute("SELECT * FROM asins WHERE market=?", (market,))}
+    if key:
+        _AMAP[market] = (key, data)
+    return data
 
 
 def asin_set(akey, market, asin, title="", exact=1, sim=None):
-    with _L, _aconn() as c:
+    _AMAP.clear()
+    with _AL, _aconn() as c:
         if asin:
             c.execute("INSERT OR REPLACE INTO asins(akey, market, asin, title, exact, at, sim) VALUES(?,?,?,?,?,?,?)",
                       (akey, market, asin, title[:200], int(exact), time.time(), None if sim is None else int(sim)))

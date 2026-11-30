@@ -19,7 +19,10 @@ if __name__ == "__main__":
     os.makedirs("output", exist_ok=True)
     os.makedirs("inbox", exist_ok=True)
     if a.child:
+        from bot import perf                              # hız ölçümü: /api/perf açılış aşamalarını buradan itibaren gösterir
+        perf.mark("python başladı")
         from bot.server import serve
+        perf.mark("modüller yüklendi")
         serve(a.port)
         sys.exit(0)
     # Tek gözetmen: başlatıcıya ikinci kez tıklanırsa yeni pencere eskisiyle kavga etmez, paneli açıp kapanır.
@@ -50,9 +53,39 @@ if __name__ == "__main__":
             return bool(pids)
         except Exception:
             return False
-    if not a.no_browser:
-        webbrowser.open(f"http://127.0.0.1:{a.port}")
     env = dict(os.environ, BOT_LAUNCHER="1")
+    opened = [bool(a.no_browser)]
+
+    def open_when_ready(proc):
+        """Tarayıcıyı sabit bir süre bekleyip değil, bot gerçekten yanıt vermeye başladığı anda açar: sayfa "bağlanılamadı" göstermez,
+        hazır olan bot da boşuna bekletilmez. Bot hazır olduğunu output/server_ready.json dosyasına yazar (süreç numarasıyla)."""
+        import threading
+
+        def run():
+            ready, t = os.path.join("output", "server_ready.json"), time.time()
+            while not opened[0] and proc.poll() is None and time.time() - t < 120:
+                mine = False
+                try:
+                    with open(ready, encoding="utf-8") as f:
+                        d = json.load(f)
+                    mine = isinstance(d, dict) and d.get("pid") == proc.pid and d.get("port") == a.port
+                except (OSError, ValueError):
+                    pass
+                if mine or time.time() - t > 20:             # dosya yazılamadıysa (salt okunur klasör) 20 sn sonra yalnızca porta bakılır
+                    try:
+                        socket.create_connection(("127.0.0.1", a.port), timeout=0.5).close()
+                    except OSError:
+                        time.sleep(0.1)
+                        continue
+                    if not opened[0]:
+                        opened[0] = True
+                        try:
+                            webbrowser.open(f"http://127.0.0.1:{a.port}")
+                        except Exception:
+                            pass
+                    return
+                time.sleep(0.05)
+        threading.Thread(target=run, daemon=True).start()
     freed = False
     fast = 0
     busy = 0
@@ -108,6 +141,25 @@ if __name__ == "__main__":
             pass
         note(f"{s.get('to')} sürümü {why}; önceki sürüme ({s.get('from')}) dönüldü")
         return True
+    def orphan_bot(port):
+        """Port şu an yanıt veriyor ve yanıt veren bizim botumuz mu? Tek gözetmen biziz (kilit bizde): öyleyse o, penceresi kapanmış ama süreci
+        kalmış eski bir bottur. Eskiden yeni bot portun boşalmasını 15 sn bekleyip kapanıyor, eski süreç ancak ondan sonra kapatılıyordu."""
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=0.3).close()
+        except OSError:
+            return False
+        try:
+            import urllib.request
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=3) as r:
+                body, csp = r.read(4000).decode("utf-8", "replace"), r.headers.get("Content-Security-Policy") or ""
+            return "<title>Giriş</title>" in body and "frame-ancestors 'none'" in csp          # botun giriş sayfası (oturumsuz istek hep bunu alır)
+        except Exception:
+            return False
+    if os.name == "nt" and orphan_bot(a.port):
+        freed = True
+        if free_port(a.port):
+            note("açılışta portu tutan eski bot süreci kapatıldı")
+            time.sleep(1)
     late = 0
     while True:
         t = time.time()
@@ -117,7 +169,10 @@ if __name__ == "__main__":
         mine = lambda st_: bool(pend_to) and st_.get("pending") and st_.get("to") == pend_to   # bekleyen onay BU açılışın sürümüne mi ait
         killed = False
         try:
+            env["BOT_SPAWN_AT"] = repr(time.time())       # açılış süresi ölçümü bu andan başlar (Python'un açılması + modüllerin yüklenmesi dahil)
             p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--child", "--port", str(a.port)], env=env)
+            if not opened[0]:
+                open_when_ready(p)
             while True:
                 try:
                     rc = p.wait(timeout=20)

@@ -2073,6 +2073,11 @@ def keeper_start():
 
         def loop():
             time.sleep(12)
+            try:
+                from . import perf
+                perf.bg_wait()                           # açılışta: ağır hesap ilk sayfa sunulduktan sonra (en geç 60 sn) başlar
+            except Exception:
+                pass
             while True:
                 try:
                     keep_once()

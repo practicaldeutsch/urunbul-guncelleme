@@ -1,0 +1,80 @@
+"""Eşleştirmede kullanıcının ELLE verdiği kararlar: "bu iki ilan aynı ürün" / "aynı ürün değil".
+
+Bot emin olamadığı eşleşmeleri kullanıcıya sorar; verilen karar burada saklanır ve bir daha sorulmaz. Karar botun puanını değiştirmez,
+ayrı bir alan olarak ("manual") gösterilir. Anahtar: pazar + iki ilanın kimliği (katalog anahtarı, ASIN ya da adın özeti), sırasız."""
+import contextlib
+import os
+import sqlite3
+import threading
+import time
+
+PATH = os.path.join("output", "match.db")
+_L = threading.RLock()
+_MEM = {}                                                # pazar -> {(a, b): karar}
+REV = [0]                                                # her değişiklikte artar (önbellek anahtarlarına girer)
+
+
+@contextlib.contextmanager
+def _conn():
+    os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
+    c = sqlite3.connect(PATH, timeout=30)
+    c.row_factory = sqlite3.Row
+    c.execute("""CREATE TABLE IF NOT EXISTS decisions(market TEXT, a TEXT, b TEXT, decision TEXT, at REAL, a_title TEXT, b_title TEXT, score INTEGER,
+                                                      PRIMARY KEY(market, a, b))""")
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
+
+
+def _key(a, b):
+    a, b = str(a)[:200], str(b)[:200]
+    return (a, b) if a <= b else (b, a)
+
+
+def _load(market):
+    with _L:
+        m = _MEM.get(market)
+        if m is None:
+            try:
+                with _conn() as c:
+                    m = {(r["a"], r["b"]): r["decision"] for r in c.execute("SELECT a, b, decision FROM decisions WHERE market=?", (market,))}
+            except sqlite3.Error:
+                m = {}
+            _MEM[market] = m
+        return m
+
+
+def get(market, a, b):
+    """-> 'same' | 'different' | None"""
+    m = _load(market)
+    return m.get(_key(a, b)) if m else None
+
+
+def any_for(market):
+    return bool(_load(market))
+
+
+def put(market, a, b, decision, a_title="", b_title="", score=None):
+    """decision: 'same' | 'different' | '' (kararı sil)."""
+    if decision not in ("same", "different", ""):
+        raise ValueError("Karar 'same', 'different' ya da boş olmalı.")
+    k = _key(a, b)
+    with _L, _conn() as c:
+        if decision:
+            c.execute("INSERT OR REPLACE INTO decisions(market, a, b, decision, at, a_title, b_title, score) VALUES(?,?,?,?,?,?,?,?)",
+                      (market, k[0], k[1], decision, time.time(), str(a_title)[:300], str(b_title)[:300], int(score) if isinstance(score, (int, float)) else None))
+        else:
+            c.execute("DELETE FROM decisions WHERE market=? AND a=? AND b=?", (market, k[0], k[1]))
+        m = _load(market)
+        if decision:
+            m[k] = decision
+        else:
+            m.pop(k, None)
+        REV[0] += 1
+
+
+def rows(market, limit=500):
+    with _L, _conn() as c:
+        return [dict(r) for r in c.execute("SELECT * FROM decisions WHERE market=? ORDER BY at DESC LIMIT ?", (market, int(limit)))]

@@ -1,0 +1,465 @@
+"""Tedarikçi linkleri: bir adayın linki gerçekten ÜRÜN sayfası mı?
+
+- kind(url): "page" (bir sayfa) | "site" (yalnızca tedarikçinin ana sayfası; ürün linki DEĞİL) | "" (link yok).
+- searches(...): ürünü tedarikçinin kendi sitesinde arayan adresler (önce barkod, sonra ürün adı); altyapıya göre kurulur
+  (Shopify /search?q=, WooCommerce /?s=…&post_type=product, bilinmiyorsa yalnızca "Google'da bu sitede ara"). Bunlar ARAMADIR, ürün linki değildir.
+- check(url, ...): sayfayı bir kez, nazikçe indirir (robots.txt'e uyar, aynı siteye en çok 2 saniyede bir, Amazon'a asla) ve sınıflar:
+  ok (çalışıyor) | gone (ürün kaldırılmış: 404 / 410, ana sayfaya ya da kategoriye yönlendirme, "bulunamadı" sayfası) |
+  list (sayfa tek ürün değil, ürün listesi) | unknown (kontrol edilemedi) | site (ana sayfa: indirilmez).
+- alternatives(...): aynı barkodlu / aynı modelli ürün katalogda başka nerede var (aynı sitedeki ürün sayfası dahil).
+"""
+import html as _html
+import json
+import re
+import threading
+import time
+import unicodedata
+import urllib.error
+import urllib.request
+from urllib.parse import quote_plus, urlparse
+
+from . import catalog, net
+from .log import log
+
+UA = "Mozilla/5.0 (compatible; SourcingBot/1.0)"          # tarama ile aynı kimlik (robots.txt kuralları aynı adla okunur)
+GAP = 2.0                                                  # aynı siteye iki link kontrolü arasında en az bu kadar saniye
+STATUSES = ("ok", "gone", "list", "unknown", "site")
+_TRACK = re.compile(r"^(utm_\w+|gclid|fbclid|msclkid|srsltid|ref|mc_[a-z]+|_ga|_gl)$", re.I)
+_HOME = re.compile(r"^/?(?:[a-z]{2}(?:[-_][a-z]{2})?/?)?(?:(?:index|home|default|start|startseite)(?:\.(?:html?|php|aspx?))?/?)?$", re.I)
+_LISTING = re.compile(r"/(?:collections?|categor(?:y|ies)|kategorien?|product-category|produkt-kategorie|c|cat|search|suche|catalogsearch|shop|sale|angebote)(?:/|$)", re.I)
+_PRODUCTISH = re.compile(r"/(?:products?|produkte?|p|item|artikel|dp)/[^/]+", re.I)
+_NOTFOUND = re.compile(
+    r"\b404\b|page (?:was |can(?:no|')t be |could not be )?not? ?found|not found|seite (?:wurde |konnte )?(?:leider )?nicht gefunden|nicht gefunden|"
+    r"(?:artikel|produkt|seite) (?:ist |existiert )?(?:leider )?nicht (?:mehr )?(?:verf(?:ü|ue)gbar|vorhanden|lieferbar)|existiert nicht|"
+    r"no longer available|(?:product|item) (?:is )?(?:no longer|not) available|page doesn(?:'|’)t exist|oops", re.I)
+_AMAZON = re.compile(r"(^|\.)(amazon\.[a-z.]{2,6}|amzn\.[a-z]{2,3}|a\.co|media-amazon\.com)$", re.I)
+
+
+def host_of(url):
+    h = (urlparse(str(url or "")).netloc or "").lower().split("@")[-1].split(":")[0]
+    return h[4:] if h.startswith("www.") else h
+
+
+def _query_left(q):
+    return [x for x in str(q or "").split("&") if x and not _TRACK.match(x.split("=")[0])]
+
+
+def kind(url):
+    """'' = link yok / geçersiz; 'site' = yalnızca ana sayfa (ürün linki değil); 'page' = bir sayfa."""
+    p = urlparse(str(url or "").strip())
+    if p.scheme not in ("http", "https") or not p.netloc:
+        return ""
+    return "site" if _HOME.match(p.path or "") and not _query_left(p.query) else "page"
+
+
+def is_listing(url):
+    """Adres bir kategori / arama sayfasına mı benziyor? (ürün klasörü içeriyorsa hayır)"""
+    p = urlparse(str(url or ""))
+    if _PRODUCTISH.search(p.path or ""):
+        return False
+    return bool(_LISTING.search(p.path or "")) or any(x.split("=")[0].lower() in ("s", "q", "search", "query", "k") for x in _query_left(p.query))
+
+
+# ---------------------------------------------------------------- metin benzerliği
+def _fold(t):
+    t = str(t or "").replace("ß", "ss").replace("ı", "i").replace("İ", "I")
+    return "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c)).lower()
+
+
+def toks(t):
+    return [w for w in re.findall(r"[a-z0-9]+", _fold(t)) if len(w) >= 2]
+
+
+def _squash(t):
+    return re.sub(r"[^a-z0-9]", "", _fold(t))
+
+
+def model_tokens(title):
+    """Model kodu gibi duran parçalar: harf+rakam karışık (FW550F, DDF250W) ve en az 4 karakter."""
+    return [w for w in re.findall(r"[A-Za-z0-9][A-Za-z0-9\-]{2,}", str(title or "")) if re.search(r"\d", w) and re.search(r"[A-Za-z]", w) and len(w.replace("-", "")) >= 4]
+
+
+def similarity(a, b):
+    """0..1: iki başlığın ortak kelime oranı (kısa olana göre). Model kodu öbür metinde bitişik / ayrık geçiyorsa en az 0,6."""
+    A, B = set(toks(a)), set(toks(b))
+    if not A or not B:
+        return 0.0
+    s = len(A & B) / min(len(A), len(B))
+    sb = _squash(b)
+    if any(_squash(m) in sb for m in model_tokens(a)):
+        s = max(s, 0.6)
+    return round(s, 2)
+
+
+def title_query(title, brand=""):
+    """Sitede aramak için kısa sorgu: marka + model kodu (varsa); yoksa adın ilk kelimeleri. Türkçe açıklama kelimeleri (ğ, ı, ş, ç içerenler) atılır."""
+    t = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", str(title or ""))
+    words = [w for w in re.split(r"[\s,;/|]+", t) if w]
+    b = str(brand or "").strip()
+    lead = [] if not b or b.lower() in t.lower() else [b]
+    mods = model_tokens(t)
+    if mods:
+        first = words[0] if words and words[0] not in mods and re.fullmatch(r"[A-Za-z][\w&.\-]+", words[0]) else ""
+        return " ".join(dict.fromkeys(lead + ([first] if first else []) + mods[:2]))[:80]
+    code = [w for w in words if re.fullmatch(r"\d{2,}[\w\-]*|[A-Z]{2,}\d*", w)]
+    if len(code) >= 2 and words:
+        head = [words[0]] if words[0] not in code else []
+        return " ".join(dict.fromkeys(lead + head + code[:4]))[:80]
+    plain = [w for w in words if not re.search(r"[ğışçĞİŞÇ]", w) and re.search(r"\w", w)]
+    return " ".join(dict.fromkeys(lead + plain[:6]))[:80]
+
+
+def key_words(title, brand=""):
+    """Katalogda aynı ürünü ararken başlıkta HEPSİ geçmesi istenen kelimeler (yalnız düz ASCII: model kodu, sayı, büyük harfli kısaltma, marka)."""
+    t = str(title or "")
+    out = [w for w in re.findall(r"[A-Za-z0-9][A-Za-z0-9\-]+", t) if re.search(r"\d", w) or re.fullmatch(r"[A-Z]{2,}", w)]
+    b = str(brand or "").strip()
+    if b and re.fullmatch(r"[A-Za-z0-9 &.\-]+", b):
+        out = [b.split()[0]] + out
+    elif t.split() and re.fullmatch(r"[A-Za-z][A-Za-z0-9&.\-]+", t.split()[0]):
+        out = [t.split()[0]] + out
+    out = list(dict.fromkeys(w.lower() for w in out if len(w) >= 2))
+    return out[:4] if len(out) >= 2 and any(re.search(r"\d", w) for w in out) else []
+
+
+# ---------------------------------------------------------------- sitenin altyapısı ve arama adresleri
+_PLAT = {"at": 0.0, "host": {}, "name": {}}
+_PL = threading.Lock()
+
+
+def _platforms():
+    """host -> (altyapı, kök adres, site adı); site adı -> host. Katalogdaki site kayıtlarından; 10 dakika önbellekte."""
+    with _PL:
+        if time.time() - _PLAT["at"] < 600 and _PLAT["host"]:
+            return _PLAT
+    host, name = {}, {}
+    try:
+        sites, samples = catalog.sites(), catalog.site_samples()
+    except Exception:
+        sites, samples = {}, {}
+    for k, s in sites.items():
+        u = str(s.get("url") or "")
+        u = u if u.startswith("http") else "https://" + u
+        h = host_of(u)
+        if not h:
+            continue
+        msg = str(s.get("msg") or "")
+        sample, n, n_woo = samples.get(k) or ("", 0, 0)
+        # Altyapı yalnızca ürün akışı gerçekten o yoldan okunduysa bilinir. Adres biçiminden tahmin edilmez: /product/ad/ biçimli bir sitede
+        # (Salzmann) /?s=… araması ana sayfayı açıyordu; yanlış arama linki "ürün bulunamadı" şikâyetini yeniden üretir.
+        plat = "shopify" if msg.startswith("Shopify") else "woo" if msg.startswith("WooCommerce") else ""
+        p = urlparse(sample or u)                               # kök: ürün adreslerindeki alan adı (www'li / www'siz hangisiyse)
+        host[h] = (plat, f"{p.scheme}://{p.netloc}", s.get("name") or "")
+        if s.get("name"):
+            name[str(s["name"]).strip().lower()] = h
+    with _PL:
+        _PLAT.update(at=time.time(), host=host, name=name)
+    return _PLAT
+
+
+def site_of(url="", supplier=""):
+    """Adayın tedarikçisi -> (host, altyapı, kök adres). Link yoksa tedarikçi adından bulunur; bilinmiyorsa ('', '', '')."""
+    P = _platforms()
+    h = host_of(url)
+    if not h and supplier:
+        h = P["name"].get(str(supplier).strip().lower(), "")
+    if not h:
+        return "", "", ""
+    plat, base, _ = P["host"].get(h, ("", "", ""))
+    if not base:
+        p = urlparse(str(url or ""))
+        base = f"{p.scheme}://{p.netloc}" if p.netloc else "https://" + h
+    return h, plat, base
+
+
+def search_url(base, plat, q):
+    """Sitenin kendi araması; altyapı bilinmiyorsa ''."""
+    if plat == "shopify":
+        return f"{base}/search?q={quote_plus(q)}&type=product"
+    if plat == "woo":
+        return f"{base}/?s={quote_plus(q)}&post_type=product"
+    return ""
+
+
+def searches(url="", supplier="", ean="", title="", brand=""):
+    """Ürünü tedarikçinin sitesinde bulmak için arama linkleri. -> [{"label", "url", "by": "ean"|"title"|"web"}] (ürün linki değil, ARAMA)."""
+    h, plat, base = site_of(url, supplier)
+    if not h or _AMAZON.search(h):
+        return []
+    out, tq = [], title_query(title, brand)
+    for by, q, lab in (("ean", str(ean or "").strip(), "barkodla"), ("title", tq, "adıyla")):
+        u = search_url(base, plat, q) if q else ""
+        if u:
+            out.append({"label": f"Sitede ara ({lab})", "url": u, "by": by, "q": q})
+    q = tq or str(ean or "").strip()
+    if q:
+        out.append({"label": "Google'da bu sitede ara", "url": "https://www.google.com/search?q=" + quote_plus(f"site:{h} {q}"), "by": "web", "q": q})
+    return out
+
+
+# ---------------------------------------------------------------- sayfayı sınıflama (ağsız, test edilebilir)
+def _meta(html, *names):
+    for n in names:
+        m = re.search(r'<meta[^>]+(?:property|name|itemprop)=["\']' + re.escape(n) + r'["\'][^>]*content=["\']([^"\']*)', html, re.I) or \
+            re.search(r'<meta[^>]+content=["\']([^"\']*)["\'][^>]*(?:property|name|itemprop)=["\']' + re.escape(n) + r'["\']', html, re.I)
+        if m and m.group(1).strip():
+            return _html.unescape(m.group(1).strip())
+    return ""
+
+
+def _text(html, tag):
+    m = re.search(rf"<{tag}\b[^>]*>(.*?)</{tag}>", html, re.S | re.I)
+    return re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", m.group(1)))).strip()[:200] if m else ""
+
+
+def _price(p):
+    o = p.get("offers")
+    o = o[0] if isinstance(o, list) and o else o
+    if isinstance(o, dict):
+        try:
+            v = float(str(o.get("price") or o.get("lowPrice") or "").replace(",", "."))
+            return v if v > 0 else None
+        except ValueError:
+            return None
+    return None
+
+
+def classify(url, final="", code=200, body="", title="", ean="", err=""):
+    """İndirilen sayfayı sınıflar. -> {"status", "why", "page", "price", "sim"}
+    url: kayıtlı link; final: yönlendirmelerden sonraki adres; code: HTTP kodu (0 = yanıt yok); body: sayfa (metin); title / ean: adayın bilgisi."""
+    from .agents.source import JsonLdSource
+    r = {"status": "unknown", "why": "", "page": "", "price": None, "sim": 0.0}
+    if code in (404, 410):
+        r.update(status="gone", why=f"Sayfa artık yok (HTTP {code}).")
+        return r
+    if err or not code or code >= 400:
+        r["why"] = err or (f"Site linki açmadı (HTTP {code})." if code else "Siteye ulaşılamadı.")
+        return r
+    final = final or url
+    if kind(final) == "site" and kind(url) == "page":
+        r.update(status="gone", why="Link artık sitenin ana sayfasına yönlendiriyor.")
+        return r
+    body = body or ""
+    prods = list(JsonLdSource._products(body))
+    names = list(dict.fromkeys(str(p.get("name") or "").strip() for p in prods if p.get("name")))
+    og_type, og_title = _meta(body, "og:type").lower(), _meta(body, "og:title")
+    head, h1 = _text(body, "title"), _text(body, "h1")
+    texts = [x for x in names + [og_title, h1, head] if x]
+    best, best_name = 0.0, ""
+    for x in texts:
+        s = similarity(title, x) if title else 0.0
+        if s > best:
+            best, best_name = s, x
+    e = re.sub(r"\D", "", str(ean or ""))
+    ean_hit = len(e.lstrip("0")) >= 7 and bool(re.search(r"(?<!\d)0*" + e.lstrip("0") + r"(?!\d)", body))
+    r["sim"] = best
+    r["page"] = (best_name or (names[0] if len(names) == 1 else "") or og_title or h1 or head)[:160]
+    moved = not JsonLdSource.same_page(url, final)
+    if _NOTFOUND.search(head) or _NOTFOUND.search(h1):
+        if not ean_hit and best < 0.34:
+            r.update(status="gone", why="Site bu adreste “sayfa bulunamadı” diyor.")
+            return r
+    if moved and is_listing(final) and not ean_hit and best < 0.5:
+        r.update(status="gone", why="Link artık bir kategori / arama sayfasına yönlendiriyor.")
+        return r
+    is_product = "product" in og_type
+    if len(names) >= 3 and not is_product:
+        own = [p for p in prods if JsonLdSource.own_url(p, final) and JsonLdSource.same_page(JsonLdSource.own_url(p, final), final)]
+        if not own and not ean_hit and best < 0.5:
+            r.update(status="list", why=f"Bu sayfa tek ürün değil, {len(names)} ürünlük bir liste (kategori) sayfası.", page=(og_title or h1 or head)[:160])
+            return r
+    hit = next((p for p in prods if str(p.get("name") or "").strip() == best_name), prods[0] if len(names) == 1 else None)
+    if hit is not None:
+        r["price"] = _price(hit)
+    if ean_hit:
+        r.update(status="ok", why="Sayfada bu ürünün barkodu geçiyor.")
+    elif (prods or is_product) and best >= 0.34:
+        r.update(status="ok", why="Ürün sayfası açılıyor; ürün adı uyuyor.")
+    elif prods or is_product:
+        r.update(status="ok", why="Ürün sayfası açılıyor ama sayfadaki ad farklı görünüyor; aynı ürün mü, bir bak.", warn=True)
+    elif best >= 0.5:
+        r.update(status="ok", why="Sayfa açılıyor; başlıkta ürün adı geçiyor.")
+    else:
+        r["why"] = "Sayfa açılıyor ama ürün sayfası olduğu doğrulanamadı; linki açıp kendin bak."
+    return r
+
+
+# ---------------------------------------------------------------- ağ: nazik tek istek
+class _PublicRedirect(urllib.request.HTTPRedirectHandler):
+    """Yönlendirme yalnızca herkese açık http(s) adreslerine ve Amazon dışına izlenir."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        from .agents.source import url_is_public
+        if urlparse(newurl).scheme not in ("http", "https") or _AMAZON.search(host_of(newurl)) or not url_is_public(newurl):
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(_PublicRedirect)
+_GATE, _GL = {}, threading.Lock()                           # host -> {"lock", "last"}
+_ROBOTS = {}                                                # host -> (an, JsonLdSource)
+
+
+def _robots_ok(url):
+    """True / False (yasak) / None (robots.txt okunamadı)."""
+    from .agents.source import JsonLdSource
+    h = "{0.scheme}://{0.netloc}".format(urlparse(url))
+    with _GL:
+        hit = _ROBOTS.get(h)
+    if not hit or time.time() - hit[0] > 3600:
+        src = JsonLdSource({"id": "links", "name": "links", "start_urls": [url], "delay_seconds": 0})
+        src.deadline = time.time() + 15
+        hit = (time.time(), src)
+        with _GL:
+            _ROBOTS[h] = hit
+    ok = hit[1]._allowed(url)
+    return None if hit[1].rp.get(h) is None else bool(ok)
+
+
+def check(url, title="", ean=""):
+    """Linki bir kez indirip sınıflar. -> classify() sonucu + {"final"}. Ana sayfa linki indirilmez (status 'site')."""
+    from .agents.source import url_is_public
+    k = kind(url)
+    if not k:
+        return {"status": "", "why": "Link yok.", "page": "", "price": None, "final": ""}
+    if k == "site":
+        return {"status": "site", "why": "Bu link ürün sayfası değil, tedarikçinin ana sayfası.", "page": "", "price": None, "final": url}
+    out = lambda why: {"status": "unknown", "why": why, "page": "", "price": None, "final": url}
+    h = host_of(url)
+    if _AMAZON.search(h):
+        return out("Amazon adresleri kontrol edilmez.")
+    if not url_is_public(url):
+        return out("Adres yerel / özel ağda; kontrol edilmez.")
+    rb = _robots_ok(url)
+    if rb is None:
+        return out("Siteye ulaşılamadı (robots.txt okunamadı); biraz sonra yeniden dene.")
+    if rb is False:
+        return out("Site botların bu sayfayı açmasına izin vermiyor; linki tarayıcıda açıp kendin bak.")
+    with _GL:
+        g = _GATE.setdefault(h, {"lock": threading.Lock(), "last": 0.0})
+    meta, code, body, err = {}, 0, "", ""
+    with g["lock"]:
+        wait = g["last"] + GAP - time.time()
+        if wait > 0:
+            time.sleep(min(wait, GAP))
+        try:
+            raw = net.http(url, source="links", timeout=12, retries=0, max_bytes=4_000_000, soft=(404, 410), meta=meta, opener=_OPENER,
+                           headers={"User-Agent": UA, "Accept": "text/html,application/xhtml+xml", "Accept-Language": "de,en;q=0.8"})
+            code, body = int(meta.get("code") or 200), raw.decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            code = e.code
+            if code not in (404, 410):
+                err = {403: "Site bu isteği reddetti (HTTP 403); linki tarayıcıda açıp kendin bak.", 429: "Site şu an çok istek aldığını söylüyor; biraz sonra yeniden dene."}.get(code, f"Site hata verdi (HTTP {code}).")
+        except Exception as e:
+            err = net.errtext(e).replace("Veri kaynağına", "Siteye").replace("Veri kaynağının", "Sitenin").replace("Kaynak ", "Site ").replace("Kaynağın", "Sitenin")
+        finally:
+            g["last"] = time.time()
+    r = classify(url, meta.get("url") or url, code, body, title, ean, err)
+    r["final"] = meta.get("url") or url
+    return r
+
+
+# ---------------------------------------------------------------- aynı ürün başka nerede
+def alternatives(market, url="", supplier="", ean="", title="", brand="", cost=None, limit=4):
+    """Katalogda aynı ürün: aynı barkod ya da başlığında marka + model kelimelerinin hepsi geçenler. Aynı tedarikçideki satır (same_site)
+    adayın eksik ürün sayfasıdır; diğerleri "aynı ürün şu sitede de var". Adayın kendi linki listeye girmez."""
+    words = key_words(title, brand)
+    e = re.sub(r"\D", "", str(ean or ""))
+    if len(e) < 8 and not words:
+        return []
+    h, _, _ = site_of(url, supplier)
+    out = []
+    for r in catalog.find(market, e, words):
+        u = r.get("url") or ""
+        if kind(u) != "page" or (url and u.rstrip("/") == str(url).rstrip("/")):
+            continue
+        by_ean = len(e) >= 8 and re.sub(r"\D", "", r.get("upc") or "").lstrip("0") == e.lstrip("0")
+        slug = re.sub(r"[-_/]+", " ", urlparse(u).path)
+        s = max(similarity(title, r.get("title") or ""), similarity(title, f"{r.get('title') or ''} {slug}"))
+        if not by_ean and s < 0.5:
+            continue
+        same = bool(h) and host_of(u) == h
+        near = cost is not None and r.get("cost") and abs(float(r["cost"]) - float(cost)) <= 0.02 * max(float(cost), 0.01)
+        out.append({"source": r.get("source") or "", "title": str(r.get("title") or "")[:140], "cost": r.get("cost"), "url": u, "same_site": same,
+                    "by": "ean" if by_ean else "title", "sim": s, "same_price": bool(near), "in_stock": bool(r.get("in_stock")),
+                    "seen_at": r.get("seen_at")})
+    out.sort(key=lambda x: (not x["same_site"], x["by"] != "ean", not x["same_price"], -x["sim"], x["cost"] or 0))
+    return out[:limit]
+
+
+# ---------------------------------------------------------------- adaylar (sourcing.items)
+def check_item(it, market):
+    """Bir adayın linkini kontrol eder, sonucu kaydeder. Link ana sayfa / boş / ölü ise katalogdan yedekleri de bulur. -> kayıt edilen durum"""
+    from . import sourcing
+    r = check(it.get("url") or "", it.get("title") or "", it.get("ean") or "")
+    alts = []
+    if r["status"] in ("", "site", "gone", "list", "unknown"):
+        try:
+            alts = alternatives(market, it.get("url") or "", it.get("supplier") or "", it.get("ean") or "", it.get("title") or "", it.get("brand") or "", it.get("cost"))
+        except Exception as e:
+            log(f"[link] yedek aranamadı: {type(e).__name__}: {e}")
+    sourcing.link_set(it["id"], market, r["status"], r.get("why") or "", r.get("page") or "", alts, r.get("price"), bool(r.get("warn")))
+    it.update(link_status=r["status"], link_at=time.time(), link_msg=r.get("why") or "", link_title=r.get("page") or "",
+              link_alts=json.dumps(alts, ensure_ascii=False), link_price=r.get("price"), link_warn=int(bool(r.get("warn"))))
+    return r
+
+
+def decorate(items, market):
+    """Aday satırlarına `link` alanını ekler (tür, kayıtlı kontrol sonucu, sitede arama linkleri, yedekler)."""
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        k = kind(it.get("url") or "")
+        try:
+            alts = json.loads(it.get("link_alts") or "[]")
+        except ValueError:
+            alts = []
+        st = it.get("link_status") or ""
+        if k == "site":
+            st = "site"
+        it["link"] = {"kind": k, "status": st, "at": it.get("link_at"), "msg": it.get("link_msg") or "", "page": it.get("link_title") or "",
+                      "price": it.get("link_price"), "warn": bool(it.get("link_warn")),
+                      "searches": searches(it.get("url") or "", it.get("supplier") or "", it.get("ean") or "", it.get("title") or "", it.get("brand") or ""),
+                      "alts": alts if isinstance(alts, list) else []}
+        for f in ("link_status", "link_at", "link_msg", "link_title", "link_alts", "link_price", "link_warn"):
+            it.pop(f, None)
+    return items
+
+
+_Q, _QL, _QT = [], threading.Lock(), [None]
+
+
+def check_later(market, ids):
+    """Yeni eklenen adayların linkini arka planda kontrol eder (istek beklemez). Sırada en çok 200 aday tutulur."""
+    with _QL:
+        for i in ids:
+            if (market, int(i)) not in _Q and len(_Q) < 200:
+                _Q.append((market, int(i)))
+        if _QT[0] is None or not _QT[0].is_alive():
+            _QT[0] = threading.Thread(target=_drain, daemon=True, name="linkcheck")
+            _QT[0].start()
+
+
+def _drain():
+    from . import sourcing
+    while True:
+        with _QL:
+            if not _Q:
+                _QT[0] = None                                # kilit altında bırak: bu andan sonra eklenen aday yeni bir iş parçacığı başlatır (sırada unutulmaz)
+                return
+            market, iid = _Q.pop(0)
+        try:
+            try:
+                from . import perf
+                perf.breathe()                               # sayfa isteği varken arka plan işi kenara çekilir
+            except Exception:
+                pass
+            it = sourcing.one(market, iid)
+            if it:
+                check_item(it, market)
+        except Exception as e:
+            log(f"[link] aday {iid} kontrol edilemedi: {type(e).__name__}: {e}")
+
+
+def pending():
+    with _QL:
+        return len(_Q) + (1 if _QT[0] is not None and _QT[0].is_alive() else 0)

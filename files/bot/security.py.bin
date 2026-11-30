@@ -32,6 +32,7 @@ ITER = 200_000
 GEO = os.environ.get("BOT_GEO_URL", "https://get.geojs.io/v1/ip/geo/{ip}.json")
 _L = threading.RLock()
 _CACHE = {"at": 0.0, "stamp": None, "status": None}
+STAMP_TTL = 2.0                                          # dosya damgası en çok bu kadar saniye önbellekten (bkz. status)
 
 
 # ---------------------------------------------------------------- depo
@@ -151,7 +152,12 @@ def status(force=False):
         return {"state": "none", "client": True}
     now = time.time()
     with _L:
+        # Hız: bu işlev her API isteğinde çağrılır. Dosya damgası (60 kadar dosyanın tek tek sorulması; Windows'ta antivirüsle yavaş) en çok
+        # STAMP_TTL saniyede bir yeniden alınır; arada son sonuç verilir. Bir dosya değişikliği en geç STAMP_TTL saniye sonra fark edilir.
+        if not force and _CACHE["status"] and now - _CACHE.get("stamp_at", 0) < STAMP_TTL and now - _CACHE["at"] < 300:
+            return _CACHE["status"]
         st = _stamp()
+        _CACHE["stamp_at"] = now
         if not force and _CACHE["status"] and _CACHE["stamp"] == st and now - _CACHE["at"] < 300:
             return _CACHE["status"]
         s = _read()

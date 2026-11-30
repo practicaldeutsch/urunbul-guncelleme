@@ -216,18 +216,19 @@ def _note(source, ok, ms=0, err=""):
     _save(source)
 
 
-def http(url, source="", timeout=8, headers=None, retries=1, max_bytes=8_000_000, data=None, soft=()):
-    """Bir adresi indirir -> bytes. Geçici hatalarda `retries` kez yeniden dener. İnternet yokken beklemeden Offline verir."""
+def http(url, source="", timeout=8, headers=None, retries=1, max_bytes=8_000_000, data=None, soft=(), meta=None, opener=None):
+    """Bir adresi indirir -> bytes. Geçici hatalarda `retries` kez yeniden dener. İnternet yokken beklemeden Offline verir.
+    meta: sözlük verilirse yönlendirmelerden sonraki son adres ve HTTP kodu yazılır ({"url", "code"}); opener: özel yönlendirme kuralı olan açıcı (link kontrolü)."""
     if ONLINE["ok"] is False and time.time() - ONLINE["checked"] < 30:
         _note(source, False, err=errtext(Offline()))
         raise Offline()
     bud = _budget_for(url)
     if bud is None:
-        return _http(url, source, timeout, headers, retries, max_bytes, data, soft)
+        return _http(url, source, timeout, headers, retries, max_bytes, data, soft, meta, opener)
     _gate_enter(bud)                                         # sıra, aralık, bekleme süresi ve saatlik / günlük sınır: geçemezse Throttled (ağa çıkılmaz)
     code, ra = -1, 0.0                                       # -1: yanıt alınamadı (zaman aşımı, bağlantı)
     try:
-        raw = _http(url, source, timeout, {**bud["headers"], **(headers or {})}, 0, max_bytes, data, soft)       # kapıdan geçen istek yeniden denenmez: her deneme ayrı sıra alır
+        raw = _http(url, source, timeout, {**bud["headers"], **(headers or {})}, 0, max_bytes, data, soft, meta, opener)       # kapıdan geçen istek yeniden denenmez: her deneme ayrı sıra alır
         code = 0
         return raw
     except urllib.error.HTTPError as e:
@@ -251,14 +252,16 @@ def _retry_after(e):
         return 0.0
 
 
-def _http(url, source, timeout, headers, retries, max_bytes, data, soft):
+def _http(url, source, timeout, headers, retries, max_bytes, data, soft, meta=None, opener=None):
     last = None
     for i in range(retries + 1):
         t0 = time.time()
         try:
             req = urllib.request.Request(url, data=data, headers={"User-Agent": UA, **(headers or {})})
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with (opener.open if opener is not None else urllib.request.urlopen)(req, timeout=timeout) as r:
                 raw = r.read(max_bytes + 1)
+                if meta is not None:
+                    meta.update(url=r.geturl(), code=getattr(r, "status", 200))
             if len(raw) > max_bytes:
                 raise ValueError("Kaynağın yanıtı beklenenden büyük.")
             _note(source, True, (time.time() - t0) * 1000)

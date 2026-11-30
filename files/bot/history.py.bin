@@ -16,22 +16,29 @@ PATH = os.path.join("output", "history.db")
 _L = threading.RLock()
 DAY = 86400.0
 REV = [0]                                               # fiyat/stok kaydı her değiştiğinde artar (takip listesi değişince artmaz)
+_READY = {}
 
 
 @contextlib.contextmanager
 def _conn():
     os.makedirs("output", exist_ok=True)
+    try:
+        fresh = os.stat(PATH).st_size == 0
+    except OSError:
+        fresh = True                                     # dosya yok (ilk açılış ya da elle silindi)
     c = sqlite3.connect(PATH, timeout=30)
     c.row_factory = sqlite3.Row
-    c.executescript("""
-        CREATE TABLE IF NOT EXISTS hist(key TEXT, at REAL, cost REAL, stock INTEGER);
-        CREATE INDEX IF NOT EXISTS hist_k ON hist(key, at);
-        CREATE TABLE IF NOT EXISTS last(key TEXT PRIMARY KEY, cost REAL, stock INTEGER, at REAL, first REAL);
-        CREATE TABLE IF NOT EXISTS watches(hk TEXT PRIMARY KEY, title TEXT, source TEXT, url TEXT, target REAL, created REAL,
-                                           base REAL, alerted REAL);
-        CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL, hk TEXT, title TEXT, source TEXT, url TEXT,
-                                          kind TEXT, old REAL, new REAL, seen INTEGER DEFAULT 0);
-    """)
+    if fresh or not _READY.get(PATH):                    # hız: tablolar süreç başına bir kez hazırlanır (her bağlantıda 5 komut yinelenmez)
+        c.executescript("""
+            CREATE TABLE IF NOT EXISTS hist(key TEXT, at REAL, cost REAL, stock INTEGER);
+            CREATE INDEX IF NOT EXISTS hist_k ON hist(key, at);
+            CREATE TABLE IF NOT EXISTS last(key TEXT PRIMARY KEY, cost REAL, stock INTEGER, at REAL, first REAL);
+            CREATE TABLE IF NOT EXISTS watches(hk TEXT PRIMARY KEY, title TEXT, source TEXT, url TEXT, target REAL, created REAL,
+                                               base REAL, alerted REAL);
+            CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL, hk TEXT, title TEXT, source TEXT, url TEXT,
+                                              kind TEXT, old REAL, new REAL, seen INTEGER DEFAULT 0);
+        """)
+        _READY[PATH] = True
     try:
         with c:
             yield c
@@ -105,14 +112,22 @@ def stats(market, now=None):
     now = now or time.time()
     out, seqs = {}, {}
     with _L, _conn() as c:
-        for r in c.execute("SELECT key, at, cost, stock FROM hist ORDER BY key, at"):
-            if market_of(r["key"]) == market:
-                seqs.setdefault(r["key"], []).append((r["at"], r["cost"], r["stock"]))
+        # hız: pazar süzgeci SQL'de (market_of ile aynı kural: d / x = Almanya); satırlar sütun adıyla değil sırayla okunur
+        q = {"DE": " WHERE substr(key,1,1) IN ('d','x')", "US": " WHERE substr(key,1,1) NOT IN ('d','x')"}.get(market, "")
+        c.row_factory = None
+        for k, at, cost, stock in c.execute("SELECT key, at, cost, stock FROM hist" + q + " ORDER BY key, at"):
+            if market_of(k) == market:
+                seqs.setdefault(k, []).append((at, cost, stock))
+    from . import perf
+    nb = 0
     site_first = {}
     for k, s in seqs.items():
         sk = k.split("|", 1)[0]
         site_first[sk] = min(site_first.get(sk, 9e18), s[0][0])
     for k, s in seqs.items():
+        nb += 1
+        if nb % 1000 == 0:
+            perf.breathe("rows")                         # hız: ürün listesi arka planda kurulurken sayfa isteklerine yol ver (istek bekliyorsa beklemez)
         costs = [x[1] for x in s]
         prev = chg_at = back_at = None
         for a, b in zip(s, s[1:]):

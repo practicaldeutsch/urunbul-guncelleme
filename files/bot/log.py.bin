@@ -1,20 +1,60 @@
-"""Basit ortak log: konsola yazar, arayüz için bellekte son satırları tutar."""
+"""Basit ortak log: konsola yazar, arayüz için bellekte son satırları tutar.
+
+Konsol (özellikle Windows'ta siyah pencere) yavaştır: site taraması sırasında her okuma hatası için bir satır yazmak taramayı ve
+aynı anda açılan sayfaları yavaşlatır. Bu yüzden tekrarlayan "[source] …" satırları konsola özetlenerek yazılır
+(dakikada ilk birkaç satır, sonra "… N satır daha"); bellekteki günlükte (arayüz) hepsi durur."""
+import sys
 import threading
 import time
 
 _lines = []
 _lock = threading.Lock()
+QUIET = ("[source]",)                                    # konsolda özetlenen satır önekleri
+QUIET_FIRST, QUIET_WINDOW = 6, 60.0                      # her pencerede (sn) konsola yazılan ilk satır sayısı
+_q = {"start": 0.0, "shown": 0, "skipped": 0}
+
+
+def _out(msg):
+    try:
+        print(msg, flush=True)
+    except (OSError, ValueError, UnicodeError):          # konsol kapandı / yazılamıyor: bot çalışmayı sürdürür
+        try:
+            sys.stdout.write(msg.encode("ascii", "replace").decode("ascii") + "\n")
+        except Exception:
+            pass
+
+
+def _flush_quiet():
+    """Kilit altında çağrılır: gizlenen satır varsa tek satırlık özet döner."""
+    n, _q["skipped"] = _q["skipped"], 0
+    return f"[source] … benzer {n} satır daha (site okuma uyarıları; ayrıntı Tedarikçi siteleri sayfasında)" if n else None
 
 
 def log(*a):
     msg = " ".join(str(x) for x in a)
-    print(msg, flush=True)
+    extra = None
+    show = True
     with _lock:
         _lines.append(f"{time.strftime('%H:%M:%S')} {msg}")
         del _lines[:-200]
+        now = time.time()
+        if msg.startswith(QUIET):
+            if now - _q["start"] > QUIET_WINDOW:
+                extra = _flush_quiet()
+                _q.update(start=now, shown=0)
+            if _q["shown"] < QUIET_FIRST:
+                _q["shown"] += 1
+            else:
+                _q["skipped"] += 1
+                show = False
+        elif _q["skipped"]:
+            extra = _flush_quiet()
+    if extra:
+        _out(extra)
+    if show:
+        _out(msg)
 
 
 def tail(n=60):
     with _lock:
         return list(_lines[-n:])
-# yeniden başlatma denemesi

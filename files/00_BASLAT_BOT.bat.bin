@@ -25,13 +25,13 @@ if not exist inbox mkdir inbox
 if not exist output mkdir output
 rem Bot zaten calisiyorsa ui.py bunu kendisi anlar: yeni pencere paneli acip kapanir, calisan bota dokunulmaz.
 echo   Panel adresi: http://127.0.0.1:8765
-echo   Tarayici birkac saniye icinde kendiliginden acilir.
+echo   Tarayici, bot hazir olur olmaz kendiliginden acilir.
 echo.
 echo   BU PENCEREYI KAPATMA. Botu durdurmak icin pencereyi kapat.
 echo   Bot guncellenirse kendiliginden yeniden baslar.
 echo.
-start "" /min cmd /c timeout /t 3 /nobreak ^>nul ^& start http://127.0.0.1:8765
-%PY% ui.py --no-browser
+rem Tarayiciyi ui.py acar: sabit bekleme yok, bot yanit vermeye basladigi anda.
+%PY% ui.py
 echo.
 echo   Bot durdu. Yukarida hata mesaji varsa onu oku.
 echo.

@@ -106,6 +106,19 @@ def polish(site, items):
     return items
 
 
+class _Items(list):
+    """Bir sitenin tarama sonucu + kataloğun görülmeyen ürünleri doğru yaşlandırması için ek bilgi."""
+    complete = True                                   # akışın sonu görüldü mü? (ürün / sayfa sınırına takıldıysa False: görülmeyen ürün kaldırılmış sayılmaz)
+    listed = None                                     # site haritasındaki bütün ürün adresleri (yalnız sayfa sayfa okunan sitelerde)
+
+
+def _items(src, items, complete=None):
+    out = _Items(items)
+    out.complete = (not getattr(src, "truncated", False) and len(out) < MAX_PER_SITE) if complete is None else complete
+    out.listed = getattr(src, "listed", None)
+    return out
+
+
 def crawl_one(*a, **k):
     st = _crawl_one(*a, **k)
     try:
@@ -155,7 +168,7 @@ def _crawl_one(site, demo=False, deadline=None, stop=None, budget=SITE_BUDGET):
             if sh.partial and items:
                 return "error", [], "Tarama yarıda kesildi (ağ hatası); eski ürünler korundu, yeniden dene."
             if items:
-                return "ok", items, "Shopify ürün akışı"
+                return "ok", _items(sh, items), "Shopify ürün akışı"
         woo = mk(WooSource, dict(cfg, max_pages=20))
         if woo._allowed(woo.url(1)):
             items = list(itertools.islice(woo.fetch(), MAX_PER_SITE))
@@ -164,7 +177,7 @@ def _crawl_one(site, demo=False, deadline=None, stop=None, budget=SITE_BUDGET):
             if woo.partial and items:
                 return "error", [], "Tarama yarıda kesildi (ağ hatası); eski ürünler korundu, yeniden dene."
             if items:
-                return "ok", items, "WooCommerce ürün akışı"
+                return "ok", _items(woo, items), "WooCommerce ürün akışı"
         wh = site["wholesale_url"]
         starts = [u if u.startswith("http") else "https://" + u.lstrip("/") for u in ([wh] if wh else [])] + [base]
         jl = None
@@ -182,12 +195,16 @@ def _crawl_one(site, demo=False, deadline=None, stop=None, budget=SITE_BUDGET):
         if jl.partial and items:
             return "error", [], "Tarama yarıda kesildi (ağ hatası); eski ürünler korundu, yeniden dene."
         if items:
-            return "ok", items, "Sayfa verisi (schema.org)"
+            return "ok", _items(jl, items, False), "Sayfa verisi (schema.org)"      # birkaç sayfa gezilir: görülmeyen ürün kaldırılmış sayılmaz
         sm = mk(SitemapSource, {"id": site["key"], "name": site["name"], "start_urls": [base], "delay_seconds": 1, "cookie": site["cookie"],
                                 "currency": site.get("currency", "USD")})
-        items = list(sm.fetch(catalog.site_urls(site["key"]), int(site.get("sitemap_cap", 60))))
+        items = list(sm.fetch(catalog.site_url_ages(site["key"]), int(site.get("sitemap_cap", 60))))
+        try:
+            catalog.mark_gone(site["key"], getattr(sm, "gone", ()))    # açılıp bakıldı, artık ürün sayfası değil: hemen gizle
+        except Exception as e:
+            log(f"[tarama] {site['name']}: {e}")
         if items:                                                # sayfa sayfa birikir: süre dolsa da okunanlar kalır
-            return "ok", items, f"{MERGE_MSG}: bu taramada {len(items)} sayfa okundu, sitede {getattr(sm, 'total_urls', 0)} ürün sayfası var"
+            return "ok", _items(sm, items, False), f"{MERGE_MSG}: bu taramada {len(items)} sayfa okundu, sitede {getattr(sm, 'total_urls', 0)} ürün sayfası var"
         return cut() or ("no_data", [], "Okunabilir ürün verisi bulunamadı (giriş gerekebilir).")
     except Exception as e:
         return cut() or ("error", [], f"{type(e).__name__}: {e}"[:150])
@@ -224,6 +241,12 @@ class CrawlAgent:
         sites = [s for s in all_sites(self.cfg) if (s["market"] == mk if mk else (not only or s["key"] == only))]
         if self.demo and not only:
             sites = [s for s in sites if not s["unreachable"]][:14]          # demo: kısa sahte katalog
+        try:
+            fix = catalog.repair_links()                         # bir kerelik: liste sayfası olduğu hâlde ürün diye kaydedilmiş satırlar
+            if fix["rows"]:
+                log(f"[katalog] ürün linki onarımı: liste / kategori sayfası olan {fix['rows']} satır silindi ({len(fix['sites'])} site); bu siteler yeniden okunacak.")
+        except Exception as e:
+            log(f"[katalog] link onarımı yapılamadı: {type(e).__name__}: {e}")
         prev = catalog.sites()
         sites.sort(key=lambda s: (prev.get(s["key"]) or {}).get("updated_at") or 0)   # en eski (hiç taranmamış) önce; sıralama kararlı
         t0 = time.time()
@@ -250,10 +273,11 @@ class CrawlAgent:
                     if tally["n"] >= 25 and tally["net"] == tally["n"]:
                         tally["stop"] = True                     # ilk 25 sitenin hiçbiri açılmadı: internet yok, taramayı bırak
             if st == "ok":
-                n = catalog.replace_site_products(s["key"], s["name"], items, s["cats"], merge=msg.startswith(MERGE_MSG))
+                n = catalog.replace_site_products(s["key"], s["name"], items, s["cats"], merge=msg.startswith(MERGE_MSG),
+                                                  complete=getattr(items, "complete", True), listed_urls=getattr(items, "listed", None))
                 try:                                             # fiyat geçmişi: yalnızca değişen fiyat/stok kaydedilir
                     from .. import history
-                    history.record(s["key"], items, full=not msg.startswith(MERGE_MSG))
+                    history.record(s["key"], items, full=not msg.startswith(MERGE_MSG) and getattr(items, "complete", True))
                 except Exception as e:
                     log(f"[geçmiş] {s['name']}: {e}")
             old = prev.get(s["key"]) or {}
@@ -275,6 +299,11 @@ class CrawlAgent:
                     s = todo.get_nowait()
                 except queue.Empty:
                     return
+                try:                                             # hız: o anda yanıtlanan bir sayfa isteği varsa yeni siteye başlamadan kısa bir an yol ver
+                    from .. import perf
+                    perf.breathe("crawl", 0.3)
+                except Exception:
+                    pass
                 try:
                     st = work(s)
                 except Exception as e:                           # tek site tüm taramayı çökertmesin

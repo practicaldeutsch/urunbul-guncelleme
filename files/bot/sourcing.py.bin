@@ -411,11 +411,34 @@ def _conn():
         f"{k} {'TEXT' if k in _TEXT or k in ('market', 'mode') else 'REAL'}" for k in COLS) + ");"
         "CREATE INDEX IF NOT EXISTS items_k ON items(market, mode, list_name);"
         "CREATE TABLE IF NOT EXISTS params(market TEXT PRIMARY KEY, json TEXT);")
+    have = {r[1] for r in c.execute("PRAGMA table_info(items)")}     # link kontrolü alanları (eski / yedekten dönen dosyalara eklenir)
+    if not set(LINK_COLS) <= have:
+        for k, t in LINK_COLS.items():
+            if k not in have:
+                c.execute(f"ALTER TABLE items ADD COLUMN {k} {t}")
+        c.commit()
     try:
         with c:
             yield c
     finally:
         c.close()
+
+
+# Tedarikçi linkinin son kontrolü (bot/links.py): durum ok | gone | list | unknown | site, tarih, açıklama, sayfadaki ürün adı, katalogdaki yedekler (JSON)
+LINK_COLS = {"link_status": "TEXT", "link_at": "REAL", "link_msg": "TEXT", "link_title": "TEXT", "link_alts": "TEXT", "link_price": "REAL", "link_warn": "INTEGER"}
+
+
+def link_set(item_id, market, status, msg="", page="", alts=(), price=None, warn=False):
+    """Link kontrolünün sonucunu satıra yazar (satırın `updated` anı değişmez: hesap önbelleği bozulmaz)."""
+    with _L, _conn() as c:
+        c.execute("UPDATE items SET link_status=?, link_at=?, link_msg=?, link_title=?, link_alts=?, link_price=?, link_warn=? WHERE id=? AND market=?",
+                  (str(status or "")[:10], time.time(), str(msg or "")[:300], str(page or "")[:200], json.dumps(list(alts or [])[:6], ensure_ascii=False), price, int(bool(warn)), int(item_id), market))
+
+
+def link_ids(market, mode, only_unchecked=True, limit=25):
+    """Linki olup hiç kontrol edilmemiş (ya da hepsi) adayların kimlikleri."""
+    with _L, _conn() as c:
+        return [r[0] for r in c.execute("SELECT id FROM items WHERE market=? AND mode=? AND url LIKE 'http%'" + (" AND link_at IS NULL" if only_unchecked else "") + " ORDER BY id DESC LIMIT ?", (market, mode, int(limit)))]
 
 
 def params(market):
@@ -688,6 +711,9 @@ def update(item_id, d, market):
         if not o["title"]:
             raise ValueError("Ürün adı gerekli.")
         c.execute("UPDATE items SET " + ", ".join(f"{k}=?" for k in COLS) + " WHERE id=?", [o.get(k) for k in COLS] + [int(item_id)])
+        if (o.get("url") or "") != (old["url"] or ""):       # link değişti: eski kontrol sonucu artık geçersiz
+            c.execute("UPDATE items SET " + ", ".join(f"{k}=NULL" for k in LINK_COLS) + " WHERE id=?", (int(item_id),))
+        return (o.get("url") or "") != (old["url"] or "")
 
 
 def delete(market, mode, ids=None, list_name=None):
