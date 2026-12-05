@@ -8,6 +8,9 @@ Kurallar (kodda uygulanır):
 - Köprü yalnızca kullanıcı bir ürün için "canlı fiyata bak" dediğinde sayfa açar; kendi kendine toplu tarama yapmaz.
 - Sayfalar arasında en az birkaç saniye bekler ve saatte en çok HOURLY sayfa açar.
 - Site "robot musun" doğrulaması gösterirse köprü durur; doğrulamayı çözmeye çalışmaz, 30 dakika yeni sayfa açmaz.
+- Saatlik sayaç ve 30 dakikalık duraklama output/bridge-limits.json'da saklanır: bot yeniden başlasa da sınırlar sürer.
+- Bot yeniden başlarsa (güncelleme / çökme) kendi açtığı pencere hâlâ açıksa ona yeniden bağlanır (ikinci pencere açmaz); yalnızca botun
+  profil klasörüne Chrome'un yazdığı kapı ve tarayıcı kimliği uyuşursa. Kullanıcının kendi Chrome'una hiçbir koşulda bağlanılmaz.
 - Amazon'un kullanım koşulları otomatik erişimi yasaklar. Köprü bu yüzden düşük hızlı ve kullanıcı tetiklemelidir;
   kalıcı ve risksiz yol resmi kaynaklardır (Keepa anahtarı ya da satıcı hesabıyla SP-API)."""
 import base64
@@ -21,6 +24,7 @@ import struct
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -30,7 +34,7 @@ HOURLY = 40                                                  # saatte en çok bu
 GAP = (5.0, 9.0)                                             # iki sayfa arasında beklenen süre (sn, rastgele)
 _L = threading.RLock()
 _NAV = threading.Lock()                                      # aynı anda tek sayfa
-_S = {"proc": None, "port": 0, "err": "", "last": 0.0, "hits": [], "paused_until": 0.0, "pause_why": "", "amazon": {}, "browser": ""}
+_S = {"proc": None, "port": 0, "guid": "", "attached": False, "err": "", "last": 0.0, "hits": [], "paused_until": 0.0, "pause_why": "", "amazon": {}, "browser": ""}
 DOMAIN = {"DE": "www.amazon.de", "US": "www.amazon.com"}
 if os.environ.get("BOT_BRIDGE_AMAZON"):                      # testlerde sahte sayfa sunucusu
     DOMAIN = {"DE": os.environ["BOT_BRIDGE_AMAZON"], "US": os.environ["BOT_BRIDGE_AMAZON"]}
@@ -38,7 +42,19 @@ SCHEME = "http" if os.environ.get("BOT_BRIDGE_AMAZON") else "https"
 
 
 class BridgeError(ValueError):
-    pass
+    def __init__(self, text="", kind=""):
+        super().__init__(text)
+        self.kind = kind                                     # "old_window": güncellemeden önce açılmış pencere (panel ayrı bir uyarı gösterir)
+
+
+# 2026.12.03-24: güncellemeden sonraki ilk açılış. Eski sürümün (2026.12.02-23 ve öncesi) sabit kapıyla açtığı pencere kapı / kimlik kaydı
+# bırakmaz; bot onu doğrulayamaz, bu yüzden ona bağlanmaz. Profil o pencerede açık olduğu için yeni pencere de açılamaz: kullanıcı eski pencereyi
+# bir kez elle kapatmalı. Bu ileti YALNIZCA profil klasörü açık bir tarayıcı tarafından tutuluyorsa ve bot o pencereyi tanımıyorsa verilir.
+MSG_OLD_WINDOW = ("Güncellemeden önce açılmış Amazon penceresi hâlâ açık ve bot onu kullanamıyor. "
+                  "Ne yapmalı: açık olan Amazon penceresini (botun açtığı Chrome / Edge penceresi) kapat, sonra yeniden “Amazon penceresini aç”a bas. "
+                  "Bu yalnızca güncellemeden sonraki ilk açılışta bir kez olur.")
+MSG_BUSY_WINDOW = ("Amazon penceresi açık ama şu an yanıt vermiyor (tarayıcı meşgul olabilir). Birkaç saniye bekleyip yeniden bas; "
+                   "düzelmezse o pencereyi kapatıp yeniden “Amazon penceresini aç”a bas.")
 
 
 # ---------------------------------------------------------------- ayar
@@ -90,43 +106,206 @@ def find_browser():
     return None, ""
 
 
-def _free_port():
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    p = s.getsockname()[1]
-    s.close()
-    return p
-
-
-def _http(path, method="GET", timeout=4):
-    req = urllib.request.Request(f"http://127.0.0.1:{_S['port']}{path}", method=method)
+def _http(path, method="GET", timeout=4, port=None):
+    req = urllib.request.Request(f"http://127.0.0.1:{port or _S['port']}{path}", method=method)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read(2_000_000).decode("utf-8"))
 
 
-def alive():
-    with _L:
-        if not _S["port"]:                                   # (Windows'ta başlatıcı süreç işi asıl tarayıcı sürecine devredip kapanabilir: kapıya bakılır)
+# ---------------------------------------------------------------- bot yeniden başlayınca kendi penceresine yeniden bağlanma
+# Pencere, Chrome'un kendi seçtiği bir kapıyla açılır (--remote-debugging-port=0); Chrome seçtiği kapıyı ve tarayıcının kimliğini (GUID) BOTUN
+# profil klasörüne yazar (output/chrome-bridge/DevToolsActivePort). Bot kendi kaydını da tutar (output/chrome-bridge/bot-window.json).
+# Bot yeniden başlayınca yalnızca BU iki kayıt uyuşuyorsa ve 127.0.0.1'deki o kapı AYNI tarayıcı kimliğiyle yanıt veriyorsa pencereye yeniden
+# bağlanılır. Başka bir kapıya / kullanıcının kendi Chrome'una asla bağlanılmaz (onun profil klasörüne bakılmaz, kapı taranmaz).
+WINDOW = os.path.join(PROFILE, "bot-window.json")
+LIMITS = os.path.join("output", "bridge-limits.json")      # saatlik sayaç + robot doğrulaması duraklaması (yeniden başlatmada sıfırlanmasın)
+_RE_TRY = {"at": 0.0}
+
+
+def _profile_abs():
+    return os.path.normcase(os.path.abspath(PROFILE))
+
+
+def _active_port():
+    """Chrome'un BU profile yazdığı (kapı, tarayıcı yolu) ya da (0, '')."""
+    try:
+        with open(os.path.join(PROFILE, "DevToolsActivePort"), encoding="utf-8") as f:
+            lines = f.read(400).splitlines()
+        port, path = int(lines[0].strip()), lines[1].strip()
+        if 0 < port < 65536 and re.fullmatch(r"/devtools/browser/[0-9a-fA-F-]{8,64}", path):
+            return port, path
+    except (OSError, ValueError, IndexError):
+        pass
+    return 0, ""
+
+
+def _probe(port, timeout=2):
+    """127.0.0.1:<kapı>'daki tarayıcı -> ("ok", '/devtools/browser/<GUID>') | ("dead", "") kapı kapalı / başka bir şey yanıt veriyor |
+    ("slow", "") yanıt zamanında gelmedi (tarayıcı meşgul olabilir: pencere kapandı sayılmaz)."""
+    try:
+        v = _http("/json/version", timeout=timeout, port=port)
+    except urllib.error.URLError as e:
+        r = getattr(e, "reason", None)
+        return ("slow", "") if isinstance(r, (TimeoutError, socket.timeout)) else ("dead", "")
+    except (ConnectionError, OSError) as e:
+        return ("slow", "") if isinstance(e, (TimeoutError, socket.timeout)) else ("dead", "")
+    except Exception:
+        return "dead", ""
+    u = urllib.parse.urlparse(str(v.get("webSocketDebuggerUrl") or "") if isinstance(v, dict) else "")
+    return ("ok", u.path) if u.hostname in ("127.0.0.1", "localhost") and u.port == port and u.path else ("dead", "")
+
+
+def _guid_at(port):
+    """127.0.0.1:<kapı>'daki tarayıcının kimlik yolu ('/devtools/browser/<GUID>') ya da ''."""
+    return _probe(port)[1]
+
+
+def _window_load():
+    try:
+        with open(WINDOW, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _window_save(d):
+    from .config import atomic_write
+    try:
+        atomic_write(WINDOW, json.dumps(d))
+    except OSError:
+        pass
+
+
+def _window_forget():
+    for p in (WINDOW,):
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+
+
+def _verify(port, guid):
+    """Kapı hâlâ botun profil penceresi mi? Profile yazılı kapı + kimlik ile kapıdaki tarayıcının kimliği aynı olmalı.
+    -> "ok" | "no" | "slow" (tarayıcı zamanında yanıt vermedi: karar verilmez, kayıt silinmez)"""
+    ap, apath = _active_port()
+    if not (port and ap == port and apath and apath == guid):
+        return "no"
+    st, path = _probe(port)
+    if st == "slow":
+        st, path = _probe(port, timeout=4)
+    return "ok" if st == "ok" and path == guid else "slow" if st == "slow" else "no"
+
+
+def _profile_in_use():
+    """Botun profil klasörünü (output/chrome-bridge) şu an açık bir tarayıcı tutuyor mu? Yalnızca bu klasördeki kilide bakılır
+    (kullanıcının kendi Chrome profiline bakılmaz). Windows: Chrome 'lockfile'ı silinmek üzere açık tutar, başka süreç açamaz.
+    Linux / macOS: 'SingletonLock' -> '<bilgisayar>-<süreç>' ve o süreç yaşıyor."""
+    prof = os.path.abspath(PROFILE)
+    if os.name == "nt":
+        lf = os.path.join(prof, "lockfile")
+        if not os.path.exists(lf):
+            return False
+        try:
+            with open(lf, "rb"):
+                return False                                  # açılabildi: kilit eski (tarayıcı çökmüş), pencere yok
+        except PermissionError:
+            return True
+        except OSError:
             return False
     try:
-        _http("/json/version", timeout=2)
-        return True
-    except Exception:
+        t = os.readlink(os.path.join(prof, "SingletonLock"))
+    except OSError:
         return False
+    host, _, pid = t.rpartition("-")
+    if host and host != socket.gethostname():
+        return False
+    try:
+        pid = int(pid)
+        os.kill(pid, 0)
+    except PermissionError:
+        return True
+    except (ValueError, OSError):
+        return False
+    try:                                                     # Linux: kapanmış ama henüz toplanmamış (zombi) süreç pencere değildir
+        with open(f"/proc/{pid}/stat", encoding="ascii", errors="replace") as f:
+            return f.read().rsplit(")", 1)[-1].split()[0] != "Z"
+    except (OSError, IndexError):
+        return True
+
+
+def _reattach(force=False):
+    """Botun daha önce açtığı (bot yeniden başlamadan önceki) pencere hâlâ açıksa ona bağlanır. -> True / False"""
+    now = time.time()
+    with _L:
+        if _S["port"]:
+            return True
+        if not force and now - _RE_TRY["at"] < 3.0:         # panel sık sorar: boşuna dosya / kapı denemesi yapılmasın
+            return False
+        _RE_TRY["at"] = now
+    w = _window_load()
+    ap, apath = _active_port()
+    if not ap:
+        if w:
+            _window_forget()                                 # kayıt var ama Chrome kapıyı yazmamış: pencere yok
+        return False
+    if w and (w.get("profile") != _profile_abs() or int(w.get("port") or 0) != ap or w.get("guid") != apath):
+        _window_forget()                                     # kayıt başka bir profilden / eski bir pencereden kalmış
+        w = {}
+    v = _verify(ap, apath)
+    if v != "ok":
+        if w and v == "no":
+            _window_forget()                                 # kayıttaki pencere kapanmış: temizle, sıradaki açılış yeni pencere açar
+        return False
+    with _L:
+        if _S["port"]:
+            return True
+        _S.update(proc=None, port=ap, guid=apath, err="", browser=w.get("browser") or _S.get("browser") or "", attached=True)
+    if not w:
+        _window_save({"port": ap, "guid": apath, "pid": 0, "profile": _profile_abs(), "started": now, "browser": _S.get("browser") or ""})
+    return True
+
+
+def alive():
+    with _L:
+        port, guid = _S["port"], _S.get("guid") or ""
+    if not port:                                             # bot yeniden başladıysa: kendi açtığı pencere hâlâ açık mı?
+        return _reattach()
+    # (Windows'ta başlatıcı süreç işi asıl tarayıcı sürecine devredip kapanabilir: kapıya bakılır)
+    st, path = _probe(port)
+    if st == "slow":
+        st, path = _probe(port, timeout=4)                   # meşgul tarayıcı: bir kez daha, daha uzun bekle
+    if st == "ok" and (not guid or path == guid):
+        return True
+    if st == "slow":
+        return False                                         # yanıt gelmedi ama kapı açık olabilir: bağlantı bırakılmaz (sonraki soruda yeniden bakılır)
+    with _L:
+        if _S["port"] == port:
+            _S.update(proc=None, port=0, guid="", attached=False)   # pencere kapanmış (ya da kapı başka bir tarayıcıya geçmiş): bağlantıyı bırak
+    return False
 
 
 def start():
-    """Köprü penceresini açar (zaten açıksa dokunmaz)."""
+    """Köprü penceresini açar (zaten açıksa dokunmaz). Bot yeniden başladıysa ve kendi penceresi hâlâ açıksa ona yeniden bağlanır."""
     with _L:
-        if alive():
+        if alive() or _reattach(force=True):
             return True
         exe, label = find_browser()
         if not exe:
             _S["err"] = "Chrome ya da Edge bulunamadı."
             raise BridgeError("Bu bilgisayarda Chrome ya da Edge bulunamadı. Amazon penceresi için ikisinden biri kurulu olmalı.")
-        port = _free_port()
+        if _profile_in_use():                                # profil açık bir pencerede ama bot o pencereye bağlanamadı
+            w, ap = _window_load(), _active_port()
+            if w and ap[0] and int(w.get("port") or 0) == ap[0] and w.get("guid") == ap[1] and w.get("profile") == _profile_abs():
+                _S["err"] = MSG_BUSY_WINDOW                  # botun kendi (kayıtlı) penceresi: yanıt vermedi
+                raise BridgeError(MSG_BUSY_WINDOW, "busy_window")
+            _S["err"] = MSG_OLD_WINDOW                       # kayıt yok / uyuşmuyor: eski sürümün penceresi
+            raise BridgeError(MSG_OLD_WINDOW, "old_window")
         os.makedirs(PROFILE, exist_ok=True)
-        args = [exe, f"--remote-debugging-port={port}", "--user-data-dir=" + os.path.abspath(PROFILE), "--no-first-run", "--no-default-browser-check",
+        old = _active_port()                                 # eski pencereden kalan kayıt: yeni pencere kendi kapısını yazınca değişir
+        _window_forget()
+        # kapı 0: Chrome boş bir kapı seçer (yalnızca 127.0.0.1) ve kapıyla kimliğini profil klasörüne yazar; bot ona oradan bağlanır
+        args = [exe, "--remote-debugging-port=0", "--user-data-dir=" + os.path.abspath(PROFILE), "--no-first-run", "--no-default-browser-check",
                 "--disable-features=Translate,TranslateUI", "--window-size=1200,860", "about:blank"]
         if os.environ.get("BOT_BRIDGE_HEADLESS") == "1":     # yalnızca otomatik testler için
             args[1:1] = ["--headless=new", "--no-sandbox", "--disable-gpu"]
@@ -135,26 +314,95 @@ def start():
         except OSError as e:
             _S["err"] = f"Tarayıcı başlatılamadı: {e}"
             raise BridgeError(_S["err"])
-        _S.update(proc=proc, port=port, err="", browser=label)
+        _S.update(proc=proc, port=0, guid="", err="", browser=label, attached=False)
     for _ in range(40):
-        if alive():
+        ap, apath = _active_port()
+        if ap and (ap, apath) != old and _guid_at(ap) == apath:
+            with _L:
+                _S.update(port=ap, guid=apath)
+            _window_save({"port": ap, "guid": apath, "pid": proc.pid, "profile": _profile_abs(), "started": time.time(), "browser": label})
             return True
+        if proc.poll() is not None and old[0] and (ap, apath) == old and _guid_at(old[0]) == old[1]:
+            # aynı profille açık bir pencere zaten vardı (Chrome yeni süreci ona devredip kapattı): o pencere botun kendi profili, ona bağlan
+            with _L:
+                _S.update(proc=None, port=old[0], guid=old[1], attached=True)
+            _window_save({"port": old[0], "guid": old[1], "pid": 0, "profile": _profile_abs(), "started": time.time(), "browser": label})
+            return True
+        if proc.poll() is not None and not ap and _profile_in_use():
+            # yeni süreç işi profili tutan (bilinmeyen) pencereye devredip kapandı: eski sürümün penceresi
+            with _L:
+                _S.update(proc=None)
+            _S["err"] = MSG_OLD_WINDOW
+            raise BridgeError(MSG_OLD_WINDOW, "old_window")
         time.sleep(0.5)
     stop()
     _S["err"] = "Tarayıcı açıldı ama bot pencereye bağlanamadı."
-    raise BridgeError(_S["err"])
+    raise BridgeError("Tarayıcı açıldı ama bot pencereye bağlanamadı. Açılan Amazon penceresini kapatıp yeniden “Amazon penceresini aç”a bas; "
+                      "sürerse botu yeniden başlat.")
 
 
 def stop():
+    """Köprü penceresini kapatır: önce tarayıcıya "kapan" komutu (bot yeniden başladıktan sonra bağlanılan pencerede başlatıcı süreç yoktur),
+    olmazsa başlatıcı süreç sonlandırılır."""
     with _L:
-        p = _S["proc"]
-        _S.update(proc=None, port=0)
+        p, port, guid = _S["proc"], _S["port"], _S.get("guid") or ""
+        _S.update(proc=None, port=0, guid="", attached=False)
+    if port and guid and _guid_at(port) == guid:
+        ws = None
+        try:
+            ws = _WS(f"ws://127.0.0.1:{port}{guid}", timeout=5)
+            ws.call("Browser.close", timeout=5)
+        except Exception:
+            pass
+        finally:
+            if ws:
+                ws.close()
     if p and p.poll() is None:
         try:
             p.terminate()
         except OSError:
             pass
+    _window_forget()
     return True
+
+
+# ---------------------------------------------------------------- sınırların kalıcılığı
+def _lim_load():
+    """Diskteki sayaç ve duraklama bellektekiyle birleştirilir (bir kez): bot yeniden başlayınca saatlik sınır ve 30 dakikalık duraklama sürer."""
+    if _S.get("_lim"):
+        return
+    _S["_lim"] = True
+    try:
+        with open(LIMITS, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return
+    if not isinstance(d, dict):
+        return
+    now = time.time()
+    try:
+        disk = [float(t) for t in (d.get("hits") or []) if 0 <= now - float(t) < 3600][-HOURLY * 2:]
+        from collections import Counter
+        cm, cd = Counter(_S["hits"]), Counter(disk)       # aynı an iki kez sayılmasın ama aynı anda açılmış iki sayfa da tek sayılmasın
+        _S["hits"] = sorted((cm | cd).elements())
+        pu = float(d.get("paused_until") or 0)
+        if pu > _S["paused_until"] and pu - now < 7200:      # gelecekte kalan makul bir duraklama (saat ileri alınmışsa en çok 2 saat)
+            _S.update(paused_until=pu, pause_why=str(d.get("pause_why") or "")[:300])
+        _S["last"] = max(_S["last"], min(float(d.get("last") or 0), now))
+    except (TypeError, ValueError):
+        pass
+
+
+def _lim_save():
+    from .config import atomic_write
+    now = time.time()
+    with _L:
+        d = {"hits": [t for t in _S["hits"] if now - t < 3600], "paused_until": _S["paused_until"] if _S["paused_until"] > now else 0.0,
+             "pause_why": _S["pause_why"] if _S["paused_until"] > now else "", "last": _S["last"]}
+    try:
+        atomic_write(LIMITS, json.dumps(d))
+    except OSError:
+        pass
 
 
 # ---------------------------------------------------------------- WebSocket (yalnızca köprünün gereksindiği kadar)
@@ -258,6 +506,7 @@ def _eval(ws, js, timeout=40):
 def _budget():
     now = time.time()
     with _L:
+        _lim_load()
         if now < _S["paused_until"]:
             raise BridgeError(f"Amazon penceresi {int((_S['paused_until'] - now) // 60) + 1} dakika duraklatıldı: {_S['pause_why']}")
         _S["hits"] = [t for t in _S["hits"] if now - t < 3600]
@@ -269,12 +518,17 @@ def _budget():
     with _L:
         _S["hits"].append(time.time())
         _S["last"] = time.time()
+    _lim_save()
 
 
-def read_page(url, js, settle=1.5, timeout=35):
-    """Köprü penceresinde bir adresi açar, sayfa yüklenince `js` ifadesini çalıştırıp sonucunu döndürür."""
+def read_page(url, js, settle=1.5, timeout=35, autostart=True):
+    """Köprü penceresinde bir adresi açar, sayfa yüklenince `js` ifadesini çalıştırıp sonucunu döndürür.
+    autostart=False: pencere kapalıysa açmaz, hata verir (Amazon fiyat sırası: kullanıcı pencereyi kapattıysa yeniden açılmasın)."""
     with _NAV:
-        start()
+        if autostart:
+            start()
+        elif not alive():
+            raise BridgeError("Amazon penceresi kapalı. Fiyatları okumak için pencereyi aç ve Amazon'a bir kez giriş yap.")
         _budget()
         ws = _WS(_tab()["webSocketDebuggerUrl"])
         try:
@@ -298,19 +552,20 @@ def read_page(url, js, settle=1.5, timeout=35):
 _JS_COMMON = r"""
 const q=s=>document.querySelector(s),t=s=>((q(s)||{}).innerText||"").replace(/\s+/g," ").trim();
 const robot=/captcha|robot check|bot check/i.test(document.title)||!!q('form[action*="validateCaptcha"]')||/Geben Sie die (unten|angezeigten) Zeichen|Enter the characters you see/i.test((document.body.innerText||"").slice(0,800));
-const loc=(t("#glow-ingress-line1")+" "+t("#glow-ingress-line2")).trim(),signed=!/sign in|anmelden|oturum/i.test(t("#nav-link-accountList-nav-line-1"))&&!!t("#nav-link-accountList-nav-line-1");
+const loc=(t("#glow-ingress-line1")+" "+t("#glow-ingress-line2")).trim(),signed=t("#nav-link-accountList-nav-line-1")?!/sign in|anmelden|oturum/i.test(t("#nav-link-accountList-nav-line-1")):null;
 const price=el=>{if(!el)return "";const off=el.querySelector(".a-offscreen");if(off&&/\d/.test(off.textContent))return off.textContent.trim();const w=el.querySelector(".a-price-whole"),f=el.querySelector(".a-price-fraction");return w?w.textContent.replace(/[^\d.,]/g,"").replace(/[.,]$/,"")+","+(f?f.textContent.replace(/\D/g,""):"00")+" €":""};
 """
 JS_DP = "(()=>{" + _JS_COMMON + r"""
 const box=q("#corePrice_feature_div .a-price, #corePriceDisplay_desktop_feature_div .a-price, #apex_desktop .a-price, #price_inside_buybox, #newBuyBoxPrice");
-const det=[...document.querySelectorAll("#productDetails_detailBullets_sections1 tr,#detailBullets_feature_div li,#productDetails_techSpec_section_1 tr,#prodDetails tr")].map(e=>e.innerText.replace(/\s+/g," ").trim());
+const det=[...document.querySelectorAll("#productDetails_detailBullets_sections1 tr,#detailBullets_feature_div li,#productDetails_techSpec_section_1 tr,#productDetails_techSpec_section_2 tr,#prodDetails tr,#productOverview_feature_div tr")].map(e=>e.innerText.replace(/\s+/g," ").trim());
 const pick=rx=>det.find(x=>rx.test(x))||"";
 return {robot,loc,signed,url:location.href,asin:(location.pathname.match(/\/dp\/([A-Z0-9]{10})/)||[])[1]||"",title:t("#productTitle").slice(0,200),
  price:box?(box.classList&&box.classList.contains("a-price")?price(box):box.innerText.trim()):"",avail:t("#availability").slice(0,120),
  seller:t("#sellerProfileTriggerId")||t("#merchantInfoFeature_feature_div .offer-display-feature-text")||t("#merchant-info").slice(0,80),
  ships:t("#fulfillerInfoFeature_feature_div .offer-display-feature-text").slice(0,60),offers:t("#olpLinkWidget_feature_div, #dynamic-aod-ingress-box").slice(0,120),
  rating:t("#acrPopover .a-icon-alt")||t("#acrPopover").slice(0,30),reviews:t("#acrCustomerReviewText"),bought:t("#social-proofing-faceout-title-tk_bought"),
- bsr:pick(/Bestseller|Best Sellers Rank/i).slice(0,260),dims:pick(/Abmessung|Dimensions/i).slice(0,160),weight:pick(/gewicht|Weight/i).slice(0,100)}})()"""
+ bsr:pick(/Bestseller|Best Sellers Rank/i).slice(0,260),dims:pick(/Abmessung|Dimensions/i).slice(0,160),pdims:pick(/Verpackungsabmessung|Package Dimensions/i).slice(0,160),
+ weight:pick(/gewicht|Weight/i).slice(0,100),brand:t("#bylineInfo").slice(0,100)}})()"""
 JS_SEARCH = "(()=>{" + _JS_COMMON + r"""
 const items=[...document.querySelectorAll('[data-component-type="s-search-result"]')].slice(0,12).map(e=>({asin:e.dataset.asin||"",title:((e.querySelector("h2")||{}).innerText||"").replace(/\s+/g," ").trim().slice(0,200),
  price:price(e.querySelector(".a-price")),sponsored:/Gesponsert|Sponsored/i.test(e.innerText.slice(0,200)),rating:((e.querySelector(".a-icon-alt")||{}).textContent||"").slice(0,30),
@@ -329,10 +584,16 @@ def _note_amazon(market, d):
     if not isinstance(d, dict):
         raise BridgeError("Sayfa okunamadı.")
     with _L:
-        _S["amazon"][market] = {"loc": str(d.get("loc") or "")[:80], "signed": bool(d.get("signed")), "at": time.time()}
+        _lim_load()
+        if not d.get("robot"):                               # doğrulama sayfasında oturum / konum yazmaz: önceki bilgi korunur
+            prev = _S["amazon"].get(market) or {}
+            sg = d.get("signed")                             # None: sayfada hesap satırı yok (bilinmiyor) -> önceki bilgi
+            _S["amazon"][market] = {"loc": str(d.get("loc") or prev.get("loc") or "")[:80],
+                                    "signed": bool(sg) if sg is not None else prev.get("signed"), "at": time.time()}
         if d.get("robot"):
             _S.update(paused_until=time.time() + 1800, pause_why="Amazon insan doğrulaması istedi. Amazon penceresinde doğrulamayı kendin tamamlayabilirsin; bot bunu yapmaz.")
     if d.get("robot"):
+        _lim_save()
         raise BridgeError("Amazon insan doğrulaması istedi; bot durdu ve 30 dakika yeni sayfa açmayacak. Amazon penceresinde doğrulamayı kendin tamamlayabilirsin.")
 
 
@@ -349,7 +610,7 @@ def _words(s):
     return set(w for w in re.findall(r"[a-z0-9äöüß]{3,}", str(s or "").lower()))
 
 
-def lookup(market, asin="", ean="", q="", brand="", min_sim=90):
+def lookup(market, asin="", ean="", q="", brand="", min_sim=90, autostart=True):
     """Bir ürünün Amazon'daki güncel durumunu köprü penceresinden okur.
     Sıra: ASIN verilmişse ürün sayfası; yoksa GEÇERLİ barkodla (o da yoksa adla) arama.
     Bulunan sayfanın AYNI ürün olup olmadığına botun tek karar işlevi (similar) bakar: out['sim'] kararı, out['exact'] "aynı ürün" demektir.
@@ -370,7 +631,7 @@ def lookup(market, asin="", ean="", q="", brand="", min_sim=90):
         term = ean or str(q or "").strip()[:120]
         if not term:
             raise BridgeError("Aramak için ASIN, EAN ya da ürün adı gerekli.")
-        s = read_page(f"{base}/s?k={urllib.parse.quote_plus(term)}", JS_SEARCH)
+        s = read_page(f"{base}/s?k={urllib.parse.quote_plus(term)}", JS_SEARCH, autostart=autostart)
         _note_amazon(market, s)
         items = [x for x in (s.get("items") or []) if x.get("asin") and not x.get("sponsored")]
         for x in items:
@@ -388,11 +649,11 @@ def lookup(market, asin="", ean="", q="", brand="", min_sim=90):
             out["found"] = False
             return out
         asin = items[0]["asin"]
-    d = read_page(f"{base}/dp/{asin}", JS_DP)
+    d = read_page(f"{base}/dp/{asin}", JS_DP, autostart=autostart)
     _note_amazon(market, d)
     out.update(found=True, asin=asin, title=d.get("title"), price=d.get("price"), price_num=_price(market, d.get("price")), avail=d.get("avail"), seller=d.get("seller"),
                ships=d.get("ships"), offers=d.get("offers"), rating=d.get("rating"), reviews=d.get("reviews"), bought=d.get("bought"), bsr=d.get("bsr"),
-               dims=d.get("dims"), weight=d.get("weight"), loc=d.get("loc"), signed=d.get("signed"), url=f"https://{DOMAIN[market]}/dp/{asin}")
+               dims=d.get("dims"), pdims=d.get("pdims"), weight=d.get("weight"), brand=d.get("brand"), loc=d.get("loc"), signed=d.get("signed"), url=f"https://{DOMAIN[market]}/dp/{asin}")
     if q and d.get("title"):                                 # bulunan sayfa aynı ürün mü? (adlar karar işlevinden geçer)
         res = similar.compare(similar.features(q, brand), similar.features(d.get("title"), ""), min_sim)
         out["sim"] = {k: res[k] for k in ("score", "verdict", "label", "reasons", "agree", "diff", "ok")}
@@ -417,6 +678,19 @@ def open_amazon(market):
     return status()
 
 
+def focus():
+    """Amazon penceresini öne getirir (robot doğrulamasını kullanıcı kendisi yapsın diye). Sayfa AÇMAZ, saatlik sayaca girmez,
+    duraklamayı kaldırmaz: yalnızca tarayıcıya "bu sekmeyi göster" der."""
+    if not alive():
+        raise BridgeError("Amazon penceresi kapalı.")
+    ws = _WS(_tab()["webSocketDebuggerUrl"], timeout=8)
+    try:
+        ws.call("Page.bringToFront", timeout=8)
+    finally:
+        ws.close()
+    return status()
+
+
 def apply_zip(market):
     """Kayıtlı posta kodunu Amazon'un teslimat konumu olarak ayarlamayı dener."""
     z = settings()["zip"].get(market) or ""
@@ -434,11 +708,19 @@ def status():
     exe, label = find_browser()
     now = time.time()
     with _L:
+        _lim_load()
         hits = [t for t in _S["hits"] if now - t < 3600]
         st = {"browser": label or "", "found": bool(exe), "running": False, "err": _S["err"], "hour": len(hits), "hourly": HOURLY,
               "paused": max(0, int(_S["paused_until"] - now)), "pause_why": _S["pause_why"] if now < _S["paused_until"] else "", "amazon": dict(_S["amazon"]), "zip": settings()["zip"]}
     st["running"] = alive()
+    old = st["err"] == MSG_OLD_WINDOW
+    if old and (st["running"] or not _profile_in_use()):      # eski pencere kapatıldı: uyarı kalkar
+        with _L:
+            if _S["err"] == MSG_OLD_WINDOW:
+                _S["err"] = ""
+        st["err"], old = "", False
+    st["old_window"] = old
     for mk, a in st["amazon"].items():
         z = st["zip"].get(mk) or ""
-        a["zip_ok"] = bool(z) and z in (a.get("loc") or "")
+        a["zip_ok"] = (bool(z) and z in a["loc"]) if a.get("loc") else None      # konum okunmadıysa bilinmiyor (engel değil)
     return st

@@ -1,0 +1,65 @@
+{
+ "updated": "2026-12-02",
+ "note": "Ürün adına bakan risk kuralları (büyük/küçük harf fark etmez). Ürün ara satırları, Amazon karşılıkları ve tedarik adaylarında aynı kurallar kullanılır. 'patterns' düzenli ifadedir; 'pairs' iki ifadenin ikisi de adda geçerse tutar.",
+ "hazmat": {
+  "label": "Güvenlik belgesi gerekebilir: Amazon güvenlik belgesi (SDS) ister", "short": "Güvenlik belgesi gerekebilir",
+  "tip": "Sprey kutusu, parfüm, oje, pil ve yanıcı ürünleri Amazon depoya almadan önce güvenlik bilgi formu (SDS) ister; belge yoksa ürün satışa açılmaz.",
+  "patterns": [
+   "haar ?spray|haarlack|sprühdose|aerosol",
+   "parfum|parfüm|perfume|eau de |cologne|after ?shave|rasierwasser|haarparfum",
+   "nagellack|nail polish",
+   "power ?bank|\\bakkus?\\b|li-?ion|lithium|batterie|knopfzelle|\\bbatter(y|ies)\\b",
+   "feuerzeug|grillanzünder|grillanzuender|spiritus|desinfektion|lighter\\b"
+  ],
+  "pairs": [
+   [
+    "\\b(ds|dose|dosen)\\b",
+    "spray|schaum|lack|\\bdeo\\b|\\bhs\\b|\\bsf\\b"
+   ]
+  ],
+  "short": "Tehlikeli madde olabilir"
+ },
+ "expiry": {
+  "label": "Son kullanma tarihli: tedarikçiden tarihi sor",
+  "tip": "Amazon gıda, kozmetik, takviye ve mama ürünlerinde depoya girişte en az 90 gün, müşteriye en az 45 gün raf ömrü ister; kısa tarihli ürün imha edilir.",
+  "categories": [
+   "Grocery & Gourmet Food",
+   "Beauty & Personal Care"
+  ],
+  "fee_categories": [
+   "Grocery & Gourmet",
+   "Vitamins, Minerals & Supplements",
+   "Pet Clothing & Food"
+  ],
+  "patterns": [
+   "nahrungsergänzung|nahrungsergaenzung|vitamin|kapseln|\\bkps\\b|tabletten|supplement",
+   "futter|leckerli|kauknochen|dog food|cat food|pet food|treats\\b"
+  ],
+  "exclude": [
+   "bürste|buerste|brush|kamm\\b|comb\\b|spiegel|mirror|schere|pinzette|nagelfeile|rasierer\\b|razor|klinge|kulturbeutel|kosmetiktasche"
+  ],
+  "short": "Son kullanma tarihli"
+ },
+ "season": [
+  {
+   "id": "christmas",
+   "label": "Sezon bitiyor",
+   "tip": "Noel ürünü: 1 Aralık – 31 Ocak arası satış dönemi bitiyor; şimdi alınan stok büyük olasılıkla gelecek yıla kalır ve depolama ücreti öder.",
+   "past_label": "Sezonu geçti",
+   "past_tip": "Noel ürünü: bu yılın satış dönemi geçti; stok gelecek yıla kalır. Ana sayfanın indirim şeridinde gösterilmez.",
+   "patterns": [
+    "weihnacht|advent|lebkuchen|stollen|zimtstern|nikolaus|christmas|xmas"
+   ],
+   "warn": [
+    "12-01",
+    "01-31"
+   ],
+   "past": [
+    "12-27",
+    "09-30"
+   ],
+   "short": "Sezon bitiyor",
+   "past_short": "Sezonu geçti"
+  }
+ ]
+}

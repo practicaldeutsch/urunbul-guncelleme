@@ -7,9 +7,13 @@
   ok (çalışıyor) | gone (ürün kaldırılmış: 404 / 410, ana sayfaya ya da kategoriye yönlendirme, "bulunamadı" sayfası) |
   list (sayfa tek ürün değil, ürün listesi) | unknown (kontrol edilemedi) | site (ana sayfa: indirilmez).
 - alternatives(...): aynı barkodlu / aynı modelli ürün katalogda başka nerede var (aynı sitedeki ürün sayfası dahil).
+- due / due_count / recheck: son kontrolü 3 günden eski aday linklerini, her seferinde birkaç tane ve aralıklı olarak yeniden kontrol eder
+  (güncellik düzenleyicisinin "aday linklerinin yeniden denetimi" görevi). Aynı nazik denetleyici kullanılır: link başına tek istek,
+  aynı siteye en çok 2 saniyede bir, robots.txt'e uyulur, Amazon'a asla.
 """
 import html as _html
 import json
+import random
 import re
 import threading
 import time
@@ -331,7 +335,7 @@ def check(url, title="", ean=""):
         return out("Adres yerel / özel ağda; kontrol edilmez.")
     rb = _robots_ok(url)
     if rb is None:
-        return out("Siteye ulaşılamadı (robots.txt okunamadı); biraz sonra yeniden dene.")
+        return out("Site şu an bota cevap vermiyor; ürün sayfasını kendin aç ve fiyatı kontrol et.")
     if rb is False:
         return out("Site botların bu sayfayı açmasına izin vermiyor; linki tarayıcıda açıp kendin bak.")
     with _GL:
@@ -463,3 +467,81 @@ def _drain():
 def pending():
     with _QL:
         return len(_Q) + (1 if _QT[0] is not None and _QT[0].is_alive() else 0)
+
+
+# ---------------------------------------------------------------- düzenli yeniden denetim (eskiyen link kontrolleri)
+RECHECK_DAYS = 3                                           # son kontrolü bundan eski link yeniden kontrol edilir
+RECHECK_PER_RUN = 6                                        # bir seferde en çok bu kadar link
+RECHECK_GAP = (4.0, 3.0)                                   # iki link arasında bekleme: 4 sn + 0-3 sn (farklı sitelerde de)
+
+
+def _markets(markets):
+    if markets:
+        return [markets] if isinstance(markets, str) else list(markets)
+    from . import marketplaces
+    return list(marketplaces.ENABLED)
+
+
+def due(market, max_age=None, now=None, limit=None):
+    """Son link kontrolü `max_age` saniyeden (varsayılan 3 gün) eski adaylar, en eskiden başlayarak (ham satırlar).
+    Hiç kontrol edilmemiş linkler burada yoktur (onları yeni eklenenleri denetleyen görev yapar); ana sayfa linki indirilmediği için yoktur."""
+    from . import sourcing
+    now = now or time.time()
+    lim = now - (RECHECK_DAYS * 86400 if max_age is None else float(max_age))
+    out = []
+    for mode in getattr(sourcing, "MODES", ("eu",)):
+        for r in sourcing.rows(market, mode):
+            at = r.get("link_at")
+            if at and float(at) <= lim and kind(r.get("url") or "") == "page" and (r.get("link_status") or "") != "site":
+                out.append(r)
+    out.sort(key=lambda r: float(r.get("link_at") or 0))
+    return out[:limit] if limit else out
+
+
+def due_count(markets=None, max_age=None):
+    """Yeniden kontrol bekleyen aday linklerinin sayısı (bütün açık pazarlar)."""
+    n = 0
+    for mk in _markets(markets):
+        try:
+            n += len(due(mk, max_age))
+        except Exception as e:
+            log(f"[link] yeniden denetim listesi alınamadı ({mk}): {type(e).__name__}: {e}")
+    return n
+
+
+def recheck(markets=None, per_run=None, stop=None, sleep=None, max_age=None):
+    """En eski kontrol edilmiş birkaç linki sırayla yeniden kontrol eder (güncellik düzenleyicisi kendi iş parçacığında çağırır).
+    Sırada (check_later) bekleyen adaylar atlanır. stop(): True dönerse hemen bırakılır. -> özet metni"""
+    per_run = RECHECK_PER_RUN if per_run is None else int(per_run)
+    sleep = sleep or time.sleep
+    cand = []
+    for mk in _markets(markets):
+        cand += [(mk, r) for r in due(mk, max_age)]
+    cand.sort(key=lambda x: float(x[1].get("link_at") or 0))
+    with _QL:
+        queued = set(_Q)
+    cand = [(mk, r) for mk, r in cand if (mk, int(r["id"])) not in queued][:max(0, per_run)]
+    if not cand:
+        return "yeniden kontrol edilecek link yok"
+    done, changed = 0, 0
+    for i, (mk, r) in enumerate(cand):
+        if stop is not None and stop():
+            break
+        if i:
+            sleep(RECHECK_GAP[0] + random.uniform(0, RECHECK_GAP[1]))
+            if stop is not None and stop():
+                break
+        try:
+            try:
+                from . import perf
+                perf.breathe()                               # sayfa isteği varken arka plan işi kenara çekilir
+            except Exception:
+                pass
+            before = r.get("link_status") or ""
+            res = check_item(dict(r), mk)
+            done += 1
+            changed += (res.get("status") or "") != before
+        except Exception as e:
+            log(f"[link] aday {r.get('id')} yeniden kontrol edilemedi: {type(e).__name__}: {e}")
+    left = max(0, due_count(markets, max_age))
+    return f"{done} link yeniden kontrol edildi" + (f", {changed} tanesinin durumu değişti" if changed else "") + (f"; {left} link sırada" if left else "")

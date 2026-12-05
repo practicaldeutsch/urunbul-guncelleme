@@ -79,10 +79,10 @@ KITCHEN_EN = (r"knife|knives|cutting board|chopping board|spatula|whisk|ladle|to
               r"\bmugs?\b|\bcups?\b|tumbler|drinking glass|wine glass|shot glass|\bplates?\b|\bbowls?\b|flatware|cutlery|silverware|utensil|chopsticks|"
               r"food storage|storage container|lunch ?box|bento|canister|spice (rack|jar)|salt (and|&) pepper|pepper mill|can opener|bottle opener|corkscrew|"
               r"dish (towel|cloth|rack|brush)|tea towel|oven mitt|pot holder|trivet|apron|kettle|teapot|french press|coffee maker|water bottle|thermos|ice cube tray|kitchen")
-KITCHEN_DE = (r"küchen?(?!meister)|kueche|\bmesser(set|block)?\b|[a-zäöü]+messer\b|santoku|schneidebrett|teigschaber|pfannenwender|kochlöffel|schneebesen|"
-              r"\bpfannen?\b|bratpfanne|\btöpfe?\b|\btopf(set|untersetzer|lappen|deckel)?\b|kochtopf|bräter|untersetzer|\bsieb\b|[a-zäöü]+-?sieb\b|\breibe\b|schäler|"
-              r"dosenöffner|korkenzieher|flaschenöffner|\btassen?\b|[a-zäöü]+tasse\b|\bbecher\b|[a-zäöü]+becher\b|trinkglas|trinkgläser|weinglas|gläser(set)?\b|"
-              r"(?<![a-zäöü])teller\b|(ess|speise|suppen|dessert|kuchen|früstücks|frühstücks)teller|schüssel|\bschalen?\b|besteck|\blöffel\b|[a-zäöü]+löffel\b|\bgabeln?\b|"
+KITCHEN_DE = (r"küchen?(?!meister)|kueche|\bmesser(set|block)?\b|(?<=[a-zäöü])messer\b|santoku|schneidebrett|teigschaber|pfannenwender|kochlöffel|schneebesen|"
+              r"\bpfannen?\b|bratpfanne|\btöpfe?\b|\btopf(set|untersetzer|lappen|deckel)?\b|kochtopf|bräter|untersetzer|\bsieb\b|(?<=[a-zäöü])-?sieb\b|\breibe\b|schäler|"
+              r"dosenöffner|korkenzieher|flaschenöffner|\btassen?\b|(?<=[a-zäöü])tasse\b|\bbecher\b|(?<=[a-zäöü])becher\b|trinkglas|trinkgläser|weinglas|gläser(set)?\b|"
+              r"(?<![a-zäöü])teller\b|(ess|speise|suppen|dessert|kuchen|früstücks|frühstücks)teller|schüssel|\bschalen?\b|besteck|\blöffel\b|(?<=[a-zäöü])löffel\b|\bgabeln?\b|"
               r"vorratsdose|frischhaltedose|brotdose|lunchbox|brotkasten|vorratsglas|backform|springform|muffinform|ausstecher|backmatte|backblech|nudelholz|"
               r"geschirrtuch|geschirrtücher|spültuch|topflappen|\bschürze|ofenhandschuh|spülbürste|spülschwamm|\bkannen?\b|karaffe|teekanne|teesieb|kaffeebereiter|"
               r"french press|milchaufschäumer|salzstreuer|pfeffermühle|gewürzmühle|gewürzregal|trinkflasche|thermoskanne|isolierflasche|thermobecher|eiswürfel|"
@@ -99,6 +99,18 @@ DROG_DE = (r"nivea|colgate|elmex|meridol|oral-?b|dove\b|kneipp|bebe\b|labello|sc
            r"zahn(creme|pasta|bürste|seide)|duschgel|dusch(e|bad)\b|shampoo|spülung\b|\bdeo\b|bodylotion|body ?creme|handcreme|gesichts|sonnen(creme|milch|cr)|\blsf\b|"
            r"duftprobe|parfum|parfüm|eau de|nagellack|lippen|mascara|rasier|pflaster|doppelherz|vitamin|kapseln\b|tabletten|magen|"
            r"dash\b|persil|ariel|lenor|waschm|weichspüler|spülmittel|reiniger|wc-|entkalker|müllbeutel|toilettenpapier|küchenrolle|taschentücher")
+# Drogerie / ev bakımı: toptancıların "250ML DS", "100ML FL", "470G PK" kodlu adları yiyecek kuralına düşmesin diye yiyecekten ÖNCE bakılır
+DROG2_DE = (r"haar(?!e\b)|schaumfestiger|festiger\b|styling|after ?shave|rasierwasser|creme (color|colour|dusche|seife|bad)\b|"
+            r"creme(?:(?<=handcreme)|(?<=gesichtscreme)|(?<=bodycreme)|(?<=körpercreme)|(?<=koerpercreme)|(?<=fußcreme)|(?<=fusscreme)|(?<=nachtcreme)|(?<=tagescreme)|(?<=hautcreme)|(?<=feuchtigkeitscreme)|(?<=rasiercreme)|(?<=enthaarungscreme)|(?<=farbcreme)|(?<=sonnencreme)|(?<=augencreme)|(?<=lippencreme)|(?<=bartcreme)|(?<=wundcreme)|(?<=zinkcreme)|(?<=pflegecreme))|"
+            r"seife\b|zahnpasta|zahncreme|mundspül|weichspül|waschmittel|vollwaschm|colorwaschm|wm blaet|fleck(entferner|teufel|en ?spray)|vanish\b|"
+            r"dalli\b|poliboy|politur|möbelpflege|moebelpflege|lederpflege|schuhpflege|airwick|air wick|glade\b|duftst|duftstecker|duftöl|duftoel|lufterfrisch|luftverbesser|"
+            r"raumduft|dr\.? ?beckmann|pantene|old spice|guhl\b|palette (intensiv|color|deluxe|perfect)|coloration|haarfarbe|tönung|toenung|blondierung|"
+            r"pflegespülung|spülung|conditioner|sonnenmilch|sonnenspray|bodylotion|lotion\b|peeling(?:(?<=gesichtspeeling)|(?<=körperpeeling)|(?<=koerperpeeling)|(?<=lippenpeeling)|(?<=fußpeeling)|(?<=fusspeeling)|(?<=zuckerpeeling)|(?<=salzpeeling))|"
+            r"maske(?:(?<=gesichtsmaske)|(?<=haarmaske)|(?<=tuchmaske)|(?<=peel-offmaske)|(?<=feuchtigkeitsmaske)|(?<=claymaske)|(?<=sheetmaske))|serum\b|reinigungs(milch|gel|schaum|tücher|tuecher|wasser)|reiniger|spray\b.{0,20}\b(fl|ds)\b")
+# Evcil hayvan: "für Hunde" / "Katzen" yiyecek ya da drogeri kuralına düşmesin (en önce bakılır)
+PET_DE = (r"(?<![a-zäöü])(hund|hunde|hunden|katze|katzen|katz|welpe|welpen)(?![a-zäöü])|(?<![a-zäöü])(hunde|katzen)(futter|leine|bett|spielzeug|napf|snack|halsband|"
+          r"streu|decke|shampoo|kissen|korb|mantel|leckerli|kauknochen)|(?<![a-z])(dog|dogs|cat|cats|puppy|kitten)(?![a-z])|haustier|nagerfutter|vogelfutter|leckerli|kauknochen")
+PET_NOT_DE = r"tasse|becher|teller|notizbuch|kalender|t-?shirt|pullover|socken|poster|aufkleber|sticker|schlüsselanhänger|haarreifen|haarspange|figur|mug\b|notebook"
 CLOTH_DE = r"retouren|kiloware|nach kilo|textil|kleidung|kleider\b|pullover|hose\b|jeans|espadrilles|sneaker|schuhe|socken|unterwäsche|bh\b|slip\b|leggings|jacke|mantel|t-?shirt|hemd\b|bluse"
 TITLE_CATS = [
     ("Kitchen & Dining", KITCHEN_EN),
@@ -146,15 +158,23 @@ def category_of_title(title, market="US"):
     sonra mutfak eşyası, sonra diğer Almanca kurallar, en son İngilizce kurallar."""
     import re
     if market not in _TITLE_CATS_M:
-        en = [(n, re.compile(r"(?<![a-z])(?:" + rx + ")", re.I)) for n, rx in TITLE_CATS]
-        de = [(n, re.compile(rx, re.I)) for n, rx in TITLE_CATS_DE]
-        pre = [("Beauty & Personal Care", re.compile(DROG_DE, re.I)), ("Clothing, Shoes & Jewelry", re.compile(CLOTH_DE, re.I)),
-               ("Grocery & Gourmet Food", re.compile(FOOD_DE, re.I)), ("Kitchen & Dining", re.compile(KITCHEN_DE, re.I))]
+        en = [(n, re.compile(r"(?<![a-z])(?:" + rx + ")")) for n, rx in TITLE_CATS]
+        de = [(n, re.compile(rx)) for n, rx in TITLE_CATS_DE]
+        pet, pet_not = re.compile(PET_DE), re.compile(PET_NOT_DE)
+
+        class _Pet:                                      # evcil hayvan kuralı, kupa / defter / tişört gibi temalı eşyada geçerli değil
+            @staticmethod
+            def search(t):
+                return pet.search(t) and not pet_not.search(t)
+        pre = [("Pet Supplies", _Pet), ("Beauty & Personal Care", re.compile(DROG_DE)), ("Beauty & Personal Care", re.compile(DROG2_DE)),
+               ("Clothing, Shoes & Jewelry", re.compile(CLOTH_DE)),
+               ("Grocery & Gourmet Food", re.compile(FOOD_DE)), ("Kitchen & Dining", re.compile(KITCHEN_DE))]
         _TITLE_CATS_M[market] = (pre + de + en) if market == "DE" else en
     t = title or ""
     if market == "DE":                                   # toptancı eki ve "von <marka>" kategori belirlemesin (… von KitchenCover - günstig | Großhandel)
         t = re.sub(r"\s[-–|]\s*(günstig|großhandel|restposten|sonderposten).*$", "", t, flags=re.I)
         t = re.sub(r"\bvon\s+[A-ZÄÖÜ][\w.'-]*(\s*&\s*[\w.'-]+)?", "", t)
+    t = t.lower()                                        # kurallar küçük harfle yazılı: büyük/küçük harf duyarsız aramadan (re.I) ~2,5 kat hızlı, sonuç aynı
     for n, rx in _TITLE_CATS_M[market]:
         if rx.search(t):
             return n
@@ -228,7 +248,7 @@ DEFAULTS = {
     "risk": {"max_sales_rank": 150000, "max_offers": 20, "min_match_confidence": 0.80,
              "avoid_if_amazon_on_listing": True, "avoid_restricted": True,
              "blocked_brands": [], "blocked_keywords": []},
-    "alerts": {"telegram_bot_token": "", "telegram_chat_id": "", "only_verdicts": ["BUY"]},
+    "alerts": {"telegram_bot_token": "", "telegram_chat_id": "", "only_verdicts": ["BUY"], "amzq_tg": False},
     "alibaba": {"import_cost_pct": 0.25, "benchmark_top_n": 5, "min_benchmark_samples": 3,
                 "max_moq_capital": 1500.0},
     "discover": {"price_min": 15.0, "price_max": 60.0, "extra_keywords": "", "per_keyword": 20,
@@ -438,3 +458,37 @@ def category_ok(cfg, amazon_category):
         return True                     # seçim yoksa ya da Amazon kategori vermediyse engelleme
     text = re.sub(r"[_\-]|display on website", " ", amazon_category.lower())
     return any(kw in text for name in sel for kw in CATEGORIES.get(name, [name.lower()]))
+
+
+# ---------------------------------------------------------------- Türkçe kategori adları (yalnızca gösterim)
+_CAT_TR = {"mt": None, "d": {}}
+
+
+def cat_tr(name):
+    """Kategori adının kısa Türkçe karşılığı (bot/data/categories_tr.json). Bilinmeyen ad olduğu gibi döner.
+    YALNIZCA gösterim içindir: ücret tablosu ve kategori kuralları İngilizce adlarla çalışmaya devam eder (panel Amazon adını title'da gösterir)."""
+    n = str(name or "")
+    if not n:
+        return n
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "categories_tr.json")
+    try:
+        mt = os.stat(p).st_mtime_ns
+    except OSError:
+        return n
+    if _CAT_TR["mt"] != mt:
+        try:
+            with open(p, encoding="utf-8") as f:
+                d = json.load(f)
+            names = d.get("names") if isinstance(d, dict) else None
+            _CAT_TR["d"] = {str(k): str(v) for k, v in (names or {}).items() if isinstance(v, str) and v.strip()}
+        except (OSError, ValueError):
+            _CAT_TR["d"] = {}
+        _CAT_TR["mt"] = mt
+    return _CAT_TR["d"].get(n) or _CAT_TR["d"].get(n.strip()) or n
+
+
+def cat_tr_map(names=None):
+    """{İngilizce ad: Türkçe ad} — panel bir kez alıp her yerde kullanabilsin (names verilmezse tablonun tamamı)."""
+    cat_tr("x")
+    d = dict(_CAT_TR["d"])
+    return d if names is None else {str(n): d.get(str(n), str(n)) for n in names}

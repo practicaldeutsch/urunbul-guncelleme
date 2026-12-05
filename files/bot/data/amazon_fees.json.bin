@@ -476,31 +476,36 @@
        "up_to_g": 20,
        "fee": 2.07,
        "fee_low_price": 1.61,
-       "fee_peak": 2.07
+       "fee_peak": 2.07,
+       "fee_low_price_nur_de": 1.87
       },
       {
        "up_to_g": 40,
        "fee": 2.11,
        "fee_low_price": 1.64,
-       "fee_peak": 2.11
+       "fee_peak": 2.11,
+       "fee_low_price_nur_de": 1.9
       },
       {
        "up_to_g": 60,
        "fee": 2.13,
        "fee_low_price": 1.66,
-       "fee_peak": 2.13
+       "fee_peak": 2.13,
+       "fee_low_price_nur_de": 1.92
       },
       {
        "up_to_g": 80,
        "fee": 2.26,
        "fee_low_price": 1.8,
-       "fee_peak": 2.26
+       "fee_peak": 2.26,
+       "fee_low_price_nur_de": 2.06
       },
       {
        "up_to_g": 100,
        "fee": 2.28,
        "fee_low_price": 1.83,
-       "fee_peak": 2.28
+       "fee_peak": 2.28,
+       "fee_low_price_nur_de": 2.09
       }
      ]
     },
@@ -517,13 +522,15 @@
        "up_to_g": 210,
        "fee": 2.31,
        "fee_low_price": 1.86,
-       "fee_peak": 2.31
+       "fee_peak": 2.31,
+       "fee_low_price_nur_de": 2.12
       },
       {
        "up_to_g": 460,
        "fee": 2.42,
        "fee_low_price": 2.02,
-       "fee_peak": 2.42
+       "fee_peak": 2.42,
+       "fee_low_price_nur_de": 2.28
       }
      ]
     },
@@ -540,7 +547,8 @@
        "up_to_g": 960,
        "fee": 2.78,
        "fee_low_price": 2.39,
-       "fee_peak": 2.78
+       "fee_peak": 2.78,
+       "fee_low_price_nur_de": 2.65
       }
      ]
     },
@@ -557,7 +565,8 @@
        "up_to_g": 960,
        "fee": 3.16,
        "fee_low_price": 2.78,
-       "fee_peak": 3.16
+       "fee_peak": 3.16,
+       "fee_low_price_nur_de": 3.04
       }
      ]
     },
@@ -575,13 +584,15 @@
        "up_to_g": 150,
        "fee": 3.12,
        "fee_low_price": 2.78,
-       "fee_peak": 3.33
+       "fee_peak": 3.33,
+       "fee_low_price_nur_de": 3.04
       },
       {
        "up_to_g": 400,
        "fee": 3.13,
        "fee_low_price": 2.99,
-       "fee_peak": 3.34
+       "fee_peak": 3.34,
+       "fee_low_price_nur_de": 3.25
       },
       {
        "up_to_g": 900,
@@ -753,12 +764,102 @@
    ],
    "selected_categories_parcel_table": null,
    "selected_categories_note": "Clothing & Accessories and other 'selected categories' use a separate parcel table (Small Parcel 1-3, Medium, Large Parcel 1-2) that was not captured; do not use 'tiers' for apparel.",
-   "valid_from": "2026-11-02"
+   "valid_from": "2026-11-02",
+   "columns": {
+    "stored": "CEP (DE/PL/CZ)",
+    "germany_only_extra": 0.26,
+    "decision": "Standart ve düşük fiyat tablolarında ücret kartının CEP (DE/PL/CZ) sütunu saklanır; 'Nur DE' sütunu = CEP + 0,26 €. Ayarlardaki 'Orta Avrupa programına katılmıyorum' (no_cee, varsayılan açık) iki tabloya da aynı +0,26 €'yu ekler. Denetimdeki '0,26 € fark' düşük fiyat sayfasının DE (Nur DE) sütunuyla karşılaştırmadan geliyordu: botun saklı değerleri CEP sütunudur, hata değil.",
+    "sources": [
+     "https://m.media-amazon.com/images/G/02/sell/images/261014-FBA-Rate-Card-DE.pdf",
+     "https://sell.amazon.de/fba-gebuhren-fur-niedrigpreisige-artikel"
+    ],
+    "checked": "2026-12-05"
+   }
   },
   "peak": {
    "from": "10-15",
    "to": "01-14",
    "note": "2026-10-15 to 2027-01-14, by delivery date. Raises small/standard parcel fees only; envelopes, oversize and low-price FBA unchanged (fee_peak = fee there)."
+  },
+  "bsr_map": {
+   "Drogerie & Körperpflege": "Beauty, Health & Personal Care",
+   "Beauty": "Beauty, Health & Personal Care",
+   "Kosmetik": "Beauty, Health & Personal Care",
+   "Lebensmittel & Getränke": "Grocery & Gourmet",
+   "Haustier": "Pet Supplies",
+   "Haustierbedarf": "Pet Supplies",
+   "Baby": "Baby",
+   "Babyartikel": "Baby",
+   "Küche, Haushalt & Wohnen": "Home products",
+   "Küche & Haushalt": "Kitchen",
+   "Kochen & Backen": "Kitchen",
+   "Heimtextilien, Bad- & Bettwaren": "Home textiles & rugs",
+   "Spielzeug": "Toys & Games",
+   "Sport & Freizeit": "Sports & Outdoors",
+   "Baumarkt": "Tools & DIY",
+   "Garten": "Lawn & Garden",
+   "Bürobedarf & Schreibwaren": "Office Products",
+   "Bekleidung": "Clothing & Accessories",
+   "Fashion": "Clothing & Accessories",
+   "Schuhe & Handtaschen": "Shoes",
+   "Koffer, Rucksäcke & Taschen": "Luggage",
+   "Elektronik & Foto": "Consumer Electronics",
+   "Computer & Zubehör": "Computers",
+   "Auto & Motorrad": "Automotive & Powersports",
+   "Beleuchtung": "Home products",
+   "Gewerbe, Industrie & Wissenschaft": "Business, Industrial & Scientific",
+   "Musikinstrumente & DJ-Equipment": "Musical Instruments & AV Production",
+   "Uhren": "Watches",
+   "Schmuck": "Jewellery",
+   "Bücher": "Books",
+   "Games": "Video Games & Gaming Accessories",
+   "Große Haushaltsgeräte": "Major Appliances",
+   "Bier, Wein & Spirituosen": "Beer, Wine & Spirits",
+   "Musik-CDs & Vinyl": "Music, Video & DVD",
+   "DVD & Blu-ray": "Music, Video & DVD",
+   "Health & Personal Care": "Beauty, Health & Personal Care",
+   "Grocery": "Grocery & Gourmet",
+   "Pet Supplies": "Pet Supplies",
+   "Home & Kitchen": "Home products",
+   "Kitchen & Home": "Home products",
+   "Toys & Games": "Toys & Games",
+   "Sports & Outdoors": "Sports & Outdoors",
+   "DIY & Tools": "Tools & DIY",
+   "Garden": "Lawn & Garden",
+   "Stationery & Office Supplies": "Office Products",
+   "Electronics & Photo": "Consumer Electronics",
+   "Computers & Accessories": "Computers",
+   "Automotive": "Automotive & Powersports",
+   "Lighting": "Home products",
+   "Business, Industry & Science": "Business, Industrial & Scientific",
+   "Jewellery": "Jewellery",
+   "Watches": "Watches",
+   "Books": "Books",
+   "Clothing": "Clothing & Accessories"
+  },
+  "storage": {
+   "unit": "m3",
+   "standard": {
+    "jan_sep": 27.54,
+    "oct_dec": 52.2
+   },
+   "dangerous": {
+    "jan_sep": 30.0,
+    "oct_dec": 50.51
+   },
+   "note": "Aylık depolama ücreti, € / m³ (standart boy). kontrol tarihi 2 Aralık 2026. Kaynak: https://sell.amazon.de/preisgestaltung Giyim / ayakkabı / çanta: 19,99 € / 29,23 € (kontrol tarihi 5 Aralık 2026, aynı sayfa).",
+   "checked": "2026-12-02",
+   "source": "https://sell.amazon.de/preisgestaltung",
+   "apparel": {
+    "jan_sep": 19.99,
+    "oct_dec": 29.23
+   },
+   "default_dims_cm": [
+    25,
+    20,
+    10
+   ],
+   "default_note": "Amazon sayfasında ölçü okunmadıysa depolama 25×20×10 cm (5 litre) kutu sayılır: ihtiyatlı varsayım (eskiden 0 sayılıyordu). 2026.12.05-25."
   }
  },
  "US": {
@@ -1360,12 +1461,49 @@
    "apparel_table": null,
    "apparel_note": "Apparel has higher standard-size rates (e.g. small standard 2 oz: 2.62 / 3.51); full table not captured.",
    "valid_from": "2026-01-15",
-   "next_change": "2027-01-15 (announced fee increase; 2027 tables not captured)"
+   "next_change": "2027-01-15 (announced fee increase; 2027 tables not captured)",
+   "valid_to": "2027-01-14",
+   "valid_to_note": "ABD ücretleri 15 Ocak 2027'de değişiyor (ikincil kaynak: küçük standart ≤2 oz, 10–50 $ arası 3,32 $ -> 3,75 $; 50 $ üstü 3,58 $ -> 4,31 $). Yeni tablo gelene dek bu tarihten sonra hesaplar 'ücret tablosu eski' uyarısıyla gösterilir."
   },
   "peak": {
    "from": "10-15",
    "to": "01-14",
    "note": "2026-10-15 to 2027-01-14; applies to all price bands incl. under 10 USD."
+  },
+  "bsr_map": {
+   "Beauty & Personal Care": "Beauty, Health & Personal Care",
+   "Health & Household": "Beauty, Health & Personal Care",
+   "Grocery & Gourmet Food": "Grocery & Gourmet",
+   "Pet Supplies": "Pet Supplies",
+   "Baby": "Baby",
+   "Home & Kitchen": "Home & Kitchen",
+   "Kitchen & Dining": "Home & Kitchen",
+   "Toys & Games": "Toys & Games",
+   "Sports & Outdoors": "Sports & Outdoors",
+   "Tools & Home Improvement": "Tools & Home Improvement",
+   "Patio, Lawn & Garden": "Lawn & Garden",
+   "Office Products": "Office Products",
+   "Clothing, Shoes & Jewelry": "Clothing & Accessories",
+   "Electronics": "Consumer Electronics",
+   "Cell Phones & Accessories": "Electronics Accessories",
+   "Computers & Accessories": "Computers",
+   "Automotive": "Automotive & Powersports",
+   "Industrial & Scientific": "Business, Industrial & Scientific",
+   "Musical Instruments": "Musical Instruments & AV Production",
+   "Video Games": "Video Games & Gaming Accessories",
+   "Books": "Media (Books, DVD, Music, Software, Video)",
+   "Arts, Crafts & Sewing": "Everything else",
+   "Appliances": "Full-size Appliances"
+  },
+  "storage": {
+   "unit": "ft3",
+   "standard": {
+    "jan_sep": 0.78,
+    "oct_dec": 2.4
+   },
+   "note": "Monthly storage fee, USD per cubic foot, standard size, about $0.78 Jan-Sep / $2.40 Oct-Dec. kontrol tarihi 2 Aralık 2026. Dangerous-goods rate not in this table: the standard rate is used.",
+   "checked": "2026-12-02",
+   "source": "https://sell.amazon.com/pricing"
   }
  },
  "sources": [
@@ -1428,6 +1566,12 @@
    "url": "https://sellercentral.amazon.com/help/hub/reference/external/GABBX6GZPA8MSZGW",
    "official": true,
    "note": "Unreachable without login; nothing taken from it."
+  },
+  {
+   "what": "Lagergebühren (monatlich) / storage fees",
+   "url": "https://sell.amazon.de/preisgestaltung",
+   "official": true,
+   "checked": "2026-12-02"
   }
  ]
 }

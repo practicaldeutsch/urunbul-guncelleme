@@ -78,7 +78,11 @@
   "kind": "restposten",
   "cats": "Home & Kitchen, Toys & Games, Electronics, Clothing, Shoes & Jewelry",
   "platform": "woocommerce",
-  "note": "Stok fazlası / iade ürünleri. Herne'de restposten ve iade paletleri; fiyat giriş sonrası, yalnızca B2B, minimum sipariş 300 EUR net."
+  "note": "Stok fazlası / iade ürünleri. Herne'de restposten ve iade paletleri; fiyat giriş sonrası, yalnızca B2B, minimum sipariş 300 EUR net.",
+  "price_basis": "net",
+  "price_public": false,
+  "price_checked": "2026-12-05",
+  "price_src": "veri denetimi 2026-12-05 (/tmp/v25/data/FINDINGS.md, sample60_checked.csv): ürün sayfasında fiyat yanındaki KDV ibaresi / sepet"
  },
  {
   "id": 10,
@@ -195,7 +199,12 @@
   "kind": "restposten",
   "cats": "Home & Kitchen, Clothing, Shoes & Jewelry, Electronics, Toys & Games, Beauty & Personal Care, Baby, Pet Supplies, Automotive, Sports & Outdoors, Patio, Lawn & Garden",
   "platform": "unknown",
-  "note": "Stok fazlası / iade ürünleri. Tanna'da büyük restposten toptancısı; net fiyatlar girişsiz görünür, yalnızca B2B, çoğu ürün palet/yüksek adet bazında. (28.11.2026: yalnızca ticari müşteri; fiyatlar 'ab' başlangıç fiyatı, çoğu ürün karışık lot ya da stokta yok; tek model + orijinal kutulu lotları ana sayfada ara.)"
+  "note": "Stok fazlası / iade ürünleri. Tanna'da büyük restposten toptancısı; net fiyatlar girişsiz görünür, yalnızca B2B, çoğu ürün palet/yüksek adet bazında. (28.11.2026: yalnızca ticari müşteri; fiyatlar 'ab' başlangıç fiyatı, çoğu ürün karışık lot ya da stokta yok; tek model + orijinal kutulu lotları ana sayfada ara.)",
+  "price_basis": "net",
+  "price_checked": "2026-12-05",
+  "price_src": "veri denetimi 2026-12-05 (/tmp/v25/data/FINDINGS.md, sample60_checked.csv): ürün sayfasında fiyat yanındaki KDV ibaresi / sepet",
+  "price_unit": "ab",
+  "price_unit_note": "Salzmann fiyatları 'ab' (en düşük başlangıç) fiyatıdır, çoğu ürün karışık lot ve yüksek adetle satılır (denetim 2026-12-05: 'en az 10 000 adet', kg fiyatı örnekleri). Kâr, tedarikçiden doğrulanan adet fiyatı girilene dek hesaplanmaz."
  },
  {
   "id": 23,
@@ -366,7 +375,11 @@
   "kind": "wholesale",
   "cats": "Baby, Health & Household, Beauty & Personal Care, Grocery & Gourmet Food, Home & Kitchen, Pet Supplies",
   "platform": "woocommerce",
-  "note": "Toptancı. Bebek, drogerie, gıda ve mutfak markalı ürün toptancısı; fiyat yalnızca müşterilere, kayıt ücretsiz ve Gewerbe belgesi istenmez, minimum sipariş 500 EUR. Fiyatlar giriş yapınca görünür. (28.11.2026: fiyatlar yalnızca kayıtlı müşteriye görünüyor, KDV hariç; en az sipariş tutarı 500 €; teslim 1-2 hafta; kayıt için Gewerbenachweis istenmiyor.)"
+  "note": "Toptancı. Bebek, drogerie, gıda ve mutfak markalı ürün toptancısı; fiyat yalnızca müşterilere, kayıt ücretsiz ve Gewerbe belgesi istenmez, minimum sipariş 500 EUR. Fiyatlar giriş yapınca görünür. (28.11.2026: fiyatlar yalnızca kayıtlı müşteriye görünüyor, KDV hariç; en az sipariş tutarı 500 €; teslim 1-2 hafta; kayıt için Gewerbenachweis istenmiyor.)",
+  "price_basis": "net",
+  "price_public": false,
+  "price_checked": "2026-12-05",
+  "price_src": "veri denetimi 2026-12-05 (/tmp/v25/data/FINDINGS.md, sample60_checked.csv): ürün sayfasında fiyat yanındaki KDV ibaresi / sepet"
  },
  {
   "id": 42,
@@ -456,7 +469,10 @@
   "kind": "distributor",
   "cats": "Home & Kitchen",
   "platform": "shopify",
-  "note": "Distribütör. Nürnberg'de el yapımı soya mumu kokulu mum üreticisi; fiyatlar onaylı iş müşterilerine, minimum sipariş tutarı yok. Fiyatlar giriş yapınca görünür."
+  "note": "Distribütör. Nürnberg'de el yapımı soya mumu kokulu mum üreticisi; fiyatlar onaylı iş müşterilerine, minimum sipariş tutarı yok. Fiyatlar giriş yapınca görünür.",
+  "price_public": false,
+  "price_checked": "2026-12-05",
+  "price_src": "veri denetimi 2026-12-05: fiyat yalnızca onaylı iş müşterisine görünüyor"
  },
  {
   "id": 52,
@@ -528,7 +544,10 @@
   "kind": "distributor",
   "cats": "Electronics",
   "platform": "other",
-  "note": "Distribütör. Lengede'de kablo, ağ, TV/SAT ve telefon aksesuarı B2B tedarikçisi (Gambio); yalnızca işletmelere, onay sonrası fiyat. Fiyatlar giriş yapınca görünür."
+  "note": "Distribütör. Lengede'de kablo, ağ, TV/SAT ve telefon aksesuarı B2B tedarikçisi (Gambio); yalnızca işletmelere, onay sonrası fiyat. Fiyatlar giriş yapınca görünür.",
+  "price_basis": "net",
+  "price_checked": "2026-12-05",
+  "price_src": "veri denetimi 2026-12-05 (/tmp/v25/data/FINDINGS.md, sample60_checked.csv): ürün sayfasında fiyat yanındaki KDV ibaresi / sepet"
  },
  {
   "id": 60,
@@ -1320,7 +1339,10 @@
   "kind": "brand",
   "cats": "Clothing, Shoes & Jewelry",
   "platform": "shopify",
-  "note": "Marka. Çorap ve temel giyim satıyor; 'B2B Anfrage' sayfası var. Bayi/toptan programı var."
+  "note": "Marka. Çorap ve temel giyim satıyor; 'B2B Anfrage' sayfası var. Bayi/toptan programı var.",
+  "price_basis": "gross",
+  "price_checked": "2026-12-05",
+  "price_src": "veri denetimi 2026-12-05 (/tmp/v25/data/FINDINGS.md, sample60_checked.csv): ürün sayfasında fiyat yanındaki KDV ibaresi / sepet"
  },
  {
   "id": 148,
@@ -1698,7 +1720,10 @@
   "kind": "retail",
   "cats": "Home & Kitchen,Grocery & Gourmet Food,Clothing, Shoes & Jewelry",
   "platform": "unknown",
-  "note": "Büyük satış sitesi. Kahve ve haftalık değişen ev/giyim ürünleri satıyor; çoğu kendi markası."
+  "note": "Büyük satış sitesi. Kahve ve haftalık değişen ev/giyim ürünleri satıyor; çoğu kendi markası.",
+  "price_basis": "gross",
+  "price_checked": "2026-12-05",
+  "price_src": "veri denetimi 2026-12-05 (/tmp/v25/data/FINDINGS.md, sample60_checked.csv): ürün sayfasında fiyat yanındaki KDV ibaresi / sepet"
  },
  {
   "id": 190,
@@ -1779,7 +1804,10 @@
   "kind": "retail",
   "cats": "Pet Supplies",
   "platform": "unknown",
-  "note": "Büyük satış sitesi. En büyük online evcil hayvan ürünleri mağazası."
+  "note": "Büyük satış sitesi. En büyük online evcil hayvan ürünleri mağazası.",
+  "price_basis": "gross",
+  "price_checked": "2026-12-05",
+  "price_src": "veri denetimi 2026-12-05 (/tmp/v25/data/FINDINGS.md, sample60_checked.csv): ürün sayfasında fiyat yanındaki KDV ibaresi / sepet"
  },
  {
   "id": 199,
@@ -1788,7 +1816,10 @@
   "kind": "retail",
   "cats": "Pet Supplies",
   "platform": "unknown",
-  "note": "Büyük satış sitesi. Evcil hayvan ürünleri zinciri; kendi markaları da var."
+  "note": "Büyük satış sitesi. Evcil hayvan ürünleri zinciri; kendi markaları da var.",
+  "price_basis": "gross",
+  "price_checked": "2026-12-05",
+  "price_src": "veri denetimi 2026-12-05 (/tmp/v25/data/FINDINGS.md, sample60_checked.csv): ürün sayfasında fiyat yanındaki KDV ibaresi / sepet"
  },
  {
   "id": 200,
@@ -1941,7 +1972,10 @@
   "kind": "brand",
   "cats": "Home & Kitchen",
   "platform": "shopify",
-  "note": "Marka mağazası (perakende fiyat, KDV dahil). Silikon taşma önleyici ve temizlik ürünleri. Küçük katalog. Ürün verisi doğrulandı (2026-11)."
+  "note": "Marka mağazası (perakende fiyat, KDV dahil). Silikon taşma önleyici ve temizlik ürünleri. Küçük katalog. Ürün verisi doğrulandı (2026-11).",
+  "price_basis": "gross",
+  "price_checked": "2026-12-05",
+  "price_src": "veri denetimi 2026-12-05 (/tmp/v25/data/FINDINGS.md, sample60_checked.csv): ürün sayfasında fiyat yanındaki KDV ibaresi / sepet"
  },
  {
   "id": 217,

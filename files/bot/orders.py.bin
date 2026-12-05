@@ -1,0 +1,917 @@
+"""Siparişlerim ve Stoğum (2026.12.03-24): "almaya karar verdim"den sonrası.
+
+- Sipariş: tedarik adayından (ya da birkaç seçili adaydan) açılır. Aday silinse de sipariş kalır: sipariş, açıldığı anda adayın
+  ad / ASIN / EAN / tedarikçi / kategori / ağırlık bilgisinin kopyasını saklar (ayrı dosya: output/orders.db, yabancı anahtar yok).
+- Durum zinciri (her adımın tarihi saklanır): Sipariş verildi -> Yolda -> Teslim alındı -> Amazon deposuna gönderildi -> Satışta -> Bitti;
+  ayrıca İptal. Her adım tek tıkla ilerler, son adım geri alınabilir. Teslim alınan adet sipariş adedinden az olabilir.
+- Kargo ve diğer masraf birimlere bölünür: teslim alındıysa teslim alınan adede, alınmadıysa sipariş adedine.
+- Stok: "Amazon deposuna gönderildi" ya da "Satışta" durumundaki siparişler ve elle eklenen stok satırları. Kalan adet, satış kayıtları
+  (adet, isteğe bağlı fiyat ve tarih), stok yaşı, aynı ASIN'in son Amazon okuması (output/amazon.db, yalnızca okunur) ve bunlardan
+  hesaplanan uyarılar. Bot Amazon'u burada OKUMAZ; okuma yalnızca kullanıcının düğmesiyle, mevcut fiyat sırasıyla (amzq) yapılır.
+- Fatura dosyası: PDF / JPG / PNG, en çok 10 MB; tür dosyanın ilk baytlarından anlaşılır (adına bakılmaz), dosya output/invoices/
+  altında üretilmiş bir adla saklanır. Kullanıcının verdiği ad yalnızca gösterilir.
+Bütün tutarlar para birimiyle ve pazarla saklanır; iki pazar birbirini görmez."""
+import contextlib
+import csv
+import datetime
+import io
+import json
+import os
+import re
+import secrets
+import sqlite3
+import threading
+import time
+
+PATH = os.path.join("output", "orders.db")
+INV_DIR = os.path.join("output", "invoices")
+_L = threading.RLock()
+
+CHAIN = ("ordered", "transit", "received", "shipped", "live", "done")
+STATUS_TR = {"ordered": "Sipariş verildi", "transit": "Yolda", "received": "Teslim alındı", "shipped": "Amazon deposuna gönderildi",
+             "live": "Satışta", "done": "Bitti", "cancel": "İptal"}
+STATUS_SHORT = {"ordered": "Sipariş verildi", "transit": "Yolda", "received": "Teslim alındı", "shipped": "Depoya gönderildi",
+                "live": "Satışta", "done": "Bitti", "cancel": "İptal"}
+DCOL = {"ordered": "d_ordered", "transit": "d_transit", "received": "d_received", "shipped": "d_shipped", "live": "d_live", "done": "d_done",
+        "cancel": "d_cancel"}
+OPEN = ("ordered", "transit", "received")                  # açık sipariş: henüz Amazon deposuna gönderilmemiş
+STOCK = ("shipped", "live")                                # stokta sayılan durumlar
+CURS = ("EUR", "USD", "GBP", "CNY")
+MAX_INVOICE = 10 * 1024 * 1024
+INV_TYPES = {"pdf": "application/pdf", "jpg": "image/jpeg", "png": "image/png"}
+AGE_WARN = 180                                             # stok yaşı uyarısı (gün)
+AGE_FEE = 241                                              # ek depolama ücretinin başladığı gün (kılavuzdaki cümle)
+STALE_DAYS = 14                                            # fiyat bu kadar gündür okunmadıysa uyarı
+REMIND_DAYS = 7                                            # haftalık hatırlatma: stok fiyatları bu kadar gündür okunmadıysa sayfada / ana sayfada not
+
+COLS = {"market": "TEXT", "kind": "TEXT", "grp": "INTEGER", "src_id": "INTEGER", "title": "TEXT", "brand": "TEXT", "ean": "TEXT", "asin": "TEXT",
+        "url": "TEXT", "supplier": "TEXT", "category": "TEXT", "weight_g": "REAL", "len_cm": "REAL", "wid_cm": "REAL", "hei_cm": "REAL",
+        "order_no": "TEXT", "cur": "TEXT", "qty": "INTEGER", "qty_recv": "INTEGER", "qty_left": "INTEGER", "unit_cost": "REAL", "extra_cost": "REAL",
+        "note": "TEXT", "status": "TEXT", "prev_status": "TEXT", "d_ordered": "TEXT", "d_transit": "TEXT", "d_received": "TEXT", "d_shipped": "TEXT",
+        "d_live": "TEXT", "d_done": "TEXT", "d_cancel": "TEXT", "inv_file": "TEXT", "inv_name": "TEXT", "inv_type": "TEXT", "inv_size": "INTEGER",
+        "inv_at": "REAL", "created": "REAL", "updated": "REAL"}
+SALE_COLS = {"order_id": "INTEGER", "market": "TEXT", "qty": "INTEGER", "price": "REAL", "cur": "TEXT", "d_sold": "TEXT", "created": "REAL"}
+_TXT = {"title": 300, "brand": 100, "ean": 14, "asin": 10, "url": 500, "supplier": 120, "category": 80, "order_no": 60, "note": 500}
+
+
+@contextlib.contextmanager
+def _conn():
+    os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
+    c = sqlite3.connect(PATH, timeout=30)
+    c.row_factory = sqlite3.Row
+    c.executescript("CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY AUTOINCREMENT, market TEXT);"
+                    "CREATE TABLE IF NOT EXISTS sales(id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER);"
+                    "CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);")
+    for tbl, cols in (("orders", COLS), ("sales", SALE_COLS)):          # güvenli taşıma: eksik sütun eklenir, hiçbir şey silinmez
+        have = {r[1] for r in c.execute(f"PRAGMA table_info({tbl})")}
+        miss = [k for k in cols if k not in have]
+        for k in miss:
+            c.execute(f"ALTER TABLE {tbl} ADD COLUMN {k} {cols[k]}")
+        if miss:
+            c.commit()
+    c.execute("CREATE INDEX IF NOT EXISTS orders_k ON orders(market, status)")
+    c.execute("CREATE INDEX IF NOT EXISTS sales_k ON sales(order_id)")
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
+
+
+# ---------------------------------------------------------------- küçük yardımcılar
+def _f(v, d=0.0):
+    try:
+        x = float(v)
+        return x if x == x and abs(x) != float("inf") else d
+    except (TypeError, ValueError):
+        return d
+
+
+def num(v):
+    """'4,90' / '4.90' / 4.9 -> 4.9; boş -> None; sayı değilse ValueError."""
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    if isinstance(v, bool):
+        raise ValueError("Sayı okunamadı.")
+    if isinstance(v, (int, float)):
+        x = float(v)
+    else:
+        s = re.sub(r"[\s€$£¥]", "", str(v))
+        if re.fullmatch(r"-?\d{1,3}(\.\d{3})+(,\d+)?", s):
+            s = s.replace(".", "")
+        s = s.replace(",", ".")
+        if not re.fullmatch(r"-?\d+(\.\d+)?", s):
+            raise ValueError("Sayı okunamadı.")
+        x = float(s)
+    if x != x or abs(x) == float("inf"):
+        raise ValueError("Sayı okunamadı.")
+    return x
+
+
+def _int(v, name, lo=0, hi=1_000_000):
+    x = num(v)
+    if x is None:
+        return None
+    if x != int(x) or not lo <= x <= hi:
+        raise ValueError(f"{name} {lo} ile {hi:,} arasında bir tam sayı olmalı.".replace(",", "."))
+    return int(x)
+
+
+def _money(v, name):
+    x = num(v)
+    if x is None:
+        return None
+    if not 0 <= x < 1e7:
+        raise ValueError(f"{name} 0 ya da daha büyük bir sayı olmalı.")
+    return round(x, 4)
+
+
+def _date(v, name="Tarih", today=None):
+    """'2026-12-03' ya da '3.12.2026' -> ISO; boş -> None. Gelecek tarih (yarından sonrası) kabul edilmez."""
+    if v in (None, ""):
+        return None
+    s = str(v).strip()
+    m = re.fullmatch(r"(\d{1,2})\.(\d{1,2})\.(\d{4})", s)
+    try:
+        d = datetime.date(int(m[3]), int(m[2]), int(m[1])) if m else datetime.date.fromisoformat(s[:10])
+    except (ValueError, TypeError):
+        raise ValueError(f"{name} okunamadı. Takvimden bir gün seç.") from None
+    t = today or datetime.date.today()
+    if d > t + datetime.timedelta(days=1) or d.year < 2000:
+        raise ValueError(f"{name} ileri bir gün olamaz.")
+    return d.isoformat()
+
+
+def _clean_txt(k, v):
+    s = re.sub(r"[\x00-\x1f\x7f]+", " ", str(v or ""))
+    s = re.sub(r"\s+", " ", s).strip()[:_TXT.get(k, 200)]
+    if k == "asin":
+        s = s.upper() if re.fullmatch(r"(?i)B0[A-Z0-9]{8}|[0-9]{9}[0-9X]", s) else ""
+    if k == "url":
+        s = s if re.match(r"^https?://[^\s\"'<>]+$", s) else ""
+    return s
+
+
+def _cur(v, market):
+    c = str(v or "").upper().strip() or {"DE": "EUR", "US": "USD"}.get(market, "USD")
+    if c not in CURS:
+        raise ValueError("Para birimi EUR, USD, GBP ya da CNY olmalı.")
+    return c
+
+
+def _fx(market, cur):
+    from . import sourcing
+    if not cur:
+        return 1.0
+    return _f((sourcing.params(market).get("fx") or {}).get(cur), 1.0) or 1.0
+
+
+def _today(today=None):
+    return today or datetime.date.today()
+
+
+_AY = ("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık")
+
+
+def tr_date(iso):
+    try:
+        d = datetime.date.fromisoformat(str(iso)[:10])
+        return f"{d.day} {_AY[d.month - 1]}"
+    except (TypeError, ValueError):
+        return ""
+
+
+# ---------------------------------------------------------------- hesap
+def units(o):
+    """Maliyetin bölündüğü adet: teslim alındıysa teslim alınan, yoksa sipariş adedi."""
+    q = o.get("qty_recv") if o.get("qty_recv") is not None else o.get("qty")
+    return max(int(q or 0), 0)
+
+
+def total(o):
+    """Siparişin tutarı (sipariş para biriminde): adet × birim alış + kargo ve diğer masraf."""
+    return round(int(o.get("qty") or 0) * _f(o.get("unit_cost")) + _f(o.get("extra_cost")), 2)
+
+
+def unit_landed(o, market=None):
+    """Bir birimin gerçek toplam maliyeti (pazar para biriminde): birim alış + masraf ÷ adet. Elle eklenen stokta kullanıcı doğrudan yazar."""
+    u = units(o)
+    fx = _fx(market or o.get("market"), o.get("cur"))
+    if o.get("kind") == "stock":
+        return round(_f(o.get("unit_cost")) * fx, 4)
+    return round((_f(o.get("unit_cost")) + (_f(o.get("extra_cost")) / u if u else 0.0)) * fx, 4)
+
+
+def _calc_item(o, lr):
+    """Kâr hesabı için tedarik adayına benzer sözlük (sourcing.sale ile aynı ücret hesabı)."""
+    from . import sourcing
+    it = {"title": o.get("title") or "", "asin": o.get("asin") or "", "category": o.get("category") or "", "weight_g": o.get("weight_g"),
+          "len_cm": o.get("len_cm"), "wid_cm": o.get("wid_cm"), "hei_cm": o.get("hei_cm"), "case_n": 1, "case_ok": True}
+    it["amz"] = {k: lr.get(k) for k in sourcing._AMZ_KEYS} if lr and lr.get("at") else None
+    return it
+
+
+def profit_at(market, o, price, lr=None, P=None):
+    """Bu satırın gerçek maliyetiyle bir satış fiyatındaki birim net kâr (tedarik sayfasıyla aynı ücret hesabı)."""
+    from . import sourcing
+    P = P or sourcing.params(market)
+    it = _calc_item(o, lr)
+    s = sourcing.sale(market, it, float(price), P)
+    return round(s["left"] - unit_landed(o, market), 2), s
+
+
+def break_even(market, o, lr=None, P=None):
+    from . import sourcing
+    P = P or sourcing.params(market)
+    try:
+        return sourcing._need_price(market, _calc_item(o, lr), P, unit_landed(o, market), 0.0)
+    except Exception:
+        return None
+
+
+# ---------------------------------------------------------------- kayıt
+def _row(c, oid, market):
+    r = c.execute("SELECT * FROM orders WHERE id=? AND market=?", (int(oid), market)).fetchone()
+    if not r:
+        raise ValueError("Sipariş bulunamadı. Liste değişmiş olabilir; sayfayı yenile.")
+    return dict(r)
+
+
+def get(market, oid):
+    with _L, _conn() as c:
+        return _row(c, oid, market)
+
+
+def add(market, lines, date=None, supplier="", order_no="", extra_cost=None, cur=None, note="", today=None):
+    """Bir ya da birkaç ürünlük sipariş açar. lines: [{"src": aday satırı (sözlük) ya da None, "title", "asin", ..., "qty", "unit_cost"}].
+    Kargo ve diğer masraf satırlara adet oranında bölünür (aynı birim payı). -> açılan sipariş kimlikleri."""
+    if not lines:
+        raise ValueError("Sipariş verilecek ürün yok.")
+    if len(lines) > 200:
+        raise ValueError("Bir seferde en çok 200 ürün sipariş edilebilir.")
+    d = _date(date, "Sipariş tarihi", today) or _today(today).isoformat()
+    cur = _cur(cur, market)
+    extra = _money(extra_cost, "Kargo ve diğer masraf") or 0.0
+    clean = []
+    for ln in lines:
+        src = ln.get("src") or {}
+        q = _int(ln.get("qty"), "Adet", 1, 1_000_000)
+        if not q:
+            raise ValueError("Her ürün için adet yaz (en az 1).")
+        uc = _money(ln.get("unit_cost"), "Birim alış fiyatı")
+        if uc is None:
+            raise ValueError("Her ürün için birim alış fiyatını yaz.")
+        o = {k: _clean_txt(k, ln.get(k) if ln.get(k) not in (None, "") else src.get(k)) for k in ("title", "brand", "ean", "asin", "url", "category")}
+        if not o["title"]:
+            raise ValueError("Ürün adı gerekli.")
+        for k in ("weight_g", "len_cm", "wid_cm", "hei_cm"):
+            v = src.get(k) if ln.get(k) in (None, "") else ln.get(k)
+            o[k] = _f(v) if _f(v) > 0 else None
+        o.update(qty=q, unit_cost=uc, src_id=int(src["id"]) if src.get("id") else None)
+        clean.append(o)
+    allq = sum(o["qty"] for o in clean)
+    left = round(extra, 2)
+    for i, o in enumerate(clean):                            # masraf adet oranında; yuvarlama farkı son satıra
+        share = left if i == len(clean) - 1 else round(extra * o["qty"] / allq, 2)
+        left = round(left - share, 2)
+        o["extra_cost"] = share
+    now = time.time()
+    sup = _clean_txt("supplier", supplier)
+    ids = []
+    with _L, _conn() as c:
+        grp = None
+        for o in clean:
+            row = dict(o, market=market, kind="order", supplier=sup, order_no=_clean_txt("order_no", order_no), note=_clean_txt("note", note), cur=cur,
+                       status="ordered", d_ordered=d, created=now, updated=now)
+            cur_ = c.execute(f"INSERT INTO orders({', '.join(row)}) VALUES({', '.join('?' * len(row))})", list(row.values()))
+            oid = cur_.lastrowid
+            grp = grp or oid
+            c.execute("UPDATE orders SET grp=? WHERE id=?", (grp, oid))
+            ids.append(oid)
+    return ids
+
+
+def add_stock(market, d, today=None):
+    """Elle stok satırı (sipariş kaydı olmadan): ürün, ASIN, adet, birim toplam maliyet, depoya giriş tarihi."""
+    q = _int(d.get("qty"), "Adet", 1, 1_000_000)
+    if not q:
+        raise ValueError("Adet yaz (en az 1).")
+    uc = _money(d.get("unit_cost"), "Birim toplam maliyet")
+    if uc is None:
+        raise ValueError("Birim toplam maliyeti yaz.")
+    o = {k: _clean_txt(k, d.get(k)) for k in ("title", "brand", "ean", "asin", "url", "supplier", "category", "note")}
+    if not o["title"]:
+        raise ValueError("Ürün adı gerekli.")
+    if d.get("asin") and not o["asin"]:
+        raise ValueError("ASIN 10 karakter olmalı (harf ve rakam), örn: B08N5WRWNW.")
+    dd = _date(d.get("date"), "Depoya giriş tarihi", today) or _today(today).isoformat()
+    now = time.time()
+    row = dict(o, market=market, kind="stock", qty=q, qty_recv=q, qty_left=q, unit_cost=uc, extra_cost=0.0, cur=_cur(d.get("cur"), market),
+               status="shipped", d_ordered=dd, d_received=dd, d_shipped=dd, created=now, updated=now)
+    with _L, _conn() as c:
+        oid = c.execute(f"INSERT INTO orders({', '.join(row)}) VALUES({', '.join('?' * len(row))})", list(row.values())).lastrowid
+        c.execute("UPDATE orders SET grp=? WHERE id=?", (oid, oid))
+    return oid
+
+
+_EDIT = ("title", "asin", "supplier", "order_no", "note", "qty", "qty_recv", "qty_left", "unit_cost", "extra_cost", "cur") + tuple(DCOL.values())
+
+
+def update(market, oid, fields, today=None):
+    """Düzenle: yalnızca gönderilen alanlar. Tarih yalnızca ulaşılmış adım için yazılabilir; adet tutarlılığı denetlenir."""
+    with _L, _conn() as c:
+        o = _row(c, oid, market)
+        new = {}
+        for k, v in (fields or {}).items():
+            if k not in _EDIT:
+                continue
+            if k in _TXT:
+                new[k] = _clean_txt(k, v)
+                if k == "title" and not new[k]:
+                    raise ValueError("Ürün adı gerekli.")
+                if k == "asin" and v and not new[k]:
+                    raise ValueError("ASIN 10 karakter olmalı (harf ve rakam), örn: B08N5WRWNW.")
+            elif k == "qty":
+                new[k] = _int(v, "Sipariş adedi", 1, 1_000_000)
+                if not new[k]:
+                    raise ValueError("Sipariş adedi en az 1 olmalı.")
+            elif k in ("qty_recv", "qty_left"):
+                new[k] = _int(v, "Teslim alınan adet" if k == "qty_recv" else "Kalan adet", 0, 1_000_000)
+            elif k in ("unit_cost", "extra_cost"):
+                new[k] = _money(v, "Birim alış fiyatı" if k == "unit_cost" else "Kargo ve diğer masraf")
+                if k == "unit_cost" and new[k] is None:
+                    raise ValueError("Birim alış fiyatını yaz.")
+                if k == "extra_cost" and new[k] is None:
+                    new[k] = 0.0
+            elif k == "cur":
+                new[k] = _cur(v, market)
+            else:                                          # adım tarihi
+                st = next(s_ for s_, col in DCOL.items() if col == k)
+                cur_st = o["status"]
+                if st == "cancel":
+                    reached = cur_st == "cancel"
+                elif cur_st in CHAIN:
+                    reached = CHAIN.index(st) <= CHAIN.index(cur_st)
+                else:
+                    reached = bool(o.get(k))
+                if not reached:
+                    raise ValueError("Bu adıma henüz gelinmedi; önce durumu ilerlet.")
+                new[k] = _date(v, STATUS_TR[st] + " tarihi", today)
+                if not new[k]:
+                    raise ValueError(STATUS_TR[st] + " tarihi boş olamaz.")
+        m = dict(o, **new)
+        if m.get("qty_recv") is not None and m["qty_recv"] > m["qty"]:
+            raise ValueError("Teslim alınan adet, sipariş adedinden çok olamaz.")
+        if "qty_recv" in new and o["status"] in CHAIN and CHAIN.index(o["status"]) >= CHAIN.index("received") and not new["qty_recv"]:
+            raise ValueError("Teslim alınan adet en az 1 olmalı.")
+        if m.get("qty_left") is not None and m.get("kind") != "stock" and ("qty_left" in new or "qty_recv" in new or "qty" in new):
+            sold_n = int(c.execute("SELECT COALESCE(SUM(qty),0) FROM sales WHERE order_id=?", (int(oid),)).fetchone()[0] or 0)
+            cap = max(units(m) - sold_n, 0)                # kalan = teslim alınan - satılan (satış kayıtları ayrıca saklanır)
+            if m["qty_left"] > cap:
+                if sold_n:
+                    raise ValueError(f"Kalan adet {cap} adetten çok olamaz: teslim alınan {units(m)}, satılan {sold_n}. "
+                                     "Satış kaydı yanlışsa Stoğum'da Ayrıntı'dan o kaydı sil.")
+                raise ValueError(f"Kalan adet, teslim alınan adetten ({units(m)}) çok olamaz.")
+        if m.get("d_ordered"):
+            for st in CHAIN[1:]:
+                if m.get(DCOL[st]) and m[DCOL[st]] < m["d_ordered"]:
+                    raise ValueError(f"{STATUS_TR[st]} tarihi sipariş tarihinden önce olamaz.")
+        if not new:
+            return o
+        new["updated"] = time.time()
+        c.execute("UPDATE orders SET " + ", ".join(f"{k}=?" for k in new) + " WHERE id=?", list(new.values()) + [int(oid)])
+        return _row(c, oid, market)
+
+
+def advance(market, oid, date=None, qty_recv=None, today=None):
+    """Durumu bir adım ilerletir (tarih: verilen ya da bugün). Teslim alındı adımında teslim alınan adet (yoksa sipariş adedi);
+    Amazon deposuna gönderildi adımında stok (kalan adet) teslim alınan adetle başlar."""
+    with _L, _conn() as c:
+        o = _row(c, oid, market)
+        if o["status"] == "cancel":
+            raise ValueError("İptal edilmiş sipariş ilerletilemez; önce iptali geri al.")
+        if o["status"] not in CHAIN or o["status"] == "done":
+            raise ValueError("Sipariş zaten bitti.")
+        nxt = CHAIN[CHAIN.index(o["status"]) + 1]
+        d = _date(date, STATUS_TR[nxt] + " tarihi", today) or _today(today).isoformat()
+        if o.get("d_ordered") and d < o["d_ordered"]:
+            raise ValueError(f"{STATUS_TR[nxt]} tarihi sipariş tarihinden önce olamaz.")
+        upd = {"status": nxt, DCOL[nxt]: d, "updated": time.time()}
+        if nxt == "received":
+            q = _int(qty_recv, "Teslim alınan adet", 1, 1_000_000) if qty_recv not in (None, "") else int(o["qty"])
+            if not q:
+                raise ValueError("Teslim alınan adet en az 1 olmalı.")
+            if q > int(o["qty"]):
+                raise ValueError("Teslim alınan adet, sipariş adedinden çok olamaz.")
+            upd["qty_recv"] = q
+        if nxt == "shipped" and o.get("qty_left") is None:
+            upd["qty_left"] = units(o)
+        c.execute("UPDATE orders SET " + ", ".join(f"{k}=?" for k in upd) + " WHERE id=?", list(upd.values()) + [int(oid)])
+        return _row(c, oid, market)
+
+
+def undo(market, oid):
+    """Son adımı geri alır (o adımın tarihi silinir). İptal geri alınınca sipariş iptalden önceki durumuna döner."""
+    with _L, _conn() as c:
+        o = _row(c, oid, market)
+        st = o["status"]
+        if st == "cancel":
+            back = o.get("prev_status") if o.get("prev_status") in CHAIN else "ordered"
+            c.execute("UPDATE orders SET status=?, d_cancel=NULL, prev_status=NULL, updated=? WHERE id=?", (back, time.time(), int(oid)))
+            return _row(c, oid, market)
+        if o.get("kind") == "stock" and st == "shipped":
+            raise ValueError("Elle eklenen stok satırının ilk adımı geri alınamaz; satırı silebilirsin.")
+        i = CHAIN.index(st) if st in CHAIN else 0
+        if i == 0:
+            raise ValueError("Geri alınacak adım yok.")
+        upd = {"status": CHAIN[i - 1], DCOL[st]: None, "updated": time.time()}
+        if st == "received":
+            upd["qty_recv"] = None
+        if st == "shipped":
+            if c.execute("SELECT COUNT(*) FROM sales WHERE order_id=?", (int(oid),)).fetchone()[0]:
+                raise ValueError("Bu siparişin satış kayıtları var: önce Stoğum sayfasında satış kayıtlarını sil, sonra geri al.")
+            upd["qty_left"] = None
+        c.execute("UPDATE orders SET " + ", ".join(f"{k}=?" for k in upd) + " WHERE id=?", list(upd.values()) + [int(oid)])
+        return _row(c, oid, market)
+
+
+def cancel(market, oid, date=None, today=None):
+    with _L, _conn() as c:
+        o = _row(c, oid, market)
+        if o["status"] not in OPEN:
+            raise ValueError("Yalnızca Amazon deposuna gönderilmemiş sipariş iptal edilebilir.")
+        d = _date(date, "İptal tarihi", today) or _today(today).isoformat()
+        c.execute("UPDATE orders SET status='cancel', prev_status=?, d_cancel=?, updated=? WHERE id=?", (o["status"], d, time.time(), int(oid)))
+        return _row(c, oid, market)
+
+
+def delete(market, oid):
+    """Siparişi ve satış kayıtlarını siler. Fatura dosyası başka bir sipariş kullanmıyorsa o da silinir. Tedarik adayına dokunulmaz."""
+    with _L, _conn() as c:
+        o = _row(c, oid, market)
+        c.execute("DELETE FROM sales WHERE order_id=?", (int(oid),))
+        c.execute("DELETE FROM orders WHERE id=?", (int(oid),))
+        _gc_file(c, o.get("inv_file"))
+    return True
+
+
+# ---------------------------------------------------------------- satış (stok)
+def sold(market, oid, n, price=None, date=None, today=None):
+    """"Satıldı: N": kalan adedi N azaltır; fiyat yazıldıysa satış kaydına girer (birim fiyat, Amazon'daki KDV dahil satış fiyatı)."""
+    n = _int(n, "Satılan adet", 1, 1_000_000)
+    if not n:
+        raise ValueError("Satılan adedi yaz (en az 1).")
+    p = _money(price, "Satış fiyatı")
+    if p is not None and p <= 0:
+        p = None
+    d = _date(date, "Satış tarihi", today) or _today(today).isoformat()
+    with _L, _conn() as c:
+        o = _row(c, oid, market)
+        if o["status"] not in STOCK:
+            raise ValueError("Bu ürün stokta değil (Amazon deposuna gönderildi ya da Satışta olmalı).")
+        left = int(o.get("qty_left") or 0)
+        if n > left:
+            raise ValueError(f"Kalan adet {left}: daha çok satış yazılamaz. Kalan adet yanlışsa önce onu düzelt.")
+        c.execute("INSERT INTO sales(order_id, market, qty, price, cur, d_sold, created) VALUES(?,?,?,?,?,?,?)",
+                  (int(oid), market, n, p, {"DE": "EUR", "US": "USD"}.get(market, "USD"), d, time.time()))
+        c.execute("UPDATE orders SET qty_left=?, updated=? WHERE id=?", (left - n, time.time(), int(oid)))
+        return _row(c, oid, market)
+
+
+def sale_delete(market, sale_id):
+    """Satış kaydını siler ve adedi stoğa geri ekler."""
+    with _L, _conn() as c:
+        s = c.execute("SELECT * FROM sales WHERE id=? AND market=?", (int(sale_id), market)).fetchone()
+        if not s:
+            raise ValueError("Satış kaydı bulunamadı. Sayfayı yenile.")
+        o = _row(c, s["order_id"], market)
+        c.execute("DELETE FROM sales WHERE id=?", (int(sale_id),))
+        c.execute("UPDATE orders SET qty_left=?, updated=? WHERE id=?", (int(o.get("qty_left") or 0) + int(s["qty"]), time.time(), int(o["id"])))
+        return _row(c, o["id"], market)
+
+
+def sales_of(c, ids):
+    out = {}
+    ids = list(ids)
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        for r in c.execute(f"SELECT * FROM sales WHERE order_id IN ({','.join('?' * len(part))}) ORDER BY d_sold, id", part):
+            out.setdefault(r["order_id"], []).append(dict(r))
+    return out
+
+
+def realised(market, o, sales, lr=None, P=None):
+    """Girilen satış fiyatlarıyla gerçekleşen kâr (tahmini; aynı ücret hesabı). Fiyatsız satış kayıtları sayılmaz."""
+    priced = [s for s in sales if s.get("price")]
+    if not priced:
+        return None
+    tot, n = 0.0, 0
+    for s in priced:
+        p, _ = profit_at(market, o, s["price"], lr, P)
+        tot += p * int(s["qty"])
+        n += int(s["qty"])
+    return {"profit": round(tot, 2), "units": n, "unpriced": sum(int(s["qty"]) for s in sales if not s.get("price"))}
+
+
+# ---------------------------------------------------------------- fatura dosyası
+_SAFE_FILE = re.compile(r"^(DE|US)_\d{1,12}_[0-9a-f]{16}\.(pdf|jpg|png)$")
+
+
+def sniff(raw):
+    """Dosya türü ilk baytlardan: 'pdf' | 'jpg' | 'png' | None (adına ya da tarayıcının söylediğine bakılmaz)."""
+    if raw[:5] == b"%PDF-":
+        return "pdf"
+    if raw[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if raw[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    return None
+
+
+def display_name(name):
+    """Kullanıcının dosya adı yalnızca gösterilir: klasör kısmı, denetim karakterleri ve tırnaklar atılır, 120 karakter."""
+    s = str(name or "").replace("\\", "/").split("/")[-1]
+    s = re.sub(r"[\x00-\x1f\x7f\"<>|:*?]+", "", s).strip(" .")
+    return s[:120] or "fatura"
+
+
+def invoice_put(market, oid, raw, name):
+    """Faturayı doğrular ve saklar. Aynı sipariş grubundaki (birlikte verilen) bütün satırlara bağlanır. -> sipariş satırı"""
+    if not raw:
+        raise ValueError("Dosya boş.")
+    if len(raw) > MAX_INVOICE:
+        raise ValueError("Fatura dosyası çok büyük (en çok 10 MB). Taranmış faturayı daha düşük çözünürlükle kaydet.")
+    kind = sniff(raw)
+    if not kind:
+        raise ValueError("Bu dosya PDF, JPG ya da PNG değil. Faturayı bu biçimlerden birinde kaydedip yeniden seç.")
+    dn = display_name(name)
+    ext = dn.rsplit(".", 1)[-1].lower() if "." in dn else ""
+    if ext and ext not in ("pdf", "jpg", "jpeg", "png"):
+        raise ValueError("Bu dosya PDF, JPG ya da PNG değil. Faturayı bu biçimlerden birinde kaydedip yeniden seç.")
+    if ext and {"jpeg": "jpg"}.get(ext, ext) != kind:
+        raise ValueError(f"Dosyanın adı .{ext} ama içeriği {kind.upper()}. Doğru dosyayı seçtiğinden emin ol.")
+    with _L, _conn() as c:
+        o = _row(c, oid, market)
+        os.makedirs(INV_DIR, exist_ok=True)
+        fn = f"{market}_{int(oid)}_{secrets.token_hex(8)}.{kind}"
+        tmp = os.path.join(INV_DIR, fn + ".tmp")
+        with open(tmp, "wb") as f:
+            f.write(raw)
+        os.replace(tmp, os.path.join(INV_DIR, fn))
+        old = {r["inv_file"] for r in c.execute("SELECT inv_file FROM orders WHERE market=? AND grp=? AND inv_file IS NOT NULL", (market, o["grp"] or o["id"]))}
+        c.execute("UPDATE orders SET inv_file=?, inv_name=?, inv_type=?, inv_size=?, inv_at=?, updated=? WHERE market=? AND (grp=? OR id=?)",
+                  (fn, dn, kind, len(raw), time.time(), time.time(), market, o["grp"] or o["id"], int(oid)))
+        for f_ in old:
+            _gc_file(c, f_)
+        return _row(c, oid, market)
+
+
+def invoice_path(market, oid):
+    """-> (yol, tür, gösterilen ad) ya da ValueError. Yol yalnızca üretilmiş ad kalıbına uyarsa ve fatura klasörünün içindeyse verilir."""
+    o = get(market, oid)
+    fn = o.get("inv_file") or ""
+    if not fn or not _SAFE_FILE.match(fn) or o.get("inv_type") not in INV_TYPES:
+        raise ValueError("Bu siparişin faturası yok.")
+    base = os.path.realpath(INV_DIR)
+    p = os.path.realpath(os.path.join(INV_DIR, fn))
+    if os.path.dirname(p) != base or not os.path.isfile(p):
+        raise ValueError("Fatura dosyası bulunamadı (silinmiş ya da taşınmış olabilir). Faturayı yeniden ekle.")
+    return p, o["inv_type"], o.get("inv_name") or ("fatura." + o["inv_type"])
+
+
+def invoice_delete(market, oid):
+    with _L, _conn() as c:
+        o = _row(c, oid, market)
+        g = o["grp"] or o["id"]
+        fn = o.get("inv_file")
+        c.execute("UPDATE orders SET inv_file=NULL, inv_name=NULL, inv_type=NULL, inv_size=NULL, inv_at=NULL, updated=? WHERE market=? AND (grp=? OR id=?) AND inv_file IS ?",
+                  (time.time(), market, g, int(oid), fn))
+        _gc_file(c, fn)
+        return _row(c, oid, market)
+
+
+def _gc_file(c, fn):
+    """Fatura dosyasını hiçbir sipariş kullanmıyorsa siler (yalnızca üretilmiş adlar)."""
+    if not fn or not _SAFE_FILE.match(fn):
+        return
+    if c.execute("SELECT COUNT(*) FROM orders WHERE inv_file=?", (fn,)).fetchone()[0]:
+        return
+    try:
+        os.remove(os.path.join(INV_DIR, fn))
+    except OSError:
+        pass
+
+
+# ---------------------------------------------------------------- liste: Siparişlerim
+def _rows(c, market, kinds=("order",)):
+    return [dict(r) for r in c.execute(f"SELECT * FROM orders WHERE market=? AND kind IN ({','.join('?' * len(kinds))}) ORDER BY id DESC", (market, *kinds))]
+
+
+def _sp(market, asin):
+    """Satış izni (bot/spapi.py): bağlı değilse None; bağlıysa saklanan sonuç ya da {"state": ""} (henüz sorulmadı). Amazon'a istek atılmaz."""
+    if not asin:
+        return None
+    try:
+        from . import sourcing
+        return sourcing._sp_row(market, asin)
+    except Exception:
+        return None
+
+
+def _cat_tr(name):
+    try:
+        from . import config
+        return config.cat_tr(name) if name else ""
+    except Exception:
+        return name or ""
+
+
+def asins(market):
+    """Satış izni toplu denetimi için: iptal edilmemiş / bitmemiş sipariş ve stok satırlarındaki ASIN'ler."""
+    with _L, _conn() as c:
+        return [r[0] for r in c.execute("SELECT DISTINCT asin FROM orders WHERE market=? AND COALESCE(asin,'')!='' AND status NOT IN ('cancel','done') ORDER BY id DESC",
+                                        (market,))]
+
+
+def decorate(market, o, today=None, P=None, lr=None, sales=None):
+    """Panelde gösterilecek hesaplanmış alanlar."""
+    t = _today(today)
+    st = o["status"]
+    o["status_tr"], o["status_short"] = STATUS_TR.get(st, st), STATUS_SHORT.get(st, st)
+    o["step"] = CHAIN.index(st) if st in CHAIN else -1
+    o["next"] = CHAIN[CHAIN.index(st) + 1] if st in CHAIN and st != "done" else None
+    o["next_tr"] = STATUS_TR.get(o["next"]) if o["next"] else None
+    o["next_short"] = STATUS_SHORT.get(o["next"]) if o["next"] else None
+    o["total"] = total(o)
+    fx = _fx(market, o.get("cur"))
+    o["total_mk"] = round(o["total"] * fx, 2)
+    o["units"] = units(o)
+    o["unit_landed"] = unit_landed(o, market)
+    try:
+        o["days"] = (t - datetime.date.fromisoformat(o["d_ordered"])).days if o.get("d_ordered") else None
+    except ValueError:
+        o["days"] = None
+    o["has_inv"] = bool(o.get("inv_file"))
+    o["inv_missing"] = not o["has_inv"] and st != "cancel" and o.get("kind") == "order"
+    o["short"] = o.get("qty_recv") is not None and o["qty_recv"] < int(o.get("qty") or 0)
+    o.pop("inv_file", None)                                  # dosyanın diskteki adı panele gitmez
+    o["category_tr"] = _cat_tr(o.get("category"))
+    sp = _sp(market, o.get("asin"))                          # satış izni (SP-API bağlıysa saklanan sonuç; bağlı değilse alan yok)
+    if sp is not None:
+        o["sp"] = sp
+    if sales is not None:
+        o["sales"] = sales
+        o["sold"] = sum(int(s["qty"]) for s in sales)
+        o["real"] = realised(market, o, sales, lr, P)
+    return o
+
+
+def view(market, status="", supplier="", q="", today=None):
+    """Siparişlerim: süzülmüş liste, tedarikçiye göre gruplar (tedarikçi şartı satırıyla) ve özet."""
+    from . import seller, amazon
+    t = _today(today)
+    with _L, _conn() as c:
+        allr = _rows(c, market)
+        sl = sales_of(c, [o["id"] for o in allr])
+    try:
+        last = amazon.last_map(market)
+    except Exception:
+        last = {}
+    from . import sourcing
+    P = sourcing.params(market)
+    for o in allr:
+        decorate(market, o, t, P, last.get(o.get("asin") or ""), sl.get(o["id"], []))
+    words = [w for w in re.sub(r"\s+", " ", str(q or "").lower()).split(" ") if w][:8]
+    out = []
+    for o in allr:
+        if status == "open" and o["status"] not in OPEN:
+            continue
+        if status and status not in ("open", "noinv") and o["status"] != status:
+            continue
+        if status == "noinv" and not o["inv_missing"]:
+            continue
+        if supplier and (o.get("supplier") or "") != supplier:
+            continue
+        if words:
+            hay = " ".join(str(o.get(k) or "") for k in ("title", "brand", "ean", "asin", "supplier", "order_no", "note")).lower()
+            if not all(w in hay for w in words):
+                continue
+        out.append(o)
+    groups = {}
+    for o in out:
+        g = groups.setdefault(o.get("supplier") or "", {"supplier": o.get("supplier") or "", "n": 0, "open_total": 0.0, "items": []})
+        g["n"] += 1
+        g["items"].append(o["id"])
+        if o["status"] in ("ordered",):
+            g["open_total"] += o["total_mk"]
+    gl = []
+    for name, g in groups.items():
+        tm = seller.terms_for(name) if name else {}
+        g["open_total"] = round(g["open_total"], 2)
+        g["min_order"], g["free_ship"] = tm.get("min_order"), tm.get("free_ship")
+        g["missing"] = round(g["min_order"] - g["open_total"], 2) if g["min_order"] and g["open_total"] and g["open_total"] < g["min_order"] else 0
+        gl.append(g)
+    gl.sort(key=lambda g: (g["supplier"] == "", g["supplier"].lower()))
+    month = t.strftime("%Y-%m")
+    live = [o for o in allr if o["status"] != "cancel"]
+    summary = {"all": len(allr), "open": sum(1 for o in allr if o["status"] in OPEN),
+               "transit_total": round(sum(o["total_mk"] for o in allr if o["status"] in ("ordered", "transit")), 2),
+               "month_total": round(sum(o["total_mk"] for o in live if str(o.get("d_ordered") or "").startswith(month)), 2),
+               "noinv": sum(1 for o in allr if o["inv_missing"]), "month_name": _AY[t.month - 1]}
+    sups = sorted({o.get("supplier") or "" for o in allr} - {""}, key=str.lower)
+    return {"items": out, "groups": gl, "summary": summary, "suppliers": sups, "statuses": [{"k": k, "tr": STATUS_TR[k]} for k in CHAIN + ("cancel",)],
+            "currency": {"DE": "EUR", "US": "USD"}.get(market, "USD")}
+
+
+def by_src(market):
+    """Tedarik adayı -> o adaydan açılmış (iptal edilmemiş) siparişler (en yenisi önce): aday satırındaki "Sipariş verildi" işareti için."""
+    with _L, _conn() as c:
+        rows = c.execute("SELECT id, src_id, qty, d_ordered, status FROM orders WHERE market=? AND kind='order' AND src_id IS NOT NULL AND status!='cancel' ORDER BY id DESC",
+                         (market,)).fetchall()
+    out = {}
+    for r in rows:
+        out.setdefault(r["src_id"], []).append({"id": r["id"], "qty": r["qty"], "d_ordered": r["d_ordered"], "date_tr": tr_date(r["d_ordered"]),
+                                                "status": r["status"], "status_tr": STATUS_TR.get(r["status"], "")})
+    return out
+
+
+def _sp_txt(sp):
+    """CSV 'Satış izni' hücresi: Amazon'un cevabı ve tarihi; bağlı değilse boş."""
+    if not sp:
+        return ""
+    if not sp.get("state"):
+        return "henüz sorulmadı"
+    return f"{sp.get('label') or ''} (Amazon, {time.strftime('%d.%m.%Y', time.localtime(sp['at']))})" if sp.get("at") else sp.get("label") or ""
+
+
+def csv_text(market, status="", supplier="", q="", today=None):
+    """Siparişler (Excel için ';' ayraçlı CSV, ondalık virgül, formül enjeksiyonuna karşı korumalı). Tedarik sayfasının indirme biçimiyle aynı."""
+    v = view(market, status, supplier, q, today)
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";")
+    w.writerow(["Sipariş tarihi", "Ürün", "ASIN", "EAN", "Tedarikçi", "Sipariş / fatura no", "Durum", "Durum tarihi", "Adet", "Teslim alınan", "Birim alış",
+                "Kargo ve diğer masraf", "Para birimi", "Toplam tutar", "Birim toplam maliyet (" + v["currency"] + ")", "Fatura", "Satılan", "Gerçekleşen kâr (tahmini)", "Not", "Kategori", "Satış izni"])
+    cell0 = lambda x: ("'" + x) if isinstance(x, str) and x and x[0] in "=+-@\t\r" else x
+    cell = lambda x: str(round(x, 2)).replace(".", ",") if isinstance(x, float) else cell0(x)
+    for o in v["items"]:
+        w.writerow([cell(x) for x in (o.get("d_ordered") or "", o["title"], o.get("asin") or "", o.get("ean") or "", o.get("supplier") or "", o.get("order_no") or "",
+                                      o["status_tr"], o.get(DCOL.get(o["status"], "")) or "", int(o["qty"] or 0),
+                                      "" if o.get("qty_recv") is None else int(o["qty_recv"]), float(o.get("unit_cost") or 0), float(o.get("extra_cost") or 0),
+                                      o.get("cur") or "", float(o["total"]), float(o["unit_landed"]), "var" if o["has_inv"] else "Fatura yok", o.get("sold") or 0,
+                                      float(o["real"]["profit"]) if o.get("real") else "", o.get("note") or "", o.get("category_tr") or "",
+                                      _sp_txt(o.get("sp")))])
+    sm = v["summary"]
+    w.writerow([])
+    w.writerow(["Açık sipariş", sm["open"]])
+    w.writerow(["Yoldaki tutar (" + v["currency"] + ")", cell(float(sm["transit_total"]))])
+    w.writerow([f"Bu ayki alım ({sm['month_name']}, {v['currency']})", cell(float(sm["month_total"]))])
+    return buf.getvalue()
+
+
+# ---------------------------------------------------------------- Stoğum
+def _age(o, t):
+    try:
+        return max(0, (t - datetime.date.fromisoformat(o.get("d_shipped") or o.get("d_live") or o.get("d_received") or o.get("d_ordered"))).days)
+    except (TypeError, ValueError):
+        return None
+
+
+def _read_days(lr, now):
+    if not lr or not lr.get("at") or lr.get("price") is None and not lr.get("seller"):
+        return None
+    return max(0, int((now - float(lr["at"])) // 86400))
+
+
+def alerts_for(market, o, lr, age, be, now=None):
+    """Satırın uyarıları (yalnızca saklanan veriden; bot Amazon'u okumaz). Her uyarı: kısa ad + ne düşünülmeli (tek cümle)."""
+    now = now or time.time()
+    sym = {"DE": "€", "US": "$"}.get(market, "")
+    fm = lambda v: (f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " " + sym)
+    out = []
+    if int(o.get("qty_left") or 0) <= 0:
+        return out
+    rd = _read_days(lr, now)
+    if o.get("asin"):
+        if lr and lr.get("price") and be and lr["price"] < be - 0.004:
+            out.append({"k": "below_be", "lvl": "err", "short": "Fiyat başa başın altında",
+                        "title": "Buy Box fiyatı başa başın altında",
+                        "tip": f"Amazon'daki fiyat {fm(lr['price'])}, senin başa baş fiyatın {fm(be)}: bu fiyattan satış zarar ettirir. Fiyat savaşına girmeden önce rakiplerin stoğunu ve ürünün stok yaşını düşün."})
+        if lr and lr.get("amazon_on") == 1 and lr.get("prev_amazon_on") == 0:
+            out.append({"k": "amazon_on", "lvl": "err", "short": "Amazon ilana girdi",
+                        "title": "Amazon ilana girdi",
+                        "tip": "Bir önceki okumada Amazon bu ilanda satmıyordu, şimdi satıyor: Buy Box büyük olasılıkla Amazon'da kalır; kalan stoğu nasıl eriteceğini (fiyat, başka pazar) düşün."})
+        on, pn = (lr or {}).get("offers_n"), (lr or {}).get("prev_offers_n")
+        if on and pn and pn >= 1 and on >= 2 * pn and on >= 2:
+            out.append({"k": "sellers_x2", "lvl": "warn", "short": "Satıcı sayısı 2 katı",
+                        "title": "Satıcı sayısı iki katına çıktı",
+                        "tip": f"Önceki okumada {pn} satıcı vardı, şimdi {on}: payına düşen satış azalır; yeni sipariş vermeden önce satış hızını izle."})
+        if rd is None or rd >= STALE_DAYS:
+            out.append({"k": "stale", "lvl": "wait", "short": "Fiyat okunmadı" if rd is None else f"Fiyat {rd} gündür okunmadı",
+                        "title": "Fiyat hiç okunmadı" if rd is None else f"Fiyat {rd} gündür okunmadı",
+                        "tip": "Amazon fiyatı, satıcı sayısı ve Buy Box bilgisi eski: sayfadaki “Stoktaki ürünlerin Amazon fiyatını getir” düğmesiyle güncelle."})
+    if age is not None and age > AGE_WARN:
+        out.append({"k": "age", "lvl": "warn", "short": f"Stok {age} gün",
+                    "title": f"Stok {AGE_WARN} günü geçti: {AGE_FEE}. günden sonra ek depolama ücreti başlar",
+                    "tip": f"Ürün {age} gündür depoda. {AGE_FEE}. günden sonra Amazon ek depolama ücreti alır: kalanları indirimle satmayı ya da depodan geri çekmeyi düşün."})
+    return out
+
+
+def stock(market, today=None, now=None):
+    """Stoğum: satırlar, uyarılar, özet ve hatırlatma. Amazon'a hiçbir istek atılmaz."""
+    from . import amazon, sourcing, seller
+    t = _today(today)
+    now = now or time.time()
+    with _L, _conn() as c:
+        rows = [dict(r) for r in c.execute("SELECT * FROM orders WHERE market=? AND status IN ('shipped','live') ORDER BY COALESCE(d_shipped, d_ordered), id", (market,))]
+        sl = sales_of(c, [o["id"] for o in rows])
+    try:
+        last = amazon.last_map(market)
+    except Exception:
+        last = {}
+    P = sourcing.params(market)
+    items, alerts = [], []
+    for o in rows:
+        lr = last.get(o.get("asin") or "") if o.get("asin") else None
+        decorate(market, o, t, P, lr, sl.get(o["id"], []))
+        o["age"] = _age(o, t)
+        o["d_in"] = o.get("d_shipped") or o.get("d_live") or o.get("d_ordered")
+        o["be"] = break_even(market, o, lr, P)
+        a = None
+        if lr and (lr.get("at") and (lr.get("price") is not None or lr.get("seller"))):
+            a = {k: lr.get(k) for k in ("at", "price", "seller", "offers_n", "offers_low", "amazon_on", "bb_fba", "prev_at", "prev_price", "prev_amazon_on", "prev_offers_n")}
+            a["days"] = _read_days(lr, now)
+            a["comp"] = seller.competition(lr, o.get("brand") or "")
+        o["amz"] = a
+        o["profit"] = None
+        if a and a.get("price"):
+            p, s = profit_at(market, o, a["price"], lr, P)
+            o["profit"], o["fee_approx"] = p, bool(s.get("fee_approx"))
+        o["alerts"] = alerts_for(market, o, lr, o["age"], o["be"], now)
+        from . import verdict as _vd                         # 2026.12.05-25: satır başına tek karar cümlesi
+        o["verdict"] = _vd.for_stock(dict(o, age_fee=AGE_FEE), {"DE": "€", "US": "$"}.get(market, ""))
+        for al in o["alerts"]:
+            alerts.append(dict(al, id=o["id"], title_p=o["title"]))
+        items.append(o)
+    _rank = {"zarar": 0, "dikkat": 1, "yaslaniyor": 2, "oku": 3, "ok": 4, "bitti": 5}
+    items.sort(key=lambda o: _rank.get((o.get("verdict") or {}).get("code"), 4))       # uyarılı satır en üstte
+    inst = [o for o in items if int(o.get("qty_left") or 0) > 0]
+    asins = {o["asin"] for o in inst if o.get("asin")}
+    rdays = [((last.get(a) and _read_days(last.get(a), now)), a) for a in asins]
+    never = sum(1 for d, _ in rdays if d is None)
+    oldest = max([d for d, _ in rdays if d is not None], default=None)
+    remind = ""
+    if never:
+        remind = f"Stoktaki {never} ürünün Amazon fiyatı hiç okunmadı."
+    elif oldest is not None and oldest >= REMIND_DAYS:
+        remind = f"Stok fiyatları {oldest} gündür okunmadı."
+    summary = {"qty": sum(int(o.get("qty_left") or 0) for o in inst), "tied": round(sum(int(o.get("qty_left") or 0) * o["unit_landed"] for o in inst), 2),
+               "profit_left": round(sum(int(o.get("qty_left") or 0) * o["profit"] for o in inst if o["profit"] is not None), 2),
+               "profit_missing": sum(1 for o in inst if o["profit"] is None), "old": sum(1 for o in inst if (o.get("age") or 0) > AGE_WARN),
+               "rows": len(inst), "alerts": len(alerts)}
+    peak = None
+    if t.month in (10, 11, 12):
+        st = (seller.fees_data().get(market) or {}).get("storage") or {}
+        std = st.get("standard") or {}
+        if std.get("oct_dec") and std.get("jan_sep"):
+            unit = "m³" if (st.get("unit") or "m3") == "m3" else "ft³"
+            peak = {"oct_dec": std["oct_dec"], "jan_sep": std["jan_sep"], "unit": unit}
+    return {"items": items, "alerts": alerts, "summary": summary, "remind": remind, "remind_days": oldest, "never": never,
+            "queue_asins": sorted(asins), "peak_storage": peak, "currency": {"DE": "EUR", "US": "USD"}.get(market, "USD"),
+            "age_warn": AGE_WARN, "age_fee": AGE_FEE, "stale_days": STALE_DAYS}
+
+
+def queue_items(market, fresh_hours=24, now=None):
+    """"Stoktaki ürünlerin Amazon fiyatını getir": stoktaki ASIN'ler (son okuması `fresh_hours` saatten eski ya da hiç okunmamış), her ASIN bir kez.
+    Mevcut fiyat sırasının (amzq) öğe biçiminde; akey 'stk:<id>' (eşleşme kaydı yok, çelişki işareti konmaz)."""
+    from . import amazon
+    now = now or time.time()
+    try:
+        last = amazon.last_map(market)
+    except Exception:
+        last = {}
+    with _L, _conn() as c:
+        rows = [dict(r) for r in c.execute("SELECT id, asin, title, brand FROM orders WHERE market=? AND status IN ('shipped','live') AND COALESCE(qty_left,0)>0 AND asin!='' ORDER BY id", (market,))]
+    out, seen = [], set()
+    for r in rows:
+        a = r["asin"]
+        if a in seen:
+            continue
+        lr = last.get(a) or {}
+        if lr.get("at") and lr.get("price") is not None and now - float(lr["at"]) < fresh_hours * 3600:
+            continue
+        seen.add(a)
+        out.append({"akey": f"stk:{r['id']}", "asin": a, "title": r["title"] or "", "brand": r["brand"] or "", "pack": 1, "stored_title": ""})
+    return out
+
+
+def brief(market, today=None):
+    """Ana sayfa ve menü rozeti: açık siparişler, faturası eksikler, stok uyarıları, hatırlatma. Hiç kayıt yoksa has=False."""
+    with _L, _conn() as c:
+        n = c.execute("SELECT COUNT(*) FROM orders WHERE market=?", (market,)).fetchone()[0]
+    if not n:
+        return {"has": False, "open": 0, "noinv": 0, "alerts": 0, "stock_rows": 0, "remind": ""}
+    v = view(market, today=today)
+    s = stock(market, today=today)
+    return {"has": True, "open": v["summary"]["open"], "noinv": v["summary"]["noinv"], "transit_total": v["summary"]["transit_total"],
+            "alerts": s["summary"]["alerts"], "stock_rows": s["summary"]["rows"], "stock_qty": s["summary"]["qty"], "remind": s["remind"],
+            "alert_list": [{"short": a["short"], "title": a["title"], "lvl": a["lvl"], "product": a["title_p"][:70]} for a in s["alerts"][:3]]}

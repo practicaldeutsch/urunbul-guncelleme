@@ -234,7 +234,8 @@
    "notes_tr": "Yasal zorunluluğu 2004'te kalktı ama perakende hâlâ ocak sonu-şubat başında kış ürünlerini indirir (geleneksel başlangıç: ocak ayının son pazartesisi). Yeni stok sipariş etme zamanı değil, elde kalan kışlık stoğu eritme zamanı.",
    "sources": [
     "https://de.wikipedia.org/wiki/Schlussverkauf"
-   ]
+   ],
+   "sale": true
   },
   {
    "id": "handball_wm_2027",
@@ -1549,7 +1550,8 @@
    "notes_tr": "Geleneksel başlangıç temmuzun son pazartesisi; yasal dayanağı kalmadı ama mağazalar yaz ürünlerini temmuz sonundan itibaren indirir. Yazlık stoğunuzu ağustos ortasına kadar eritmeyi hedefleyin, yoksa FBA uzun süreli depolama ücreti başlar.",
    "sources": [
     "https://de.wikipedia.org/wiki/Schlussverkauf"
-   ]
+   ],
+   "sale": true
   },
   {
    "id": "frauen_wm_2027",

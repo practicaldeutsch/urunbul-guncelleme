@@ -1,5 +1,6 @@
 """Yerel ürün kataloğu: tedarikçi sitelerinden çekilen ürünler ve site durumları (SQLite)."""
 import contextlib
+import json
 import os
 import sqlite3
 import threading
@@ -40,8 +41,15 @@ def _db():
         c.execute("ALTER TABLE products ADD COLUMN weight_g REAL DEFAULT 0")
     if "miss" not in [r[1] for r in c.execute("PRAGMA table_info(products)")]:
         c.execute("ALTER TABLE products ADD COLUMN miss INTEGER DEFAULT 0")             # sitesinin art arda kaç başarılı taramasında görülmedi (GONE_AFTER ve üstü: kaldırılmış olabilir)
+    cols = [r[1] for r in c.execute("PRAGMA table_info(products)")]
+    for col, decl in (("grp", "TEXT DEFAULT ''"), ("vlabel", "TEXT DEFAULT ''"), ("vopts", "TEXT DEFAULT ''"), ("vpos", "INTEGER DEFAULT 0"),
+                      ("unit", "TEXT DEFAULT ''"), ("moq", "INTEGER DEFAULT 0")):     # 2026.12.05-25: fiyat birimi ("ab", kg, lot) ve en az sipariş adedi
+        if col not in cols:                              # 2026.12.02-23: çeşitler (beden / renk / paket) ayrı satır; eski satırlar boş kalır, siteleri yeniden taranınca dolar
+            c.execute(f"ALTER TABLE products ADD COLUMN {col} {decl}")
+    c.execute("CREATE INDEX IF NOT EXISTS products_grp ON products(site_key, grp)")
     c.execute("""CREATE TABLE IF NOT EXISTS sites(
         site_key TEXT PRIMARY KEY, name TEXT, url TEXT, status TEXT, n_products INTEGER, msg TEXT, updated_at REAL)""")
+    c.execute("""CREATE TABLE IF NOT EXISTS bcache(site_key TEXT, handle TEXT, updated_at TEXT, codes TEXT, at REAL, PRIMARY KEY(site_key, handle))""")   # 2026.12.05-25
     c.commit()
     _READY[PATH] = True                                  # yeni sütun geçişi ekleyen: yukarıdaki "if ... not in table_info" satırlarının yanına ekle, başka bir şey gerekmez
     return c
@@ -69,6 +77,25 @@ GONE_SURE = 9                                     # sayfası açılıp bakıldı
 GONE_KEEP_DAYS = 45                               # kaldırılmış görünen satır bu kadar gün sonra silinir (katalog sonsuza dek büyümesin)
 
 
+def placeholder_price(cost, med=None):
+    """Yer tutucu fiyat mı? (2026.12.05-25, denetim: katalogda 1.174 satır 1.000 €'nun üstünde; çoğu gerçek (sauna, tezgâh, IBC tankı) ama
+    9.999.999 €, 870.073 €, 21.801 €'luk tek kullanımlık e-sigara gibi değerler yer tutucudur.) Güvenli kural (gerçek pahalı ürünleri silmez):
+    - 100.000 € ve üstü;
+    - hep 9'lardan oluşan 9.999 ve üstü (9999, 99999.99, 9999999);
+    - 1.000 €'nun üstünde VE sitenin bu taramadaki ortanca fiyatının 1.000 katından fazla (site en az 10 ürünlüyse).
+    Canlı katalogda bu kural 17 satır seçti (mymuesli 9.999.999, SportDepot 870.073, Sugar Brands 21.801–80.507 vb.)."""
+    try:
+        c = float(cost)
+    except (TypeError, ValueError):
+        return False
+    if c >= 100000:
+        return True
+    d = f"{c:.2f}".rstrip("0").rstrip(".").replace(".", "")
+    if c >= 9999 and set(d) == {"9"}:
+        return True
+    return bool(med and c > 1000 and c > 1000 * med)
+
+
 def replace_site_products(site_key, source, items, amazon_cats="", merge=False, complete=True, gone_urls=(), listed_urls=None):
     """Bir sitenin ürünlerini bu taramanın sonucuyla yeniler. -> sitedeki (kaldırılmamış) ürün sayısı.
     Bu taramada görülen ürünler yazılır (miss=0). Görülmeyenler SİLİNMEZ; yalnızca bu fonksiyon çağrıldığında, yani site başarıyla
@@ -79,6 +106,10 @@ def replace_site_products(site_key, source, items, amazon_cats="", merge=False, 
       gone_urls: bu taramada açılıp ürün çıkmayan sayfalar (hemen GONE_SURE); listed_urls: site haritasındaki bütün ürün adresleri
       (haritadan düşen ürünün sayacı artar, haritada olan sıfırlanır). 21 gündür görülmeyen satır atılır."""
     now = time.time()
+    costs = sorted(float(i.cost) for i in items if float(i.cost or 0) > 0)
+    med = costs[len(costs) // 2] if len(costs) >= 10 else None
+    from .agents.source import non_product
+    items = [i for i in items if not placeholder_price(i.cost, med) and not non_product(i.title)]     # yer tutucu fiyatlar ve ürün olmayanlar (bilet, kurs) yazılmaz; eski satırları her zamanki gibi yaşlanır
     seen = {str(i.sku)[:80] for i in items}
     with _L, _conn() as c:
         old = c.execute("SELECT sku, url, COALESCE(miss,0) FROM products WHERE site_key=?", (site_key,)).fetchall()
@@ -104,10 +135,34 @@ def replace_site_products(site_key, source, items, amazon_cats="", merge=False, 
                 c.executemany("UPDATE products SET miss=MIN(COALESCE(miss,0)+1,?) WHERE site_key=? AND sku=?",
                               [(GONE_SURE - 1, site_key, sku) for sku, _, _ in old if sku not in seen])
             c.execute("DELETE FROM products WHERE site_key=? AND COALESCE(miss,0)>=? AND seen_at<?", (site_key, GONE_AFTER, now - GONE_KEEP_DAYS * 86400))
-        c.executemany("INSERT OR REPLACE INTO products(source,sku,title,brand,upc,cost,url,in_stock,price_kind,category_hint,amazon_cats,site_key,seen_at,compare_at,image,weight_g,miss) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)", [
+        c.executemany("INSERT OR REPLACE INTO products(source,sku,title,brand,upc,cost,url,in_stock,price_kind,category_hint,amazon_cats,site_key,seen_at,compare_at,image,weight_g,miss,grp,vlabel,vopts,vpos,unit,moq) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?)", [
             (source, str(i.sku)[:80], str(i.title)[:200], str(i.brand)[:80], i.upc, float(i.cost), i.url, int(bool(i.in_stock)),
-             i.price_kind, (i.category_hint or "")[:80], amazon_cats, site_key, now, float(getattr(i, "compare_at", 0) or 0), str(getattr(i, "image", "") or "")[:400], float(getattr(i, "weight_g", 0) or 0)) for i in items])
+             i.price_kind, (i.category_hint or "")[:80], amazon_cats, site_key, now, float(getattr(i, "compare_at", 0) or 0), str(getattr(i, "image", "") or "")[:400], float(getattr(i, "weight_g", 0) or 0),
+             str(getattr(i, "grp", "") or "")[:120], str(getattr(i, "vlabel", "") or "")[:120], str(getattr(i, "vopts", "") or "")[:300], int(getattr(i, "vpos", 0) or 0),
+             str(getattr(i, "unit", "") or "")[:8], int(getattr(i, "moq", 0) or 0) if int(getattr(i, "moq", 0) or 0) > 1 else 0) for i in items])
         return c.execute("SELECT COUNT(*) FROM products WHERE site_key=? AND COALESCE(miss,0)<?", (site_key, GONE_AFTER)).fetchone()[0]
+
+
+def bcache_get(site_key, handle, updated_at):
+    """Shopify ürün sayfasından okunmuş barkodlar (çeşit kimliği -> barkod) ya da None (yok / ürün o zamandan beri değişmiş)."""
+    with _L, _conn() as c:
+        r = c.execute("SELECT updated_at, codes FROM bcache WHERE site_key=? AND handle=?", (site_key, handle)).fetchone()
+    if not r or (r[0] or "") != (updated_at or ""):
+        return None
+    try:
+        return json.loads(r[1] or "{}")
+    except ValueError:
+        return None
+
+
+def bcache_put(site_key, handle, updated_at, codes):
+    with _L, _conn() as c:
+        c.execute("INSERT OR REPLACE INTO bcache VALUES(?,?,?,?,?)", (site_key, handle, updated_at or "", json.dumps(codes), time.time()))
+
+
+def site_skus(site_key):
+    with _L, _conn() as c:
+        return {r[0] for r in c.execute("SELECT sku FROM products WHERE site_key=?", (site_key,))}
 
 
 def mark_gone(site_key, urls):
@@ -130,6 +185,27 @@ def row(site_key, sku):
     with _L, _conn() as c:
         r = c.execute("SELECT * FROM products WHERE site_key=? AND sku=?", (site_key, sku)).fetchone()
     return dict(r) if r else None
+
+
+def variants(keys):
+    """Çeşit grupları: [(site_key, grp)] -> {(site_key, grp): [satır]} (stokta olmayanlar dahil, kaldırılmış görünenler hariç; çeşit sırasıyla)."""
+    out = {}
+    keys = [(k, g) for k, g in dict.fromkeys(keys) if k and g][:300]
+    if not keys:
+        return out
+    with _L, _conn() as c:
+        for k, g in keys:
+            out[(k, g)] = [dict(r) for r in c.execute("SELECT site_key, sku, source, title, brand, upc, cost, compare_at, url, in_stock, image, weight_g, vlabel, vopts, vpos, price_kind "
+                                                      "FROM products WHERE site_key=? AND grp=? AND COALESCE(miss,0)<? AND cost>0 ORDER BY vpos, cost", (k, g, GONE_AFTER))]
+    return out
+
+
+def group_stats(market=None):
+    """Çeşitli ürünlerin özeti: {(site_key, grp): (çeşit sayısı, stokta olan)} (kaldırılmış görünenler hariç)."""
+    q = {"DE": " AND substr(site_key,1,1) IN ('d','x')", "US": " AND substr(site_key,1,1) NOT IN ('d','x')"}.get(market, "")
+    with _L, _conn() as c:
+        return {(r[0], r[1]): (r[2], r[3] or 0) for r in c.execute(
+            "SELECT site_key, grp, COUNT(*), SUM(in_stock) FROM products WHERE grp<>'' AND cost>0 AND COALESCE(miss,0)<?" + q + " GROUP BY site_key, grp", (GONE_AFTER,))}
 
 
 def gone_count(market=None):
@@ -288,10 +364,51 @@ def _aconn():
     except sqlite3.OperationalError:
         pass
     try:
+        c.execute("ALTER TABLE asins ADD COLUMN pack INTEGER DEFAULT 1")     # Amazon ilanında kaç tedarikçi birimi var (12'li koli: 12); eski kayıtlarda 1
+    except sqlite3.OperationalError:
+        pass
+    try:
+        c.execute("ALTER TABLE asins ADD COLUMN flag TEXT")       # "kontrol et" nedeni (Amazon sayfasındaki ad eşleşmeyle çelişti); boş = sorun yok
+    except sqlite3.OperationalError:
+        pass
+    if not _MIGR.get("done"):
+        _migrate(c)
+    try:
         with c:
             yield c
     finally:
         c.close()
+
+
+_MIGR = {}
+
+
+def _migrate(c):
+    """2026.12.05-25, bir kez (migr tablosunda kayıtlı; ikinci açılışta hiçbir şey yapmaz): barkodsuz ve benzerliği eşiğin (90) altında kalmış
+    eski eşleşmeler "doğrulanmadı" (unconf=1) işaretlenir. Hiçbir eşleşme silinmez; kullanıcı "aynı ürün" deyince ya da ASIN'i kendisi yazınca işaret kalkar."""
+    try:
+        c.execute("ALTER TABLE asins ADD COLUMN unconf INTEGER")
+    except sqlite3.OperationalError:
+        pass
+    c.execute("CREATE TABLE IF NOT EXISTS migr(name TEXT PRIMARY KEY, at REAL, n INTEGER)")
+    if not c.execute("SELECT 1 FROM migr WHERE name='unconf_2026_12_05'").fetchone():
+        n = c.execute("UPDATE asins SET unconf=1 WHERE COALESCE(exact,0)=0 AND sim IS NOT NULL AND sim<90").rowcount
+        c.execute("INSERT INTO migr(name, at, n) VALUES('unconf_2026_12_05', ?, ?)", (time.time(), n))
+        c.commit()
+    _MIGR["done"] = True
+
+
+def migrations():
+    """Çalışmış geçişler: [{name, at, n}] (Bot durumu ve güncelleme denetimi için)."""
+    with _AL, _aconn() as c:
+        return [dict(r) for r in c.execute("SELECT * FROM migr ORDER BY at")]
+
+
+def asin_confirm(akey, market):
+    """Kullanıcı eşleşmeyi doğruladı: "doğrulanmadı" işareti kalkar (eşleşme aynı kalır)."""
+    _AMAP.clear()
+    with _AL, _aconn() as c:
+        return c.execute("UPDATE asins SET unconf=NULL WHERE akey=? AND market=?", (akey, market)).rowcount > 0
 
 
 _AL = threading.Lock()                                   # hız: asins.db ayrı dosyadır; katalog kilidini (tarama yazarken dolu) beklemez
@@ -315,11 +432,44 @@ def asin_map(market):
     return data
 
 
-def asin_set(akey, market, asin, title="", exact=1, sim=None):
+def _pack(v):
+    """Paket adedi: 1..999 tam sayı, değilse None."""
+    if isinstance(v, bool):
+        return None
+    try:
+        n = int(v)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return n if 1 <= n <= 999 and float(v) == n else None
+
+
+def asin_set(akey, market, asin, title="", exact=1, sim=None, pack=None):
+    """Eşleşmeyi yazar (asin boşsa siler). pack None ise kayıtlı paket adedi korunur (yeni kayıtta 1).
+    "Kontrol et" işareti yalnızca ASIN aynı kaldıysa korunur; başka ASIN'e geçilince silinir."""
     _AMAP.clear()
     with _AL, _aconn() as c:
         if asin:
-            c.execute("INSERT OR REPLACE INTO asins(akey, market, asin, title, exact, at, sim) VALUES(?,?,?,?,?,?,?)",
-                      (akey, market, asin, title[:200], int(exact), time.time(), None if sim is None else int(sim)))
+            old = c.execute("SELECT asin, pack, flag FROM asins WHERE akey=? AND market=?", (akey, market)).fetchone()
+            p = _pack(pack) or (_pack(old["pack"]) if old else None) or 1
+            flag = old["flag"] if old and old["asin"] == asin else None
+            c.execute("INSERT OR REPLACE INTO asins(akey, market, asin, title, exact, at, sim, pack, flag) VALUES(?,?,?,?,?,?,?,?,?)",
+                      (akey, market, asin, title[:200], int(exact), time.time(), None if sim is None else int(sim), p, flag))
         else:
             c.execute("DELETE FROM asins WHERE akey=? AND market=?", (akey, market))
+
+
+def asin_pack(akey, market, pack):
+    """Yalnızca paket adedini değiştirir. -> değişen satır var mı"""
+    p = _pack(pack)
+    if p is None:
+        raise ValueError("Paket adedi 1 ile 999 arasında bir tam sayı olmalı.")
+    _AMAP.clear()
+    with _AL, _aconn() as c:
+        return c.execute("UPDATE asins SET pack=? WHERE akey=? AND market=?", (p, akey, market)).rowcount > 0
+
+
+def asin_flag(akey, market, flag):
+    """"Kontrol et" işaretini koyar (flag: kısa neden) ya da kaldırır (flag boş). Eşleşme silinmez."""
+    _AMAP.clear()
+    with _AL, _aconn() as c:
+        return c.execute("UPDATE asins SET flag=? WHERE akey=? AND market=?", (str(flag)[:300] if flag else None, akey, market)).rowcount > 0

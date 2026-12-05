@@ -87,7 +87,7 @@ per each ea item items brand genuine official quality high great w
 der die das und oder mit fuer fur von im auf zu ein eine einer stueck stuck stk packung neu inkl inklusive je pro
 grosshandel restposten sonderposten""".split()) - {"pro"}
 # tedarikçi listelerinde adın SONUNA eklenen ambalaj kısaltmaları (yalnızca tamamı büyük harfli adların son kelimesiyse atılır)
-_PKG_ABBR = set("gl bt bx fl ds sc np tf pkt btl pk tb nz mpg fs ka st ro be kt".split())
+_PKG_ABBR = set("gl bt bx fl ds sc np tf pkt btl pk tb nz mpg fs ka st ro be kt sd sl rl wrp mp se bs kp rg".split())
 _PKG_WORD = {"gl": "glas", "fl": "flasche", "tb": "tube", "bt": "beutel", "ds": "dose", "btl": "beutel"}      # Glas / Flasche / Tube ayrı ürünlerdir
 # adın sonuna eklenen, ürünü değiştirmeyen tanıtım kelimeleri (yalnızca bir tarafta olmaları sorun değil)
 _FILLER = set("""idea ideas perfect ideal durable reusable portable lightweight home kitchen office
@@ -253,7 +253,8 @@ def _concepts():
                      ("zahncreme zahnpasta", "toothpaste"), ("kabel", "cable"), ("ladekabel", "charging cable"), ("staubsauger", "vacuum"), ("fernbedienung", "remote control"),
                      ("teller", "plate"), ("loeffel", "spoon"), ("gabel", "fork"), ("messer", "knife"), ("schuessel", "bowl"), ("handbuch", "handbook manual"), ("becher", "mug cup"),
                      ("trinkglas", "drinking glass tumbler"), ("kissen", "pillow cushion"), ("decke", "blanket"), ("hose", "pants trousers"), ("kleid", "dress"), ("schuhe", "shoes"),
-                     ("trockenfutter", "dry food"), ("nassfutter", "wet food"), ("standmixer mixer", "blender"), ("akku", "battery"), ("wasserfilter", "water filter")):
+                     ("trockenfutter", "dry food"), ("nassfutter", "wet food"), ("weichspueler", "fabric softener"), ("waschmittel", "detergent"),
+                     ("haarspray", "hairspray"), ("pflegespuelung spuelung", "conditioner"), ("schaumfestiger", "mousse"), ("nachfueller", "refill"), ("standmixer mixer", "blender"), ("akku", "battery"), ("wasserfilter", "water filter")):
             n += 1
             for w in (a + " " + b).split():
                 cx.setdefault(_stem(w), set()).add(n)
@@ -279,9 +280,35 @@ def _wcx(w, cx):
     return None
 
 
+# 2026.12.05-25: toptancı (ör. Ehgoo) fiyat listesi kısaltmaları. Yalnızca BÜYÜK HARFLİ adlarda, tek başına duran kelime olarak açılır
+# ("NIVEA HS DIAMANT 250ML DS" -> "nivea haarspray diamant 250ml dose"). Kaynak: katalogdaki 2.000 Ehgoo adının sık geçen kısaltmaları
+# (denetim, 5 Aralık 2026). Anlamı belirsiz olanlar (KP, BS, ZB, GM, FM, L) tabloya alınmadı: yanlış açılım iki adı yanlışlıkla benzetir.
+# Ambalaj kısaltmaları (GL, FL, DS, PK, TB, BT, SC, KA, SD, SL, RL, WRP, MP …) burada değil: adın SONUNDA durdukları için _PKG_ABBR ile atılır
+# (Glas / Flasche / Dose / Tube / Beutel karşılaştırmada ambalaj olarak kalır).
+ABBR = {"ws": "weichspueler", "wsp": "weichspueler", "wm": "waschmittel", "wl": "waschladungen", "hs": "haarspray", "sf": "schaumfestiger",
+        "ps": "pflegespuelung", "sp": "shampoo", "sh": "shampoo", "nf": "nachfueller", "nfb": "nachfuellbeutel", "zc": "zahncreme",
+        "mp": "multipack", "adt": "adult", "vf": "vom feinsten", "gez": "gezuckert", "lei": "leicht", "trck": "trocken",
+        "gefl": "gefluegel", "veg": "vegan", "sens": "sensitiv"}
+_ABBR_RE = re.compile(r"(?<![A-Za-z0-9])(\d*)(" + "|".join(sorted((k.upper() for k in ABBR), key=len, reverse=True)) + r")\.?(?![A-Za-z0-9])")
+
+
+def expand_abbr(raw):
+    """Büyük harfli toptancı adındaki kısaltmaları açar; adın çoğu küçük harfliyse dokunmaz. "43WL" -> "waschladungen" (yıkama sayısı adet değildir)."""
+    letters = [c for c in raw if c.isalpha()]
+    if len(letters) < 6 or sum(c.isupper() for c in letters) < 0.7 * len(letters):
+        return raw
+
+    def rep(m):
+        k = m.group(2).lower()
+        if m.group(1) and k != "wl":
+            return m.group(0)                            # 125ML gibi birimler, 5ST gibi adetler kısaltma değildir
+        return " " + ABBR[k].upper() + " " if ABBR[k] else " "
+    return re.sub(r"\s{2,}", " ", _ABBR_RE.sub(rep, raw)).strip()
+
+
 def features(title, brand="", upc="", price=None):
     """İlandan kimlik bilgilerini çıkarır (sonuç saklanabilir: katalog dizini her ürün için bir kez hesaplar)."""
-    raw = str(title or "")
+    raw = expand_abbr(str(title or ""))
     t = _POSS_RE.sub("", low(raw))                       # Aiden's -> aiden (iyelik eki beden "S" sanılmasın)
     for rx, rep in _PRE:
         t = rx.sub(rep, t)

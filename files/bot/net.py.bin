@@ -164,6 +164,34 @@ def _set_online(ok):
                 for sid, s in _ST.items():                   # kesinti sırasında bekleyenler hemen yenilensin
                     if s["fails"] or s["err"] or (sid in _REG and _REG[sid].get("fn") and time.time() - s["run_ok"] > _every(sid)):
                         s["next_at"] = 0.0
+        for fn in list(_SUBS):                               # abone olanlara haber ver (ör. güncellik düzenleyicisi); kısa sürmeli, hata yutulur
+            try:
+                fn(ok)
+            except Exception:
+                pass
+
+
+_SUBS = []
+
+
+def subscribe(fn):
+    """fn(ok: bool) bağlantı durumu DEĞİŞTİĞİNDE (kesildi / geri geldi) çağrılır; ilk belirleme (bilinmiyor -> var/yok) değişim sayılmaz.
+    Çağrı isteği yapan iş parçacığında olur: fn hızlı dönmeli (iş kuyruğa atılır)."""
+    with _L:
+        if fn not in _SUBS:
+            _SUBS.append(fn)
+    return fn
+
+
+def unsubscribe(fn):
+    with _L:
+        if fn in _SUBS:
+            _SUBS.remove(fn)
+
+
+def online_state():
+    """Ağa çıkmadan son bilinen durum: True / False / None (henüz bilinmiyor)."""
+    return ONLINE["ok"]
 
 
 def online(max_age=45):
@@ -624,10 +652,23 @@ def run(sid, force=False):
             _RUNNING.discard(sid)
 
 
+_HOLD = [0.0]
+HOLD_MAX = 900
+
+
+def hold_tick(seconds):
+    """Güncellik düzenleyicisi kendi sıralı planını yürütürken zamanlayıcı (tick) bağlayıcı başlatmasın: en çok HOLD_MAX sn (unutulsa da kendiliğinden biter).
+    0 verilirse bekletme hemen kalkar."""
+    _HOLD[0] = time.time() + max(0.0, min(float(seconds or 0), HOLD_MAX)) if seconds else 0.0
+
+
 def tick():
     """Zamanlayıcı adımı (yaklaşık 30 saniyede bir çağrılır): günü gelen bağlayıcıları sırayla yeniler."""
     _load()
     TICKING[0] = time.time()
+    if time.time() < _HOLD[0]:                               # düzenleyici sırayla yeniliyor: aynı işleri ikinci kez başlatma
+        online()
+        return 0
     on = online()
     n = 0
     now = time.time()
@@ -644,6 +685,62 @@ def tick():
             n += 1
             on = on and ONLINE["ok"] is not False
     return n
+
+
+def last_run_ok(sid):
+    """Bağlayıcının son TAM başarılı yenilemesi (0 = hiç)."""
+    return float(_st(sid)["run_ok"] or 0.0) if sid in _REG else 0.0
+
+
+def running():
+    with _L:
+        return sorted(_RUNNING)
+
+
+def overdue(ids=None, group=None, market=None, now=None, include_wait=False):
+    """Süresi dolmuş, açık, kurulumu tamam ve kendi bekleme süresi (hata sonrası 5/15/60 dk, 429, bütçe) bitmiş bağlayıcılar, kayıt sırasıyla.
+    Zamanlayıcının (tick) kuralının aynısı; yalnızca 'son başarılı yenileme + aralık' ölçüsüyle bakar (hiç yenilenmemiş olan da gecikmiş sayılır).
+    include_wait: hata sonrası beklemede olanlar da sayılır ("verisi eski mi" sorusu için; çalıştırmak için değil)."""
+    _load()
+    now = now or time.time()
+    out = []
+    for sid, r in list(_REG.items()):
+        if (ids is not None and sid not in ids) or (group is not None and r["group"] != group) or (market is not None and r["market"] != market):
+            continue
+        if not r["fn"] or not enabled(sid) or _every(sid) <= 0 or sid in _RUNNING:
+            continue
+        try:
+            if r["needs"] and r["needs"]():
+                continue
+        except Exception:
+            continue
+        s = _st(sid)
+        if now - (s["run_ok"] or 0) >= _every(sid) and (include_wait or now >= (s["next_at"] if (s["fails"] or s["err"]) else 0)):
+            out.append(sid)
+    return out
+
+
+def run_overdue(ids=None, group=None, market=None, gap=2.0, stop=None):
+    """Gecikmiş bağlayıcıları SIRAYLA yeniler (aynı anda tek; aralarında `gap` sn). İnternet giderse durur.
+    stop(): True dönerse (kapanış) kalanlar bırakılır. -> {"ran": [...], "ok": n, "failed": {sid: hata}, "offline": bool}"""
+    out = {"ran": [], "ok": 0, "failed": {}, "offline": False}
+    for i, sid in enumerate(overdue(ids, group, market)):
+        if stop is not None and stop():
+            break
+        if i and gap > 0:
+            time.sleep(gap)
+        r = run(sid, force=True)
+        if r.get("busy"):
+            continue
+        out["ran"].append(sid)
+        if r.get("ok"):
+            out["ok"] += 1
+        elif r.get("offline"):
+            out["offline"] = True
+            break
+        else:
+            out["failed"][sid] = r.get("error") or ""
+    return out
 
 
 def run_all():

@@ -72,6 +72,14 @@ def parse_price(v):
     return x if 0 < x < 1e6 else None
 
 
+# lastread'e 2026.12.02-23'te eklenen alanlar (eski dosyalara ilk açılışta eklenir; eski satırlarda boş kalır)
+LAST_COLS = {"ships": "TEXT", "offers_n": "INTEGER", "offers_low": "REAL", "amazon_on": "INTEGER", "bb_fba": "INTEGER", "bought": "INTEGER",
+             "l_cm": "REAL", "w_cm": "REAL", "h_cm": "REAL", "wt_g": "REAL", "dims_src": "TEXT", "brand": "TEXT", "fee_cat": "TEXT",
+             "offers_raw": "TEXT", "bought_raw": "TEXT",
+             # 2026.12.03-24: bir önceki başarılı okumanın ana alanları (Stoğum uyarıları: "Amazon ilana girdi", "Satıcı sayısı iki katına çıktı")
+             "prev_at": "REAL", "prev_price": "REAL", "prev_amazon_on": "INTEGER", "prev_offers_n": "INTEGER", "prev_seller": "TEXT"}
+
+
 @contextlib.contextmanager
 def _conn():
     os.makedirs("output", exist_ok=True)
@@ -83,7 +91,21 @@ def _conn():
         CREATE TABLE IF NOT EXISTS snap(market TEXT, asin TEXT, at REAL, price REAL, bsr INTEGER, rating REAL, reviews INTEGER, offers INTEGER);
         CREATE INDEX IF NOT EXISTS snap_k ON snap(market, asin, at);
         CREATE TABLE IF NOT EXISTS extra(market TEXT, asin TEXT, bought INTEGER, at REAL, PRIMARY KEY(market, asin));
+        CREATE TABLE IF NOT EXISTS lastread(market TEXT, asin TEXT, at REAL, price REAL, avail TEXT, seller TEXT, bsr INTEGER, bsr_cat TEXT,
+                                            rating REAL, reviews INTEGER, title TEXT, err TEXT, PRIMARY KEY(market, asin));
+        CREATE TABLE IF NOT EXISTS marks(market TEXT, key TEXT, sds INTEGER, sds_at REAL, perm INTEGER, perm_at REAL, case_n INTEGER, case_ok INTEGER,
+                                         case_at REAL, PRIMARY KEY(market, key));
     """)
+    mh = {r[1] for r in c.execute("PRAGMA table_info(marks)")}           # 2026.12.05-25: doğrulanan alış fiyatı ve KDV oranı
+    for k, t in (("cost_ok", "REAL"), ("cost_ok_at", "REAL"), ("vat", "REAL")):
+        if k not in mh:
+            c.execute(f"ALTER TABLE marks ADD COLUMN {k} {t}")
+    have = {r[1] for r in c.execute("PRAGMA table_info(lastread)")}     # 2026.12.02-23: son okumada satıcı, teklifler, rozet, ölçü, ağırlık da saklanır
+    if not set(LAST_COLS) <= have:
+        for k, t in LAST_COLS.items():
+            if k not in have:
+                c.execute(f"ALTER TABLE lastread ADD COLUMN {k} {t}")
+        c.commit()
     try:
         with c:
             yield c
@@ -142,14 +164,139 @@ def parse_offers(text):
     return int(re.sub(r"[.,]", "", m.group(1))) if m else None
 
 
+_BOUGHT = re.compile(r"(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d{1,2})?)\s*(K|Tsd\.?|M|Mio\.?)?\s*\+?\s*(?:Mal\s+)?"
+                     r"(?:bought in (?:the )?past month|im letzten Monat gekauft|gekauft im letzten Monat)", re.I)
+
+
 def parse_bought(text):
-    """'1K+ bought in past month' / '400+ bought in past month' / '1 Tsd.+ Mal im letzten Monat gekauft' -> 1000 / 400 / 1000"""
-    t = str(text or "")
-    m = re.search(r"(\d+(?:[.,]\d)?)\s*(K|Tsd\.?|M|Mio\.?)?\+?\s*(?:bought in past month|Mal im letzten Monat gekauft|gekauft im letzten Monat)", t, re.I)
+    """Amazon'un "geçen ay satın alındı" rozeti -> alt sınır (taban) sayı. Rozet bir ilanın BÜTÜN çeşitlerini birlikte sayar.
+    '1K+ bought in past month' -> 1000, '200+ bought in past month' -> 200, 'Mehr als 200 Mal im letzten Monat gekauft' -> 200,
+    'Mehr als 1.000 Mal im letzten Monat gekauft' -> 1000, '1 Tsd.+ Mal im letzten Monat gekauft' -> 1000. Rozet yoksa None."""
+    t = re.sub(r"\s+", " ", str(text or ""))
+    m = _BOUGHT.search(t)
     if not m:
         return None
-    u = (m.group(2) or "").lower().rstrip(".")
-    return int(round(float(m.group(1).replace(",", ".")) * {"k": 1000, "tsd": 1000, "m": 1000000, "mio": 1000000}.get(u, 1)))
+    num, u = m.group(1), (m.group(2) or "").lower().rstrip(".")
+    if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", num) and not u:
+        v = float(re.sub(r"[.,]", "", num))                  # binlik ayırıcı: 1.000 / 10,000
+    else:
+        v = float(num.replace(",", "."))
+    v *= {"k": 1000, "tsd": 1000, "m": 1000000, "mio": 1000000}.get(u, 1)
+    return int(round(v)) if 0 < v < 1e8 else None
+
+
+def parse_offers_full(text):
+    """Teklif kutusunun metni -> (yeni teklif sayısı, en düşük fiyat). 'Neu (7) ab 12,49 €' -> (7, 12.49); 'New (7) from $12.49' -> (7, 12.49).
+    Sayı ya da fiyat okunamazsa o alan None. Yalnızca ürün sayfasındaki kutu okunur; tüm teklifler paneli açılmaz."""
+    t = re.sub(r"\s+", " ", str(text or ""))[:300]
+    n = parse_offers(t)
+    low = None
+    m = re.search(r"(?:\bab|\bfrom|\bstarting at)\s*:?\s*((?:€|\$|EUR|USD)?\s?\d[\d.,]*\s?(?:€|EUR|USD|\$)?)", t, re.I)
+    if m:
+        low = parse_price(m.group(1))
+    return n, low
+
+
+_AMZ_SELLER = re.compile(r"^\s*Amazon(?:\.de|\.com|\.co\.uk|\.fr|\.it|\.es)?(?:\s+(?:EU\b.*|Services\b.*|Export\b.*|Media\b.*|US\b.*))?\s*\.?\s*$", re.I)
+
+
+def amazon_sells(seller):
+    """Satıcı Amazon'un kendisi mi? ('Amazon', 'Amazon.de', 'Amazon.com Services LLC', 'Verkauf und Versand durch Amazon.') Amazon Warehouse / Resale
+    (ikinci el) sayılmaz."""
+    s = re.sub(r"\s+", " ", str(seller or "")).strip()
+    if not s or re.search(r"warehouse|resale|retourenkauf", s, re.I):
+        return False
+    return bool(_AMZ_SELLER.match(s) or re.search(r"(?:Verkauf(?: und Versand)?|Verkäufer|Sold(?: and shipped)?|Ships from and sold)\s+(?:durch|by)\s+Amazon(?:\.de|\.com)?\b\s*\.?\s*$", s, re.I))
+
+
+def fba_ships(ships, seller=""):
+    """Kazanan teklifi Amazon mı gönderiyor (FBA / Amazon)? True / False / None (sayfada yazmıyor)."""
+    sh = re.sub(r"\s+", " ", str(ships or "")).strip()
+    if sh:
+        return bool(re.search(r"\bAmazon\b", sh, re.I))
+    sl = str(seller or "")
+    if re.search(r"(?:Versand|versendet|shipped|fulfilled)\s+(?:durch|by)\s+Amazon", sl, re.I):
+        return True
+    return None
+
+
+_NUMRX = r"\d+(?:[.,]\d+)?"
+_WUNIT = {"g": 1.0, "gr": 1.0, "gramm": 1.0, "gram": 1.0, "grams": 1.0, "gramos": 1.0, "kg": 1000.0, "kilogramm": 1000.0, "kilogram": 1000.0, "kilograms": 1000.0,
+          "oz": 28.3495, "ounce": 28.3495, "ounces": 28.3495, "unzen": 28.3495, "lb": 453.592, "lbs": 453.592, "pound": 453.592, "pounds": 453.592, "pfund": 453.592}
+_LUNIT = {"cm": 1.0, "zentimeter": 1.0, "centimeters": 1.0, "centimetres": 1.0, "mm": 0.1, "millimeter": 0.1, "millimeters": 0.1, "m": 100.0, "meter": 100.0,
+          "in": 2.54, "inch": 2.54, "inches": 2.54, "zoll": 2.54}
+
+
+def _fnum(v):
+    v = str(v)
+    if "," in v and "." not in v:
+        v = v.replace(",", ".")
+    elif "," in v and "." in v:
+        v = v.replace(".", "").replace(",", ".") if v.rfind(",") > v.rfind(".") else v.replace(",", "")
+    try:
+        return float(v)
+    except ValueError:
+        return None
+
+
+def parse_weight(text):
+    """'300 Gramm' / '1,2 Kilogramm' / '10.58 ounces' / '1.2 Pounds' -> gram (sayı) ya da None"""
+    t = str(text or "")
+    for m in re.finditer(r"(" + _NUMRX + r")\s*(" + "|".join(sorted(_WUNIT, key=len, reverse=True)) + r")\b", t, re.I):
+        v = _fnum(m.group(1))
+        if v and v > 0:
+            g = v * _WUNIT[m.group(2).lower()]
+            if 0 < g < 1e6:
+                return round(g, 1)
+    return None
+
+
+def parse_dims(text):
+    """'20 x 10 x 5 cm; 300 Gramm' / '8 x 4 x 2 inches; 10.58 ounces' -> ([en büyükten küçüğe 3 ölçü cm], gram ya da None).
+    Ölçü okunamazsa ([], gram ya da None)."""
+    t = re.sub(r"\s+", " ", str(text or "")).replace("×", "x")
+    dims = []
+    m = re.search(r"(" + _NUMRX + r")\s*(?:[a-z]{1,11}\s*)?x\s*(" + _NUMRX + r")\s*(?:[a-z]{1,11}\s*)?x\s*(" + _NUMRX + r")\s*(" +
+                  "|".join(sorted(_LUNIT, key=len, reverse=True)) + r")\b", t, re.I)
+    if m:
+        f = _LUNIT[m.group(4).lower()]
+        vals = [_fnum(m.group(i)) for i in (1, 2, 3)]
+        if all(v and v > 0 for v in vals):
+            dims = sorted((round(v * f, 2) for v in vals), reverse=True)
+            if dims[0] > 1000:
+                dims = []
+        rest = t[m.end():]
+    else:
+        rest = t
+    return dims, parse_weight(rest)
+
+
+def brand_clean(raw):
+    """'Besuche den Pantene-Store' / 'Visit the Pantene Store' / 'Marke: Pantene' -> 'Pantene'"""
+    raw = re.sub(r"\s+", " ", str(raw or "")).strip()
+    m = re.match(r"^(?:Visit the|Besuchen? (?:Sie )?den)\s+(.+?)[\s-]*Store$", raw, re.I)
+    return (m.group(1).strip() if m else re.sub(r"^(Brand|Marke)\s*:\s*", "", raw, flags=re.I).strip())[:100]
+
+
+def page_extra(d):
+    """bridge.lookup() sonucundaki ham metinlerden (aynı ürün sayfası) saklanacak alanlar:
+    satıcı Amazon mu, kazanan teklifi kim gönderiyor, teklif sayısı + en düşük fiyat, satış rozeti (taban), ölçü ve ağırlık, kategori, marka."""
+    n, low = parse_offers_full(d.get("offers"))
+    dims, wg, src = [], None, ""
+    for k, lab in (("pdims", "Verpackungsabmessungen"), ("dims", "Produktabmessungen")):     # ambalaj ölçüsü (FBA bununla hesaplanır) öncelikli
+        dd, ww = parse_dims(d.get(k))
+        if len(dd) == 3:
+            dims, src = dd, lab if k == "pdims" or not re.search(r"Verpackung|Package", str(d.get(k) or ""), re.I) else "Verpackungsabmessungen"
+            wg = wg or ww
+            break
+        wg = wg or ww
+    wg = parse_weight(d.get("weight")) or wg
+    bsr, cat = (d.get("bsr"), d.get("bsr_cat") or "") if isinstance(d.get("bsr"), int) else parse_bsr(d.get("bsr"))
+    seller = d.get("seller") or ""
+    return {"ships": re.sub(r"\s+", " ", str(d.get("ships") or "")).strip()[:80], "offers_n": n, "offers_low": low, "amazon_on": amazon_sells(seller),
+            "bb_fba": fba_ships(d.get("ships"), seller), "bought": parse_bought(d.get("bought")), "dims": dims, "wt_g": wg, "dims_src": src if dims else "",
+            "bsr": bsr, "bsr_cat": cat, "brand": brand_clean(d.get("brand")), "offers_raw": re.sub(r"\s+", " ", str(d.get("offers") or "")).strip()[:120],
+            "bought_raw": re.sub(r"\s+", " ", str(d.get("bought") or "")).strip()[:80]}
 
 
 def set_bought(market, asin, n, now=None):
@@ -166,9 +313,7 @@ def clean_product(p):
         return None
     bsr, cat = parse_bsr(p.get("bsr"))
     price = parse_price(p.get("price"))
-    raw = str(p.get("brand") or "").strip()
-    m = re.match(r"^(?:Visit the|Besuchen? (?:Sie )?den)\s+(.+?)[\s-]*Store$", raw, re.I)
-    brand = m.group(1).strip() if m else re.sub(r"^(Brand|Marke)\s*:\s*", "", raw, flags=re.I).strip()
+    brand = brand_clean(p.get("brand"))
     return {"asin": asin, "title": re.sub(r"\s+", " ", str(p.get("title") or "")).strip()[:400], "brand": brand[:100],
             "image": _img(p.get("image")),
             "price": price, "bsr": bsr, "bsr_cat": cat, "rating": parse_rating(p.get("rating")),
@@ -253,3 +398,115 @@ def clean_list_item(x, n):
     return {"asin": asin if ASIN_RE.match(asin) else "", "rank": rank if 0 < rank <= 500 else n, "title": re.sub(r"\s+", " ", str(x.get("title") or "")).strip()[:400],
             "price": price, "rating": parse_rating(x.get("rating")), "reviews": parse_count(x.get("reviews")) if x.get("reviews") else None,
             "image": _img(x.get("image")), "bought": parse_bought(x.get("bought"))}
+
+
+# ---------- Amazon penceresinden en son okunan değerler (her eşleşme için tek satır; geçmiş değil, son okuma)
+_LAST = {}                                               # pazar -> ((mtime, boyut), {asin: satır}): arama her istekte dosyayı yeniden okumasın
+
+
+def last_set(market, asin, d, now=None):
+    """Amazon penceresinden okunan son değerleri yazar (bir önceki okumanın yerine geçer).
+    d: price (sayı ya da None), avail, seller, bsr (ham metin ya da sayı), rating, reviews (ham metin ya da sayı), title, err;
+    ayrıca (2026.12.02-23) bridge.lookup'ın ham alanları: ships, offers, bought, dims, pdims, weight, brand. Ölçü bu okumada yoksa önceki okumanınki korunur."""
+    bsr, cat = (d.get("bsr"), d.get("bsr_cat") or "") if isinstance(d.get("bsr"), int) else parse_bsr(d.get("bsr"))
+    rating = d.get("rating") if isinstance(d.get("rating"), (int, float)) else parse_rating(d.get("rating"))
+    reviews = d.get("reviews") if isinstance(d.get("reviews"), int) else parse_count(d.get("reviews"))
+    price = d.get("price")
+    price = float(price) if isinstance(price, (int, float)) and not isinstance(price, bool) and 0 < price < 1e6 else None
+    cl = lambda v, n: re.sub(r"\s+", " ", str(v or "")).strip()[:n]
+    x = page_extra(d)
+    from . import seller
+    fee_cat = seller.fee_category(market, cat) if cat else ""
+    _LAST.clear()
+    with _L, _conn() as c:
+        old = c.execute("SELECT * FROM lastread WHERE market=? AND asin=?", (market, asin)).fetchone()
+        dims, wg, src = x["dims"], x["wt_g"], x["dims_src"]
+        if len(dims) != 3 and old and old["l_cm"]:
+            dims, src = [old["l_cm"], old["w_cm"], old["h_cm"]], old["dims_src"] or ""
+        if not wg and old and old["wt_g"]:
+            wg = old["wt_g"]
+        b = lambda v: None if v is None else int(bool(v))
+        row = {"market": market, "asin": asin, "at": now or time.time(), "price": price, "avail": cl(d.get("avail"), 120), "seller": cl(d.get("seller"), 80),
+               "bsr": bsr, "bsr_cat": cl(cat, 80), "rating": rating, "reviews": reviews, "title": cl(d.get("title"), 300), "err": cl(d.get("err"), 200),
+               "ships": x["ships"], "offers_n": x["offers_n"], "offers_low": x["offers_low"], "amazon_on": b(x["amazon_on"]) if d.get("seller") else None,
+               "bb_fba": b(x["bb_fba"]), "bought": x["bought"], "l_cm": dims[0] if len(dims) == 3 else None, "w_cm": dims[1] if len(dims) == 3 else None,
+               "h_cm": dims[2] if len(dims) == 3 else None, "wt_g": wg, "dims_src": src if len(dims) == 3 or wg else "", "brand": x["brand"], "fee_cat": fee_cat,
+               "offers_raw": x["offers_raw"], "bought_raw": x["bought_raw"]}
+        # önceki okuma: eski satır gerçek bir okumaysa (fiyat ya da satıcı var) onun ana alanları; yalnızca hata kaydıysa onun "önceki"si korunur
+        if old and old["at"] and (old["price"] is not None or old["seller"]):
+            row.update(prev_at=old["at"], prev_price=old["price"], prev_amazon_on=old["amazon_on"], prev_offers_n=old["offers_n"], prev_seller=old["seller"])
+        elif old:
+            row.update(prev_at=old["prev_at"], prev_price=old["prev_price"], prev_amazon_on=old["prev_amazon_on"], prev_offers_n=old["prev_offers_n"], prev_seller=old["prev_seller"])
+        c.execute(f"INSERT OR REPLACE INTO lastread({', '.join(row)}) VALUES({', '.join('?' * len(row))})", list(row.values()))
+
+
+def store_read(market, r):
+    """bridge.lookup() sonucunu (bulunmuş ürün sayfası) son okuma olarak yazar: fiyat ve sayfanın bütün okunan alanları."""
+    last_set(market, r["asin"], {"price": r.get("price_num"), "avail": r.get("avail"), "seller": r.get("seller"), "bsr": r.get("bsr"),
+                                 "rating": r.get("rating"), "reviews": r.get("reviews"), "title": r.get("title"), "err": r.get("err") or "",
+                                 "ships": r.get("ships"), "offers": r.get("offers"), "bought": r.get("bought"), "dims": r.get("dims"),
+                                 "pdims": r.get("pdims"), "weight": r.get("weight"), "brand": r.get("brand")})
+
+
+# ---------- kullanıcının satır işaretleri: "Güvenlik belgem var" (SDS), "İzin kontrol edildi", koli içi adet (doğrulandı mı)
+def marks(market):
+    """anahtar -> işaret satırı. Anahtarlar: 'a:<ASIN>' (SDS, satış izni), Amazon karşılığı akey'i ya da 'src:<id>' (koli içi adet)."""
+    with _L, _conn() as c:
+        return {r["key"]: dict(r) for r in c.execute("SELECT * FROM marks WHERE market=?", (market,))}
+
+
+def mark_set(market, key, **kw):
+    """Bir işareti yazar: sds=bool, perm=bool, case_n=int (1..999) ve case_ok=bool. Tarih kendiliğinden yazılır."""
+    key = str(key or "")[:320]
+    if not key:
+        raise ValueError("Satır bulunamadı.")
+    now = time.time()
+    with _L, _conn() as c:
+        c.execute("INSERT OR IGNORE INTO marks(market, key) VALUES(?,?)", (market, key))
+        if "sds" in kw:
+            c.execute("UPDATE marks SET sds=?, sds_at=? WHERE market=? AND key=?", (int(bool(kw["sds"])), now if kw["sds"] else None, market, key))
+        if "perm" in kw:
+            c.execute("UPDATE marks SET perm=?, perm_at=? WHERE market=? AND key=?", (int(bool(kw["perm"])), now if kw["perm"] else None, market, key))
+        if "case_n" in kw:
+            n = kw["case_n"]
+            if isinstance(n, bool) or not isinstance(n, (int, float)) or not 1 <= n <= 999 or int(n) != n:
+                raise ValueError("Koli içi adet 1 ile 999 arasında bir tam sayı olmalı.")
+            c.execute("UPDATE marks SET case_n=?, case_ok=?, case_at=? WHERE market=? AND key=?", (int(n), int(bool(kw.get("case_ok", True))), now, market, key))
+        elif "case_ok" in kw:
+            c.execute("UPDATE marks SET case_ok=?, case_at=? WHERE market=? AND key=?", (int(bool(kw["case_ok"])), now, market, key))
+        if "cost_ok" in kw:                                  # tedarikçiden doğrulanan alış fiyatı (KDV hariç, tedarikçi birimi): None = kaldır
+            v = kw["cost_ok"]
+            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v < 100000):
+                raise ValueError("Alış fiyatı 0'dan büyük bir sayı olmalı (örn: 4,90).")
+            c.execute("UPDATE marks SET cost_ok=?, cost_ok_at=? WHERE market=? AND key=?", (round(float(v), 4) if v is not None else None, now if v is not None else None, market, key))
+        if "vat" in kw:
+            v = kw["vat"]
+            if v is not None and v not in (0.07, 0.19):
+                raise ValueError("KDV oranı %7 ya da %19 olmalı.")
+            c.execute("UPDATE marks SET vat=? WHERE market=? AND key=?", (v, market, key))
+        r = c.execute("SELECT * FROM marks WHERE market=? AND key=?", (market, key)).fetchone()
+    return dict(r)
+
+
+def last_err(market, asin, err, now=None):
+    """Okuma başarısız: son başarılı okumanın fiyatı ve zamanı korunur, yalnızca hata notu yazılır (kayıt yoksa fiyatsız kayıt açılır)."""
+    _LAST.clear()
+    with _L, _conn() as c:
+        if not c.execute("UPDATE lastread SET err=? WHERE market=? AND asin=?", (str(err or "")[:200], market, asin)).rowcount:
+            c.execute("INSERT INTO lastread(market, asin, at, price, err) VALUES(?,?,?,?,?)", (market, asin, now or time.time(), None, str(err or "")[:200]))
+
+
+def last_map(market):
+    """ASIN -> son okuma satırı (sözlük). Dönen sözlük paylaşılır: değiştirme."""
+    try:
+        st = os.stat(PATH)
+        key = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return {}
+    hit = _LAST.get(market)
+    if hit and hit[0] == key:
+        return hit[1]
+    with _L, _conn() as c:
+        data = {r["asin"]: dict(r) for r in c.execute("SELECT * FROM lastread WHERE market=?", (market,))}
+    _LAST[market] = (key, data)
+    return data

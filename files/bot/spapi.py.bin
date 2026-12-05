@@ -1,0 +1,611 @@
+"""Satış izni: Amazon'un kendi Selling Partner API'si (SP-API) ile "bu ürünü satabilir miyim?" sorusu. Yalnızca standart kütüphane.
+
+Neden: Amazon sayfası satış iznini göstermez; Seller Central'ın cevabı resmi API'de de vardır (Listings Restrictions API v2021-08-01,
+GET /listings/2021-08-01/restrictions). Profesyonel satıcı hesabıyla ücretsizdir. Anahtar girilmediyse modül "bağlı değil" çalışır:
+hiçbir ağ isteği yapılmaz, panel eskisi gibi elle denetim (Seller Central linki + işaret) gösterir.
+
+Belgeler (2026-12-03'te okundu):
+- https://developer-docs.amazon.com/sp-api/reference/getlistingsrestrictions  (yol, parametreler, 5 istek/sn, burst 10)
+- https://github.com/amzn/selling-partner-api-models/blob/main/models/listings-restrictions-api-model/listingsRestrictions_2021-08-01.json
+  (reasonCode: APPROVAL_REQUIRED / ASIN_NOT_FOUND / NOT_ELIGIBLE, links[].resource/verb/title/type)
+- https://developer-docs.amazon.com/sp-api/docs/connecting-to-the-selling-partner-api  (LWA: POST https://api.amazon.com/auth/o2/token,
+  grant_type=refresh_token; erişim anahtarı 1 saat geçerli; her istekte x-amz-access-token ve user-agent)
+- https://developer-docs.amazon.com/sp-api/changelog/sp-api-will-no-longer-require-aws-iam-or-aws-signature-version-4
+  (2 Ekim 2023'ten beri AWS IAM / SigV4 imzası GEREKMEZ; yalnızca LWA erişim anahtarı)
+
+Kurallar (kodda uygulanır):
+- Kimlik bilgileri yalnızca config.json'daki cfg["sp_api"] alanlarından okunur; hiçbir işlev sır döndürmez, hiçbir hata metni / günlük satırı sır içermez.
+- İstek yalnızca bot/marketplaces.py'deki SP-API uç noktalarına (https) ve LWA adresine gider; yönlendirme izlenmez.
+  Test için yerel sahte sunucu yalnızca BOT_ALLOW_LOCAL=1 iken BOT_SPAPI_URL / BOT_SPAPI_LWA ile verilebilir (http://127.0.0.1:...).
+- Hız: belgelenen sınır saniyede 5 istek (burst 10); bot kendisi en az GAP saniye arayla sorar, 429'da giderek uzayan aralıklarla bekler.
+- Toplu denetim yalnızca kullanıcı başlatınca çalışır, bir seferde en çok MAX_RUN ürün, istenince durur.
+- Sonuç 7 gün output/spapi.db'de saklanır (pazar, ASIN, satıcı hesabı özetine göre); hata ("Bilinmiyor") saklanmaz."""
+import hashlib
+import json
+import os
+import random
+import re
+import sqlite3
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from . import marketplaces
+
+LWA_URL = "https://api.amazon.com/auth/o2/token"
+PATH = os.path.join("output", "spapi.db")
+TTL = 7 * 86400                                      # sonuç bu kadar süre geçerli
+GAP = 0.5                                            # iki istek arasında en az (sn): belgedeki 5/sn sınırının çok altında
+BACKOFF = (2.0, 4.0, 8.0, 16.0)                      # 429 / 503: sırayla beklenen süreler (sonra "Bilinmiyor")
+MAX_RUN = 300                                        # bir toplu denetimde en çok bu kadar ASIN
+UA = "SourcingBot/1.0 (Language=Python)"
+CONDITION = "new_new"
+
+STATES = {
+    "ok": ("Satabilirsin", "ok", "Amazon bu ürünü yeni durumda listelemen için bir kısıt bildirmedi."),
+    "approval": ("Onay gerekli", "lock", "Bu ürünü satmak için Amazon'dan onay (izin) alman gerekiyor. Onay linkinden başvurabilirsin."),
+    "no": ("Satamazsın", "error", "Amazon bu hesabın bu ürünü listelemesine izin vermiyor (başvuru yolu yok)."),
+    "missing": ("ASIN bu pazarda yok", "search", "Bu ASIN seçili Amazon pazarında bulunmuyor."),
+    "unknown": ("Bilinmiyor", "warning", ""),
+}
+MSG_KEYS = "Amazon anahtarları kabul edilmedi"
+MSG_NOT_CONNECTED = "Amazon satıcı hesabı bağlı değil (Ayarlar > Amazon satıcı hesabı)."
+
+
+class SpapiError(Exception):
+    """Kullanıcıya gösterilecek, sır içermeyen hata."""
+
+    def __init__(self, text, kind="error"):
+        super().__init__(text)
+        self.kind = kind                             # auth | rate | net | server | bad | config | error
+
+
+# ---------------------------------------------------------------- kimlik bilgileri (asla dışarı verilmez)
+_FIELDS = ("client_id", "client_secret", "refresh_token", "seller_id")
+
+
+def _creds(cfg):
+    sp = (cfg or {}).get("sp_api") if isinstance(cfg, dict) else None
+    sp = sp if isinstance(sp, dict) else {}
+    c = {k: str(sp.get(k) or "").strip() for k in _FIELDS}
+    return c if all(c.values()) else None
+
+
+def connected(cfg):
+    return _creds(cfg) is not None
+
+
+def _acct(cr):
+    """Satıcı hesabının kısa özeti (önbellek anahtarı; hesap değişince eski sonuçlar kullanılmaz)."""
+    return hashlib.sha256((cr["seller_id"] + "|" + cr["client_id"]).encode()).hexdigest()[:16]
+
+
+def _scrub(text, cr=None):
+    """Bir metinden (hata, günlük) sır olabilecek her şeyi siler."""
+    t = str(text or "")
+    for k in ("client_secret", "refresh_token", "client_id"):
+        v = (cr or {}).get(k)
+        if v and len(v) >= 4:
+            t = t.replace(v, "••••")
+    t = re.sub(r"(Atza\||Atzr\|)[A-Za-z0-9_\-|=+/]+", r"\1••••", t)           # LWA erişim / yenileme anahtarı biçimi
+    t = re.sub(r"amzn1\.oa2-cs\.v1\.[A-Za-z0-9]+", "amzn1.oa2-cs.v1.••••", t)   # istemci sırrı biçimi
+    return t[:300]
+
+
+# ---------------------------------------------------------------- adresler (yalnızca izinli sunucular)
+def _local(u):
+    return os.environ.get("BOT_ALLOW_LOCAL") == "1" and re.fullmatch(r"http://127\.0\.0\.1:\d{2,5}", str(u or "").rstrip("/") or "") is not None
+
+
+def _allowed_hosts():
+    return {urllib.parse.urlparse(v).hostname for v in marketplaces.ENDPOINTS.values()}
+
+
+def base_url(market):
+    """Pazarın SP-API uç noktası (bot/marketplaces.py tablosundan). Test: BOT_ALLOW_LOCAL=1 + BOT_SPAPI_URL=http://127.0.0.1:PORT."""
+    o = os.environ.get("BOT_SPAPI_URL", "")
+    if o:
+        if _local(o):
+            return o.rstrip("/")
+        raise SpapiError("Geçersiz SP-API test adresi (yalnızca testte, 127.0.0.1).", "config")
+    m = marketplaces.MARKETS.get(str(market or "").upper())
+    if not m:
+        raise SpapiError("Pazar tanınmadı.", "config")
+    u = urllib.parse.urlparse(m["endpoint"])
+    if u.scheme != "https" or u.hostname not in _allowed_hosts() or u.port not in (None, 443) or u.path not in ("", "/"):
+        raise SpapiError("SP-API adresi izinli listede değil; istek gönderilmedi.", "config")
+    return f"https://{u.hostname}"
+
+
+def lwa_url():
+    o = os.environ.get("BOT_SPAPI_LWA", "")
+    if o:
+        if _local(o.split("/auth/")[0]) and o.endswith("/auth/o2/token"):
+            return o
+        raise SpapiError("Geçersiz LWA test adresi (yalnızca testte, 127.0.0.1).", "config")
+    return LWA_URL
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Anahtar taşıyan istek başka bir adrese yönlendirilmez (yönlendirme hata sayılır)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _check_host(url):
+    u = urllib.parse.urlparse(url)
+    if u.scheme == "https" and (u.hostname in _allowed_hosts() or url.startswith(LWA_URL)) and u.port in (None, 443):
+        return
+    if _local(f"{u.scheme}://{u.hostname}:{u.port}" if u.port else ""):
+        return
+    raise SpapiError("Adres izinli listede değil; istek gönderilmedi.", "config")
+
+
+# ---------------------------------------------------------------- LWA erişim anahtarı (bellekte, süresi dolana dek)
+_TOK = {}                                            # hesap özeti -> (erişim anahtarı, bitiş anı)
+_TL = threading.Lock()
+STATS = {"token_calls": 0, "api_calls": 0}           # testler ve durum için (sır yok)
+
+
+def _token(cr, force=False, timeout=20):
+    key = hashlib.sha256((cr["client_id"] + "|" + cr["refresh_token"] + "|" + cr["client_secret"]).encode()).hexdigest()
+    with _TL:
+        hit = _TOK.get(key)
+        if hit and not force and time.time() < hit[1]:
+            return hit[0]
+    url = lwa_url()
+    _check_host(url)
+    body = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": cr["refresh_token"],
+                                   "client_id": cr["client_id"], "client_secret": cr["client_secret"]}).encode()
+    req = urllib.request.Request(url, data=body, method="POST", headers={"Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", "User-Agent": UA})
+    STATS["token_calls"] += 1
+    try:
+        with _OPENER.open(req, timeout=timeout) as r:
+            d = json.loads(r.read(100_000).decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code in (400, 401, 403):                 # invalid_grant / invalid_client / unauthorized_client: anahtar yanlış ya da süresi dolmuş
+            raise SpapiError(MSG_KEYS + ": Amazon giriş anahtarlarını reddetti (yanlış, iptal edilmiş ya da süresi dolmuş olabilir). "
+                                        "Seller Central'da uygulamanın anahtarlarını kontrol edip Ayarlar'a yeniden gir.", "auth")
+        if e.code == 429:
+            raise SpapiError("Amazon giriş sunucusu çok istek aldığını söylüyor; biraz sonra yeniden dene.", "rate")
+        raise SpapiError(f"Amazon giriş sunucusu hata verdi (HTTP {e.code}).", "server")
+    except (urllib.error.URLError, OSError, TimeoutError) as e:
+        raise SpapiError("Amazon'a ulaşılamadı: " + _neterr(e), "net")
+    except ValueError:
+        raise SpapiError("Amazon giriş sunucusunun yanıtı okunamadı.", "server")
+    tok = str(d.get("access_token") or "")
+    if not tok or str(d.get("token_type") or "bearer").lower() != "bearer":
+        raise SpapiError("Amazon giriş sunucusu erişim anahtarı vermedi.", "server")
+    try:
+        exp = float(d.get("expires_in") or 3600)
+    except (TypeError, ValueError):
+        exp = 3600.0
+    with _TL:
+        _TOK[key] = (tok, time.time() + max(30.0, exp - 120))   # bitişten 2 dk önce yenilenir
+    return tok
+
+
+def _neterr(e):
+    try:
+        from . import net
+        return net.errtext(e)
+    except Exception:
+        return "bağlantı kurulamadı."
+
+
+# ---------------------------------------------------------------- hız
+_PACE = {"last": 0.0}
+_PL = threading.Lock()
+
+
+def _pace():
+    with _PL:
+        w = _PACE["last"] + GAP - time.time()
+        if w > 0:
+            time.sleep(w)
+        _PACE["last"] = time.time()
+
+
+# ---------------------------------------------------------------- tek istek
+def _get_restrictions(cr, market, asin, sleep=time.sleep, stop=None):
+    """-> Amazon'un JSON yanıtı (sözlük). Hata: SpapiError (sır içermez)."""
+    m = marketplaces.MARKETS.get(market)
+    q = urllib.parse.urlencode({"asin": asin, "sellerId": cr["seller_id"], "marketplaceIds": m["marketplace_id"], "conditionType": CONDITION})
+    url = f"{base_url(market)}/listings/2021-08-01/restrictions?{q}"
+    _check_host(url)
+    forced = False
+    for i in range(len(BACKOFF) + 1):
+        if stop is not None and stop():
+            raise SpapiError("Durduruldu.", "stopped")
+        tok = _token(cr, force=forced)
+        _pace()
+        req = urllib.request.Request(url, method="GET", headers={"x-amz-access-token": tok, "user-agent": UA, "accept": "application/json",
+                                                                 "x-amz-date": time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())})
+        STATS["api_calls"] += 1
+        try:
+            with _OPENER.open(req, timeout=30) as r:
+                return json.loads(r.read(2_000_000).decode("utf-8") or "{}")
+        except urllib.error.HTTPError as e:
+            code = e.code
+            if code == 403 and not forced:            # erişim anahtarının süresi beklenenden önce dolmuş olabilir: bir kez yenisiyle dene
+                forced = True
+                continue
+            if code in (401, 403):
+                raise SpapiError(MSG_KEYS + ": SP-API isteği reddetti (anahtarlar yanlış ya da uygulamanın bu işlem için izni yok).", "auth")
+            if code in (429, 500, 502, 503, 504) and i < len(BACKOFF):
+                ra = 0.0
+                try:
+                    ra = float(e.headers.get("Retry-After") or 0) if e.headers else 0.0
+                except (TypeError, ValueError):
+                    ra = 0.0
+                sleep(min(60.0, max(BACKOFF[i], ra)) * random.uniform(1.0, 1.15))      # küçük rastgele kayma: aynı anda yeniden denenmesin
+                continue
+            if code == 429:
+                raise SpapiError("Amazon şu an çok istek aldığını söylüyor; biraz sonra yeniden dene.", "rate")
+            if code == 400:
+                raise SpapiError("Amazon isteği geçersiz saydı (ASIN ya da hesap kimliği hatalı olabilir).", "bad")
+            if code == 404:
+                raise SpapiError("Amazon bu isteği tanımadı (HTTP 404).", "bad")
+            if code >= 500:
+                raise SpapiError(f"Amazon geçici olarak yanıt vermiyor (HTTP {code}); biraz sonra yeniden dene.", "server")
+            raise SpapiError(f"Amazon hata verdi (HTTP {code}).", "error")
+        except (urllib.error.URLError, OSError, TimeoutError) as e:
+            raise SpapiError("Amazon'a ulaşılamadı: " + _neterr(e), "net")
+        except ValueError:
+            raise SpapiError("Amazon'un yanıtı okunamadı.", "server")
+    raise SpapiError("Amazon şu an çok istek aldığını söylüyor; biraz sonra yeniden dene.", "rate")
+
+
+_SC_HOST = re.compile(r"^sellercentral(?:-europe)?\.amazon\.(?:com|de|co\.uk|fr|it|es|nl|pl|se|ca|com\.mx)$")
+
+
+def _safe_link(u):
+    """Panelde gösterilecek başvuru linki yalnızca Seller Central (https) olabilir."""
+    p = urllib.parse.urlparse(str(u or ""))
+    return str(u) if p.scheme == "https" and _SC_HOST.match(p.hostname or "") else ""
+
+
+def interpret(d, market, asin):
+    """Amazon'un yanıtı -> {"state", "label", "icon", "tip", "link", "message", "codes"}.
+    Boş liste = kısıt yok (Satabilirsin). Öncelik: ASIN_NOT_FOUND > NOT_ELIGIBLE > APPROVAL_REQUIRED."""
+    rs = (d or {}).get("restrictions") if isinstance(d, dict) else None
+    if not isinstance(rs, list):
+        return _res("unknown", error="Amazon'un yanıtında kısıt listesi yok.")
+    codes, link, msg = [], "", ""
+    for r in rs:
+        if not isinstance(r, dict):
+            continue
+        if r.get("marketplaceId") and r.get("marketplaceId") != marketplaces.MARKETS[market]["marketplace_id"]:
+            continue
+        if r.get("conditionType") and r.get("conditionType") != CONDITION:
+            continue                                     # başka bir durum (ör. kullanılmış) için kısıt: yeni ürün satışını etkilemez
+        for rs_ in r.get("reasons") or []:
+            if not isinstance(rs_, dict):
+                continue
+            c = str(rs_.get("reasonCode") or "").upper()
+            codes.append(c or "?")
+            msg = msg or str(rs_.get("message") or "")[:200]
+            for lk in rs_.get("links") or []:
+                if isinstance(lk, dict) and not link and str(lk.get("verb") or "GET").upper() == "GET":
+                    link = _safe_link(lk.get("resource"))
+    if not codes:
+        return _res("ok")
+    if "ASIN_NOT_FOUND" in codes:
+        return _res("missing", message=msg, codes=codes)
+    if "NOT_ELIGIBLE" in codes:
+        return _res("no", message=msg, codes=codes)
+    if "APPROVAL_REQUIRED" in codes:
+        from . import seller
+        return _res("approval", link=link or seller.seller_central_url(market, asin), message=msg, codes=codes)
+    return _res("unknown", error="Amazon tanımadığımız bir kısıt bildirdi: " + ", ".join(sorted(set(codes)))[:80], message=msg, codes=codes)
+
+
+def _res(state, link="", message="", codes=(), error="", at=None, cached=False):
+    lab, icon, tip = STATES[state]
+    return {"state": state, "label": lab, "icon": icon, "tip": error if state == "unknown" else tip, "link": link, "message": message,
+            "codes": list(codes), "error": error, "at": at or time.time(), "cached": cached}
+
+
+# ---------------------------------------------------------------- önbellek (output/spapi.db)
+_DL = threading.Lock()
+
+
+def _conn():
+    os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
+    c = sqlite3.connect(PATH, timeout=30)
+    c.execute("CREATE TABLE IF NOT EXISTS perm(market TEXT, asin TEXT, acct TEXT, state TEXT, link TEXT, msg TEXT, codes TEXT, at REAL, "
+              "PRIMARY KEY(market, asin, acct))")
+    return c
+
+
+def _norm_asin(a):
+    a = str(a or "").strip().upper()
+    return a if re.fullmatch(r"[A-Z0-9]{10}", a) else ""
+
+
+def _cache_get(market, asins, acct, now=None):
+    now = now or time.time()
+    asins = [a for a in dict.fromkeys(asins) if a]
+    out = {}
+    if not asins:
+        return out
+    with _DL:
+        c = _conn()
+        try:
+            for i in range(0, len(asins), 400):
+                part = asins[i:i + 400]
+                for a, st, link, msg, codes, at in c.execute(
+                        f"SELECT asin, state, link, msg, codes, at FROM perm WHERE market=? AND acct=? AND at>? AND asin IN ({','.join('?' * len(part))})",
+                        [market, acct, now - TTL] + part):
+                    if st in STATES and st != "unknown":
+                        out[a] = _res(st, link=link or "", message=msg or "", codes=json.loads(codes or "[]"), at=at, cached=True)
+        finally:
+            c.close()
+    return out
+
+
+def _cache_put(market, asin, acct, r):
+    if r["state"] == "unknown":
+        return
+    with _DL:
+        c = _conn()
+        try:
+            with c:
+                c.execute("INSERT OR REPLACE INTO perm VALUES(?,?,?,?,?,?,?,?)", (market, asin, acct, r["state"], r.get("link") or "", r.get("message") or "",
+                                                                                 json.dumps(r.get("codes") or []), r["at"]))
+        finally:
+            c.close()
+
+
+def forget(market=None):
+    """Saklanan sonuçları siler (anahtarlar değişince ya da kullanıcı isteyince)."""
+    with _DL:
+        c = _conn()
+        try:
+            with c:
+                n = c.execute("DELETE FROM perm" + (" WHERE market=?" if market else ""), (market,) if market else ()).rowcount
+        finally:
+            c.close()
+    return n
+
+
+# ---------------------------------------------------------------- dışarıya açılan işlevler
+_AUTH = {"bad": "", "at": 0.0}                       # son kimlik hatası (anahtarlar değişene dek toplu denetim boşuna sormasın)
+
+
+def status(cfg):
+    """Panel için: bağlı mı + son hata. Sır içermez."""
+    cr = _creds(cfg)
+    st = {"connected": cr is not None, "text": "bağlı" if cr else "bağlı değil", "condition": CONDITION, "ttl_days": TTL // 86400,
+          "batch": BATCH.status()}
+    if cr and _AUTH["bad"] and _AUTH["bad"] == _acct(cr):
+        st.update(text="bağlı (anahtarlar kabul edilmedi)", error=MSG_KEYS, error_at=_AUTH["at"])
+    if not cr:
+        st["hint"] = "Ayarlar > Amazon satıcı hesabı bölümüne SP-API anahtarlarını girince satış izni kendiliğinden denetlenir."
+    return st
+
+
+def cached(cfg, market, asins):
+    """Saklanan (7 günden yeni) sonuçlar: {asin: sonuç}. Bağlı değilse {} (ağ isteği yapılmaz)."""
+    cr = _creds(cfg)
+    if not cr or market not in marketplaces.MARKETS:
+        return {}
+    return _cache_get(market, [_norm_asin(a) for a in asins], _acct(cr))
+
+
+def cached_all(cfg, market):
+    """Bu satıcı hesabının pazardaki bütün geçerli (7 günden yeni) sonuçları {asin: sonuç}. Bağlı değilse None (panel elle denetim gösterir)."""
+    cr = _creds(cfg)
+    if not cr or market not in marketplaces.MARKETS:
+        return None
+    if not os.path.exists(PATH):
+        return {}
+    out = {}
+    with _DL:
+        c = _conn()
+        try:
+            for a, st, link, msg, codes, at in c.execute("SELECT asin, state, link, msg, codes, at FROM perm WHERE market=? AND acct=? AND at>?",
+                                                         (market, _acct(cr), time.time() - TTL)):
+                if st in STATES and st != "unknown":
+                    out[a] = _res(st, link=link or "", message=msg or "", codes=json.loads(codes or "[]"), at=at, cached=True)
+        finally:
+            c.close()
+    return out
+
+
+PENDING = {"state": "", "label": "Henüz sorulmadı", "icon": "clock", "tip": "Satış izni Amazon'a henüz sorulmadı.", "pending": True}
+
+
+def for_row(m, asin):
+    """Satıra konacak değer: m = cached_all(...) sonucu. Bağlı değilse None; bağlı ama sonuç yoksa PENDING (state "")."""
+    if m is None or not asin:
+        return None
+    return m.get(_norm_asin(asin)) or dict(PENDING)
+
+
+def restrictions(asin, market, condition="new_new", cfg=None, fresh=False, stop=None, sleep=time.sleep):
+    """Bir ASIN'in seçili pazarda satış izni. -> sonuç sözlüğü (state: ok | approval | no | missing | unknown).
+    Hata durumunda istisna fırlatmaz: state="unknown", error=<Türkçe neden>. Sır döndürmez."""
+    if condition != CONDITION:
+        return _res("unknown", error="Yalnızca yeni ürün (new_new) denetlenir.")
+    if cfg is None:
+        from . import config
+        cfg = config.load()
+    a = _norm_asin(asin)
+    market = str(market or "").upper()
+    if not a:
+        return _res("unknown", error="ASIN geçersiz (10 harf / rakam olmalı).")
+    if market not in marketplaces.MARKETS:
+        return _res("unknown", error="Pazar tanınmadı.")
+    cr = _creds(cfg)
+    if not cr:
+        r = _res("unknown", error=MSG_NOT_CONNECTED)
+        r["connected"] = False
+        return r
+    acct = _acct(cr)
+    if not fresh:
+        hit = _cache_get(market, [a], acct).get(a)
+        if hit:
+            return hit
+    try:
+        r = interpret(_get_restrictions(cr, market, a, sleep=sleep, stop=stop), market, a)
+    except SpapiError as e:
+        if e.kind == "auth":
+            _AUTH.update(bad=acct, at=time.time())
+        r = _res("unknown", error=_scrub(str(e), cr))
+        r["kind"] = e.kind
+        return r
+    except Exception as e:                          # beklenmeyen: yine de sır sızmasın
+        r = _res("unknown", error=_scrub(f"Beklenmeyen hata: {type(e).__name__}", cr))
+        r["kind"] = "error"
+        return r
+    if _AUTH["bad"] == acct:
+        _AUTH.update(bad="", at=0.0)
+    _cache_put(market, a, acct, r)
+    return r
+
+
+def block_reason(res):
+    """'Hedefi tutuyor' engeli: Satamazsın / ASIN yok ise metin, değilse None."""
+    st = (res or {}).get("state")
+    if st == "no":
+        return "satış izni yok (Amazon: Satamazsın)"
+    if st == "missing":
+        return "ASIN bu pazarda yok (Amazon)"
+    return None
+
+
+def all_asins(market):
+    """Amazon karşılıkları + tedarik adaylarındaki + sipariş / stok satırlarındaki ASIN'ler (sıra: karşılıklar, adaylar, siparişler). Yalnızca okur."""
+    out = []
+    try:
+        from . import catalog
+        out += [str(v.get("asin") or "") for v in catalog.asin_map(market).values()]
+    except Exception:
+        pass
+    try:
+        from . import sourcing
+        for mode in getattr(sourcing, "MODES", ("eu",)):
+            out += [str(r.get("asin") or "") for r in sourcing.rows(market, mode)]
+    except Exception:
+        pass
+    try:                                              # 2026.12.03-24: Siparişlerim / Stoğum satırları (iptal ve bitti hariç)
+        from . import orders
+        if os.path.exists(orders.PATH):
+            out += orders.asins(market)
+    except Exception:
+        pass
+    return [a for a in dict.fromkeys(_norm_asin(x) for x in out) if a]
+
+
+def pending(cfg, market, asins):
+    """Sonucu olmayan ya da 7 günden eski ASIN'ler (sıra korunur)."""
+    have = cached(cfg, market, asins)
+    return [a for a in dict.fromkeys(_norm_asin(x) for x in asins) if a and a not in have]
+
+
+# ---------------------------------------------------------------- toplu denetim (yalnızca kullanıcı başlatır)
+class _Batch:
+    def __init__(self):
+        self._L = threading.Lock()
+        self._stop = threading.Event()
+        self._t = None
+        self.st = self._blank()
+
+    @staticmethod
+    def _blank():
+        return {"running": False, "market": "", "total": 0, "done": 0, "counts": {k: 0 for k in STATES}, "current": "", "started": 0.0, "ended": 0.0,
+                "stop_reason": "", "last_error": "", "skipped": 0}
+
+    def status(self):
+        with self._L:
+            s = json.loads(json.dumps(self.st))
+        s["text"] = self._text(s)
+        return s
+
+    @staticmethod
+    def _text(s):
+        c = s["counts"]
+        head = f"{s['done']} / {s['total']} ürün" if s["total"] else "henüz denetim yok"
+        parts = [f"{c[k]} {STATES[k][0].lower()}" for k in ("ok", "approval", "no", "missing", "unknown") if c.get(k)]
+        why = {"user": "durduruldu", "auth": MSG_KEYS, "done": "bitti", "net": "Amazon'a ulaşılamadı", "rate": "Amazon çok istek uyarısı verdi"}.get(s["stop_reason"], "")
+        return head + (": " + ", ".join(parts) if parts else "") + (f" ({why})" if why and not s["running"] else "")
+
+    def start(self, cfg, market, asins, sleep=time.sleep):
+        """Kullanıcının başlattığı toplu denetim. -> {"ok", "msg", "status"} ya da {"error"}"""
+        if not connected(cfg):
+            return {"error": MSG_NOT_CONNECTED}
+        market = str(market or "").upper()
+        if market not in marketplaces.MARKETS:
+            return {"error": "Pazar tanınmadı."}
+        todo = pending(cfg, market, asins)
+        skipped = max(0, len([a for a in dict.fromkeys(_norm_asin(x) for x in asins) if a]) - len(todo))
+        todo = todo[:MAX_RUN]
+        with self._L:
+            if self.st["running"]:
+                return {"error": "Satış izni denetimi zaten sürüyor.", "status": self.st}
+            if not todo:
+                return {"ok": True, "msg": "Denetlenecek ürün yok: hepsinin son 7 günde sonucu var.", "status": self.st}
+            self._stop.clear()
+            self.st = self._blank()
+            self.st.update(running=True, market=market, total=len(todo), started=time.time(), skipped=skipped)
+            self._t = threading.Thread(target=self._run, args=(cfg, market, todo, sleep), daemon=True, name="spapi-batch")
+            self._t.start()
+        return {"ok": True, "msg": f"{len(todo)} ürünün satış izni Amazon'dan soruluyor" + (f" (en çok {MAX_RUN})" if len(todo) >= MAX_RUN else "") + ".", "status": self.status()}
+
+    def _run(self, cfg, market, todo, sleep):
+        reason = "done"
+        try:
+            for a in todo:
+                if self._stop.is_set():
+                    reason = "user"
+                    break
+                with self._L:
+                    self.st["current"] = a
+                r = restrictions(a, market, cfg=cfg, stop=self._stop.is_set, sleep=lambda s: self._stop.wait(s))
+                if r.get("kind") == "stopped":
+                    reason = "user"
+                    break
+                with self._L:
+                    self.st["done"] += 1
+                    self.st["counts"][r["state"]] += 1
+                    if r["state"] == "unknown":
+                        self.st["last_error"] = r.get("error") or ""
+                if r.get("kind") in ("auth", "net", "rate"):     # anahtar reddi / bağlantı yok / sürekli 429: kalan ürünleri boşuna sorma
+                    reason = r["kind"]
+                    break
+        except Exception as e:
+            reason = "error"
+            with self._L:
+                self.st["last_error"] = _scrub(f"{type(e).__name__}", _creds(cfg))
+        finally:
+            with self._L:
+                self.st.update(running=False, current="", ended=time.time(), stop_reason=reason)
+
+    def stop(self):
+        self._stop.set()
+        with self._L:
+            return {"ok": True, "running": self.st["running"]}
+
+    def join(self, timeout=None):
+        t = self._t
+        if t:
+            t.join(timeout)
+
+
+BATCH = _Batch()
+
+
+def start_batch(cfg, market, asins=None):
+    """Toplu denetimi başlatır. asins verilmezse: Amazon karşılıkları + adaylar içinde sonucu olmayanlar."""
+    return BATCH.start(cfg, market, all_asins(market) if asins is None else asins)
+
+
+def stop_batch():
+    return BATCH.stop()

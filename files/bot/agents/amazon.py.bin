@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -35,27 +36,37 @@ def parse_pack_qty(title):
 
 
 class SPAPI:
+    """Eski SP-API istemcisi (katalog / fiyat / ücret uçları). 2026.12.03-24: adres ve giriş anahtarı bot/spapi.py'nin koduyla:
+    istek yalnızca bot/marketplaces.py'deki uç noktaya (https) gider, yerel test adresi yalnızca BOT_ALLOW_LOCAL=1 + BOT_SPAPI_URL ile;
+    LWA anahtarı spapi._token ile alınır (yönlendirme izlenmez, hata metninde sır yok)."""
+
     def __init__(self, cfg):
-        self.c = cfg["sp_api"]
+        self.c = cfg.get("sp_api") or {}
+        self.market = str(cfg.get("marketplace") or "US").upper()
         self.mp = cfg.get("marketplace_id", "ATVPDKIKX0DER")
-        self.base = self.c.get("endpoint", "https://sellingpartnerapi-na.amazon.com")
-        self._tok, self._exp = None, 0
+        self._base = None
         self._last = 0.0
 
+    @property
+    def base(self):
+        """Uç nokta config.json'dan değil, pazar tablosundan gelir (spapi.base_url): izinli liste dışındaki adrese istek gitmez."""
+        if self._base is None:
+            from .. import spapi
+            self._base = spapi.base_url(self.market)
+        return self._base
+
     # --- auth & http ---
-    def _token(self):
-        if self._tok and time.time() < self._exp - 60:
-            return self._tok
-        body = urllib.parse.urlencode({
-            "grant_type": "refresh_token", "refresh_token": self.c["refresh_token"],
-            "client_id": self.c["client_id"], "client_secret": self.c["client_secret"]}).encode()
-        with urllib.request.urlopen(urllib.request.Request("https://api.amazon.com/auth/o2/token", body), timeout=30) as r:
-            d = json.load(r)
-        self._tok, self._exp = d["access_token"], time.time() + d["expires_in"]
-        return self._tok
+    def _token(self, force=False):
+        from .. import spapi
+        cr = {k: str(self.c.get(k) or "").strip() for k in ("client_id", "client_secret", "refresh_token")}
+        if not all(cr.values()):
+            raise spapi.SpapiError(spapi.MSG_NOT_CONNECTED, "config")
+        return spapi._token(dict(cr, seller_id=str(self.c.get("seller_id") or "")), force=force)
 
     def _call(self, method, path, params=None, body=None, retries=4):
+        from .. import spapi
         url = self.base + path + ("?" + urllib.parse.urlencode(params, doseq=True) if params else "")
+        spapi._check_host(url)                                # bot/spapi.py ile aynı adres denetimi
         for attempt in range(retries):
             wait = 0.6 - (time.time() - self._last)       # basit throttle
             if wait > 0:
@@ -63,9 +74,9 @@ class SPAPI:
             self._last = time.time()
             req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body else None, headers={
                 "x-amz-access-token": self._token(), "content-type": "application/json",
-                "user-agent": "SourcingBot/1.0 (Language=Python)"})
+                "user-agent": spapi.UA})
             try:
-                with urllib.request.urlopen(req, timeout=30) as r:
+                with spapi._OPENER.open(req, timeout=30) as r:
                     return json.load(r)
             except urllib.error.HTTPError as e:
                 if e.code in (429, 503):

@@ -1,0 +1,281 @@
+"""Bugün sayfasının "Sıradaki adım" kartı (2026.12.05-25): botun gerçek durumuna göre TEK bir sonraki adım.
+
+`compute(inp)` saf bir işlevdir (disk, ağ ya da saat okumaz): girdiler sunucuda var olan durumdan toplanır (server._next_inputs:
+_board, bridge.status, Kâr kontrolü özeti, amzq.status, orders.brief) ve çıktı doğrudan karta çizilir. Durumlar S0–S16 (UX SPEC §E).
+Hiçbir durum okuma BAŞLATMAZ: düğmeler yalnızca kullanıcı basınca iş yapar; hatırlatma yalnızca haber verir.
+
+`rounds()` saatlik sınırın turlarını saatleriyle hesaplar ("87 ürün 3 turda okunur: şimdi 40, 14:20'de 40, 15:20'de 7"); bridge'in kendi
+sınırlarının (saatte HOURLY sayfa, kayan bir saatlik pencere) aynısını taklit eder, onlara dokunmaz."""
+import time
+
+HOURLY = 40
+PAGE_SEC = 7.5
+
+
+def rounds(n, hits=(), now=None, per=PAGE_SEC, hourly=HOURLY, limit=20):
+    """n sayfanın kaç turda ve hangi saatlerde okunabileceği. hits: son bir saatte açılan sayfaların zamanları (bridge-limits.json).
+    Kayan pencere (bridge._budget ile aynı): bir anda son 3600 sn içinde `hourly` sayfa açılmışsa sıra durur; bot beklemez.
+    İlk tur: saatte boş yer varsa ŞİMDİ, o kadar ürün. Sonraki turlar: tam bir tur (en çok `hourly`) okunabilecek kadar eski sayfanın
+    süresi dolduğu an (o anda başlatılan tur sınıra takılmadan biter). -> [{"n": adet, "at": başlangıç (epoch)}]"""
+    now = time.time() if now is None else float(now)
+    win = sorted(float(t) for t in hits if now - float(t) < 3600)
+    out, t, left = [], now, max(0, int(n))
+    per = max(1.0, float(per or PAGE_SEC))
+    while left > 0 and len(out) < limit:
+        win = [x for x in win if t - x < 3600]
+        room = hourly - len(win)
+        k = min(left, hourly)
+        if out or room <= 0:                              # tam tur bekle: k sayfa için k eski sayfanın süresi dolmalı
+            if room < k:
+                t = win[len(win) - hourly + k - 1] + 3600 + 1
+                win = [x for x in win if t - x < 3600]
+        else:
+            k = min(k, room)                              # ilk tur: şimdi, saatte kalan yer kadar
+        out.append({"n": k, "at": t})
+        for i in range(k):
+            win.append(t + i * per)
+        left -= k
+        t = t + k * per
+    return out
+
+
+def hhmm(ts, tz_offset=None):
+    """Saat:dakika (yerel saat). tz_offset (sn) verilirse ona göre (testler)."""
+    if tz_offset is None:
+        return time.strftime("%H:%M", time.localtime(ts))
+    return time.strftime("%H:%M", time.gmtime(ts + tz_offset))
+
+
+def at_txt(ts, case="loc", clock=None):
+    """Saat + ek: "14:20'de" / "14:05'e kadar" için "14:05'e"."""
+    return clock_ek((clock or hhmm)(ts), case)
+
+
+def rounds_text(rs, now, clock=hhmm):
+    """"87 ürün 3 turda okunur: şimdi 40, 14:20'de 40, 15:20'de 7." (tek tur: "40 ürün tek turda okunur, yaklaşık 5 dakika.")"""
+    tot = sum(r["n"] for r in rs)
+    if not rs:
+        return ""
+    parts = [("şimdi " if r["at"] - now < 60 else clock_ek(clock(r["at"])) + " ") + str(r["n"]) for r in rs]
+    if len(rs) == 1:
+        return f"{tot} ürün tek turda okunur" + ("." if rs[0]["at"] - now < 60 else f": {clock_ek(clock(rs[0]['at']))} başlar.")
+    return f"{tot} ürün {len(rs)} turda okunur: " + ", ".join(parts) + ". Her turu sen başlatırsın."
+
+
+def _nf(n):
+    return f"{int(n):,}".replace(",", ".")
+
+
+def _steps(inp, cur):
+    """Adım çubuğu: Amazon penceresi · Amazon girişi · Fiyatları oku N/M · Kârlıları incele · Sipariş. Durum sunucu verisinden."""
+    b, m, o = inp.get("bridge") or {}, inp.get("matches") or {}, inp.get("orders") or {}
+    total = int(m.get("n") or 0)
+    priced = int(m.get("priced") or 0)
+    win = bool(b.get("seen") or b.get("running"))
+    signed = b.get("signed") is True
+    reviewed = priced > 0 and (bool(inp.get("reviewed")) or int(m.get("al") or 0) + int(m.get("kontrol") or 0) == 0)
+    ordered = bool(o.get("has"))
+    st = [{"k": "window", "t": "Amazon penceresi", "done": win},
+          {"k": "signin", "t": "Amazon girişi", "done": signed},
+          {"k": "read", "t": f"Fiyatları oku: {priced} / {total}" if total else "Fiyatları oku", "done": total > 0 and int(m.get("need") or 0) == 0},
+          {"k": "review", "t": "Kârlıları incele", "done": reviewed},
+          {"k": "order", "t": "Sipariş", "done": ordered}]
+    curk = {"S0": "window", "S1": "window", "S3": "window", "S4": "signin", "S5": "signin", "S6": "read", "S7": "read", "S8": "read", "S8b": "read",
+            "S9": "read", "S10": "signin", "S16": "read", "S11": "review", "S12": "review", "S13": "review", "S14": "order", "S15": "order", "S2": ""}.get(cur, "")
+    for s in st:
+        s["state"] = "current" if s["k"] == curk else ("done" if s["done"] else "todo")
+    return st
+
+
+def compute(inp):
+    """inp -> {"state", "title", "why", "primary" {label, act, ...}, "secondary" {..}|None, "steps", "bot"}.
+    inp alanları:
+      market, now, target_roi (kesir), hourly,
+      bridge {found, running, old_window, paused (sn), seen (pencere bu oturumda bir sayfa okudu), signed (True/False/None), zip_ok (True/False/None), loc, zip, hour},
+      matches {n, priced, need, need_new (hiç okunmamış), al, kontrol, bekle, alma, near [..]},
+      cands {n, picked, need (ASIN'li, fiyatsız), basket {supplier, basket, min_order, missing}},
+      queue {running, market, done, total, round_size, round_done, round_eta_sec, current, stop_reason, ended_at, hour_free_in, last_round_ok, al_new},
+      rounds [{"n","at"}] (okunacakların turları), reminder {at}, orders {has, open, alerts, alert_list}, reviewed (alım listesinde Amazon eşli ürün var),
+      clock: saat biçimleyici (testlerde sabit)."""
+    now = inp.get("now") or time.time()
+    clock = inp.get("clock") or hhmm
+    b = inp.get("bridge") or {}
+    m = inp.get("matches") or {}
+    c = inp.get("cands") or {}
+    q = inp.get("queue") or {}
+    o = inp.get("orders") or {}
+    hourly = int(inp.get("hourly") or HOURLY)
+    tr = inp.get("target_roi")
+    tr_txt = f"%{int(round(float(tr) * 100))}" if isinstance(tr, (int, float)) else "hedef"
+    n, priced, al, kon = int(m.get("n") or 0), int(m.get("priced") or 0), int(m.get("al") or 0), int(m.get("kontrol") or 0)
+    need = int(m.get("need") or 0)
+    src = "amk"
+    if n == 0 and int(c.get("need") or 0) > 0:               # eşleşme yok ama ASIN'li fiyatsız alım listesi ürünü var: aynı okuma, aday sırası
+        need, src = int(c["need"]), "cands"
+    rs = inp.get("rounds") or []
+    first_n = rs[0]["n"] if rs else min(need, hourly)
+    free_in = int(q.get("hour_free_in") or 0)
+    my_q = q.get("market") in (None, "", inp.get("market"))
+
+    def res(state, title, why, primary, secondary=None, **kw):
+        d = {"state": state, "title": title, "why": why, "primary": primary, "secondary": secondary, "src": src, "need": need}
+        d.update(kw)
+        d["steps"] = _steps(inp, state)
+        return d
+
+    go = lambda label, page, **kw: dict({"label": label, "go": page}, **kw)
+    act = lambda label, a, **kw: dict({"label": label, "act": a}, **kw)
+
+    # --- iş sürüyor / pencere durdu
+    if q.get("running") and my_q:
+        rd, rsz = int(q.get("round_done") or q.get("done") or 0), int(q.get("round_size") or q.get("total") or 0)
+        eta = int(q.get("round_eta_sec") or 0)
+        eta_t = "yaklaşık 1 dk" if eta < 90 else f"yaklaşık {int(round(eta / 60.0))} dk"
+        cur = (q.get("current") or "").strip()
+        return res("S7", f"Fiyatlar okunuyor: {rd} / {rsz}.", (f"Şimdi: {cur[:60]} · " if cur else "") + f"bu tur {eta_t}. Başka sayfaya geçebilirsin.",
+                   go("Okunanlara bak", "karsiliklar"), act("Durdur", "amkstop"), progress={"done": rd, "total": rsz})
+    if b.get("paused"):
+        until = clock_ek(clock(now + int(b["paused"])), "dat")
+        return res("S9", "Amazon 'robot musun' diye sordu.", f"Doğrulamayı Amazon penceresinde kendin yap. Bot {until} kadar sayfa açmaz.",
+                   act("Amazon penceresini göster", "brfocus"), None, at=now + int(b["paused"]))
+    if b.get("old_window"):
+        return res("S1", "Eski Amazon penceresini kapat, sonra yeniden aç.",
+                   "Güncellemeden önce açılmış Amazon penceresi hâlâ açık; bot onu kullanamıyor. O pencereyi kapat, sonra bu düğmeye bas.",
+                   act("Amazon penceresini aç", "brstart"))
+    if n == 0 and int(c.get("n") or 0) == 0:
+        return res("S2", "İlk ürününü bul.", "Ürün ara'da beğendiğin ürünü alım listene ekle; bot Amazon'daki eşini arar.", go("Ürün ara'ya git", "ara"))
+
+    # --- okuma aşaması
+    if need > 0:
+        stale_only = src == "amk" and int(m.get("need_new") or 0) == 0
+        wait_round = bool(rs) and rs[0]["at"] - now >= 60      # saat dolu (bot yeniden başlasa da sınır sürer: bridge-limits.json)
+        if (q.get("stop_reason") == "hourly" and my_q and (wait_round or (not rs and free_in > 0))) or (wait_round and b.get("running", True)):
+            at = rs[0]["at"] if rs else now + free_in
+            okn = int(q.get("last_round_ok") or q.get("ok") or 0) if q.get("stop_reason") == "hourly" and my_q else 0
+            gn = int(m.get("al") or 0) + int(m.get("kontrol") or 0)
+            return res("S8", (f"{okn} ürünün fiyatı okundu. Kalan {need} ürün için {clock_ek(clock(at))} devam edebilirsin." if okn else
+                              f"Bu saatin {hourly} sayfası doldu. {need} ürün için {clock_ek(clock(at))} devam edebilirsin."),
+                       f"Amazon hesabını korumak için bot saatte en çok {hourly} sayfa açar. Bu arada okunanlardan {gn}'{ek(gn, 'poss')} kârlı görünüyor."
+                       if gn else f"Amazon hesabını korumak için bot saatte en çok {hourly} sayfa açar. Bu arada okunanlara bakabilirsin.",
+                       go(f"{gn} kârlı ürüne bak" if gn else "Okunanlara bak", "karsiliklar", filter="al" if al else ("kontrol" if gn else "")),
+                       act(f"{clock_ek(clock(at))} bana hatırlat", "remind", at=at), at=at, reminder=inp.get("reminder"))
+        if not b.get("found", True):
+            return res("S0", "Bu bilgisayarda Chrome ya da Edge bulunamadı.", "Bot Amazon fiyatını ayrı bir Chrome penceresinden okur.",
+                       {"label": "Chrome'u indir", "href": "https://www.google.com/chrome/"})
+        if not b.get("running"):
+            return res("S3", "Amazon fiyatlarını okumak için Amazon penceresini aç.",
+                       "Bot bu bilgisayarda ayrı bir Chrome penceresi açar; Amazon'a orada bir kez alıcı hesabınla giriş yaparsın.",
+                       act("Amazon penceresini aç", "brstart"), {"label": "Neden ayrı hesap?", "go": "baglanti", "why": True})
+        if b.get("signed") is False:
+            return res("S4", "Açılan Amazon penceresinde giriş yap.", "Satıcı hesabını değil, alıcı hesabını kullan. Giriş yapılmazsa Amazon fiyat göstermez.",
+                       act("Giriş yaptım, yeniden bak", "brcheck", note="1 sayfa kullanır"))
+        if b.get("signed") and b.get("zip_ok") is False:
+            z = b.get("zip") or "47279"
+            return res("S5", "Teslimat adresi Almanya değil; fiyatlar görünmez." if inp.get("market") == "DE" else "Teslimat adresi ABD değil; fiyatlar görünmez.",
+                       f"Şu an: {b.get('loc') or 'okunamadı'}.", act(f"{z}'u Amazon'a uygula" if z == "47279" else f"{z} posta kodunu Amazon'a uygula", "brzipapply", note="1 sayfa kullanır"),
+                       go("Posta kodunu değiştir", "baglanti"))
+        if q.get("stop_reason") == "errors" and my_q:
+            return res("S10", f"Amazon {int(q.get('failed') or 3)} üründe fiyat göstermedi; okuma durdu.",
+                       "Genellikle giriş yapılmadığında ya da teslimat adresi Almanya olmadığında olur." if inp.get("market") == "DE" else
+                       "Genellikle giriş yapılmadığında ya da teslimat adresi ABD olmadığında olur.", act("Girişi ve adresi kontrol et", "brcheck", note="1 sayfa kullanır"))
+        if q.get("stop_reason") == "hourly" and my_q:
+            return res("S8b", f"Devam zamanı: kalan {need} ürün.", "Okunanlar tekrar okunmaz.", act(f"Kalan {first_n}'{ek(first_n, 'acc')} oku", "amkstart", src=src))
+        if stale_only:
+            return res("S16", f"Fiyatlar {int(m.get('stale_days') or 7)} gündür okunmadı.", "Kâr hesabı eski fiyatla yapılıyor.", act("Fiyatları yenile", "amkstart", src=src),
+                       rounds=rs)
+        mins = max(1, int(round(first_n * PAGE_SEC / 60.0)))
+        why = f"İlk {first_n} ürün yaklaşık {mins} dakika sürer." if first_n < need else f"{need} ürün yaklaşık {mins} dakika sürer."
+        if len(rs) > 1:                                       # turların saatleri kartın alt satırında (plan.text): "87 ürün 3 turda okunur: şimdi 40, 14:25'te 40 …"
+            why += f" {need} ürün {len(rs)} turda biter; her turu sen başlatırsın."
+        tot = n if src == "amk" else int(c.get("n") or need)
+        return res("S6", f"{_nf(tot)} ürünün {_nf(need)}'{ek(need, 'gen')} Amazon fiyatı okunmadı." if need < tot else f"{_nf(need)} ürünün Amazon fiyatı okunmadı.",
+                   why, act(f"Fiyatları okumaya başla ({first_n})", "amkstart", src=src), rounds=rs)
+
+    # --- karar ve sipariş aşaması
+    reviewed = bool(inp.get("reviewed"))
+    if al > 0 and not reviewed:
+        return res("S11", f"{al} ürün hedefini tutuyor.", "Her birinde aynı ürün olduğunu ve koli adedini kontrol et, sonra alım listene ekle.",
+                   go(f"{al} ürüne bak", "karsiliklar", filter="al"))
+    if al == 0 and kon > 0:
+        return res("S12", f"Kârlı görünen {kon} ürün senin onayını bekliyor.", "Aynı ürün mü, koli kaç adet: tek tık.",
+                   go(f"{kon} ürünü kontrol et", "karsiliklar", filter="kontrol"))
+    picked = int(c.get("picked") or 0)
+    if picked > 0 and not int(o.get("open") or 0):
+        bk = c.get("basket") or {}
+        sym = inp.get("sym") or "€"
+        from .verdict import money
+        if bk.get("basket") is not None and bk.get("min_order"):
+            t = f"{picked} ürün sipariş için işaretli: sepet {money(bk['basket'], sym)} (en az {money(bk['min_order'], sym)})."
+            why = f"Tedarikçinin en az sipariş tutarına {money(bk['missing'], sym)} var." if bk.get("missing") else "Sepet tedarikçinin en az sipariş tutarını geçiyor."
+        else:
+            t, why = f"{picked} ürün sipariş için işaretli.", "Alım listende işaretli ürünlerin satırındaki Sipariş ver'e bas."
+        return res("S14", t, why, go("Sipariş ver", "avrupa", filter="pick"))
+    if int(o.get("open") or 0) or int(o.get("alerts") or 0):
+        al_l = o.get("alert_list") or []
+        bits = []
+        if o.get("open"):
+            bits.append(f"{o['open']} sipariş yolda")
+        if o.get("alerts"):
+            bits.append(f"{o['alerts']} stok uyarısı")
+        return res("S15", " · ".join(bits) + ".", (al_l[0].get("title") + ": " + al_l[0].get("product", "") + ".") if al_l else "Siparişlerini ve stoğunu buradan izle.",
+                   go("Stoğum" if o.get("alerts") else "Siparişlerim", "stogum" if o.get("alerts") else "siparisler"),
+                   go("Siparişlerim", "siparisler") if o.get("alerts") and o.get("open") else None)
+    if al > 0:
+        return res("S11", f"{al} ürün hedefini tutuyor.", "Her birinde aynı ürün olduğunu ve koli adedini kontrol et, sonra alım listene ekle.",
+                   go(f"{al} ürüne bak", "karsiliklar", filter="al"))
+    near = m.get("near") or []
+    why = (f"En yakın {len(near)}'{ek(len(near), 'poss')}: " + "; ".join(near) + ". " if near else "") + "Yeni ürün bul ya da hedefi Ayarlar'da gözden geçir."
+    return res("S13", f"Okunan {_nf(priced or n)} üründen hiçbiri hedefi ({tr_txt}) tutmuyor.", why, go("Ürün ara'ya git", "ara"), go("Ayarlar", "hesaplar"))
+
+
+_W = {0: "ır", 1: "ir", 2: "i!", 3: "üç", 4: "öt", 5: "eş", 6: "ı!", 7: "i!", 8: "iz", 9: "uz"}
+_T = {1: "on", 2: "i!", 3: "uz", 4: "ık", 5: "i!", 6: "ış", 7: "iş", 8: "en", 9: "an"}
+_H4 = {"a": "ı", "ı": "ı", "e": "i", "i": "i", "o": "u", "u": "u", "ö": "ü", "ü": "ü"}
+
+
+def _end(n):
+    """Sayının okunuşundaki son hece: (son ünlü, ünlüyle mi bitiyor, sert ünsüzle mi bitiyor)."""
+    n = abs(int(n))
+    if n == 0:
+        w = _W[0]
+    elif n % 10:
+        w = _W[n % 10]
+    elif n % 100:
+        w = _T[n % 100 // 10]
+    elif n % 1000:
+        w = "üz"                                          # yüz
+    elif n % 1000000:
+        w = "in"                                          # bin
+    else:
+        w = "on"                                          # milyon
+    return w[0], w[1] == "!", w[1] in "çfhkpsşt"
+
+
+def ek(n, case):
+    """Rakamdan sonra kesme işaretli Türkçe ek. case: "poss" (6'sı, 40'ı, 87'si, 3'ü) | "acc" (40'ı, 6'yı, 2'yi) |
+    "loc" (14:20'de, 15:30'da, 14:04'te) | "dat" (14:05'e, 14:20'ye)."""
+    v, vow, hard = _end(n)
+    h4, h2 = _H4[v], ("a" if v in "aıou" else "e")
+    if case == "poss":
+        return ("s" if vow else "") + h4
+    if case == "gen":                                       # iyelik + ilgi: 87'sinin, 40'ının, 3'ünün
+        p = ("s" if vow else "") + h4
+        return p + "n" + h4 + "n"
+    if case == "acc":
+        return ("y" if vow else "") + h4
+    if case == "loc":
+        return ("t" if hard else "d") + h2
+    return ("y" if vow else "") + h2
+
+
+def clock_ek(hm, case="loc"):
+    """"14:20" -> "14:20'de"; "15:00" -> "15:00'te" (dakika 0 ise saatin okunuşu)."""
+    try:
+        h, m = (int(x) for x in str(hm).split(":")[:2])
+    except ValueError:
+        return str(hm)
+    return f"{hm}'{ek(m if m else h, case)}"
+
+
+def _ek(n, kind="sı"):
+    return ek(n, "poss" if kind in ("sı", "si") else "acc")

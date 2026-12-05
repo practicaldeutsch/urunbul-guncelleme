@@ -24,6 +24,12 @@ class SourceItem:
     image: str = ""                  # ürün görseli adresi (https)
     compare_at: float = 0.0          # sitedeki eski/üstü çizili fiyat (indirim tespiti için); 0 = yok
     category_hint: str = ""          # sitenin kendi ürün türü/etiketi (Amazon kategorisine eşlemek için)
+    grp: str = ""                    # çeşit grubu: aynı ürünün çeşitleri (beden/renk/paket) aynı anahtarı taşır (sitede ürün kimliği); tek çeşitli üründe boş
+    vlabel: str = ""                 # çeşidin adı, ör. "Größe: L · Farbe: Blau"; tek çeşitli üründe boş
+    vopts: str = ""                  # çeşit seçenekleri JSON: {"Größe": "L", "Farbe": "Blau"}
+    vpos: int = 0                    # çeşidin üründeki sırası (0 = ilk / varsayılan)
+    unit: str = ""                   # 2026.12.05-25: fiyat neyin fiyatı: "" = bir adet | "ab" (en düşük başlangıç fiyatı) | "kg" | "100g" | "l" | "100ml" | "lot"
+    seen_at: float = 0.0             # fiyatın sitede son görüldüğü an (katalogdan)
 
 
 @dataclass

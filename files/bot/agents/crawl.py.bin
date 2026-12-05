@@ -15,7 +15,8 @@ from ..models import SourceItem
 from .source import JsonLdSource, ShopifySource, SitemapSource, WooSource
 
 DATA = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data")
-MAX_PER_SITE = 2500
+MAX_PER_SITE = 2500                               # bir sitede en çok bu kadar ÜRÜN (çeşitleri bir ürün sayılır)
+MAX_ROWS_PER_SITE = 4 * MAX_PER_SITE              # çeşitlerle birlikte en çok bu kadar katalog satırı (katalog ve açılış süresi sınırsız büyümesin)
 SITE_BUDGET = 180                                 # bir siteye ayrılan en uzun süre (sn): yanıt vermeyen tek site taramayı tutamaz
 RUN_BUDGET = 15 * 60                              # bir taramanın en uzun süresi (sn): kalan siteler sıradaki taramada, en eskiden başlanır
 GRACE = 15                                        # süre dolunca / durdurulunca, yarım kalan isteklerin kapanması için en çok bu kadar beklenir
@@ -109,12 +110,27 @@ def polish(site, items):
 class _Items(list):
     """Bir sitenin tarama sonucu + kataloğun görülmeyen ürünleri doğru yaşlandırması için ek bilgi."""
     complete = True                                   # akışın sonu görüldü mü? (ürün / sayfa sınırına takıldıysa False: görülmeyen ürün kaldırılmış sayılmaz)
+    cut = False                                       # _take ürün / satır sınırına takıldı mı
     listed = None                                     # site haritasındaki bütün ürün adresleri (yalnız sayfa sayfa okunan sitelerde)
+
+
+def _take(gen):
+    """Okuyucudan en çok MAX_PER_SITE ürün (bir ürünün çeşitleri tek ürün sayılır) ve MAX_ROWS_PER_SITE satır alır.
+    Eskiden sınır satır sayısıydı: çeşitler eklenince çok çeşitli sitelerde ürünlerin çoğu sınırın dışında kalırdı."""
+    out, prods = _Items(), set()
+    for it in gen:
+        k = getattr(it, "grp", "") or ("#", it.sku)
+        if (k not in prods and len(prods) >= MAX_PER_SITE) or len(out) >= MAX_ROWS_PER_SITE:
+            out.cut = True
+            break
+        prods.add(k)
+        out.append(it)
+    return out
 
 
 def _items(src, items, complete=None):
     out = _Items(items)
-    out.complete = (not getattr(src, "truncated", False) and len(out) < MAX_PER_SITE) if complete is None else complete
+    out.complete = (not getattr(src, "truncated", False) and not getattr(items, "cut", False)) if complete is None else complete
     out.listed = getattr(src, "listed", None)
     return out
 
@@ -162,52 +178,120 @@ def _crawl_one(site, demo=False, deadline=None, stop=None, budget=SITE_BUDGET):
         if rp is None:
             return cut() or ("robots_unreadable", [], "robots.txt okunamadı; güvenli tarafta kalınıp taranmadı.")
         if allowed:
-            items = list(itertools.islice(sh.fetch(), MAX_PER_SITE))
+            items = _take(sh.fetch())
             if cut():
                 return cut()
             if sh.partial and items:
                 return "error", [], "Tarama yarıda kesildi (ağ hatası); eski ürünler korundu, yeniden dene."
             if items:
-                return "ok", _items(sh, items), "Shopify ürün akışı"
+                out = _items(sh, items)
+                try:                                             # 2026.12.05-25: adaylar, takip edilenler ve yeni ürünler için barkod (/products/<handle>.js)
+                    bs = _barcodes(site, sh, items, deadline, stop)
+                    if bs and bs.get("found"):
+                        log(f"[tarama] {site['name']}: {bs['found']} çeşide barkod eklendi ({bs['read']} sayfa okundu, {bs['cached']} önbellekten"
+                            + (f", {bs['ambiguous']} üründe aynı barkod birden çok çeşitte: kullanılmadı" if bs.get("ambiguous") else "") + ")")
+                except Exception as e:
+                    log(f"[tarama] {site['name']}: barkod okunamadı: {type(e).__name__}: {e}")
+                return "ok", out, "Shopify ürün akışı"
         woo = mk(WooSource, dict(cfg, max_pages=20))
         if woo._allowed(woo.url(1)):
-            items = list(itertools.islice(woo.fetch(), MAX_PER_SITE))
+            items = _take(woo.fetch())
             if cut():
                 return cut()
             if woo.partial and items:
                 return "error", [], "Tarama yarıda kesildi (ağ hatası); eski ürünler korundu, yeniden dene."
             if items:
                 return "ok", _items(woo, items), "WooCommerce ürün akışı"
-        wh = site["wholesale_url"]
-        starts = [u if u.startswith("http") else "https://" + u.lstrip("/") for u in ([wh] if wh else [])] + [base]
-        jl = None
-        for start in starts:                                     # toptan sayfası engelliyse ana sayfayı dene
-            cand = mk(JsonLdSource, {"id": site["key"], "name": site["name"], "start_urls": [start], "product_link_regex": LINK_RE,
-                                     "max_pages": 12, "delay_seconds": 2, "cookie": site["cookie"]})
-            if cand._allowed(start):
-                jl = cand
-                break
-        if jl is None:
-            return cut() or ("robots_blocked", [], "Site botlara izin vermiyor; sayfayı kaydedip CSV/HTML olarak yükle.")
-        items = list(itertools.islice(jl.fetch(), MAX_PER_SITE))
-        if cut():
+        def jsonld():
+            """Ana sayfadan (ya da toptan sayfasından) ürün sayfalarına giden schema.org okuyucusu. -> sonuç ya da None (ürün yok)"""
+            wh = site["wholesale_url"]
+            starts = [u if u.startswith("http") else "https://" + u.lstrip("/") for u in ([wh] if wh else [])] + [base]
+            jl = None
+            for start in starts:                                 # toptan sayfası engelliyse ana sayfayı dene
+                # para birimi sitenin pazarından: eskiden verilmiyordu (USD sayılıyordu), fiyatını EUR yazan Almanya siteleri hiç okunmuyordu
+                cand = mk(JsonLdSource, {"id": site["key"], "name": site["name"], "start_urls": [start], "product_link_regex": LINK_RE,
+                                         "max_pages": 12, "delay_seconds": 2, "cookie": site["cookie"], "currency": site.get("currency", "USD")})
+                if cand._allowed(start):
+                    jl = cand
+                    break
+            if jl is None:
+                return cut() or ("robots_blocked", [], "Site botlara izin vermiyor; sayfayı kaydedip CSV/HTML olarak yükle.")
+            items = _take(jl.fetch())
+            if cut():
+                return cut()
+            if jl.partial and items:
+                return "error", [], "Tarama yarıda kesildi (ağ hatası); eski ürünler korundu, yeniden dene."
+            if items:
+                return "ok", _items(jl, items, False), "Sayfa verisi (schema.org)"      # birkaç sayfa gezilir: görülmeyen ürün kaldırılmış sayılmaz
+            return None
+
+        def sitemap():
+            sm = mk(SitemapSource, {"id": site["key"], "name": site["name"], "start_urls": [base], "delay_seconds": 1, "cookie": site["cookie"],
+                                    "currency": site.get("currency", "USD")})
+            items = list(sm.fetch(catalog.site_url_ages(site["key"]), int(site.get("sitemap_cap", 60))))
+            try:
+                catalog.mark_gone(site["key"], getattr(sm, "gone", ()))    # açılıp bakıldı, artık ürün sayfası değil: hemen gizle
+            except Exception as e:
+                log(f"[tarama] {site['name']}: {e}")
+            if items:                                            # sayfa sayfa birikir: süre dolsa da okunanlar kalır
+                return "ok", _items(sm, items, False), f"{MERGE_MSG}: bu taramada {len(items)} sayfa okundu, sitede {getattr(sm, 'total_urls', 0)} ürün sayfası var"
             return cut()
-        if jl.partial and items:
-            return "error", [], "Tarama yarıda kesildi (ağ hatası); eski ürünler korundu, yeniden dene."
-        if items:
-            return "ok", _items(jl, items, False), "Sayfa verisi (schema.org)"      # birkaç sayfa gezilir: görülmeyen ürün kaldırılmış sayılmaz
-        sm = mk(SitemapSource, {"id": site["key"], "name": site["name"], "start_urls": [base], "delay_seconds": 1, "cookie": site["cookie"],
-                                "currency": site.get("currency", "USD")})
-        items = list(sm.fetch(catalog.site_url_ages(site["key"]), int(site.get("sitemap_cap", 60))))
-        try:
-            catalog.mark_gone(site["key"], getattr(sm, "gone", ()))    # açılıp bakıldı, artık ürün sayfası değil: hemen gizle
-        except Exception as e:
-            log(f"[tarama] {site['name']}: {e}")
-        if items:                                                # sayfa sayfa birikir: süre dolsa da okunanlar kalır
-            return "ok", _items(sm, items, False), f"{MERGE_MSG}: bu taramada {len(items)} sayfa okundu, sitede {getattr(sm, 'total_urls', 0)} ürün sayfası var"
-        return cut() or ("no_data", [], "Okunabilir ürün verisi bulunamadı (giriş gerekebilir).")
+
+        # Okuyucu sabit kalır: kataloğu site haritasıyla kurulmuş site (yüzlerce / binlerce ürün, her taramada birikir) schema.org okuyucusuna
+        # (yalnızca ana sayfadan ulaşılan ~12 sayfa) geçerse, okunmayan ürünler 21 gün sonra katalogdan düşer ve ürün anahtarları
+        # (adresten türetilen sku) değişip fiyat geçmişi / barkod eşleşmeleri kopar. Bu yüzden önceki başarılı okuma site haritasıysa önce o denenir.
+        if prev_reader(site) == "sitemap":
+            r = sitemap()
+            return r if r else (jsonld() or cut() or ("no_data", [], "Okunabilir ürün verisi bulunamadı (giriş gerekebilir)."))
+        r = jsonld()
+        if r:
+            return r
+        return sitemap() or ("no_data", [], "Okunabilir ürün verisi bulunamadı (giriş gerekebilir).")
     except Exception as e:
         return cut() or ("error", [], f"{type(e).__name__}: {e}"[:150])
+
+
+def _barcodes(site, sh, items, deadline, stop):
+    """Shopify sitesinde barkodu okunacak ürünler: alım listesindeki adaylar, fiyatı takip edilenler ve bu taramada ilk kez görülenler (en çok 200 sayfa)."""
+    from .source import ShopifySource, enrich_barcodes
+    from urllib.parse import urlparse
+    host = urlparse(sh._base()).netloc.lower().removeprefix("www.")
+    strip = lambda u: str(u or "").split("?")[0].split("#")[0]
+    want = set()
+    try:
+        from .. import sourcing
+        want |= {strip(i.get("url")) for i in sourcing.rows(site["market"], "eu") if urlparse(str(i.get("url") or "")).netloc.lower().removeprefix("www.") == host}
+    except Exception:
+        pass
+    try:
+        from .. import history
+        want |= {strip(w.get("url")) for w in history.watches(site["market"]) if urlparse(str(w.get("url") or "")).netloc.lower().removeprefix("www.") == host}
+    except Exception:
+        pass
+    old = catalog.site_skus(site["key"])
+    if old:                                                  # ilk taramada her ürün "yeni" sayılmaz (sınır yine de 200)
+        want |= {strip(i.url) for i in items if str(i.sku)[:80] not in old}
+    if not want:
+        return None
+    bsrc = ShopifySource(dict(sh.cfg))
+    bsrc.meta, bsrc.rp, bsrc.stop = getattr(sh, "meta", {}), sh.rp, stop
+    bsrc.deadline = deadline
+    return enrich_barcodes(bsrc, items, want, deadline, lambda h, u: catalog.bcache_get(site["key"], h, u),
+                           lambda h, u, c: catalog.bcache_put(site["key"], h, u, c))
+
+
+def prev_reader(site):
+    """Sitenin katalogdaki ürünlerini hangi okuyucu yazdı: 'sitemap' | 'jsonld' | 'shopify' | 'woo' | ''. (site['prev_msg'] verilmediyse katalogdan)"""
+    msg = site.get("prev_msg")
+    if msg is None:
+        try:
+            old = catalog.sites().get(site["key"]) or {}
+            msg = old.get("msg") if old.get("status") == "ok" and (old.get("n_products") or 0) > 0 else ""
+        except Exception:
+            msg = ""
+    msg = str(msg or "")
+    return ("sitemap" if msg.startswith(MERGE_MSG) else "jsonld" if msg.startswith("Sayfa verisi") else
+            "shopify" if msg.startswith("Shopify") else "woo" if msg.startswith("WooCommerce") else "")
 
 
 class CrawlAgent:
@@ -248,6 +332,9 @@ class CrawlAgent:
         except Exception as e:
             log(f"[katalog] link onarımı yapılamadı: {type(e).__name__}: {e}")
         prev = catalog.sites()
+        for s in sites:                                          # okuyucu seçimi önceki başarılı okumaya bağlı (prev_reader)
+            o = prev.get(s["key"]) or {}
+            s["prev_msg"] = str(o.get("msg") or "") if o.get("status") == "ok" and (o.get("n_products") or 0) > 0 else ""
         sites.sort(key=lambda s: (prev.get(s["key"]) or {}).get("updated_at") or 0)   # en eski (hiç taranmamış) önce; sıralama kararlı
         t0 = time.time()
         t_end = t0 + self.budget

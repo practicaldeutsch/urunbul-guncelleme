@@ -53,6 +53,147 @@ def _digits(v):
     return re.sub(r"\D", "", str(v or ""))
 
 
+MAX_VARIANTS = 60                                         # bir ürünün en çok bu kadar çeşidi kaydedilir (Shopify en çok 100 verir); katalog şişmesin
+_NO_OPT = {"title", "default title", "default", "titel", "standard", ""}
+
+
+def vlabel(opts):
+    """{"Größe": "L", "Farbe": "Blau"} -> "Größe: L · Farbe: Blau" (sitenin kendi seçenek adlarıyla)."""
+    return " · ".join(f"{k}: {v}" if k else str(v) for k, v in opts.items() if str(v).strip())[:120]
+
+
+def vjson(opts):
+    return json.dumps(opts, ensure_ascii=False)[:300] if opts else ""
+
+
+_LD_OPT = (("size", "Boyut"), ("color", "Renk"), ("material", "Malzeme"), ("pattern", "Desen"), ("weight", "Ağırlık"))
+
+
+def _ld_gtin(d):
+    return _digits(str(d.get("gtin") or d.get("gtin13") or d.get("gtin12") or d.get("gtin14") or d.get("gtin8") or ""))
+
+
+def _ld_val(v):
+    if isinstance(v, dict):
+        v = v.get("name") or v.get("value") or ""
+    if isinstance(v, list):
+        v = ", ".join(str(x.get("name") if isinstance(x, dict) else x) for x in v[:3])
+    return str(v or "").strip()
+
+
+_UNITCODE = {"KGM": "kg", "KG": "kg", "KILOGRAM": "kg", "LTR": "l", "L": "l", "LITER": "l", "GRM": "100g", "MLT": "100ml"}
+
+
+def ld_price(offers):
+    """schema.org teklifinden fiyat ve neyin fiyatı olduğu (2026.12.05-25, denetim):
+    -> (fiyat, birim, en az adet, üstü çizili fiyat). birim: "" bir adet | "ab" (yalnızca lowPrice / "ab" başlangıç fiyatı) | "kg" | "l" | "100g" | "100ml".
+    Üstü çizili fiyat yalnızca teklifin kendi priceSpecification'ında StrikethroughPrice / ListPrice olarak yazıyorsa alınır (yoksa 0: indirim gösterilmez)."""
+    if not isinstance(offers, dict):
+        return 0.0, "", 0, 0.0
+    price = _num(offers.get("price"))
+    unit = ""
+    if price <= 0 and offers.get("lowPrice") is not None:
+        price, unit = _num(offers.get("lowPrice")), "ab"
+    moq, was = 0, 0.0
+    eq = offers.get("eligibleQuantity")
+    if isinstance(eq, dict):
+        mv = _num(eq.get("minValue") or eq.get("value"))
+        if mv and mv > 1 and mv == int(mv):
+            moq = int(mv)
+    specs = offers.get("priceSpecification")
+    specs = specs if isinstance(specs, list) else [specs] if isinstance(specs, dict) else []
+    for sp in specs:
+        if not isinstance(sp, dict):
+            continue
+        pt = str(sp.get("priceType") or "")
+        if re.search(r"(?i)strikethrough|listprice|msrp", pt):
+            v = _num(sp.get("price"))
+            if v > price > 0:
+                was = v
+            continue
+        rq = sp.get("referenceQuantity")
+        if isinstance(rq, dict) and not unit:
+            code = str(rq.get("unitCode") or rq.get("unitText") or "").upper()
+            val = _num(rq.get("value")) or 1
+            u = _UNITCODE.get(code)
+            if u == "100g" and val != 100 or u == "100ml" and val != 100:
+                u = ""
+            if u and _num(sp.get("price")) and abs(_num(sp.get("price")) - price) < 0.005:
+                unit = u                                  # teklifin fiyatı zaten birim (kg / l) fiyatı
+        if not moq and isinstance(sp.get("eligibleQuantity"), dict):
+            mv = _num(sp["eligibleQuantity"].get("minValue"))
+            if mv and mv > 1 and mv == int(mv):
+                moq = int(mv)
+    return price, unit, moq, was
+
+
+def ld_variants(p):
+    """schema.org ürün verisinin çeşitleri: [(ürün verisi, teklif, seçenekler)]. Tek çeşitli üründe tek öğe ({} seçenekle).
+    - ProductGroup / Product + hasVariant: her çeşit kendi adı, SKU'su, barkodu (gtin), fiyatı (offers) ve size / color alanıyla;
+    - Product + birden çok teklif (offers listesi; SKU, barkod ya da fiyatı farklı): her teklif bir çeşit.
+    Eskiden yalnızca hasVariant'ın ve offers listesinin İLKİ okunuyordu."""
+    base = {k: p[k] for k in ("name", "brand", "category", "image") if p.get(k)}
+    first = lambda o: (o[0] if o and isinstance(o[0], dict) else {}) if isinstance(o, list) else (o if isinstance(o, dict) else {})
+    vs = [v for v in (p.get("hasVariant") or []) if isinstance(v, dict)] if isinstance(p.get("hasVariant"), list) else []
+    if len(vs) == 1 and not p.get("offers"):
+        return [({**base, **vs[0], "name": vs[0].get("name") or p.get("name")}, first(vs[0].get("offers")), {})]
+    if len(vs) > 1:
+        pname = str(p.get("name") or "").strip()
+        out = []
+        for v in vs[:MAX_VARIANTS]:
+            opts = {}
+            for key, tr in _LD_OPT:
+                val = _ld_val(v.get(key))
+                if val:
+                    opts[tr] = val[:60]
+            for ap in v.get("additionalProperty") or []:
+                if isinstance(ap, dict) and ap.get("name") and ap.get("value") and len(opts) < 4:
+                    opts.setdefault(str(ap["name"])[:40], _ld_val(ap["value"])[:60])
+            vn = str(v.get("name") or "").strip()
+            if not opts and vn and vn != pname:
+                rest = vn[len(pname):].strip(" -–,/|:") if pname and vn.startswith(pname) else vn
+                opts[""] = rest[:80]
+            if not opts and (v.get("sku") or v.get("mpn")):
+                opts["SKU"] = str(v.get("sku") or v.get("mpn"))[:40]
+            out.append(({**base, **{k: x for k, x in v.items() if x}, "name": pname or vn}, first(v.get("offers")), opts))
+        return out
+    offers = p.get("offers")
+    if isinstance(offers, dict) and isinstance(offers.get("offers"), list):     # AggregateOffer içinde teklif listesi
+        offers = offers["offers"]
+    if isinstance(offers, list):
+        offs = [o for o in offers if isinstance(o, dict)]
+        sig = {(str(o.get("sku") or ""), _ld_gtin(o), str(o.get("price") or "")) for o in offs}
+        if len(offs) > 1 and len(sig) > 1 and len({(a, b) for a, b, _ in sig}) > 1:
+            out = []
+            for o in offs[:MAX_VARIANTS]:
+                lab = _ld_val(o.get("name")) or _ld_val((o.get("itemOffered") or {}).get("name") if isinstance(o.get("itemOffered"), dict) else "")
+                pn = str(p.get("name") or "").strip()
+                if lab and pn and lab.startswith(pn):
+                    lab = lab[len(pn):].strip(" -–,/|:")          # "Duftkerze Vanille" -> "Vanille"
+                opts = {"": lab[:80]} if lab else ({"SKU": str(o.get("sku"))[:40]} if o.get("sku") else {})
+                q = dict(p)
+                for k in ("sku", "mpn", "gtin", "gtin13", "gtin12", "gtin14", "gtin8"):
+                    if o.get(k):
+                        q[k] = o[k]
+                out.append((q, o, opts))
+            return out
+    return [(p, first(offers), {})]
+
+
+class _Skus:
+    """Aynı sitede tek kimlik: çeşitler ürünün SKU'sunu paylaşabilir (ya da boş bırakır). Katalogda (site, sku) birincil anahtardır;
+    yinelenen SKU eskiden satırın üstüne yazılıp çeşidi siliyordu. İlk gelen SKU'yu olduğu gibi alır (eski kayıtlarla aynı kalır), sonrakiler ~<çeşit kimliği> eki alır."""
+    def __init__(self):
+        self.seen = set()
+
+    def __call__(self, sku, vid):
+        sku = str(sku or vid)[:80]
+        if sku in self.seen:
+            sku = f"{sku[:60]}~{vid}"[:80]
+        self.seen.add(sku)
+        return sku
+
+
 def _map_headers(headers):
     low = {h.strip().lower().replace(" ", "_"): h for h in headers}
     return {k: next((low[a] for a in al if a in low), None) for k, al in ALIASES.items()}
@@ -292,7 +433,7 @@ class JsonLdSource:
                         stack.extend(d["@graph"])
                     t = d.get("@type", "")
                     t = [str(x).lower() for x in t] if isinstance(t, list) else [str(t).lower()]
-                    if "product" in t:
+                    if "product" in t or "productgroup" in t:  # ProductGroup: çeşitli ürün (hasVariant); eskiden hiç okunmuyordu
                         yield d
 
     @staticmethod
@@ -378,31 +519,40 @@ class JsonLdSource:
             found = False
             plist = list(self._products(html))
             many = len({str(x.get("name") or "").strip().lower() for x in plist}) > 1
+            skus, dup = _Skus(), set()
             for p in plist:
                 purl = self.own_url(p, url)
                 if purl and urlparse(purl).netloc.lower().removeprefix("www.") != urlparse(url).netloc.lower().removeprefix("www."):
                     purl = ""
-                if many and not purl:
+                if many and not purl and not p.get("hasVariant"):
                     continue                                     # liste sayfası ve ürünün kendi adresi yazmıyor: liste adresini ürün linki diye kaydetme
                 purl = purl.split("#")[0] if purl else url
-                offers = p.get("offers") or {}
-                if isinstance(offers, list):
-                    offers = offers[0] if offers else {}
-                if not isinstance(offers, dict):
-                    offers = {}
-                cost = _num(offers.get("price") or offers.get("lowPrice"))
-                if cost <= 0 or str(offers.get("priceCurrency") or self.cfg.get("currency", "USD")).upper() != self.cfg.get("currency", "USD"):
-                    continue                                     # sadece USD fiyatları (başka para birimi yanlış kâr üretir)
-                found = True
-                brand = p.get("brand")
-                brand = brand.get("name") if isinstance(brand, dict) else (brand if isinstance(brand, str) else "")
-                upc = _digits(p.get("gtin") or p.get("gtin13") or p.get("gtin12") or p.get("gtin14") or "")
-                yield SourceItem(
-                    source=name, sku=str(p.get("sku") or p.get("mpn") or purl), title=str(p.get("name") or ""),
-                    brand=str(brand or ""), upc=upc, cost=cost, url=purl,
-                    # availability alanı yoksa stokta say; sadece açıkça tükenmiş/kalkmışsa değil
-                    in_stock=not any(x in str(offers.get("availability", "")).lower() for x in ("outofstock", "soldout", "discontinued")),
-                )
+                vs = ld_variants(p)
+                multi = len(vs) > 1
+                for pos, (q, offers, opts) in enumerate(vs):
+                    cost, unit, moq, was = ld_price(offers)
+                    if cost <= 0 or str(offers.get("priceCurrency") or self.cfg.get("currency", "USD")).upper() != self.cfg.get("currency", "USD"):
+                        continue                                 # sadece sitenin para birimi (başka para birimi yanlış kâr üretir)
+                    upc = _ld_gtin(q)
+                    sku0 = str(q.get("sku") or q.get("mpn") or "")
+                    if (sku0, upc) in dup and (sku0 or upc):
+                        continue                                 # aynı çeşit sayfada iki kez (ProductGroup + ayrıca Product olarak)
+                    dup.add((sku0, upc))
+                    found = True
+                    brand = q.get("brand")
+                    brand = brand.get("name") if isinstance(brand, dict) else (brand if isinstance(brand, str) else "")
+                    cat = q.get("category") or p.get("category")
+                    yield SourceItem(
+                        source=name, sku=skus(sku0 or (purl if pos == 0 else f"{purl}#{pos}"), pos), title=str(q.get("name") or ""),
+                        brand=str(brand or ""), upc=upc, cost=cost, url=purl,      # çeşitler sayfanın adresini paylaşır (katalog yaşlandırma adrese bakar)
+                        # availability alanı yoksa stokta say; sadece açıkça tükenmiş/kalkmışsa değil
+                        in_stock=not any(x in str(offers.get("availability", "")).lower() for x in ("outofstock", "soldout", "discontinued")),
+                        # site haritası okuyucusuyla aynı alanlar: sitede herkese açık fiyat tüketici fiyatıdır (eskiden 'wholesale' sayılıyordu:
+                        # Almanya'da KDV hariç kabul edilip kâr fazla görünürdü), görsel ve sitenin kategorisi de alınır
+                        kind="wholesale" if len(upc) in (12, 13, 14) else "alibaba", price_kind="retail",
+                        category_hint=str(cat if isinstance(cat, str) else "")[:80], image=_img(q.get("image")) or _img(p.get("image")),
+                        grp=("ld:" + str(p.get("productGroupID") or purl))[:120] if multi else "", vlabel=vlabel(opts) if multi else "",
+                        vopts=vjson(opts) if multi else "", vpos=pos, unit=unit, moq=moq or 1, compare_at=was)
             if not found:  # liste sayfası: ürün linklerini kuyruğa ekle
                 for href in re.findall(r'href="([^"#]+)"', html):
                     full = urljoin(url, href)
@@ -455,6 +605,7 @@ class ShopifySource(JsonLdSource):
     def fetch(self):
         name, base = self.cfg["name"], self._base()
         self.truncated = True                                    # sayfa sınırına dayanıldı mı? (akışın sonu görülmediyse görülmeyen ürün "kaldırılmış" sayılmaz)
+        skus = _Skus()
         for page in range(1, max(1, int(self.cfg.get("max_pages", 30))) + 1):
             txt = self._get(f"{base}/products.json?limit=250&page={page}")
             if not txt:
@@ -469,20 +620,100 @@ class ShopifySource(JsonLdSource):
                 self.truncated = False
                 break
             for p in prods:
-                for v in (p.get("variants") or [])[:1]:       # ilk varyant = temsilci fiyat
-                    cost = _num(v.get("price"))
-                    if cost <= 0:
-                        continue
-                    upc = _digits(v.get("barcode") or "")
-                    cmp_ = _num(v.get("compare_at_price"))
-                    yield SourceItem(
-                        source=name, sku=str(v.get("sku") or p.get("id")), title=str(p.get("title") or ""),
-                        brand=str(p.get("vendor") or ""), upc=upc if len(upc) in (12, 13, 14) else "", cost=cost,
-                        url=f"{base}/products/{p.get('handle', '')}", in_stock=bool(v.get("available", True)),
-                        kind="wholesale" if len(upc) in (12, 13, 14) else "alibaba",
-                        price_kind="retail", category_hint=str(p.get("product_type") or ""),
-                        compare_at=cmp_ if cmp_ > cost else 0.0, image=_img(((p.get("images") or [{}])[0] or {}).get("src")),
-                        weight_g=_num(v.get("grams")))
+                if isinstance(p, dict):
+                    yield from self.items_of(p, name, base, skus)
+
+    def items_of(self, p, name, base, skus=None):
+        """Bir Shopify ürününün BÜTÜN çeşitleri (aynı yanıttan; ek istek yok). Eskiden yalnızca ilk çeşit okunuyordu: beden / renk / paket
+        çeşitlerinin kendi SKU'su, barkodu, fiyatı, stoğu ve görseli hiç kaydedilmiyordu."""
+        skus = skus if skus is not None else _Skus()
+        vs = [v for v in (p.get("variants") or []) if isinstance(v, dict)][:MAX_VARIANTS]
+        names = [str((o or {}).get("name") or "").strip() for o in (p.get("options") or []) if isinstance(o, dict)]
+        imgs = [i for i in (p.get("images") or []) if isinstance(i, dict)]
+        by_id = {i.get("id"): i.get("src") for i in imgs}
+        by_var = {vid: i.get("src") for i in imgs for vid in (i.get("variant_ids") or [])}
+        first_img = (imgs[0] if imgs else {}).get("src")
+        url0 = f"{base}/products/{p.get('handle', '')}"
+        multi = len(vs) > 1
+        if p.get("handle"):                                  # barkod zenginleştirme için (enrich_barcodes): ürün adresi -> tutamaç, değişim anı, çeşit kimlikleri
+            self.meta = getattr(self, "meta", {})
+            self.meta[url0] = {"handle": str(p["handle"]), "updated_at": str(p.get("updated_at") or ""), "vids": [v.get("id") for v in vs]}
+        for pos, v in enumerate(vs):
+            cost = _num(v.get("price"))
+            if cost <= 0:
+                continue
+            opts = {}
+            for k in range(3):
+                val = str(v.get(f"option{k + 1}") or "").strip()
+                if val and val.lower() not in _NO_OPT:
+                    opts[names[k] if k < len(names) and names[k].lower() not in _NO_OPT else f"Seçenek {k + 1}"] = val[:60]
+            upc = _digits(v.get("barcode") or "")
+            cmp_ = _num(v.get("compare_at_price"))
+            fi = v.get("featured_image")
+            img = (fi.get("src") if isinstance(fi, dict) else None) or by_var.get(v.get("id")) or by_id.get(v.get("image_id")) or first_img
+            # ilk çeşit eski kimliğini (SKU yoksa ürün kimliği) ve ürün adresini korur: eski kayıt, fiyat geçmişi ve eşleşme kopmaz
+            yield SourceItem(
+                source=name, sku=skus(v.get("sku") or (p.get("id") if pos == 0 else v.get("id")), v.get("id")), title=str(p.get("title") or ""),
+                brand=str(p.get("vendor") or ""), upc=upc if len(upc) in (12, 13, 14) else "", cost=cost,
+                url=url0 + (f"?variant={v.get('id')}" if multi and pos and v.get("id") else ""), in_stock=bool(v.get("available", True)),
+                kind="wholesale" if len(upc) in (12, 13, 14) else "alibaba",
+                price_kind="retail", category_hint=str(p.get("product_type") or ""),
+                compare_at=cmp_ if cmp_ > cost else 0.0, image=_img(img),
+                weight_g=_num(v.get("grams")), grp=f"sh:{p.get('id') or p.get('handle')}" if multi else "",
+                vlabel=vlabel(opts) if multi else "", vopts=vjson(opts) if multi else "", vpos=pos)
+
+
+BARCODE_CAP = 200                                        # bir sitede bir taramada en çok bu kadar ürün sayfası (/products/<handle>.js)
+
+
+def enrich_barcodes(src, items, want, deadline, cache_get, cache_put, cap=BARCODE_CAP):
+    """2026.12.05-25 (denetim: Shopify /products.json barkod vermiyor; ürünün kendi /products/<handle>.js sayfası veriyor). Yalnız istenen ürünler
+    (adaylar, takip edilenler, yeni ürünler; `want` = ürün adresleri kümesi) için, sitede en çok `cap` istek, sitenin süre sınırı içinde ve aynı nezaketle
+    (robots.txt, istekler arası bekleme) okunur. Ürünün updated_at'i değişmediyse önbellekten. Bir ürünün AYNI barkodu birden çok çeşide yazılmışsa
+    (her bedene aynı EAN) o ürünün hiçbir çeşidine barkod yazılmaz: eşleştirmede kullanılamaz. -> {"asked", "read", "cached", "found", "ambiguous"}"""
+    meta = getattr(src, "meta", {}) or {}
+    st = {"asked": 0, "read": 0, "cached": 0, "found": 0, "ambiguous": 0}
+    by_url = {}
+    for it in items:
+        u0 = (it.url or "").split("?")[0]
+        if u0 in meta and not it.upc:
+            by_url.setdefault(u0, []).append(it)
+    base = src._base()
+    for u0 in [u for u in by_url if u in want]:
+        m = meta[u0]
+        bc = cache_get(m["handle"], m["updated_at"])
+        if bc is None:
+            if st["read"] >= cap or (deadline is not None and time.time() >= deadline - max(5.0, 2 * src.delay)):
+                break                                        # sınır: kalanlar sıradaki taramada (sitenin taraması başarısız sayılmaz)
+            st["asked"] += 1
+            txt = src._get(f"{base}/products/{m['handle']}.js")
+            src.timed_out = src.partial = False             # zenginleştirmede süre dolması tarama sonucunu bozmaz
+            if not txt:
+                continue
+            st["read"] += 1
+            try:
+                pj = json.loads(txt)
+            except ValueError:
+                continue
+            bc = {}
+            for v in (pj.get("variants") or []) if isinstance(pj, dict) else []:
+                if isinstance(v, dict) and v.get("id") is not None:
+                    d = _digits(v.get("barcode") or "")
+                    bc[str(v["id"])] = d if len(d) in (8, 12, 13, 14) else ""
+            cache_put(m["handle"], m["updated_at"], bc)
+        else:
+            st["cached"] += 1
+        vals = [b for b in bc.values() if b]
+        if len(vals) != len(set(vals)):                      # aynı barkod birden çok çeşitte: kullanılmaz
+            st["ambiguous"] += 1
+            continue
+        for it in by_url[u0]:
+            vid = m["vids"][it.vpos] if 0 <= (it.vpos or 0) < len(m["vids"]) else None
+            b = bc.get(str(vid)) if vid is not None else ""
+            if b and len(b) in (12, 13, 14):
+                it.upc, it.kind = b, "wholesale"
+                st["found"] += 1
+    return st
 
 
 import re as _re
@@ -505,6 +736,20 @@ def _img(v):
     if v.startswith("//"):
         v = "https:" + v
     return v[:400] if v.startswith("https://") else ""
+
+
+# 2026.12.05-25 (denetim): bilet, tur, kurs, atölye, tadım etkinliği ürün değildir (Amazon'da satılmaz). Kelimeler tek başına değil kalıp olarak aranır:
+# "Santa's Workshop Duftkerze", "Tasting Cup", "Tour T-Shirt", "Video-Kurs"un olmadığı ürünler etkilenmez. Canlı katalogda: Tea Tasting in <şehir> (d94),
+# Video-Kurs (d107), Workshop / Workshop Gutschein (d128).
+_NONPRODUCT = re.compile(
+    r"(?i)(\b(tea[- ]?tasting|tasting|verkostung|weinprobe|führung|fuehrung|stadtführung|workshop|kochkurs|nähkurs|kurs|seminar|tour)\s+in\s+[A-ZÄÖÜ]|"
+    r"\b(video|online)-?kurs\b|\b(koch|näh|back|yoga|mal|töpfer|kreativ)kurs\w*|\bworkshop(\s*-?gutschein)?\s*$|^\s*(\d:\d\s+|gruppen-|pinsel-|express\s+)?workshop\b|"
+    r"\b(eintrittskarten?|e-?tickets?|konzertkarten?|event[- ]?tickets?|admission tickets?|webinar|online course|guided tour|walking tour|stadtrundgang)\b|"
+    r"\b(teilnahme|anmeldung)\s+(am|an|für|zum)\s+(kurs|workshop|seminar|event))")
+
+
+def non_product(title):
+    return bool(_NONPRODUCT.search(str(title or "")))
 
 
 _JUNK = re.compile(
@@ -546,7 +791,7 @@ def clean_rows(rows):
     out = []
     for r in rows:
         c = r["cost"]
-        if c < 0.5 or _JUNK.search(r["title"] or "") or (abs(c - 1.0) < 1e-9 and r["source"] in fake):
+        if c < 0.5 or _JUNK.search(r["title"] or "") or _NONPRODUCT.search(r["title"] or "") or (abs(c - 1.0) < 1e-9 and r["source"] in fake):
             continue
         if c > 1000 or (tot[r["source"]] >= 10 and c > max(200, 20 * med[r["source"]])):
             continue                                     # koli / palet / makine fiyatı
@@ -555,8 +800,13 @@ def clean_rows(rows):
 
 
 class WooSource(JsonLdSource):
-    """WooCommerce mağazalarının herkese açık Store API'si: /wp-json/wc/store/v1/products. Fiyat en küçük para biriminde gelir."""
+    """WooCommerce mağazalarının herkese açık Store API'si: /wp-json/wc/store/v1/products. Fiyat en küçük para biriminde gelir.
+    Çeşitli (variable) ürünlerin çeşitleri ürün listesinde fiyatsız gelir; fiyat / SKU / stok için Store API'nin çeşit listesi
+    (?type=variation, sayfa başına 100) okunur: en çok VAR_PAGES ek istek, sitenin süresinden VAR_RESERVE sn pay bırakılarak.
+    Çeşitleri okunamayan ürün eskisi gibi tek satır kalır (en düşük fiyatla)."""
     key_prefix = "woo"
+    VAR_PAGES = 10
+    VAR_RESERVE = 30
 
     def _base(self):
         u = urlparse(self.cfg["start_urls"][0])
@@ -565,10 +815,57 @@ class WooSource(JsonLdSource):
     def url(self, page):
         return f"{self._base()}/wp-json/wc/store/v1/products?per_page=100&page={page}"
 
-    def fetch(self):
+    def var_url(self, page):
+        return f"{self._base()}/wp-json/wc/store/v1/products?type=variation&per_page=100&page={page}"
+
+    def _price(self, p):
+        """-> (fiyat, eski fiyat) ya da None (para birimi başka / okunamadı)."""
+        pr = p.get("prices") or {}
+        if str(pr.get("currency_code") or self.cfg.get("currency", "USD")).upper() != self.cfg.get("currency", "USD"):
+            return None
+        try:
+            div = 10 ** int(pr.get("currency_minor_unit", 2))
+            return int(pr.get("price") or 0) / div, int(pr.get("regular_price") or 0) / div
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def _opts(v, parent):
+        """Çeşidin seçenekleri: Store API'nin "variation" metni ("Größe: L, Farbe: Blau"), yoksa ürün listesindeki öznitelikler."""
         import html as _html
+        opts = {}
+        txt = _html.unescape(re.sub(r"<[^>]+>", "", str(v.get("variation") or "")))
+        for part in re.split(r",\s*(?=[^,:]+:)", txt):
+            if ":" in part:
+                k, val = part.split(":", 1)
+                if val.strip():
+                    opts[k.strip()[:40]] = val.strip()[:60]
+        if not opts:
+            for x in parent.get("variations") or []:
+                if isinstance(x, dict) and x.get("id") == v.get("id"):
+                    for at in x.get("attributes") or []:
+                        if isinstance(at, dict) and at.get("value"):
+                            opts[_html.unescape(str(at.get("name") or ""))[:40]] = _html.unescape(str(at["value"]))[:60]
+        return opts
+
+    def _item(self, name, p, cost, reg, skus, parent=None, pos=0):
+        import html as _html
+        q = parent or p
+        cats, brands = q.get("categories") or [], q.get("brands") or []
+        img = (p.get("images") or q.get("images") or [{}])[0] or {}
+        opts = self._opts(p, parent) if parent else {}
+        return SourceItem(
+            source=name, sku=skus(p.get("sku") or p.get("id"), p.get("id")), title=_html.unescape(str(q.get("name") or "")),
+            brand=_html.unescape(str((brands[0] or {}).get("name") or "")) if brands else "", upc="", cost=cost,
+            url=str(p.get("permalink") or q.get("permalink") or ""), in_stock=bool(p.get("is_in_stock", True)), kind="alibaba", price_kind="retail",
+            category_hint=_html.unescape(str((cats[0] or {}).get("name") or "")) if cats else "",
+            compare_at=reg if reg > cost else 0.0, image=_img(img.get("thumbnail") or img.get("src")),
+            grp=f"wc:{q.get('id')}" if parent else "", vlabel=vlabel(opts) if parent else "", vopts=vjson(opts) if parent else "", vpos=pos)
+
+    def fetch(self):
         name = self.cfg["name"]
         self.truncated = True
+        skus, var_parents = _Skus(), {}
         for page in range(1, max(1, int(self.cfg.get("max_pages", 20))) + 1):
             txt = self._get(self.url(page))
             if not txt:
@@ -584,29 +881,47 @@ class WooSource(JsonLdSource):
             for p in prods:
                 if not isinstance(p, dict):
                     continue
-                pr = p.get("prices") or {}
-                if str(pr.get("currency_code") or self.cfg.get("currency", "USD")).upper() != self.cfg.get("currency", "USD"):
+                pc = self._price(p)
+                if not pc or pc[0] <= 0:
                     continue
-                try:
-                    div = 10 ** int(pr.get("currency_minor_unit", 2))
-                    cost = int(pr.get("price") or 0) / div
-                    reg = int(pr.get("regular_price") or 0) / div
-                except (TypeError, ValueError):
+                if p.get("type") == "variable" and len([x for x in (p.get("variations") or []) if isinstance(x, dict)]) > 1:
+                    var_parents[p.get("id")] = (p, pc)              # çeşitleri aşağıda okunur
                     continue
-                if cost <= 0:
-                    continue
-                cats = p.get("categories") or []
-                brands = p.get("brands") or []
-                yield SourceItem(
-                    source=name, sku=str(p.get("sku") or p.get("id")), title=_html.unescape(str(p.get("name") or "")),
-                    brand=_html.unescape(str((brands[0] or {}).get("name") or "")) if brands else "", upc="", cost=cost,
-                    url=str(p.get("permalink") or ""), in_stock=bool(p.get("is_in_stock", True)), kind="alibaba", price_kind="retail",
-                    category_hint=_html.unescape(str((cats[0] or {}).get("name") or "")) if cats else "",
-                    compare_at=reg if reg > cost else 0.0,
-                    image=_img(((p.get("images") or [{}])[0] or {}).get("thumbnail") or ((p.get("images") or [{}])[0] or {}).get("src")))
+                yield self._item(name, p, pc[0], pc[1], skus)
             if len(prods) < 100:
                 self.truncated = False
                 break
+        if not var_parents:
+            return
+        got = {}
+        for page in range(1, self.VAR_PAGES + 1):
+            left = self._left()
+            if left is not None and left < self.VAR_RESERVE + self.delay:
+                break                                            # sitenin süresi azaldı: çeşitsiz devam (site "hata" sayılmasın)
+            txt = self._get(self.var_url(page))
+            try:
+                vs = json.loads(txt) if txt else None
+            except ValueError:
+                vs = None
+            if not isinstance(vs, list) or not vs or not all(isinstance(v, dict) and v.get("type") == "variation" for v in vs):
+                break                                            # site çeşit listesini vermiyor (eski sürüm ya da kapalı)
+            for v in vs:
+                if v.get("parent") in var_parents:
+                    got.setdefault(v["parent"], []).append(v)
+            if len(vs) < 100:
+                break
+        for pid, (p, pc) in var_parents.items():
+            vs = got.get(pid) or []
+            order = {x.get("id"): i for i, x in enumerate(p.get("variations") or []) if isinstance(x, dict)}
+            vs.sort(key=lambda v: order.get(v.get("id"), 999))
+            n = 0
+            for v in vs[:MAX_VARIANTS]:
+                c = self._price(v)
+                if c and c[0] > 0:
+                    yield self._item(name, v, c[0], c[1], skus, parent=p, pos=n)
+                    n += 1
+            if not n:
+                yield self._item(name, p, pc[0], pc[1], skus)    # çeşitleri okunamadı: eskisi gibi tek satır (en düşük fiyat)
 
 
 class SitemapSource(JsonLdSource):
@@ -687,48 +1002,60 @@ class SitemapSource(JsonLdSource):
         return []
 
     def parse(self, html, url):
+        """Sayfanın ürünü (ilk çeşit) ya da None. Bütün çeşitler için parse_all."""
+        items = self.parse_all(html, url)
+        return items[0] if items else None
+
+    def parse_all(self, html, url):
+        """Sayfanın ürünü ve bütün çeşitleri (hasVariant / ProductGroup / çok teklifli ürün): [SourceItem]; ürün yoksa []."""
         import hashlib
         import html as _html
         name = self.cfg["name"]
         sku_fallback = hashlib.md5(url.encode()).hexdigest()[:16]
         og_type = self._meta(html, "og:type").lower()
+        cur0 = self.cfg.get("currency", "USD")
         for p in self.page_products(html, url, "product" in og_type):
-            offers = p.get("offers") or {}
-            if not offers and isinstance(p.get("hasVariant"), list) and p["hasVariant"] and isinstance(p["hasVariant"][0], dict):
-                v = p["hasVariant"][0]
-                offers = v.get("offers") or {}
-                p = {**v, **{k: p[k] for k in ("name", "brand", "category") if p.get(k) and not v.get(k)}}
-            if isinstance(offers, list):
-                offers = offers[0] if offers else {}
-            if not isinstance(offers, dict):
-                continue
-            if og_type and "product" not in og_type and "aggregateoffer" in str(offers.get("@type", "")).lower() and not (p.get("sku") or p.get("gtin13") or p.get("gtin")):
-                self.listing = True                              # kategori sayfası: mağaza eklentisi kategoriyi "en düşük fiyatlı ürün" diye işaretlemiş
-                continue
-            cost = _num(offers.get("price") or offers.get("lowPrice"))
-            if cost <= 0 or str(offers.get("priceCurrency") or self.cfg.get("currency", "USD")).upper() != self.cfg.get("currency", "USD"):
-                continue
-            brand = p.get("brand")
-            brand = brand.get("name") if isinstance(brand, dict) else (brand if isinstance(brand, str) else "")
-            upc = _digits(str(p.get("gtin") or p.get("gtin13") or p.get("gtin12") or p.get("gtin14") or p.get("gtin8") or ""))
-            cat = p.get("category")
-            return SourceItem(source=name, sku=str(p.get("sku") or p.get("mpn") or sku_fallback)[:80], title=_html.unescape(str(p.get("name") or "")),
-                              brand=_html.unescape(str(brand or "")), upc=upc if len(upc) in (12, 13, 14) else "", cost=cost, url=url,
-                              in_stock=not any(x in str(offers.get("availability", "")).lower() for x in ("outofstock", "soldout", "discontinued")),
-                              kind="wholesale" if len(upc) in (12, 13, 14) else "alibaba", price_kind="retail",
-                              category_hint=str(cat if isinstance(cat, str) else "")[:80],
-                              image=_img(p.get("image")) or _img(self._meta(html, "og:image")))
+            vs = ld_variants(p)
+            multi = len(vs) > 1
+            out, skus = [], _Skus()
+            for pos, (q, offers, opts) in enumerate(vs):
+                if not isinstance(offers, dict):
+                    continue
+                if og_type and "product" not in og_type and "aggregateoffer" in str(offers.get("@type", "")).lower() and not (q.get("sku") or q.get("gtin13") or q.get("gtin")):
+                    self.listing = True                          # kategori sayfası: mağaza eklentisi kategoriyi "en düşük fiyatlı ürün" diye işaretlemiş
+                    continue
+                cost, unit, moq, was = ld_price(offers)
+                if cost <= 0 or str(offers.get("priceCurrency") or cur0).upper() != cur0:
+                    continue
+                brand = q.get("brand")
+                brand = brand.get("name") if isinstance(brand, dict) else (brand if isinstance(brand, str) else "")
+                upc = _ld_gtin(q)
+                cat = q.get("category")
+                out.append(SourceItem(source=name, sku=skus(str(q.get("sku") or q.get("mpn") or (sku_fallback if pos == 0 else f"{sku_fallback}~{pos}"))[:80], pos),
+                                      title=_html.unescape(str(q.get("name") or "")),
+                                      brand=_html.unescape(str(brand or "")), upc=upc if len(upc) in (12, 13, 14) else "", cost=cost,
+                                      url=url,             # bütün çeşitler sayfanın adresiyle: site haritası yaşlandırması adrese bakar
+                                      in_stock=not any(x in str(offers.get("availability", "")).lower() for x in ("outofstock", "soldout", "discontinued")),
+                                      kind="wholesale" if len(upc) in (12, 13, 14) else "alibaba", price_kind="retail",
+                                      category_hint=str(cat if isinstance(cat, str) else "")[:80],
+                                      image=_img(q.get("image")) or _img(self._meta(html, "og:image")),
+                                      grp=("ld:" + str(p.get("productGroupID") or url.split("#")[0]))[:120] if multi else "",
+                                      vlabel=vlabel(opts) if multi else "", vopts=vjson(opts) if multi else "", vpos=pos, unit=unit, moq=moq or 1, compare_at=was))
+            if out:
+                if len(out) == 1:                                # çeşitlerin yalnızca biri geçerli fiyatlı: tek ürün gibi
+                    out[0].grp = out[0].vlabel = out[0].vopts = ""
+                return out
         if self.listing:
-            return None                                          # liste / kategori sayfası: ürün linki değil
+            return []                                            # liste / kategori sayfası: ürün linki değil
         cost = _num(self._meta(html, "product:price:amount", "og:price:amount") or (self._meta(html, "price") if "product" in og_type else ""))   # çıplak "price" yalnız ürün sayfasında
-        cur = (self._meta(html, "product:price:currency", "og:price:currency", "priceCurrency") or self.cfg.get("currency", "USD")).upper()
+        cur = (self._meta(html, "product:price:currency", "og:price:currency", "priceCurrency") or cur0).upper()
         title = self._meta(html, "og:title", "twitter:title")
-        if cost > 0 and cur == self.cfg.get("currency", "USD") and title:
-            return SourceItem(source=name, sku=sku_fallback, title=_html.unescape(title), brand=_html.unescape(self._meta(html, "product:brand", "og:brand")),
-                              upc="", cost=cost, url=url, in_stock="out of stock" not in self._meta(html, "product:availability", "og:availability").lower(),
-                              kind="alibaba", price_kind="retail", category_hint=self._meta(html, "product:category")[:80],
-                              image=_img(self._meta(html, "og:image")))
-        return None
+        if cost > 0 and cur == cur0 and title:
+            return [SourceItem(source=name, sku=sku_fallback, title=_html.unescape(title), brand=_html.unescape(self._meta(html, "product:brand", "og:brand")),
+                               upc="", cost=cost, url=url, in_stock="out of stock" not in self._meta(html, "product:availability", "og:availability").lower(),
+                               kind="alibaba", price_kind="retail", category_hint=self._meta(html, "product:category")[:80],
+                               image=_img(self._meta(html, "og:image")))]
+        return []
 
     def fetch(self, known=(), cap=60):
         """known: katalogdaki adresler (küme) ya da adres -> son görülme anı (sözlük). Her taramada önce yeni adresler okunur; payın
@@ -745,9 +1072,9 @@ class SitemapSource(JsonLdSource):
         miss = 0
         for i, u in enumerate(fresh[:cap - n_old] + old[:n_old]):
             html = self._get(u)
-            it = self.parse(html, u) if html else None
-            if it:
-                yield it
+            its = self.parse_all(html, u) if html else []
+            if its:
+                yield from its                                   # sayfa başına tek istek: çeşitler aynı sayfadan, ek istek yok
             else:
                 if u in ages and (html or self.last_code in (404, 410)):
                     self.gone.append(u)                          # bilinen ürün artık ürün sayfası değil
@@ -768,10 +1095,25 @@ class CatalogSource:
         from .. import catalog
         catalog.configure(self.cfg)
         from .. import similar
+        mk = self.cfg.get("marketplace", "US")
+        rows = clean_rows(catalog.products(mk))
+        # 2026.12.05-25: bir sitenin aynı barkodu birden çok çeşide / farklı adlı ürüne yazdığı (ör. her bedene aynı EAN) barkodlar eşleştirmede
+        # KULLANILMAZ: hangi çeşide ait olduğu belli değil. Bu satırların barkodu boş sayılır (Amazon eşleşmesi adla aranır, doğrulanmamış kalır).
+        uses = {}
+        for r in rows:
+            g = similar.gtin(r["upc"]) if r["upc"] else ""
+            if g:
+                uses.setdefault((r["site_key"], g), set()).add((r.get("vlabel") or "", _norm(r["title"] or "")))
+        amb = {k for k, v in uses.items() if len(v) > 1}
+        basis = _basis_of(self.cfg, mk)
         groups = {}
-        for r in sorted(clean_rows(catalog.products(self.cfg.get("marketplace", "US"))), key=lambda r: r["cost"]):
-            nt = _norm(r["title"])
+        for r in sorted(rows, key=lambda r: r["cost"]):
+            vl = r.get("vlabel") or ""
+            nt = _norm(f"{r['title']} {vl}" if vl else r["title"])     # çeşidin adı da anahtarda: aynı ürünün bedenleri / renkleri tek satıra inmesin
             g = similar.gtin(r["upc"]) if r["upc"] else ""    # yalnızca GEÇERLİ üretici barkodu gruplar (mağaza içi 2xx kodları, hatalı/uydurma kodlar değil)
+            if g and (r["site_key"], g) in amb:
+                r = dict(r, upc="", amb_upc=r["upc"])
+                g = ""
             nb = _norm(r["brand"])
             # barkodsuz ürün: adı ve markası birebir aynıysa aynı ürün; MARKASIZ genel adlar siteler arasında birleştirilmez (kanıt yok)
             raw = "" if g else _digits(r["upc"] or "")
@@ -784,26 +1126,54 @@ class CatalogSource:
             groups.setdefault(k, []).append(r)
         for k in [k for k, rs in groups.items() if k[0] == "u" and len(rs) > 1]:
             # aynı barkodlu ilanlar botun tek karar işlevinden geçer: paket adedi / ölçü çelişen, fiyatı kat kat farklı olan ya da
-            # aynı sitede başka adla listelenmiş (hatalı barkod) ilanlar "aynı ürün başka sitede" sayılmaz, ayrı ürün olarak kalır
-            rs = groups[k]
+            # aynı sitede başka adla listelenmiş (hatalı barkod) ilanlar "aynı ürün başka sitede" sayılmaz, ayrı ürün olarak kalır.
+            # 2026.12.05-25: en ucuz KDV HARİÇ fiyata göre seçilir; KDV temeli farklı (biri KDV dahil, biri hariç) ilanlar karşılaştırılmaz, ayrı satır kalır.
+            rs = sorted(groups[k], key=lambda x: _net(x, basis))
             fs = [similar.features(x["title"], x["brand"], x["upc"], x["cost"]) for x in rs]
             bad = similar.find_blacklist((k[1], f, x["source"]) for f, x in zip(fs, rs))
             keep = [rs[0]]
+            vgrp = {(rs[0]["site_key"], rs[0].get("grp")): rs[0].get("vlabel")} if rs[0].get("grp") else {}
+            b0 = basis.get(rs[0]["site_key"], ("net", ""))[0]
             for x, f in zip(rs[1:], fs[1:]):
-                if not bad and similar.compare(fs[0], f)["ok"]:
+                gk = (x["site_key"], x.get("grp"))
+                if x.get("grp") and gk in vgrp and vgrp[gk] != x.get("vlabel"):
+                    groups[("s", x["site_key"], x["sku"])] = [x]          # sitenin aynı barkodu birkaç çeşide yazmış: çeşitler ayrı satır kalır
+                    continue
+                if x.get("grp"):
+                    vgrp.setdefault(gk, x.get("vlabel"))
+                if not bad and similar.compare(fs[0], f)["ok"] and basis.get(x["site_key"], ("net", ""))[0] == b0:
                     keep.append(x)
                 else:
                     groups[("s", x["site_key"], x["sku"])] = [x]
             groups[k] = keep
-        for rs in groups.values():
+        for k, rs in groups.items():
             best = rs[0]
             upc = _digits(best["upc"] or "")
             ok = len(upc) in (12, 13, 14)
+            gt = k[0] == "u"
             yield SourceItem(source=best["source"], sku=best["sku"], title=best["title"] or "", brand=best["brand"] or "",
                              upc=upc if ok else "", cost=best["cost"], url=best["url"], in_stock=True,
                              kind="wholesale" if ok else "alibaba", price_kind=best["price_kind"] or "retail", compare_at=float(best.get("compare_at") or 0), image=str(best.get("image") or ""), weight_g=float(best.get("weight_g") or 0), site_key=best["site_key"],
                              category_hint=f"{best['category_hint'] or ''} | {best['amazon_cats'] or ''}",
-                             alts=[{"source": o["source"], "cost": o["cost"], "url": o["url"]} for o in rs[1:] if o["source"] != best["source"]][:5])
+                             grp=best.get("grp") or "", vlabel=best.get("vlabel") or "", vopts=best.get("vopts") or "", vpos=int(best.get("vpos") or 0),
+                             unit=str(best.get("unit") or ""), moq=int(best.get("moq") or 0), seen_at=float(best.get("seen_at") or 0),
+                             alts=[{"source": o["source"], "cost": o["cost"], "url": o["url"], "gtin": gt, "seen_at": o.get("seen_at")} for o in rs[1:] if o["source"] != best["source"]][:5])
+
+
+def _basis_of(cfg, mk):
+    """site anahtarı -> (KDV temeli, doğrulandı mı): veri dosyasında doğrulanan ya da site türünden (bot/trust.py)."""
+    from .. import trust
+    try:
+        from .crawl import all_sites
+        kinds = {x["key"]: x.get("kind", "") for x in all_sites(cfg)}
+    except Exception:
+        kinds = {}
+    return {k: trust.site_basis(k, v, mk)[:2] for k, v in kinds.items()}
+
+
+def _net(r, basis):
+    """Aynı barkodlu ilanları sıralamak için KDV hariç fiyat (aynı ürün: KDV oranı iki sitede aynı, %19 ile sıralama yeter)."""
+    return r["cost"] / 1.19 if basis.get(r["site_key"], ("net", ""))[0] == "gross" else r["cost"]
 
 
 class SourceAgent:

@@ -1,0 +1,317 @@
+"""Rakamlara ne kadar güvenilir? (2026.12.05-25, veri denetiminin bulguları)
+
+Saf işlevler (disk / ağ / saat okumaz; `now` dışarıdan verilir), birim testleri doğrudan çağırır:
+- vat_rate: ürünün KDV oranı (%7 indirimli oran: gıda, kahve, çay, çikolata, şekerleme, hazır evcil hayvan maması, kitap; meyve suyu ve içme suyu %19),
+  Anlage 2 UStG'nin sadeleştirilmiş hâli. Her zaman VARSAYIM'dır (kullanıcı satır başına değiştirebilir).
+- site_basis: tedarikçi fiyatı KDV hariç mi dahil mi (yalnızca denetimde doğrulanan siteler veri dosyasında; diğerleri site türünden tahmin = varsayım).
+- unit_refusal: fiyat bir adet için değilse ("ab" fiyat, kg / 100 g fiyatı, lot) kâr hesaplanmaz; nedeni döner.
+- gates: "Al" için gereken altı koşul (denetim §"must refuse"); tutmayan her koşul bir "kontrol et" maddesidir.
+- score: fırsat puanı (/tmp/v25/data/tools/score_sim.py:score ile birebir), hiçbir zaman tek başına sayı değil: nedenler + eksik girdiler.
+- labels: kâr dökümündeki her sayının etiketi: ölçüldü / türetildi / varsayım, kaynağı ve yaşı.
+- queue_priority: saatte 40 sayfalık Amazon sırasının önceliği."""
+import json
+import os
+import re
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SUP_MAX_DAYS = 7                                         # tedarikçi fiyatı bundan eskiyse "Al" yok
+AMZ_MAX_HOURS = 72                                       # Amazon okuması bundan eskiyse "Al" yok
+MEASURED, DERIVED, ASSUMED = "ölçüldü", "türetildi", "varsayım"
+
+# ------------------------------------------------------------------------------------------------ KDV oranı
+# İçecekler (%19): meyve suyu, içme / maden suyu, limonata, kola, enerji içeceği, alkol. Süt ve süt ürünleri %7 kalır.
+_DRINK_EHGOO = re.compile(r"(EW|MW|DS|EINWEG|MEHRWEG)\s+L\b")      # toptancı listesinde içecek satırları: "EW L VOESLAU …", "DS L GASTEINE …" (EW/MW = Einweg/Mehrweg)
+_DRINK = re.compile(r"(?<![a-zäöü])(saft|säfte|nektar|wasser|mineralw\w*|mineralwasser|sprudel|limonade|limo|cola|soda|eistee|energy|energydrink|schorle|"
+                    r"bier|wein|sekt|prosecco|likör|likoer|gin|rum|vodka|wodka|whisky|whiskey|spirituose|juice|water|lemonade|beer|wine|liquor)(?![a-zäöü])|"
+                    r"(?<=[a-zäöü])(saft|wasser|limonade|bier|wein)(?![a-zäöü])", re.I)
+_PETFOOD = re.compile(r"(nassfutter|trockenfutter|futter\b|hundefutter|katzenfutter|katzennahrung|hundenahrung|leckerli|leckerlis|hundesnack|katzensnack|"
+                      r"kausnack|kauknochen|kaustange|dentastix|snacks?\b.*\b(hund|katze)|(hund|katze)\w*\b.*\bsnacks?\b|"
+                      r"\bdog food|\bcat food|\bdog treats?|\bcat treats?|\bpet food|\bkibble|\bwet food|\bdry food)", re.I)
+_PET = re.compile(r"(?<![a-zäöü])(hund\w*|katze\w*|katzen\w*|welpe\w*|kitten|puppy|dog|dogs|cat|cats|pet|haustier\w*)(?![a-z])", re.I)
+_BOOK = re.compile(r"(?<![a-zäöü])(buch|bücher|taschenbuch|hardcover|kochbuch|kinderbuch|malbuch|book|paperback)(?![a-zäöü])", re.I)
+_NOTFOOD = re.compile(r"(tischset|massage|kaffeedose|\bsh\b|rock\b|sweater|strings|schale\b|schalen\b|dichtung|glasschutz|strampler|boyshorts|shaping|\btabs\b|"
+                      r"spülmaschine|kuschelweich|weichspüler|\bws\b|ölflasche|essig und öl|ersatzteil|etiketten|tasse|tassen|becher|glas\b|gläser|(?<![a-zäöü])kanne|maschine|mühle|muehle|dose\b.*\b(leer|aufbewahrung)|aufbewahrung|shirt|body\b|kleid|cap\b|mütze|"
+                      r"tasche|beutel aus|geschirr|schale aus|löffel|messer|sieb|filter\b|kerze|duft|seife|shampoo|creme|lotion|spielzeug|plüsch|"
+                      r"porzellan|keramik|edelstahl|mug|cup\b|bottle\b|machine|grinder|candle|soap|toy|shirt|tumbler)", re.I)
+_FOODWORD = re.compile(r"(?<![a-zäöü])(kaffee|kaffeebohnen|kaffeepads|kaffeekapseln|espresso|tee|teebeutel|früchtetee|kräutertee|schokolade|pralinen|bonbons?|"
+                       r"gummibärchen|fruchtgummi|lakritz|honig|müsli|kekse|lebkuchen|ground coffee|coffee beans|tea bags|chocolate|candy)(?![a-zäöü])", re.I)
+_FOODCATS = ("Grocery & Gourmet Food", "Grocery & Gourmet", "Lebensmittel & Getränke", "Grocery")
+
+
+_PETBRAND = re.compile(r"(?i)(royal canin|acana|orijen|kattovit|select gold|animonda|whiskas|felix\b|sheba|cesar\b|pedigree|iams\b|purina|hill'?s\b|josera|wolfsblut|"
+                       r"happy dog|happy cat|real nature|catz finefood|moments\b|dog.s daily|bosch tiernahrung|vitakraft|dentastix|dreamies|frolic|rinti|terra canis)")
+_PET_ACC = re.compile(r"(?i)(napf|näpfe|streu|unterlage|haken|tunnel|spielzeug|leine|halsband|geschirr|bett\b|kissen|decke|kratz|bürste|furminator|käfig|transportbox|"
+                      r"toilette|stroh|tränke|spender|shampoo|pflege|zecken|floh|wurm|tabletten|liquid|bronchial)")
+_WEIGHT = re.compile(r"\d+(?:[.,]\d+)?\s?(?:kg|g)\b", re.I)
+_PETHINT = ("futter", "snack", "leckerli", "dentastix", "treat", "food", "kau", "kibble")
+
+
+def vat_rate(title, cat="", market="DE", override=None):
+    """-> {"rate", "kind": varsayım | sen girdin, "why"}. ABD'de satış vergisi bu hesaba girmez (0).
+    Hız: katalog kurulurken 40 bin satırda çağrılır; pahalı kalıplar yalnızca ucuz bir ön işaret varsa denenir."""
+    if market != "DE":
+        return {"rate": 0.0, "kind": ASSUMED, "why": "ABD: satış vergisi fiyata eklenmez"}
+    if override in (0.07, 0.19):
+        return {"rate": float(override), "kind": "sen girdin", "why": f"%{int(round(override * 100))} (sen girdin)"}
+    t = str(title or "")
+    lo = t.lower()
+    if (cat in ("Books", "Bücher") or "buch" in lo or "book" in lo) and _BOOK.search(t) and (cat in ("Books", "Bücher") or not _NOTFOOD.search(t)):
+        return {"rate": 0.07, "kind": ASSUMED, "why": "kitap: %7"}
+    if cat in ("Pet Supplies", "Pet Clothing & Food") and not _PET_ACC.search(t) and (_PETBRAND.search(t) or (_WEIGHT.search(t) and re.search(r"(?i)heu\b|adult|junior|puppy|kitten|senior|welpe|trocken|nass|lamm|huhn|rind|lachs|thunfisch|ente|snack|stick|complete|men[üu]e?\b|cuni|nager|kaninchen|meerschwein", t))):
+        return {"rate": 0.07, "kind": ASSUMED, "why": "hazır evcil hayvan maması: %7"}
+    if cat == "Pet Clothing & Food" and not _NOTFOOD.search(t) and not re.search(r"(?i)mantel|pullover|jersey|shirt|kostüm|hoodie", t):
+        return {"rate": 0.07, "kind": ASSUMED, "why": "hazır evcil hayvan maması: %7"}
+    if (cat in ("Pet Supplies", "Pet Clothing & Food") or any(h in lo for h in _PETHINT)) and _PETFOOD.search(t) and (cat in ("Pet Supplies", "Pet Clothing & Food") or _PET.search(t)):
+        return {"rate": 0.07, "kind": ASSUMED, "why": "hazır evcil hayvan maması: %7"}
+    if cat in _FOODCATS:
+        if (_DRINK.search(t) or _DRINK_EHGOO.match(t)) and not re.search(r"(?i)milk|milch|kakao|joghurt|kefir", t):     # Milchmischgetränke %7
+            return {"rate": 0.19, "kind": ASSUMED, "why": "içecek (meyve suyu, su, alkol): %19"}
+        if _NOTFOOD.search(t):
+            return {"rate": 0.19, "kind": ASSUMED, "why": "gıda kategorisinde ama gıda değil gibi: %19"}
+        return {"rate": 0.07, "kind": ASSUMED, "why": "gıda: %7"}
+    if any(w in lo for w in ("kaffee", "espresso", "tee", "schoko", "praline", "bonbon", "gummi", "lakritz", "honig", "müsli", "keks", "lebkuchen", "coffee", "tea", "chocolate", "candy")) \
+            and _FOODWORD.search(t) and not _NOTFOOD.search(t) and not _DRINK.search(t):
+        return {"rate": 0.07, "kind": ASSUMED, "why": "gıda (kahve, çay, çikolata, şekerleme): %7"}
+    return {"rate": 0.19, "kind": ASSUMED, "why": "%19 (genel oran)"}
+
+
+# ------------------------------------------------------------------------------------------------ tedarikçi fiyatının temeli
+_SITES = {"at": 0.0, "d": None}
+
+
+def sites():
+    """site anahtarı (d<id>) -> {"basis": net|gross|unknown, "public": bool, "checked", "src"}; yalnızca veri dosyasında yazanlar."""
+    if _SITES["d"] is None or time.time() - _SITES["at"] > 60:
+        d = {}
+        try:
+            with open(os.path.join(HERE, "data", "suppliers_de.json"), encoding="utf-8") as f:
+                for b in json.load(f):
+                    if isinstance(b, dict) and "id" in b and (b.get("price_basis") or b.get("price_public") is not None or b.get("price_unit")):
+                        d[f"d{b['id']}"] = {"basis": b.get("price_basis") or "", "public": b.get("price_public", True) is not False,
+                                            "checked": b.get("price_checked") or "", "src": b.get("price_src") or "", "unit": b.get("price_unit") or ""}
+        except (OSError, ValueError):
+            pass
+        _SITES.update(at=time.time(), d=d)
+    return _SITES["d"]
+
+
+def site_basis(site_key, kind, market="DE"):
+    """-> (temel net | gross | unknown, etiket doğrulandı | varsayım, açıklama)."""
+    if market != "DE":
+        return "net", ASSUMED, "ABD: fiyatlara satış vergisi dahil değil"
+    s = sites().get(str(site_key or "")) or {}
+    if s.get("basis") in ("net", "gross", "unknown"):
+        b = s["basis"]
+        return b, "doğrulandı", {"net": "KDV hariç (sitede doğrulandı", "gross": "KDV dahil (sitede doğrulandı",
+                                 "unknown": "KDV dahil mi bilinmiyor (sitede bakıldı"}[b] + (f", {s['checked']})" if s.get("checked") else ")")
+    b = "gross" if kind in ("brand", "retail") else "net"
+    return b, ASSUMED, ("KDV dahil sayıldı (site türü: perakende / marka)" if b == "gross" else "KDV hariç sayıldı (site türü: toptan)")
+
+
+def site_unit(site_key):
+    """Sitenin bütün fiyatları için bilinen birim ("ab" vb.; veri dosyasında) ya da ''."""
+    return (sites().get(str(site_key or "")) or {}).get("unit", "")
+
+
+def price_public(site_key):
+    return (sites().get(str(site_key or "")) or {}).get("public", True)
+
+
+def net_cost(cost, basis, vat):
+    """KDV dahil fiyattan KDV hariç birim fiyat (net / bilinmiyor: olduğu gibi)."""
+    return round(float(cost) / (1 + float(vat)), 4) if basis == "gross" and cost else cost
+
+
+# ------------------------------------------------------------------------------------------------ birim
+UNIT_TR = {"ab": "birim fiyat 'ab' (en düşük başlangıç fiyatı)", "kg": "fiyat kilogram başına", "100g": "fiyat 100 g başına", "l": "fiyat litre başına",
+           "100ml": "fiyat 100 ml başına", "lot": "fiyat bir lot / palet için"}
+MOQ_REFUSE = 100                                          # en az sipariş bundan büyükse tek adet kârı anlamsız (palet / lot alımı)
+
+
+def _num_tr(n):
+    return f"{int(n):,}".replace(",", " ")
+
+
+def unit_refusal(unit, moq=0):
+    """Fiyat bir adet için değilse kâr hesaplanmaz. -> neden ("hesaplanamaz: en az 10 000 adet, birim fiyat 'ab'") ya da ''."""
+    bits = []
+    if moq and int(moq) >= MOQ_REFUSE:
+        bits.append(f"en az {_num_tr(moq)} adet")
+    if unit and unit in UNIT_TR:
+        bits.append(UNIT_TR[unit] if unit != "ab" else "birim fiyat 'ab'")
+    return ("hesaplanamaz: " + ", ".join(bits)) if bits else ""
+
+
+# ------------------------------------------------------------------------------------------------ yaş
+def ago(ts, now):
+    """'5 gün önce' / '3 saat önce' / 'az önce' ('' = bilinmiyor)."""
+    try:
+        d = max(0.0, float(now) - float(ts))
+    except (TypeError, ValueError):
+        return ""
+    if not ts:
+        return ""
+    if d < 3600:
+        return "az önce"
+    if d < 86400:
+        return f"{int(d // 3600)} saat önce"
+    return f"{int(d // 86400)} gün önce"
+
+
+# ------------------------------------------------------------------------------------------------ "Al" için altı koşul
+def gates(x, now):
+    """Kâr hesaplanmış bir satırda "Al"ı engelleyen koşullar (sırayla; ilki karar cümlesi olur). x alanları:
+    amz_at (Amazon okuma anı; elle girilen fiyatta 0), sup_at (tedarikçi fiyatının görüldüğü an), basis_ok (KDV temeli doğrulandı ya da
+    alış fiyatı onaylandı), public (fiyat herkese açık), cost_ok (kullanıcı alış fiyatını onayladı), cost_change ((eski, yeni) ya da None).
+    -> [{k, q, act}] (koşul 1 eşleşme ve 6 birim kâr hesaplanmadan önce, 4 Amazon satıcı ise kural 2'de ele alınır)"""
+    out = []
+    cc = x.get("cost_change")
+    if cc:
+        out.append({"k": "cost_chg", "q": f"alış fiyatı değişti: {_m(cc[0])} → {_m(cc[1])}", "act": "cost_upd"})
+    if not x.get("public", True) and not x.get("cost_ok"):
+        out.append({"k": "public", "q": "fiyat herkese açık değil: tedarikçiden doğrula", "act": "cost_ok"})
+    elif not x.get("basis_ok") and not x.get("cost_ok"):
+        out.append({"k": "basis", "q": "tedarikçi fiyatının KDV dahil mi hariç mi olduğu doğrulanmadı", "act": "cost_ok"})
+    sa = x.get("sup_at") or 0
+    if not sa or now - sa > SUP_MAX_DAYS * 86400:
+        out.append({"k": "sup_old", "q": ("tedarikçi fiyatı " + (f"{ago(sa, now)} " + ("doğrulandı" if x.get("cost_ok") else "görüldü") if sa else "ne zaman görüldüğü bilinmiyor")),
+                    "act": "cost_ok"})
+    aa = x.get("amz_at") or 0
+    if not aa:
+        out.append({"k": "amz_manual", "q": "Amazon fiyatı okunmadı, elle yazıldı", "act": "read"})
+    elif now - aa > AMZ_MAX_HOURS * 3600:
+        out.append({"k": "amz_old", "q": f"Amazon fiyatı {ago(aa, now)} okundu", "act": "refresh"})
+    return out
+
+
+def _m(v):
+    from .verdict import money
+    return money(v)
+
+
+# ------------------------------------------------------------------------------------------------ güven etiketleri
+def labels(mk, x, P, now, fwarn=""):
+    """Kâr dökümündeki her sayının etiketi (Ayrıntı): ölçüldü / türetildi / varsayım, kaynağı ve yaşı. -> [{k, v, lab, src}]"""
+    c = x.get("calc") or {}
+    S = c.get("sale") or {}
+    L = c.get("land") or {}
+    a = x.get("amz") or {}
+    vv = c.get("vat") or {}
+    M, D, A = MEASURED, DERIVED, ASSUMED
+    out = []
+    if x.get("price"):
+        out.append({"k": "Amazon fiyatı", "lab": M if x.get("price_at") else A, "src": ("Amazon sayfası, " + ago(x.get("price_at"), now)) if x.get("price_at") else "elle yazıldı"})
+    if c.get("cost_ok"):
+        out.append({"k": "Alış fiyatı", "lab": "sen girdin", "src": "tedarikçiden doğruladığın KDV hariç fiyat"})
+    else:
+        pub = x.get("pub", True)
+        out.append({"k": "Alış fiyatı", "lab": M if pub else A, "src": (x.get("source") or "tedarikçi") + (", " + ago(x.get("seen"), now) if x.get("seen") else "")
+                    + ("" if pub else " · fiyat herkese açık değil")})
+        out.append({"k": "KDV hariç mi", "lab": M if x.get("bsrc") == "doğrulandı" else A,
+                    "src": ("KDV dahil" if x.get("basis") == "gross" else "KDV hariç") + (" (sitede doğrulandı)" if x.get("bsrc") == "doğrulandı" else " (site türünden tahmin)")})
+    if mk == "DE":
+        out.append({"k": "KDV oranı", "lab": "sen girdin" if vv.get("kind") == "sen girdin" else A, "src": vv.get("why") or "%19"})
+    fc_page = bool(a.get("fee_cat"))
+    out.append({"k": "Komisyon", "lab": D if fc_page else A, "src": ("kategori Amazon sayfasından" if fc_page else "kategori ürün adından tahmin") + (f" ({c.get('category')})" if c.get("category") else " (varsayılan %15)")})
+    dims_page = S.get("dims_kind") == "amazon"
+    out.append({"k": "FBA ücreti", "lab": D if dims_page and not S.get("fee_approx") else A,
+                "src": ("ölçü Amazon sayfasından" if dims_page else "ölçü yok: 300 g küçük paket sayıldı" if not S.get("dims_kind") else "ölçü: " + str(S.get("dims_src") or ""))
+                + (" · " + fwarn if fwarn else "")})
+    out.append({"k": "Depolama", "lab": A if S.get("sto_est") else D,
+                "src": ("ölçü yok: 25×20×10 cm kutu sayıldı" if S.get("sto_est") else "ölçü Amazon sayfasından") + f", {str(S.get('months') or 2).replace('.', ',')} ay stokta"
+                + (" · giyim oranı" if S.get("sto_apparel") else "")})
+    out.append({"k": "Reklam + iade", "lab": A, "src": f"KDV hariç satışın %{round((P.get('ads_pct', 0.1)) * 100)} + %{round((P.get('return_pct', 0.03)) * 100)}'ü (Ayarlar)"})
+    out.append({"k": "Nakliye + hazırlık", "lab": A, "src": ("ağırlık yok: sabit pay" if L.get("ship_est") else "ağırlık × kg ücreti") + f", hazırlık {str(P.get('prep_unit', 0.3)).replace('.', ',')} € (Ayarlar)"})
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ fırsat puanı
+def score(x):
+    """Fırsat puanı. x: match (barcode | manual | title), amz_price, amz_src (measured | assumed), amz_age_h, sup_age_d, in_stock, amazon_on,
+    price_basis (net | gross | unknown), unit_ok, profit, roi, profit_src, bought, offers, fba_src, vat_src, weight_src (measured | assumed), risk [..].
+    -> {"score": int | None, "label": REFUSED | NO | yüksek | orta | düşük, "reasons": [..], "missing": [..], "text": "..."}
+    Referans: /tmp/v25/data/tools/score_sim.py:score (denetim). Hiçbir zaman çıplak sayı gösterilmez: text her zaman nedenleri taşır."""
+    def ref(why, miss):
+        return {"score": None, "label": "REFUSED", "reasons": [why], "missing": miss, "text": "Puan yok: " + why}
+    if x.get("match") not in ("barcode", "manual"):
+        return ref("eşleşme barkodla ya da elle doğrulanmadı", ["match"])
+    if x.get("amz_price") is None or x.get("amz_src") != "measured":
+        return ref("Amazon fiyatı okunmadı (varsayım puanlanmaz)", ["amazon_price"])
+    if (x.get("amz_age_h") if x.get("amz_age_h") is not None else 1e9) > AMZ_MAX_HOURS:
+        return ref(f"Amazon okuması {x.get('amz_age_h', 0):.0f} saat eski", ["amazon_price_fresh"])
+    if (x.get("sup_age_d") if x.get("sup_age_d") is not None else 1e9) > SUP_MAX_DAYS or not x.get("in_stock", True):
+        return ref("tedarikçi fiyatı eski ya da stokta yok", ["supplier_price_fresh"])
+    if x.get("amazon_on"):
+        return ref("Amazon ilanda satıcı", [])
+    if x.get("price_basis") == "unknown":
+        return ref("tedarikçi fiyatı KDV dahil mi hariç mi bilinmiyor", ["price_basis"])
+    if x.get("unit_ok") is False:
+        return ref("fiyat bir adet için değil", ["unit"])
+    if x.get("public") is False:
+        return ref("tedarikçi fiyatı herkese açık değil ve doğrulanmadı", ["supplier_price_fresh"])
+    prof, roi = x.get("profit"), x.get("roi")
+    if prof is None or prof <= 0:
+        p = prof if prof is not None else 0.0
+        return {"score": 0, "label": "NO", "reasons": [f"kâr {p:.2f} € (zarar)"], "missing": [], "text": f"Puan 0 (zarar): tanesinde {_m(p)}"}
+    R, miss = [], []
+    src = x.get("profit_src") or DERIVED
+    s_roi = 35 * min(1, max(0, roi or 0) / 0.60)
+    R.append(f"kâr oranı %{(roi or 0) * 100:.0f} ({src})")
+    s_abs = 15 * min(1, prof / 5.0)
+    R.append(f"kâr {_m(prof)} ({src})")
+    b = x.get("bought")
+    s_dem = 25 * (1.0 if b and b >= 1000 else .7 if b and b >= 200 else .5 if b and b >= 100 else .3 if b and b >= 50 else 0)
+    R.append(f"{b}+/ay (rozet" + (f", {x['bought_age']}" if x.get("bought_age") else "") + ")" if b else "satış verisi yok")
+    if not b:
+        miss.append("demand")
+    o = x.get("offers")
+    s_cmp = 15 * (1 if o is not None and o <= 3 else .6 if o is not None and o <= 7 else .25 if o is not None and o <= 15 else 0)
+    R.append(f"{o} satıcı (ölçüldü)" if o is not None else "satıcı sayısı yok")
+    if o is None:
+        miss.append("offers")
+    for k in ("fba_src", "vat_src", "weight_src"):
+        if x.get(k) != "measured":
+            miss.append(k)
+    s_q = 10 * (1 - len(miss) / 6)
+    sc = s_roi + s_abs + s_dem + s_cmp + s_q
+    cap = 100
+    if "demand" in miss:
+        cap = min(cap, 50)
+    if any(m in miss for m in ("fba_src", "vat_src", "weight_src")):
+        cap = min(cap, 70)
+    if x.get("risk"):
+        cap = min(cap, 40)
+        R.append("risk: " + ", ".join(x["risk"]))
+    sc = min(sc, cap)
+    conf = "yüksek" if not miss else "orta" if len(miss) <= 2 else "düşük"
+    n = int(round(sc))                                     # score_sim ile aynı yuvarlama
+    return {"score": n, "label": conf, "reasons": R, "missing": miss,
+            "text": f"Puan {n} (güven {conf}): " + ", ".join(R) + (" · eksik: " + ", ".join(MISS_TR.get(m, m) for m in miss) if miss else "")}
+
+
+MISS_TR = {"demand": "satış rozeti", "offers": "satıcı sayısı", "fba_src": "FBA ölçüsü", "vat_src": "KDV oranı", "weight_src": "ağırlık", "match": "eşleşme",
+           "amazon_price": "Amazon fiyatı", "amazon_price_fresh": "güncel Amazon fiyatı", "supplier_price_fresh": "güncel tedarikçi fiyatı", "price_basis": "KDV temeli",
+           "unit": "adet fiyatı"}
+
+
+# ------------------------------------------------------------------------------------------------ Amazon okuma sırası
+def p_same(kind, exact):
+    """Eşleşmenin doğru olma olasılığı (denetim: barkod + ad uyumlu 0,97; yalnız barkod 0,90; yalnız ad 0,15; elle doğrulanan 1)."""
+    if kind == "manual":
+        return 1.0
+    if exact and kind == "same":
+        return 0.97
+    if exact:
+        return 0.90
+    return 0.15
+
+
+def queue_priority(kind, exact, basis_verified_net, seen_days, break_even):
+    """öncelik = P(aynı) × temel × tazelik ÷ max(1, zarar etmeme fiyatı). 8 gün önce görülen satır 0 alır (sıraya girmez)."""
+    basis = 1.0 if basis_verified_net else 0.6
+    if seen_days is None:
+        fresh = 0.7
+    else:
+        fresh = 1.0 if seen_days <= 3 else 0.7 if seen_days <= SUP_MAX_DAYS else 0.0
+    return p_same(kind, exact) * basis * fresh / max(1.0, float(break_even or 99.0))

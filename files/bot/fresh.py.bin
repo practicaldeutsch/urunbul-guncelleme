@@ -1,0 +1,643 @@
+"""Güncellik düzenleyicisi: bot internete her bağlandığında (açılış, bağlantının geri gelmesi, bilgisayarın uykudan uyanması)
+eskimiş olan her şeyi kendiliğinden, sırayla ve siteleri yormadan tamamlar.
+
+- Olaylar: süreç başladı ("start"), internet geri geldi ("online": net.subscribe ile), uykudan uyanma ("wake": döngü adımı beklenenden
+  çok geç döndüyse ya da duvar saati ileri sıçradıysa), "Şimdi güncelle" düğmesi ("kick"), düzenli denetim ("sweep").
+- Her olayda görevler ÖNCELİK SIRASIYLA denenir; her görev yalnızca gerçekten eskiyse (ya da olayda her seferinde denetlenmesi gereken bir görevse) çalışır.
+  Görevler arasında aralık + rastgele kayma vardır; iki ağır görev asla aynı anda çalışmaz; hata alan görev giderek uzayan aralıklarla denenir;
+  bağlantı yokken başarısız olan deneme hata sayılmaz.
+- Görevlerin kendisi sunucuda tanımlıdır (bu modül server.py'yi içe aktarmaz): mevcut işlevler (net.run, _update, _start_crawl ...) çağrılır.
+- Son başarı zamanları output/fresh.json içinde saklanır (tam yaz ya da hiç yazma); dosya yoksa ya da bozuksa sessizce baştan başlanır.
+Yalnızca standart kütüphane."""
+import json
+import os
+import random
+import threading
+import time
+
+PATH = os.path.join("output", "fresh.json")
+LIGHT, HEAVY = "light", "heavy"
+REASONS = {"start": "bot açıldı", "online": "internet bağlantısı geri geldi", "wake": "bilgisayar uykudan uyandı", "kick": "“Şimdi güncelle”ye basıldı",
+           "sweep": "düzenli denetim"}
+_PRIO = {"kick": 0, "start": 1, "wake": 2, "online": 3, "sweep": 4}
+STATE_TEXT = {"ok": "güncel", "busy": "güncelleniyor", "offline": "çevrimdışı: son veriler gösteriliyor", "behind": "bazı veriler eski"}
+
+
+def ago(sec):
+    """Saniye -> 'az önce', '12 dk önce', '3 saat önce', '2 gün önce'."""
+    if sec is None:
+        return "henüz alınmadı"
+    sec = max(0.0, float(sec))
+    if sec < 90:
+        return "az önce"
+    if sec < 3600:
+        return f"{round(sec / 60)} dk önce"
+    if sec < 2 * 86400:
+        return f"{round(sec / 3600)} saat önce"
+    return f"{round(sec / 86400)} gün önce"
+
+
+def until(sec):
+    if sec is None:
+        return ""
+    sec = float(sec)
+    if sec <= 60:
+        return "birazdan"
+    if sec < 3600:
+        return f"{round(sec / 60)} dk sonra"
+    if sec < 2 * 86400:
+        return f"{round(sec / 3600)} saat sonra"
+    return f"{round(sec / 86400)} gün sonra"
+
+
+class Offline(Exception):
+    """Görev internet olmadığı için yapılamadı (hata sayılmaz)."""
+
+
+class Task:
+    """Bir veri türünün tazelenmesi.
+    run():        işi yapar. str (özet) döndürür ya da hata fırlatır; net.run tarzı sözlük de olur: {"ok", "msg"|"error", "offline", "busy"}.
+    last_ok():    işin kendi tuttuğu son başarı zamanı (yoksa yalnızca fresh.json'daki zaman kullanılır).
+    max_age_s:    sayı ya da işlev: bu kadar eskiyse görev "eski" sayılır.
+    stale():      (isteğe bağlı) eski mi kararını görev kendisi verir (ör. gecikmiş bağlayıcı var mı).
+    enabled():    True/None = açık; False ya da metin = kapalı (metin nedeni söyler).
+    busy():       iş arka planda sürüyor mu (tarama, link kuyruğu). Ağır görev bitene dek sıradaki ağır görev başlamaz.
+    on_event:     açılışta / bağlantı gelince / uyanınca eski olmasa da çalışır (min_gap_s yine geçerli). True = üçü de; ya da ("online", "wake") gibi.
+    min_gap_s:    iki gerçek deneme arasında en az bu kadar sn (uzaktaki siteyi korur; "Şimdi güncelle" de buna uyar).
+    gate:         bağlantı denetimi: başarısızsa plandaki internet gerektiren görevler atlanır."""
+
+    def __init__(self, name, run, label=None, max_age_s=3600, last_ok=None, cost=LIGHT, needs_online=True, min_gap_s=60, on_event=False,
+                 enabled=None, busy=None, stale=None, gate=False, max_run_s=1800, what=""):
+        if cost not in (LIGHT, HEAVY):
+            raise ValueError("cost light ya da heavy olmalı")
+        self.name, self.run, self.label, self.max_age_s, self.last_ok = name, run, label or name, max_age_s, last_ok
+        ev = ("start", "online", "wake") if on_event is True else tuple(on_event or ())
+        self.cost, self.needs_online, self.min_gap_s, self.on_event = cost, bool(needs_online), float(min_gap_s), ev
+        self.enabled, self.busy, self.stale, self.gate, self.max_run_s, self.what = enabled, busy, stale, bool(gate), float(max_run_s), what
+
+    def max_age(self):
+        try:
+            v = self.max_age_s() if callable(self.max_age_s) else self.max_age_s
+            return max(0.0, float(v or 0))
+        except Exception:
+            return 3600.0
+
+
+def _blank():
+    return {"ok_at": 0.0, "try_at": 0.0, "off_at": 0.0, "err": "", "fails": 0, "next_try": 0.0, "msg": "", "skip": ""}
+
+
+class Coordinator:
+    def __init__(self, tasks, path=PATH, online=None, probe=None, subscribe=None, errtext=None, log=None, clock=time.time, mono=time.monotonic,
+                 sleeper=None, rand=random.random, plan_gap_s=600, tick_s=15, wake_jump_s=120, sweep_s=300, start_delay_s=3, start_gate=None,
+                 heavy_wait_max_s=1200, spacing=(2.0, 1.5), heavy_spacing=(15.0, 10.0), backoff=(60.0, 3600.0), poll_s=5.0, extra_busy=None, on_plan=None):
+        names = [t.name for t in tasks]
+        if len(set(names)) != len(names):
+            raise ValueError("görev adları benzersiz olmalı")
+        self.tasks = list(tasks)
+        self.path = path
+        self._online = online or (lambda: None)              # ağa çıkmadan son bilinen durum (True / False / None)
+        self._probe = probe                                  # kesikken döngüde çağrılır (net.online: kendi önbelleği var, en çok dakikada bir yoklar)
+        self._subscribe = subscribe
+        self._errtext = errtext or (lambda e: str(e)[:200] or type(e).__name__)
+        self._log = log or (lambda m: None)
+        self.clock, self.mono, self.rand = clock, mono, rand
+        self.plan_gap_s, self.tick_s, self.wake_jump_s, self.sweep_s, self.start_delay_s = float(plan_gap_s), float(tick_s), float(wake_jump_s), float(sweep_s), float(start_delay_s)
+        self.start_gate, self.heavy_wait_max_s, self.spacing, self.heavy_spacing = start_gate, float(heavy_wait_max_s), spacing, heavy_spacing
+        self.backoff, self.poll_s, self.extra_busy, self.on_plan = backoff, float(poll_s), extra_busy, on_plan
+        self._anchor = None                                  # duvar saati - tekdüze saat: kayarsa saat sıçradı ya da makine uyudu
+        self._stop = threading.Event()
+        self._sig = threading.Event()
+        self._sleeper = sleeper                              # testte sahte saat: sleeper(sn) saati ilerletir, durdurulduysa True döner
+        self._L = threading.RLock()
+        self._q = {}                                         # bekleyen olaylar: tür -> neden
+        self._st = {}
+        self._plan = {"running": False, "kind": "", "reason": "", "started": 0.0, "current": "", "ended": 0.0, "ran": [], "note": ""}
+        self._last_full = 0.0                                # son TAM planın başlangıcı (bağlantı denetimini geçen)
+        self._last_sweep = clock()                          # düzenli denetim ilk kez sweep_s sonra (açılış planı zaten bakar)
+        self._woke = None
+        self._last_known = None
+        self._gated = start_gate is None
+        self._thread = None
+        self.history = []                                    # son planlar (zaman, tür, çalışan görevler) — testler ve durum için
+        self._load()
+
+    # ------------------------------------------------------------ kalıcı durum
+    def _load(self):
+        d = {}
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                d = json.load(f)
+        except FileNotFoundError:
+            d = {}
+        except (OSError, ValueError, UnicodeDecodeError):
+            self._log("[güncellik] durum dosyası okunamadı; baştan başlanıyor")
+            d = {}
+        tasks = d.get("tasks") if isinstance(d, dict) else None
+        tasks = tasks if isinstance(tasks, dict) else {}
+        for t in self.tasks:
+            s, raw = _blank(), tasks.get(t.name)
+            if isinstance(raw, dict):
+                for k in ("ok_at", "try_at", "next_try"):
+                    try:
+                        s[k] = max(0.0, float(raw.get(k) or 0))
+                    except (TypeError, ValueError):
+                        pass
+                try:
+                    s["fails"] = max(0, min(50, int(raw.get("fails") or 0)))
+                except (TypeError, ValueError):
+                    pass
+                s["err"], s["msg"] = str(raw.get("err") or "")[:300], str(raw.get("msg") or "")[:200]
+            self._st[t.name] = s
+        try:
+            self._last_full = max(0.0, float((d.get("plan") or {}).get("full_at") or 0)) if isinstance(d, dict) else 0.0
+        except (TypeError, ValueError, AttributeError):
+            self._last_full = 0.0
+
+    def _save(self):
+        with self._L:
+            body = json.dumps({"v": 1, "saved": self.clock(), "plan": {"full_at": self._last_full},
+                               "tasks": {n: {k: s[k] for k in ("ok_at", "try_at", "err", "fails", "next_try", "msg")} for n, s in self._st.items()}},
+                              ensure_ascii=False)
+        d = os.path.dirname(self.path)
+        tmp = f"{self.path}.{os.getpid()}.{threading.get_ident()}.tmp"
+        try:
+            if d:
+                os.makedirs(d, exist_ok=True)
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(body)
+            for n in range(5):                               # Windows: dosya kısa süre kilitli olabilir (virüs tarayıcı, yedekleme)
+                try:
+                    os.replace(tmp, self.path)
+                    return True
+                except PermissionError:
+                    if n == 4:
+                        raise
+                    time.sleep(0.2)
+        except OSError:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        return False
+
+    # ------------------------------------------------------------ zaman ve bekleme
+    def _wait(self, sec, loop=False):
+        """sec saniye bekler (durdurulursa hemen döner -> True). Beklenenden çok uzun sürdüyse (uyku / saat sıçraması) uyanma işaretlenir."""
+        sec = max(0.0, float(sec))
+        w0, m0 = self.clock(), self.mono()
+        if self._sleeper is not None:
+            stopped = bool(self._sleeper(sec)) or self._stop.is_set()
+        else:
+            if loop:
+                self._sig.wait(sec)
+                self._sig.clear()
+            else:
+                self._stop.wait(sec)
+            stopped = self._stop.is_set()
+        dw, dm = self.clock() - w0, self.mono() - m0
+        if max(dw, dm) - sec > self.wake_jump_s:
+            with self._L:
+                self._woke = (round(dw), round(dm))
+        return stopped
+
+    # ------------------------------------------------------------ olaylar
+    def event(self, kind, reason=""):
+        if kind not in _PRIO:
+            raise ValueError("bilinmeyen olay")
+        with self._L:
+            self._q[kind] = reason or REASONS[kind]
+        self._sig.set()
+
+    def on_online(self, ok):
+        """net.subscribe geri çağrısı: yalnızca kuyruğa atar (istek iş parçacığını bekletmez)."""
+        self._last_known = bool(ok)
+        if ok:
+            self.event("online")
+
+    def kick(self, reason="Şimdi güncelle"):
+        """'Şimdi güncelle': planı hemen çalıştırır (görevlerin en kısa aralıkları yine geçerli). -> ne olacağının özeti"""
+        now = self.clock()
+        will = [t.label for t in self.tasks if self._decide(t, "kick", now, False, self._online() is False)[0] and not t.gate]
+        with self._L:
+            running = self._plan["running"]
+        self.event("kick", reason)
+        off = self._online() is False
+        return {"ok": True, "started": not running, "queued": running, "will_run": will, "offline": off,
+                "msg": ("Güncelleme sürüyor; bitince istediğin denetim de yapılacak." if running else
+                        "İnternet yok: bağlantı yeniden denetleniyor; gelince eksikler kendiliğinden yenilenecek." if off else
+                        "Güncelleme başladı: " + ", ".join(will) if will else "Her şey güncel ya da az önce denendi; siteleri yormamak için şimdilik yeniden indirilmiyor.")}
+
+    def _pop(self):
+        with self._L:
+            if not self._q:
+                return None, ""
+            kind = min(self._q, key=lambda k: _PRIO[k])
+            reason = self._q.pop(kind)
+            if kind == "kick":                               # kick daha geniş: aynı anda bekleyen diğer olayları da karşılar
+                self._q.clear()
+            return kind, reason
+
+    # ------------------------------------------------------------ karar
+    def _age(self, t, now):
+        """Son başarı: görevin kendi kaydı (last_ok) varsa o esastır (veri gerçekten ne zaman geldi); yoksa / 0 ise fresh.json'daki zaman."""
+        last = 0.0
+        if t.last_ok is not None:
+            try:
+                last = float(t.last_ok() or 0)
+            except Exception:
+                last = 0.0
+        if not last:
+            last = self._st[t.name]["ok_at"]
+        return last, (now - last if last else None)
+
+    def _enabled(self, t):
+        if t.enabled is None:
+            return True, ""
+        try:
+            v = t.enabled()
+        except Exception as e:
+            return False, self._errtext(e)
+        if v is None or v is True:
+            return True, ""
+        return False, (v if isinstance(v, str) else "kapalı")
+
+    def _is_busy(self, t):
+        try:
+            return bool(t.busy and t.busy())
+        except Exception:
+            return False
+
+    def _is_stale(self, t, now):
+        last, age = self._age(t, now)
+        if last > now + 300:                                 # saat geri alındı: gelecekte kalan kayıt güvenilmez
+            return True
+        if t.stale is not None:
+            try:
+                return bool(t.stale())
+            except Exception:
+                return True
+        return age is None or age >= t.max_age()
+
+    def _decide(self, t, kind, now, reduced, offline):
+        """-> (çalışsın mı, neden) — neden kullanıcıya gösterilir."""
+        on, why = self._enabled(t)
+        if not on:
+            return False, why or "kapalı"
+        if t.gate:
+            return kind != "sweep" or offline, "bağlantı denetimi"
+        if t.needs_online and offline:
+            return False, "internet yok: bağlantı gelince yapılacak"
+        if self._is_busy(t):
+            return False, "şu an sürüyor"
+        s = self._st[t.name]
+        if s["try_at"] and 0 <= now - s["try_at"] < t.min_gap_s:
+            return False, "az önce denendi"
+        if s["fails"] and now < s["next_try"] and kind != "kick":
+            return False, f"hata sonrası bekleniyor ({until(s['next_try'] - now)})"
+        stale = self._is_stale(t, now)
+        if kind == "kick":
+            return True, "istendi"
+        if stale:
+            if reduced and s["try_at"] and now - s["try_at"] < self.plan_gap_s:
+                return False, "kısa süre önce denendi (bağlantı gidip geliyor)"
+            return True, "eski"
+        if kind in t.on_event:
+            return True, REASONS[kind]
+        return False, "güncel"
+
+    def _heavy_busy(self, skip=None):
+        if self.extra_busy is not None:
+            try:
+                if self.extra_busy():
+                    return "başka bir ağır iş"
+            except Exception:
+                pass
+        for t in self.tasks:
+            if t.cost == HEAVY and t is not skip and self._is_busy(t):
+                return t.label
+        return ""
+
+    # ------------------------------------------------------------ çalıştırma
+    def _result(self, t, r):
+        """run() dönüşünü yorumlar -> ("ok"|"fail"|"offline"|"busy", metin)"""
+        if isinstance(r, dict):
+            if r.get("busy"):
+                return "busy", str(r.get("error") or "zaten sürüyor")
+            if r.get("ok"):
+                return "ok", str(r.get("msg") or "")
+            if r.get("offline"):
+                return "offline", str(r.get("error") or "İnternet bağlantısı yok.")
+            return "fail", str(r.get("error") or "bilinmeyen hata")
+        if r is False:
+            return "fail", "yapılamadı"
+        return "ok", "" if r in (None, True) else str(r)
+
+    def _run_task(self, t):
+        s = self._st[t.name]
+        with self._L:
+            self._plan["current"] = t.label
+        try:
+            kind, msg = self._result(t, t.run())
+            if kind == "fail" and self._online() is False:    # bağlantı yokken başarısız oldu: görevin suçu değil
+                kind = "offline"
+        except Offline as e:
+            kind, msg = "offline", str(e) or "İnternet bağlantısı yok."
+        except Exception as e:
+            kind, msg = "fail", self._errtext(e)
+            if self._online() is False:                      # hata bağlantı kesildiği için: görevin suçu değil
+                kind = "offline"
+        if kind == "ok" and t.busy is not None:              # arka planda süren iş: bitene dek bekle (ağır işler üst üste binmesin)
+            end = self.clock() + t.max_run_s
+            while self._is_busy(t) and self.clock() < end:
+                if self._wait(self.poll_s):
+                    break
+        now = self.clock()
+        with self._L:
+            if kind == "ok":
+                s.update(ok_at=now, try_at=now, err="", fails=0, next_try=0.0, msg=msg[:200], skip="")
+            elif kind == "offline":
+                s.update(off_at=now, skip="internet yok: bağlantı gelince yapılacak")   # deneme sayılmaz: bağlantı gelince hemen yeniden
+            elif kind == "busy":
+                s.update(skip="şu an sürüyor")
+            else:
+                s["fails"] += 1
+                s.update(try_at=now, err=msg[:300], next_try=now + min(self.backoff[0] * 2 ** (s["fails"] - 1), self.backoff[1]), skip="")
+            self._plan["current"] = ""
+        self._save()
+        if kind == "fail":
+            self._log(f"[güncellik] {t.label}: {msg}")
+        return kind
+
+    def run_plan(self, kind, reason=""):
+        """Bir planı bu iş parçacığında baştan sona çalıştırır. -> çalışan görev adları"""
+        start = self.clock()
+        known = self._online()
+        reduced = kind in ("online", "wake") and self._last_full and 0 <= start - self._last_full < self.plan_gap_s
+        with self._L:
+            self._plan.update(running=True, kind=kind, reason=reason or REASONS.get(kind, kind), started=start, current="", ran=[], note="")
+        offline = known is False and kind != "kick"
+        gate_ok, ran, last_cost = None, [], None
+        self._hook(True)
+        try:
+            for t in self.tasks:
+                if self._stop.is_set():
+                    break
+                now = self.clock()
+                go, why = self._decide(t, kind, now, reduced, offline)
+                if not go:
+                    with self._L:
+                        self._st[t.name]["skip"] = why
+                    continue
+                if t.cost == HEAVY:
+                    if not self._gated:                      # açılışta ağır işler ilk sayfa sunulduktan sonra (perf.bg_wait)
+                        try:
+                            self.start_gate()
+                        except Exception:
+                            pass
+                        self._gated = True
+                    end, who = self.clock() + self.heavy_wait_max_s, self._heavy_busy()
+                    while who and self.clock() < end and not self._stop.is_set():
+                        with self._L:
+                            self._st[t.name]["skip"] = f"sırada: {who} bitince"
+                        if self._wait(self.poll_s):
+                            break
+                        who = self._heavy_busy()
+                    if who:
+                        with self._L:
+                            self._st[t.name]["skip"] = f"{who} sürdüğü için sonraya kaldı"
+                        continue
+                    go, why = self._decide(t, kind, self.clock(), reduced, offline)    # beklerken durum değişmiş olabilir (ör. tarama başkası tarafından yapıldı)
+                    if not go:
+                        with self._L:
+                            self._st[t.name]["skip"] = why
+                        continue
+                if last_cost is not None:                    # görevler arasında aralık + rastgele kayma (aynı anda yüklenme olmasın)
+                    base, jit = self.heavy_spacing if (t.cost == HEAVY and last_cost == HEAVY) else self.spacing
+                    if self._wait(base + jit * self.rand()):
+                        break
+                    if t.needs_online and self._online() is False:
+                        offline = True
+                        with self._L:
+                            self._st[t.name]["skip"] = "internet yok: bağlantı gelince yapılacak"
+                        continue
+                res = self._run_task(t)
+                last_cost = t.cost
+                if res != "busy":
+                    ran.append(t.name)
+                    with self._L:
+                        self._plan["ran"] = list(ran)
+                if t.gate:
+                    gate_ok = res == "ok"
+                    offline = not gate_ok
+                elif res == "offline":
+                    offline = True
+        finally:
+            self._hook(False)
+            end_t = self.clock()
+            with self._L:
+                if not reduced and kind != "sweep" and (gate_ok or (gate_ok is None and not offline)):
+                    self._last_full = start
+                self._plan.update(running=False, current="", ended=end_t, note="internet yok" if offline else "")
+                self.history.append({"at": start, "kind": kind, "ran": list(ran), "reduced": bool(reduced), "offline": bool(offline)})
+                del self.history[:-30]
+            self._save()
+        if ran and [x for x in ran if not next((t for t in self.tasks if t.name == x and t.gate), None)]:
+            self._log(f"[güncellik] {reason or REASONS.get(kind, kind)}: " + ", ".join(t.label for t in self.tasks if t.name in ran and not t.gate) + " yenilendi/denendi")
+        return ran
+
+    def _hook(self, on):
+        if self.on_plan is not None:
+            try:
+                self.on_plan(on)
+            except Exception:
+                pass
+
+    # ------------------------------------------------------------ döngü
+    def step(self):
+        """Döngünün bir adımı: uyanma / bağlantı değişimi / bekleyen olay / düzenli denetim. -> çalışan plan (görev adları) ya da None"""
+        anchor = self.clock() - self.mono()
+        with self._L:
+            woke, self._woke = self._woke, None
+            if self._anchor is not None and not woke and anchor - self._anchor > self.wake_jump_s:
+                woke = (round(anchor - self._anchor), 0)        # uzun süren bir iş sırasında uyunduysa da yakala (tekdüze saat uykuda durur)
+            self._anchor = anchor
+        if woke:
+            self.event("wake", f"bilgisayar uykudan uyandı ({woke[0] // 60} dk ara)")
+        known = self._online()
+        if known is False and self._probe is not None:        # kesikken: geri geldi mi (net.online kendi önbelleğiyle en çok dakikada bir yoklar)
+            try:
+                known = bool(self._probe())
+            except Exception:
+                known = False
+        if self._last_known is False and known is True and "online" not in self._q:
+            self.event("online")                             # abonelik kaçırdıysa (ör. başka iş parçacığında değişti) yoklamayla yakala
+        if known is not None:
+            self._last_known = known
+        kind, reason = self._pop()
+        now = self.clock()
+        if kind is None and self.sweep_s > 0 and now - self._last_sweep >= self.sweep_s:
+            kind, reason = "sweep", REASONS["sweep"]
+        if kind is None:
+            return None
+        if kind == "sweep":
+            self._last_sweep = now
+        return self.run_plan(kind, reason)
+
+    def _loop(self):
+        if self._wait(self.start_delay_s):
+            return
+        while not self._stop.is_set():
+            try:
+                self.step()
+            except Exception as e:                           # düzenleyici asla ölmesin
+                self._log(f"[güncellik] HATA: {type(e).__name__}: {e}")
+            if self._wait(self.tick_s, loop=True):
+                break
+
+    def start(self):
+        if self._thread is not None and self._thread.is_alive():
+            return False
+        if self._subscribe is not None:
+            try:
+                self._subscribe(self.on_online)
+            except Exception:
+                pass
+        self._last_sweep = self.clock()                      # açılış planı zaten bakar
+        self.event("start")
+        self._thread = threading.Thread(target=self._loop, daemon=True, name="guncellik")
+        self._thread.start()
+        return True
+
+    def stop(self, timeout=5.0):
+        self._stop.set()
+        self._sig.set()
+        t = self._thread
+        if t is not None and t is not threading.current_thread():
+            t.join(timeout)
+        self._save()
+        return not (t is not None and t.is_alive())
+
+    # ------------------------------------------------------------ durum
+    def status(self):
+        now = self.clock()
+        known = self._online()
+        with self._L:
+            plan = dict(self._plan, ran=list(self._plan["ran"]))
+            queued = sorted(self._q, key=lambda k: _PRIO[k])
+        items, behind, catching = [], [], []
+        for t in self.tasks:
+            if t.gate:
+                continue                                     # bağlantı denetimi listede ayrı bir veri türü değildir
+            s = dict(self._st[t.name])
+            on, why = self._enabled(t)
+            last, age = self._age(t, now)
+            busy = self._is_busy(t) or plan["current"] == t.label
+            stale = on and self._is_stale(t, now)
+            nxt = None
+            if on:
+                cands = [last + t.max_age() if last else now]
+                if s["try_at"]:
+                    cands.append(s["try_at"] + t.min_gap_s)
+                if s["fails"] and s["next_try"]:
+                    cands.append(s["next_try"])
+                nxt = max(cands)
+            if not on:
+                st, txt = "off", why or "kapalı"
+            elif busy:
+                st, txt = "busy", "şu an yenileniyor"
+            elif t.needs_online and known is False and stale:
+                st, txt = "offline", "internet yok: son alınan veri gösteriliyor"
+            elif stale and s["fails"]:
+                st, txt = "error", "alınamadı; bot yeniden deneyecek"
+            elif stale:
+                st, txt = "stale", "eski: sırada"
+            else:
+                st, txt = "ok", "güncel"
+            if st in ("error",) or (st == "offline" and s["fails"]):
+                behind.append(t.label)
+            elif st in ("stale", "busy"):
+                catching.append(t.label)
+            items.append({"id": t.name, "label": t.label, "what": t.what, "cost": t.cost, "state": st, "text": txt, "last_ok": last or None,
+                          "age_s": round(age) if age is not None else None, "age_text": ago(age) if age is not None else "henüz alınmadı",
+                          "max_age_s": round(t.max_age()), "next_due": nxt, "next_text": until(nxt - now) if nxt else "",
+                          "last_try": s["try_at"] or None, "last_error": s["err"] if s["fails"] else "", "fails": s["fails"], "note": s.get("skip") or "",
+                          "msg": s["msg"]})
+        if known is False:
+            state = "offline"
+        elif plan["running"] or catching or queued:
+            state = "busy"
+        elif behind:
+            state = "behind"
+        else:
+            state = "ok"
+        text = STATE_TEXT[state]
+        if state == "behind":
+            text += ": " + ", ".join(behind[:3])
+        elif state == "busy" and plan["running"] and plan["current"]:
+            text += ": " + plan["current"]
+        return {"state": state, "text": text, "online": known, "now": now, "items": items,
+                "plan": {"running": plan["running"], "kind": plan["kind"], "reason": plan["reason"], "current": plan["current"],
+                         "started": plan["started"] or None, "ended": plan["ended"] or None, "ran": plan["ran"], "queued": queued},
+                "last_full": self._last_full or None}
+
+
+# ---------------------------------------------------------------- varsayılan görev listesi
+def default_tasks(h):
+    """Sunucunun verdiği kancalardan (h: ad -> işlev) varsayılan planı kurar. Eksik kanca = o görev yok.
+    Sıra: bağlantı, lisans (kopya), program güncellemesi, kur şeridi + döviz, ücret tablosu, Almanya trendleri, site taraması, aday linkleri,
+    aday linklerinin yeniden kontrolü (links_recheck / links_recheck_due kancaları verilirse)."""
+    g = h.get
+    T = []
+    if g("online_check"):
+        def gate():
+            if not h["online_check"]():
+                raise Offline("İnternet bağlantısı yok.")
+            return "bağlantı var"
+        T.append(Task("baglanti", gate, "İnternet bağlantısı", max_age_s=0, needs_online=False, min_gap_s=0, gate=True))
+    if g("lic_ping"):
+        def lic():
+            d = h["lic_ping"]()
+            if d is None:
+                raise ValueError((g("lic_err") or (lambda: ""))() or "Yayıncının sunucusuna ulaşılamadı.")
+            return "kayıt sunucusu yanıt verdi"
+        T.append(Task("lisans", lic, "Kullanım izni (yayıncı sunucusu)", max_age_s=1500, last_ok=g("lic_last_ok"), min_gap_s=120, on_event=("online", "wake"),
+                      enabled=g("lic_enabled"), what="Bu kopyanın açık olduğunu yayıncıya bildirir; izin süresini yeniler."))
+    if g("upd_run"):
+        def upd():
+            hold = (g("install_hold") or (lambda: None))()
+            if hold and g("upd_check"):                     # kurulum şimdi yapılamaz (ör. Amazon fiyat sırası yazıyor): yalnızca denetle
+                r = h["upd_check"]()
+                return dict(r, msg=(r.get("msg") or "denetlendi") + f"; kurulum {hold} bitince") if isinstance(r, dict) else r
+            return h["upd_run"]()
+        T.append(Task("guncelleme", upd, "Program güncellemesi", max_age_s=g("upd_every") or 3600, last_ok=g("upd_last_ok"), min_gap_s=300, on_event=True,
+                      enabled=g("upd_enabled"), what="Yeni sürüm var mı bakar; dağıtım kopyası imzası doğrulanan sürümü kendisi kurar, yayıncı klasörü yalnızca denetler."))
+    if g("ticker_pull"):
+        T.append(Task("kur_seridi", h["ticker_pull"], "Canlı kur şeridi", max_age_s=900, last_ok=g("ticker_last_ok"), min_gap_s=300,
+                      what="Sağ üstteki gram altın, dolar ve euro."))
+    if g("fx_run"):
+        T.append(Task("doviz", h["fx_run"], "Döviz kurları", max_age_s=g("fx_every") or 6 * 3600, last_ok=g("fx_last_ok"), min_gap_s=600,
+                      what="Tedarik hesabındaki EUR, USD, CNY, GBP kurları."))
+    if g("fees_reload"):
+        T.append(Task("ucretler", h["fees_reload"], "Amazon ücret tablosu", max_age_s=86400, needs_online=False, min_gap_s=3600, enabled=g("fees_enabled"),
+                      what="Komisyon ve FBA ücretleri; yeni tablo program güncellemesiyle gelir, burada diskten yeniden okunur."))
+    if g("trends_run"):
+        T.append(Task("trendler", h["trends_run"], "Almanya trend işaretleri", max_age_s=g("trends_every") or 6 * 3600, last_ok=g("trends_last_ok"),
+                      stale=(lambda: bool(h["trends_overdue"]())) if g("trends_overdue") else None, cost=HEAVY, min_gap_s=600, enabled=g("trends_enabled"),
+                      busy=g("trends_busy"), max_run_s=3600, what="Tatil, hava, Google trendleri, Wikipedia ilgisi, Eurostat ve talep radarı."))
+    if g("crawl_start"):
+        def crawl():
+            return "tarama başladı" if h["crawl_start"]() else {"busy": True, "error": "tarama zaten sürüyor"}
+        T.append(Task("tarama", crawl, "Tedarikçi siteleri taraması", max_age_s=g("crawl_every") or 3600, last_ok=g("crawl_last_ok"), cost=HEAVY,
+                      min_gap_s=1800, enabled=g("crawl_enabled"), busy=g("crawl_busy"), max_run_s=1200,
+                      what="Eklediğin toptancı sitelerindeki ürün ve fiyatlar (bir tarama en çok 15 dakika)."))
+    if g("links_run"):
+        T.append(Task("linkler", h["links_run"], "Aday ürün linkleri", max_age_s=86400, last_ok=None,
+                      stale=(lambda: bool(h["links_unchecked"]())) if g("links_unchecked") else None, cost=HEAVY, min_gap_s=1800,
+                      busy=g("links_busy"), max_run_s=900, what="Tedarik adaylarının linki hâlâ ürün sayfasına mı gidiyor."))
+    if g("links_recheck"):
+        # son kontrolü 3 günden eski linkler: her seferinde birkaç tane, aralıklı (links.recheck); bekleyen yoksa çalışmaz
+        T.append(Task("link_tekrar", h["links_recheck"], "Aday linklerinin yeniden kontrolü", max_age_s=6 * 3600, last_ok=None,
+                      stale=(lambda: bool(h["links_recheck_due"]())) if g("links_recheck_due") else None, cost=HEAVY, min_gap_s=1800,
+                      busy=g("links_busy"), max_run_s=600, what="Son kontrolü 3 günden eski aday linkleri; her seferinde birkaç tane, siteleri yormadan."))
+    return T

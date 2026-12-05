@@ -235,7 +235,7 @@ def calendar(today=None):
                 "states": states or (["ALL"] if "ALL" in (e.get("states") or ["ALL"]) or not sts else sts), "per_state": per_state,
                 "dw": max(0, int(e.get("demand_starts_weeks_before") or 0)), "lc": int(e.get("lead_china_weeks") or 14), "le": int(e.get("lead_europe_weeks") or 4),
                 "keywords_de": [str(k).strip().lower() for k in (e.get("keywords_de") or [])[:16]], "notes_tr": e.get("notes_tr") or "",
-                "date_confirmed": not (e["id"] in kb["unconfirmed"] or e.get("date_confirmed") is False)}
+                "date_confirmed": not (e["id"] in kb["unconfirmed"] or e.get("date_confirmed") is False), "sale": bool(e.get("sale"))}
     for r in base:
         if r["id"] in special or r["id"] not in raw:
             continue
@@ -301,6 +301,26 @@ def _route(order_by, last, t):
     return {"order_by": order_by.isoformat(), "last_chance": last.isoformat(), "status": st, "days_left": ((order_by if t <= order_by else last) - t).days}
 
 
+_FBA = {"at": 0.0, "v": 14}
+
+
+def fba_days(d):
+    """FBA kabul süresi (gün): mal Amazon deposuna bu kadar önce varmalı. Ayar: Avrupa'dan tedarik › Hesap ayarları (varsayılan 14);
+    mal Ekim-Aralık'ta depoya giriyorsa en az 21 gün (yoğun sezon)."""
+    import time as _t
+    if _t.time() - _FBA["at"] > 60:
+        try:
+            from . import sourcing
+            _FBA["v"] = int(max(0, min(120, float(sourcing.params("DE").get("fba_days") or 14))))
+        except Exception:
+            _FBA["v"] = 14
+        _FBA["at"] = _t.time()
+    v = _FBA["v"]
+    if v <= 0:                                               # 0: kabul süresi hesaba katılmaz (ör. FBM satış)
+        return 0
+    return max(v, 21) if d.month in (10, 11, 12) else v
+
+
 def milestones(start, end, dw, lc, le, t, lead=None):
     """Bir etkinlik gerçekleşmesinin tarihleri (D = talebin başladığı gün):
     list_by = D - 7 gün · Çin: order_by = rahat tarih (deniz yolu), last_chance = list_by - 60 gün (Çin Yeni Yılı'na denk gelirse 21 gün daha erken)
@@ -309,13 +329,14 @@ def milestones(start, end, dw, lc, le, t, lead=None):
     start, end = _D(start), _D(end)
     demand = start - dt.timedelta(weeks=dw)
     list_by = demand - dt.timedelta(days=lead["list_before_demand_days"])
-    oc, oe = start - dt.timedelta(weeks=max(lc, dw)), start - dt.timedelta(weeks=max(le, dw))
-    lcn, cny = list_by - dt.timedelta(days=lead["china_last_days"]), False
+    fb = dt.timedelta(days=fba_days(list_by))                # FBA kabul süresi: sipariş tarihleri bu kadar öne alınır
+    oc, oe = start - dt.timedelta(weeks=max(lc, dw)) - fb, start - dt.timedelta(weeks=max(le, dw)) - fb
+    lcn, cny = list_by - dt.timedelta(days=lead["china_last_days"]) - fb, False
     for a, b in lead["cny"]:
         if lcn <= b and list_by >= a:                        # üretim ve yükleme penceresi fabrika tatiline denk geliyor
             lcn, cny = lcn - dt.timedelta(days=lead["cny_extra_days"]), True
             break
-    leu = list_by - dt.timedelta(days=lead["europe_last_days"])
+    leu = list_by - dt.timedelta(days=lead["europe_last_days"]) - fb
     china, europe = dict(_route(oc, lcn, t), cny=cny), _route(oe, leu, t)
     if t > end:
         phase = "over"
@@ -378,7 +399,7 @@ PHASE_TR = {"plan": "Çin'den sipariş zamanı", "europe": "Avrupa'dan sipariş 
             "running": "şu an sürüyor", "over": "bitti"}
 KIND_TR = {"order_china": "Çin siparişi için son gün", "order_europe": "Avrupa siparişi için son gün", "last_chance_china": "Çin siparişi için son şans",
            "last_chance_europe": "Avrupa siparişi için son şans", "list_by": "ürün satışta olmalı", "demand": "talep başlıyor", "peak": "etkinlik günü",
-           "season_end": "sezon bitiyor", "cny": "Çin fabrikaları yavaşlıyor"}
+           "season_end": "sezon bitiyor", "cny": "Çin fabrikaları yavaşlıyor", "sale": "indirim dönemi: fiyat düşer"}
 
 
 def _kind_tr(kind, o):
@@ -400,6 +421,11 @@ def _alert_text(o, t):
     ch, eu = m["china"], m["europe"]
     late = ch["status"] == "missed" and eu["status"] == "missed"
     cn = " (Çin Yeni Yılı tatili nedeniyle 3 hafta erken)" if ch.get("cny") else ""
+    if kind == "sale":
+        a = _D(o["start"])
+        title = f"{name}: indirim dönemi " + ("sürüyor" if a <= t else "bugün başlıyor" if n == 0 else f"{n} gün sonra başlıyor") + ", fiyatlar düşer"
+        return title, ("Bilgi: bu bir sipariş tarihi değil. Perakendeciler bu dönemde fiyat düşürür; Amazon fiyatları da düşebilir. "
+                       "Kârı hesaplarken düşük fiyatı düşün, yeni stok için acele etme; eldeki stoğu eritmek için uygun dönem.")
     if kind in ("order_china", "order_europe"):
         way = "Çin siparişi" if kind == "order_china" else "Avrupa'dan sipariş"
         title = f"{name}: {way} için " + ("bugün son gün" if n == 0 else f"{n} gün kaldı" if n <= 14 else f"{n} gün var")
@@ -597,12 +623,9 @@ def score_item(s, cx, prev=None):
         R.append(("weather", "+", parts["weather"], f"{best['label_tr']}: {'bugün' if best['in_days'] <= 0 else str(best['in_days']) + ' gün içinde'}"
                   + (", seçili eyalette" if cx.get("state") else f", nüfusun {_pct_of(best['share'])}")))
     g = s.get("google")
-    if g:
+    if g:                                                    # 2026.12.05-25: yalnız ürünün kendi Almanca arama terimi başlıkta birebir geçiyorsa (benzer terim / madde adı / etkinlik sayılmaz)
         parts["google"] = 8 if g["today"] else 5
         R.append(("google", "+", parts["google"], f"Google günlük trendlerde: {g['title']}" + ("" if g["today"] else " (son 3 gün)")))
-    elif cx.get("ev_google"):
-        parts["google"] = 3
-        R.append(("google", "+", 3, f"etkinlik Google günlük trendlerde: {cx['ev_google']}"))
     if s.get("wikitop"):
         parts["wikitop"] = 4
         R.append(("wikitop", "+", 4, f"{cx.get('top_day_tr') or 'dün'} Wikipedia'da en çok okunanlar arasında ({s['wikitop']}. sıra)"))
@@ -638,7 +661,7 @@ def score_item(s, cx, prev=None):
     if s.get("ease") is not None:
         parts["ease"] = round(s["ease"] * 0.4, 1)
         R.append(("ease", "+" if parts["ease"] > 0 else "0", parts["ease"], "küçük ve belgesi kolay ürün" if s["ease"] >= 8 else "orta zorlukta ürün" if s["ease"] >= 4 else "hacimli ya da belgesi zor ürün"))
-    conf = "olculdu" if (own and not az) or vol else "kismi" if (wiki_out or g or cx.get("ev_google") or s.get("wikitop") or bs) else "yok"
+    conf = "olculdu" if (own and not az) or vol else "kismi" if (wiki_out or g or s.get("wikitop") or bs) else "yok"
     low = az and conf == "kismi"                             # kendi maddesi var ama okunma az: düşürülmez, "az veri: yön gösterir" diye işaretlenir
     demand = min(60.0, sum(parts[k] or 0 for k in PARTS[:5]))
     fit = min(40.0, sum(parts[k] or 0 for k in PARTS[5:]))
@@ -666,10 +689,26 @@ def score_item(s, cx, prev=None):
     order = {"nodata": 0, "falling": 1, "wiki": 2, "volume": 2, "weather": 2, "google": 2, "wikitop": 2, "sourcing": 3, "season": 4, "catalog": 5, "ease": 6}
     reasons.sort(key=lambda r: (0 if r["code"] == "nodata" else 1 if r["delta"] else 2, -abs(r["delta"]), order.get(r["code"], 9) if r["points"] or r["sign"] == "-" or order.get(r["code"], 9) > 2 else 8, -abs(r["points"])))
     return {"id": s["id"], "kind": s["kind"], "keyword_de": s["keyword_de"], "name_tr": s["name_tr"], "category_tr": s.get("category_tr"),
-            "rank": 0, "score": total, "demand": round(demand, 1), "fit": round(fit, 1), "parts": parts, "confidence": conf,
+            "rank": 0, "score": total, "demand": round(demand, 1), "fit": round(fit, 1), "parts": parts, "confidence": conf, "demand_fig": demand_fig(s),
             "demand_label": "talep verisi yok" if conf == "yok" else AZ_LABEL if low else None, "route": route, "route_tr": rtr, "reasons": reasons, "move": None,
             "catalog": {k: (s.get("cat") or {}).get(k) for k in ("n", "min", "example")} if s.get("cat") else {"n": 0, "min": None, "example": None},
             "wiki": wiki_out}
+
+
+def demand_fig(s):
+    """Ölçülmüş talep, zamanlama puanından AYRI bir sayı olarak (2026.12.05-25, denetim: puanın %50'si sezon, %32'si tedarik; Wikipedia yalnız %7):
+    ürünün KENDİ Wikipedia maddesinin okunması. -> {"lab": ölçüldü | az veri | yok, "per_day", "m7", "text"}.
+    Etkinliğin maddesi, takvim, tedarik ve Google günlük trendler talep sayılmaz. 28 günde 70'ten az okunma: "talep verisi yok"."""
+    w = s.get("wiki") or {}
+    if w.get("valid"):
+        per = w.get("avg28") or 0
+        m7 = w.get("m7")
+        lab = "ölçüldü" if w.get("tier") == "full" else "az veri"
+        ch = (", 7 günde %" + ("+" if m7 > 0 else "−" if m7 < 0 else "") + str(abs(round(m7 * 100)))) if m7 is not None else ""
+        return {"lab": lab, "per_day": per, "m7": m7, "text": f"Wikipedia: günde ~{str(round(per)) if per >= 10 else str(round(per, 1)).replace('.', ',')} okunma{ch}"}
+    why = ("Wikipedia okunamadı; yeniden denenecek" if s.get("wiki_fail") else "Wikipedia maddesi yok" if not s.get("article")
+           else "okunma çok az (28 günde 70'ten az)" if w.get("why") == "low" else "Wikipedia verisi eski" if w.get("why") == "old" else "Wikipedia verisi henüz yok")
+    return {"lab": "yok", "per_day": None, "m7": None, "text": "talep verisi yok: " + why}
 
 
 GONE = {"wiki": "Wikipedia ilgisi işareti", "volume": "hacim / çok satanlar işareti", "weather": "hava işareti", "google": "Google günlük trendler işareti",
@@ -746,6 +785,11 @@ class _View:
                 o["alert"] = ("bilgi", "cny", start if t <= a else end)
             return o
         o["m"] = milestones(start, end, ev["dw"], ev["lc"], ev["le"], t, self.kb["lead"])
+        if ev.get("sale"):                                   # indirim dönemi (ör. Kış sonu indirimleri): sipariş uyarısı değil, "fiyat düşer" bilgisi
+            a, b = _D(start), _D(end)
+            o["alert"] = ("bilgi", "sale", start if t <= a else end) if (0 <= (a - t).days <= 21 or a <= t <= b) else None
+            o["sale"] = True
+            return o
         o["alert"] = alert_of(o["m"], start, end, t, o["small"])
         return o
 
@@ -1154,7 +1198,7 @@ def wiki_plan(today=None):
         if w and w["article"] == art and w["at"] > at:       # ürün serisini eski "wiki" bağlayıcısı aldıysa onun kaydı geçerli
             at, ok = w["at"], w["ok"]
         if at:
-            if not ok and now - at < 7 * 86400:
+            if not ok and now - at < 86400:                  # 2026.12.05-25: okunamayan madde ertesi gün yeniden denenir (eskiden 7 gün)
                 continue
             if ok and not _travel(t) and now - at < 20 * 3600:
                 continue
@@ -1578,6 +1622,11 @@ def recompute(listing, today=None, kw_catalog=None):
     events, info = calendar(t)
     by_pid, by_art = _series_all(t)
     art_pid = {p["wiki_de"]: p["id"] for p in de_products.products()[0] if p["wiki_de"]}
+    try:
+        with _L, _conn() as c:
+            failed = {r["article"] for r in c.execute("SELECT article FROM rmeta WHERE ok=0")}      # okunamayan maddeler: "talep verisi yok (yeniden denenecek)"
+    except sqlite3.Error:
+        failed = set()
 
     def sig_of(art, pid=None):
         if not art:
@@ -1617,7 +1666,7 @@ def recompute(listing, today=None, kw_catalog=None):
         art = p.get("wiki_de") or wm.get("product:" + p["id"])
         cat = p.get("catalog") or {}
         ex = (cat.get("examples") or [None])[0]
-        g = next((x for x in gt if title_match(x["title"], terms + ([art.lower()] if art else []))), None)
+        g = next((x for x in gt if title_match(x["title"], [p["keyword_de"]])), None)     # yalnız ürünün kendi terimi (haber başlığında benzer kelime / madde adı sayılmaz)
         vol, bs = p.get("volume"), p.get("bestseller")
         items.append({"id": p["id"], "kind": "product", "keyword_de": p["keyword_de"], "name_tr": p["name_tr"], "category_tr": p["category_tr"],
                       "shelves": [e["id"] for e, ks in zip(events, kwset) if e["id"] in p["events"] or ks & set(terms)],
@@ -1625,7 +1674,7 @@ def recompute(listing, today=None, kw_catalog=None):
                       "cat": {"n": cat.get("n") or 0, "min": cat.get("min"), "example": {"title": ex.get("title"), "url": ex.get("url") or "", "source": ex.get("source")} if ex else None},
                       "vol": {"searches": vol.get("searches"), "source_name": vol.get("source_name"), "unit": vol.get("unit")} if vol else None,
                       "bs": {"best_rank": bs.get("best_rank"), "list": bs.get("list")} if bs else None,
-                      "article": art, "wiki": sig_of(art, p["id"]), "google": {"title": g["title"], "today": g["today"]} if g else None,
+                      "article": art, "wiki": sig_of(art, p["id"]), "wiki_fail": bool(art and art in failed), "google": {"title": g["title"], "today": g["today"]} if g else None,
                       "wikitop": toprank.get(art.lower()) if art else None,
                       "rules": [r["id"] for r in kb["weather_rules"] if p["id"] in (r.get("products") or []) or p["keyword_de"] in (r.get("keywords") or [])],
                       "group": group_of.get(p["category_tr"]) or group_of.get("*")})
@@ -1640,13 +1689,13 @@ def recompute(listing, today=None, kw_catalog=None):
             art = wm["kw:" + kw]
             hit = (kw_catalog or {}).get(kw) if kw_catalog is not None else None
             ex = ((hit or {}).get("examples") or [None])[0]
-            g = next((x for x in gt if title_match(x["title"], [kw, art.lower()])), None)
+            g = next((x for x in gt if title_match(x["title"], [kw])), None)
             vol = de_products._vol_for({"keyword_de": kw, "similar_de": []}, vols)
             seen[kw] = {"id": "kw:" + kw, "kind": "keyword", "keyword_de": kw, "name_tr": kw, "category_tr": None, "shelves": [e["id"]], "hint": "both", "phase": "evergreen", "ease": None,
                         "cat": None if kw_catalog is None else {"n": (hit or {}).get("n") or 0, "min": (hit or {}).get("min"),
                                                                 "example": {"title": ex.get("title"), "url": ex.get("url") or "", "source": ex.get("source")} if ex else None},
                         "vol": {"searches": vol.get("searches"), "source_name": vol.get("source_name"), "unit": vol.get("unit")} if vol else None, "bs": None,
-                        "article": art, "wiki": sig_of(art), "google": {"title": g["title"], "today": g["today"]} if g else None, "wikitop": toprank.get(art.lower()),
+                        "article": art, "wiki": sig_of(art), "wiki_fail": art in failed, "google": {"title": g["title"], "today": g["today"]} if g else None, "wikitop": toprank.get(art.lower()),
                         "rules": [r["id"] for r in kb["weather_rules"] if kw in (r.get("keywords") or [])], "group": group_of.get("*")}
     items += list(seen.values())
     ev_wiki, ev_google = {}, {}

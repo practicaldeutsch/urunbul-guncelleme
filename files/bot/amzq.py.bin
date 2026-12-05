@@ -1,0 +1,355 @@
+"""Amazon karşılıkları: "Amazon fiyatlarını getir" sırası.
+
+Kullanıcının düğmeyle başlattığı TEK bir iş parçacığı, eşleşmiş ürünlerin Amazon sayfalarını sırayla ve yalnızca
+Amazon penceresinden (bridge.lookup, ASIN ile) okur. Hız sınırlarının hepsi Amazon penceresindedir (bridge.GAP, bridge.HOURLY,
+robot doğrulamasında 30 dakika duraklama); bu sıra onlara ek bir yol açmaz:
+- aynı anda tek sayfa (sıra tek iş parçacığıdır, bridge de aynı anda tek sayfa açar);
+- duraklama, robot doğrulaması, saatlik sınır ya da kapanan pencerede sıra hemen ve temiz biçimde DURUR; yeniden denemez, beklemez;
+- sıra kendi kendine başlamaz: zamanlayıcı ya da açılış onu çalıştırmaz. Durumu yalnızca bellektedir, bot yeniden başlarsa sıra biter
+  (kaldığı yerden sürmez; kullanıcı yeniden başlatır, fiyatı yeni olanlar zaten atlanır).
+Okunan değerler amazon.last_set ile output/amazon.db'ye yazılır. Sayfadaki ad eşleşmeyle açıkça çelişirse eşleşme silinmez,
+"kontrol et" diye işaretlenir (catalog.asin_flag)."""
+import threading
+import time
+
+from . import amazon, bridge, catalog, nextstep, similar
+
+_L = threading.Lock()
+_STOP = threading.Event()
+PAGE_SEC = 14.0                                          # bir sayfanın ortalama süresi (sn): bekleme (5-9) + yükleme; tahmin içindir
+_Q = {"running": False, "stopping": False, "market": "", "done": 0, "total": 0, "ok": 0, "failed": 0, "flagged": 0, "current": "",
+      "last_error": "", "stop_reason": "", "started_at": 0.0, "ended_at": 0.0, "page_sec": [], "round_size": 0, "camp_total": 0, "camp_done": 0, "keys": []}
+_NOTIFY = {"seen_end": 0.0}                              # Telegram bildirimi (sunucu): son bildirilen bitiş
+_T = {"thread": None}
+
+
+class QueueError(ValueError):
+    def __init__(self, text="", code=""):
+        super().__init__(text)
+        self.code = code                                 # "signin" | "zip" | "hourly" | "paused" | "closed" | "busy" | "empty" (arayüz tek tık düzeltme gösterir)
+
+
+MSG_SIGNIN = "Amazon penceresinde giriş yapılmamış; Amazon bu durumda fiyat göstermez. Pencerede alıcı hesabınla giriş yap, sonra “Giriş yaptım, yeniden bak”a bas."
+MSG_ZIP = "Teslimat adresi {country} değil ({loc}); fiyatlar görünmez. “{zip}'u Amazon'a uygula”ya bas."
+
+
+def _amazon_state(market):
+    """Pencerenin son okunan sayfasındaki oturum ve teslimat bilgisi (bridge.status, sayfa AÇMADAN). -> {signed, zip_ok, loc, zip} ya da {}"""
+    try:
+        st = bridge.status()
+    except Exception:
+        return {}
+    a = dict((st.get("amazon") or {}).get(market) or {})
+    if a:
+        a["zip"] = (st.get("zip") or {}).get(market) or ""
+    return a
+
+
+def precheck(market):
+    """Okumaya başlamadan önce: pencere son sayfada giriş yapılmamış ya da teslimat adresi pazara uymuyor gördüyse sıra BAŞLAMAZ.
+    -> ("", "") ya da (kod, ileti). Bilgi yoksa (pencere bu oturumda hiç sayfa okumadı) engel yok: ilk sayfa (kullanıcının tıklamasının açtığı) denetler."""
+    a = _amazon_state(market)
+    if not a:
+        return "", ""
+    if a.get("signed") is False:
+        return "signin", MSG_SIGNIN
+    if a.get("zip") and a.get("zip_ok") is False:
+        return "zip", MSG_ZIP.format(country="Almanya" if market == "DE" else "ABD", loc=a.get("loc") or "okunamadı", zip=a["zip"])
+    return "", ""
+
+
+def _bridge_brief():
+    try:
+        st = bridge.status()
+    except Exception:
+        return {"running": False, "paused": 0, "pause_why": "", "hour": 0, "hourly": bridge.HOURLY}
+    return {k: st.get(k) for k in ("running", "paused", "pause_why", "hour", "hourly", "found", "old_window")}
+
+
+def _hour_free_in():
+    """Saatlik sınır doluysa ilk boşalacak yerin kaç saniye sonra açılacağı (bridge'in kendi kaydından, yalnızca okunur)."""
+    try:
+        now = time.time()
+        hits = sorted(t for t in list(bridge._S.get("hits") or []) if now - t < 3600)
+        if len(hits) >= bridge.HOURLY:
+            return max(0, int(hits[len(hits) - bridge.HOURLY] + 3600 - now))
+    except Exception:
+        pass
+    return 0
+
+
+def _per():
+    with _L:
+        ps = list(_Q["page_sec"][-10:])
+    return max(6.0, sum(ps) / len(ps)) if len(ps) >= 3 else PAGE_SEC
+
+
+def _hits():
+    try:
+        now = time.time()
+        return [t for t in list(bridge._S.get("hits") or []) if now - t < 3600]
+    except Exception:
+        return []
+
+
+def plan(n, per=None):
+    """n ürünün turları ve saatleri (bridge'in kayıtlı sayfa zamanlarıyla; sayfa açmaz). -> [{"n", "at"}]"""
+    try:
+        bridge._lim_load()                                # bot yeniden başladıysa diskteki sayaç (sınır yeniden başlamada da sürer)
+    except Exception:
+        pass
+    return nextstep.rounds(n, _hits(), time.time(), per or _per(), bridge.HOURLY)
+
+
+def _resume(left):
+    rs = plan(max(1, left))
+    return rs[0]["at"] if rs else time.time() + _hour_free_in()
+
+
+def position(akey):
+    """Çalışan sırada bu anahtarın sırası (1 = sıradaki) ya da None."""
+    with _L:
+        if not _Q["running"]:
+            return None
+        try:
+            i = _Q["keys"].index(akey)
+        except ValueError:
+            return None
+        k = i - _Q["done"] + 1
+        return k if k >= 1 else None
+
+
+def eta_minutes(left, hour_used):
+    """Kalan sayfaların yaklaşık süresi (dk): sayfa başına ortalama süre + saatte en çok HOURLY sayfa sınırı.
+    Sınır dolunca sıra durur; bu süre, kullanıcı her saat yeniden başlatırsa geçecek toplam süredir."""
+    if left <= 0:
+        return 0
+    per = PAGE_SEC
+    with _L:
+        if len(_Q["page_sec"]) >= 3:
+            per = max(6.0, sum(_Q["page_sec"][-10:]) / len(_Q["page_sec"][-10:]))
+    room = max(0, bridge.HOURLY - int(hour_used or 0))
+    if left <= room:
+        secs = left * per
+    else:                                                # bu saatin hakkı bitince sonraki saat(ler)i beklemek gerekir
+        blocks = -(-(left - room) // bridge.HOURLY)
+        secs = blocks * 3600 + (left - room - (blocks - 1) * bridge.HOURLY) * per
+    return max(1, int(round(secs / 60.0)))
+
+
+def status():
+    with _L:
+        q = {k: v for k, v in _Q.items() if k != "page_sec"}
+    br = _bridge_brief()
+    left = max(0, q["total"] - q["done"]) if q["running"] else 0
+    q["left"] = left
+    q["eta_min"] = eta_minutes(left, br.get("hour") or 0) if q["running"] else 0
+    q["paused_until"] = time.time() + br["paused"] if br.get("paused") else 0
+    q["bridge"] = br
+    q["hour_free_in"] = _hour_free_in()
+    q.pop("keys", None)
+    # bu turun ilerlemesi ve süresi (2026.12.05-25): tur = saat sınırına kadar okunabilecek sayfalar; süre son 10 sayfanın ortalamasıyla
+    q["round_done"] = q["done"]
+    q["round_eta_sec"] = int(max(0, q["round_size"] - q["done"]) * _per()) if q["running"] else 0
+    q["camp_done_total"] = q["camp_done"] + q["done"]
+    q["resume_at"] = 0.0
+    if not q["running"] and q["stop_reason"] == "hourly":     # devam saati: tam bir tur okunabilecek an (turlar hesabıyla aynı)
+        rs = plan(max(1, q["total"] - q["done"]))
+        q["resume_at"] = rs[0]["at"] if rs and rs[0]["at"] - time.time() >= 60 else 0.0
+    return q
+
+
+def start(market, items, minsim=90, log=None, on_read=None):
+    """items: [{"akey", "asin", "title", "brand", "pack", "stored_title"}] (sırayla okunur). -> status()
+    on_read(market, asin, price): fiyat okununca çağrılır (sunucu aynı ASIN'li tedarik adaylarını günceller). akey "src:" ile başlayan
+    (tedarik adayı) ve "stk:" ile başlayan (Stoğum, 2026.12.03-24) öğelerde eşleşme kaydı olmadığı için çelişki işareti konmaz."""
+    items = [dict(i) for i in items if i.get("akey") and i.get("asin")]
+    with _L:
+        if _Q["running"]:
+            raise QueueError("Amazon fiyatları zaten okunuyor. Bitmesini bekle ya da Durdur'a bas.", "busy")
+    if not items:
+        raise QueueError("Fiyatı okunacak ürün yok: bütün ürünlerin Amazon fiyatı son günlerde okundu.", "empty")
+    if not bridge.alive():
+        raise QueueError("Önce Amazon penceresini aç: “Amazon penceresini aç”a bas, açılan pencerede Amazon'a alıcı hesabınla giriş yap, sonra yeniden bas.", "closed")
+    br = _bridge_brief()
+    if br.get("paused"):
+        raise QueueError(f"Amazon penceresi {int(br['paused'] // 60) + 1} dakika duraklatıldı: {br.get('pause_why') or 'Amazon doğrulama istedi.'} Süre dolunca yeniden bas.", "paused")
+    if (br.get("hour") or 0) >= bridge.HOURLY:
+        rs = plan(len(items))
+        at = nextstep.at_txt(rs[0]["at"] if rs else time.time() + _hour_free_in())
+        raise QueueError(f"Bu saatin {bridge.HOURLY} sayfası doldu. {at} devam edebilirsin; okunanlar tekrar okunmaz.", "hourly")
+    code, msg = precheck(market)
+    if code:
+        raise QueueError(msg, code)
+    with _L:
+        if _Q["running"]:
+            raise QueueError("Amazon fiyatları zaten okunuyor. Bitmesini bekle ya da Durdur'a bas.", "busy")
+        _STOP.clear()
+        prev = dict(_Q)
+        rs = nextstep.rounds(len(items), _hits(), time.time(), PAGE_SEC if len(prev.get("page_sec") or []) < 3 else max(6.0, sum(prev["page_sec"][-10:]) / len(prev["page_sec"][-10:])), bridge.HOURLY)
+        # aynı iş sürüyor mu (son tur saat sınırında durdu, 3 saat içinde aynı pazarda yeniden başlatıldı): "toplam 63 / 87" için önceki turlar sayılır
+        carry = prev.get("stop_reason") == "hourly" and prev.get("market") == market and time.time() - (prev.get("ended_at") or 0) < 3 * 3600
+        _Q.update(running=True, stopping=False, market=market, done=0, total=len(items), ok=0, failed=0, flagged=0, current="", last_error="",
+                  stop_reason="", started_at=time.time(), ended_at=0.0, page_sec=[], round_size=(rs[0]["n"] if rs else len(items)),
+                  camp_total=(prev.get("camp_total") or 0) if carry else len(items), camp_done=((prev.get("camp_done") or 0) + (prev.get("done") or 0)) if carry else 0,
+                  keys=[i["akey"] for i in items])
+        t = threading.Thread(target=_run, args=(market, items, minsim, log, on_read), name="amazon-fiyat-sirasi", daemon=True)
+        _T["thread"] = t
+    t.start()
+    return status()
+
+
+def stop():
+    """Sırayı durdurur: o an açılmakta olan sayfa bitince başka sayfa açılmaz."""
+    with _L:
+        if _Q["running"]:
+            _Q["stopping"] = True
+    _STOP.set()
+    return status()
+
+
+def _finish(reason, err=""):
+    with _L:
+        _Q.update(running=False, stopping=False, current="", stop_reason=reason, ended_at=time.time())
+        if err:
+            _Q["last_error"] = err
+
+
+def _hard_keys(res, pack):
+    """Kesin çelişkilerin türleri ("marka farklı", "adlar farklı" …). Paketli ilanda (pack > 1) paket adedi farkı beklenir, sayılmaz."""
+    out = set()
+    for h in res.get("hard") or []:
+        if pack > 1 and h.startswith("paket adedi"):
+            continue
+        out.add(h.split("(")[0].split(":")[0].strip())
+    return out
+
+
+def conflict(sup_title, sup_brand, stored_title, page_title, pack=1, minsim=90):
+    """Amazon sayfasındaki ad, kayıtlı eşleşmeyle açıkça çelişiyor mu? -> çelişki nedeni (metin) ya da "".
+    Toptancı adları kısaltmalıdır ("ZC", "HS"); bu yüzden tedarikçi adıyla sayfa adı arasındaki her kesin çelişki işaret sayılmaz.
+    İşaret: (1) sayfa adı, eşleşme kaydedilirken görülen Amazon adıyla kesin çelişiyor (ilan başka ürüne dönmüş), ya da
+    (2) tedarikçi adı ile sayfa adı arasında, eşleşme kaydedilirken OLMAYAN yeni bir kesin çelişki türü var (ör. marka farklı)."""
+    if not page_title:
+        return ""
+    fp = similar.features(page_title, "")
+    fs = similar.features(sup_title or "", sup_brand or "") if sup_title else None
+    if stored_title:
+        r0 = similar.compare(similar.features(stored_title, ""), fp, minsim)
+        k0 = _hard_keys(r0, 1)
+        if k0:
+            return "Amazon ilanının adı eşleşme kaydedildiğinden farklı: " + "; ".join(h for h in r0["hard"])[:200]
+    if fs is None:
+        return ""
+    new = similar.compare(fs, fp, minsim)
+    kn = _hard_keys(new, pack)
+    if not kn:
+        return ""
+    if stored_title:
+        kn -= _hard_keys(similar.compare(fs, similar.features(stored_title, ""), minsim), pack)
+    else:
+        kn &= {"marka farklı", "model kodu farklı"}              # karşılaştıracak eski ad yok: yalnızca en açık çelişkiler
+    if not kn:
+        return ""
+    return "Amazon sayfasındaki ad tedarikçi ürünüyle çelişiyor: " + "; ".join(h for h in new["hard"] if h.split("(")[0].split(":")[0].strip() in kn)[:200]
+
+
+def _stop_reason_for(e):
+    """Bir BridgeError sırayı durdurmalı mı? -> (neden kodu, Türkçe ileti) ya da None (yalnızca bu ürün okunamadı)."""
+    msg = str(e) or ""
+    br = _bridge_brief()
+    if br.get("paused"):
+        mins = int(br["paused"] // 60) + 1
+        return "robot", f"{msg} Sıra durdu. Bot doğrulamayı çözmez; {mins} dakika sonra “Amazon fiyatlarını getir”e yeniden basabilirsin."
+    if "Saatlik" in msg or "sınırına ulaşıldı" in msg:
+        with _L:
+            ok, left = _Q["ok"], max(0, _Q["total"] - _Q["done"])
+        return "hourly", (f"{ok} ürünün fiyatı okundu. Kalan {left} ürün için {nextstep.at_txt(_resume(left))} devam edebilirsin; okunanlar tekrar okunmaz.")
+    if not bridge.alive():
+        return "closed", "Amazon penceresi kapandı; okuma durdu. Pencereyi yeniden açıp tekrar başlatabilirsin."
+    return None
+
+
+def _run(market, items, minsim, log, on_read=None):
+    log = log or (lambda m: None)
+    fails_in_row = 0
+    log(f"[amazon sırası] başladı: {market}, {len(items)} ürün")
+    try:
+        for it in items:
+            if _STOP.is_set():
+                return _finish("user", "")
+            if not bridge.alive():                         # pencere kapandıysa sıra durur (lookup da autostart=False ile pencere açmaz)
+                return _finish("closed", "Amazon penceresi kapandı; okuma durdu. Pencereyi yeniden açıp tekrar başlatabilirsin.")
+            with _L:
+                _Q["current"] = it.get("title") or it.get("stored_title") or it["asin"]
+            t0 = time.time()
+            try:
+                r = bridge.lookup(market, asin=it["asin"], autostart=False)   # pencere bu arada kapandıysa yeniden AÇMAZ: BridgeError -> "closed"
+            except bridge.BridgeError as e:
+                why = _stop_reason_for(e)
+                if why:
+                    log(f"[amazon sırası] durdu ({why[0]}): {e}")
+                    return _finish(why[0], why[1])
+                r = {"error": str(e) or "Sayfa okunamadı."}
+            except Exception as e:                         # beklenmeyen hata: yalnızca bu ürün sayılır
+                log(f"[amazon sırası] HATA {it['asin']}: {type(e).__name__}: {e}")
+                r = {"error": "Sayfa okunamadı."}
+            with _L:
+                _Q["page_sec"].append(time.time() - t0)
+                _Q["done"] += 1
+            # 2026.12.05-25: oturum ve teslimat adresi, kullanıcının tıklamasıyla zaten açılan bu sayfadan denetlenir (ek sayfa açılmaz).
+            # Giriş yoksa ya da adres pazara uymuyorsa sıra hemen durur (eskiden art arda 3 sayfa yakıp dururdu).
+            code, msg = precheck(market)
+            if code:
+                try:
+                    if r.get("error") or not r.get("found"):
+                        amazon.last_err(market, it["asin"], r.get("error") or "Ürün sayfası okunamadı.")
+                except Exception:
+                    pass
+                with _L:
+                    _Q["failed"] += 1
+                log(f"[amazon sırası] durdu ({code}): {msg}")
+                return _finish(code, msg)
+            if r.get("error") or not r.get("found"):
+                fails_in_row += 1
+                err = r.get("error") or "Ürün sayfası okunamadı."
+                try:
+                    amazon.last_err(market, it["asin"], err)
+                except Exception as e2:
+                    log(f"[amazon sırası] kayıt HATA: {e2}")
+                with _L:
+                    _Q["failed"] += 1
+                    _Q["last_error"] = f"{it['asin']}: {err}"
+                if fails_in_row >= 3:
+                    return _finish("errors", "Amazon 3 üründe fiyat göstermedi; okuma durdu. Genellikle giriş yapılmadığında ya da teslimat adresi " + ("Almanya" if market == "DE" else "ABD") + " olmadığında olur.")
+                continue
+            fails_in_row = 0
+            title = r.get("title") or ""
+            err = "" if title else "Ürün sayfası açıldı ama ürün adı okunamadı (ilan kaldırılmış olabilir)."
+            amazon.store_read(market, dict(r, asin=it["asin"], title=title, err=err))      # fiyatla birlikte sayfanın bütün okunan alanları (satıcı, teklifler, rozet, ölçü)
+            if on_read and r.get("price_num"):
+                try:
+                    on_read(market, it["asin"], r.get("price_num"))
+                except Exception as e:
+                    log(f"[amazon sırası] aday fiyatı yazılamadı: {type(e).__name__}: {e}")
+            flag = ""
+            try:
+                flag = "" if str(it["akey"]).startswith(("src:", "stk:")) else conflict(it.get("title"), it.get("brand"), it.get("stored_title"), title, int(it.get("pack") or 1), minsim)
+            except Exception as e:
+                log(f"[amazon sırası] karşılaştırma HATA: {type(e).__name__}: {e}")
+            if flag:
+                catalog.asin_flag(it["akey"], market, flag)
+            with _L:
+                _Q["ok"] += 1
+                _Q["flagged"] += 1 if flag else 0
+                if err:
+                    _Q["last_error"] = f"{it['asin']}: {err}"
+        return _finish("done", "")
+    except Exception as e:
+        log(f"[amazon sırası] HATA: {type(e).__name__}: {e}")
+        return _finish("error", "Beklenmeyen bir hata oldu; sıra durdu. Yeniden başlatabilirsin.")
+    finally:
+        with _L:
+            if _Q["running"]:
+                _Q.update(running=False, stopping=False, current="", ended_at=time.time())
+        log(f"[amazon sırası] bitti: {_Q['stop_reason']} ({_Q['done']}/{_Q['total']}, fiyatı okunan {_Q['ok']}, okunamayan {_Q['failed']})")

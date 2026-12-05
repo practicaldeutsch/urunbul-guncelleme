@@ -208,7 +208,9 @@ def _mmdd(year, s):
 
 
 SCHOOL_ALIASES = {      # eyaletler aynı tatile farklı ad verir
-    "winterferien": ("winterferien", "frühjahrsferien", "faschingsferien", "fastnachtsferien", "zeugnisferien"),
+    # 2026.12.05-25 (denetim): "Frühjahrsferien" kış tatili değildir (HH'de mart, BY'de şubat ortası Faschingsferien ayrı adla gelir); Halbjahresferien /
+    # Halbjahrespause (HB, NI, HH; 1-2 gün) kış tatilidir. 2027 doğru liste: BE BB HB NI ST TH 1 Şubat, HH 29 Ocak, MV SN 8 Şubat, SL 8 Şubat; BW BY HE NW RP SH yok.
+    "winterferien": ("winterferien", "halbjahresferien", "halbjahrespause", "faschingsferien", "fastnachtsferien", "zeugnisferien"),
     "osterferien": ("osterferien", "frühlingsferien"),
     "pfingstferien": ("pfingstferien",), "sommerferien": ("sommerferien",), "herbstferien": ("herbstferien",), "weihnachtsferien": ("weihnachtsferien",),
 }
@@ -250,7 +252,7 @@ def occurrences(when, year, school=None, state=None):
             name = str(when.get("holiday") or "").lower()
             if len(name) < 5:
                 return []
-            pool = [h for h in (school or {}).get(state or "", []) if h["start"].year == year and (h["end"] - h["start"]).days >= 2]
+            pool = [h for h in (school or {}).get(state or "", []) if h["start"].year == year and ((h["end"] - h["start"]).days >= 2 or h["name"].lower().startswith("halbjahres"))]
             exact = [h for h in pool if h["name"].lower().startswith(name)]
             for h in exact or [h for h in pool if h["name"].lower().startswith(SCHOOL_ALIASES.get(name, ()))]:
                 if True:
@@ -409,13 +411,18 @@ def calendar(state=None, today=None, horizon=400):
         dw = max(0, int(e.get("demand_starts_weeks_before") or 0))
         demand = start - dt.timedelta(weeks=dw)
         lc, le = int(e.get("lead_china_weeks") or 14), int(e.get("lead_europe_weeks") or 4)
-        oc, oe = start - dt.timedelta(weeks=max(lc, dw)), start - dt.timedelta(weeks=max(le, dw))      # süreler etkinlik gününden geriye sayılır (talep başlangıcını içerir)
+        from .de_radar import fba_days
+        fb = dt.timedelta(days=fba_days(demand))         # FBA kabul süresi (varsayılan 14 gün; Ekim-Aralık'ta 21): mal depoya o kadar önce varmalı
+        oc, oe = start - dt.timedelta(weeks=max(lc, dw)) - fb, start - dt.timedelta(weeks=max(le, dw)) - fb      # süreler etkinlik gününden geriye sayılır (talep başlangıcını içerir)
         out.append({"id": e["id"], "name_de": e.get("name_de") or "", "name_tr": e.get("name_tr") or "", "type": e.get("type") or "",
                     "start": start.isoformat(), "end": end.isoformat(), "days": (start - today).days, "ongoing": start <= today <= end,
                     "demand": demand.isoformat(), "order_china": oc.isoformat(), "order_europe": oe.isoformat(),
                     "china": _status(oc, demand, today), "europe": _status(oe, demand, today),
-                    "states": ["ALL"] if every else sts, "per_state": per_state,
-                    "categories_tr": (e.get("categories_tr") or [])[:8], "keywords_de": (e.get("keywords_de") or [])[:16], "notes_tr": e.get("notes_tr") or ""})
+                    # okul tatili: yalnız o tatili olan eyaletler (eskiden "ALL" yazıyordu; ör. kış tatili 16 eyaletin 10'unda var)
+                    "states": (sorted(per_state) if per_state and len(per_state) < len(CODES) else ["ALL"]) if per_state is not None else (["ALL"] if every else sts),
+                    "per_state": per_state,
+                    "categories_tr": (e.get("categories_tr") or [])[:8], "keywords_de": (e.get("keywords_de") or [])[:16], "notes_tr": e.get("notes_tr") or "",
+                    "sale": bool(e.get("sale"))})
     out.sort(key=lambda x: x["start"])
     return out, info
 
@@ -426,6 +433,8 @@ def ideas(state=None, today=None):
     rank = {"now": 0, "soon": 1, "late": 3, "running": 4, "later": 5}
     out = []
     for e in cal:
+        if e.get("sale"):                                # indirim dönemi (Kış / Yaz sonu indirimleri) sipariş işi değildir: "fiyat düşer" bilgisi olarak takvimde kalır
+            continue
         best = min(("china", "europe"), key=lambda k: rank[e[k]])
         if e[best] in ("now", "soon") or (e["europe"] == "late" and e["days"] <= 21):
             out.append(dict(e, focus=best))

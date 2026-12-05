@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import time
+import urllib.error
 import urllib.request
 
 from . import ed25519
@@ -22,9 +23,14 @@ STATE = os.path.join("output", "update_state.json")
 TMP = os.path.join("output", "update_tmp")
 BACKUP = os.path.join("output", "update_backup")
 FILES = os.path.join("output", "update_files.json")
+CHECKED = os.path.join("output", "update_check.json")   # son denetimin zamanı ve sonucu (yalnızca bilgi: kurulum durumuna / deneme sayısına girmez)
 ALLOWED_TOP = ("bot", "eklenti", "ui.py", "KILAVUZ.md", "00_BASLAT_BOT.bat", "README.md", "main.py", "config.example.json")
 MAX_FILE = 8 * 1024 * 1024
 MAX_FILES = 400
+MAX_TRIES = 3                                            # aynı sürüm (onarım dahil) en çok bu kadar kez kurulmaya çalışılır: sonsuz döngü olmasın
+REPAIR_SKIP = ("bot/release.json", "bot/data/amazon_fees.json")   # bot / kullanıcı yerelde yazabilir: onarım sebebi sayılmaz, onarımda ezilmez
+_T0 = time.time()                                        # bu süreç ne zaman başladı (modül yüklendi): kurulumu yapan süreç kendi kurulumunu onaylamasın
+_SAID = set()
 
 
 def release():
@@ -114,8 +120,82 @@ def write_state(d):
     atomic_write(STATE, json.dumps(d, ensure_ascii=False))
 
 
+def _tries(s, version):
+    """Bu sürüm bu kopyada kaç kez kurulmaya başlandı (durum dosyasındaki "tries"; eski güncelleyicinin dosyasında yoktur = 0)."""
+    t = s.get("tries") if isinstance(s, dict) else None
+    try:
+        return int(t.get("n") or 0) if isinstance(t, dict) and t.get("v") == version else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _differs(want):
+    """want: {yol: sha256 | None (dosya olmamalı)} -> beklenenden farklı olan yollar."""
+    bad = []
+    for rel, h in want.items():
+        if not safe_rel(rel):
+            continue
+        p = os.path.join(ROOT, *rel.split("/"))
+        if (_sha_file(p) if os.path.isfile(p) else None) != h:
+            bad.append(rel)
+    return sorted(bad)
+
+
+def last_check():
+    """Son güncelleme denetimi: {"ok_at": son başarılı denetim, "try_at": son deneme, "err": son hata, "net": son hata bağlantı hatası mıydı}."""
+    try:
+        with open(CHECKED, encoding="utf-8") as f:
+            d = json.load(f)
+        d = d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        d = {}
+    out = {"ok_at": 0.0, "try_at": 0.0, "err": "", "net": False}
+    for k in ("ok_at", "try_at"):
+        try:
+            out[k] = max(0.0, float(d.get(k) or 0))
+        except (TypeError, ValueError):
+            pass
+    out["err"], out["net"] = str(d.get("err") or "")[:300], bool(d.get("net"))
+    return out
+
+
+def due(now=None, every=3600.0):
+    """Güncelleme denetimi bayatladı mı (son BAŞARILI denetimin üstünden `every` sn geçti mi). Ağa çıkmaz."""
+    now = time.time() if now is None else now
+    ok_at = last_check()["ok_at"]
+    return ok_at > now + 300 or now - ok_at >= every         # saat geri alındıysa (gelecekte kalan kayıt) de bayat say
+
+
+def _note_check(r, neterr=False):
+    """check() sonucunu CHECKED dosyasına işler. Bağlantı hatası kurulum denemesi SAYILMAZ (deneme sayısı yalnızca apply() içinde,
+    bütün dosyalar indirilip doğrulandıktan sonra artar); burada yalnızca zaman tutulur."""
+    try:
+        d = last_check()
+        now = time.time()
+        d["try_at"] = now
+        if r.get("ok"):
+            d.update(ok_at=now, err="", net=False)
+        elif r.get("version") and r.get("error"):           # paket okundu ve imzası doğru; sürüm bu kopyada kurulamaz (açılamadı / deneme sınırı): denetim yine de yapıldı
+            d.update(ok_at=now, err=str(r.get("error"))[:300], net=False)
+        else:
+            d.update(err=str(r.get("error") or "")[:300], net=bool(neterr))
+        from .config import atomic_write
+        atomic_write(CHECKED, json.dumps(d, ensure_ascii=False))
+    except Exception:
+        pass
+    return r
+
+
 def check(cfg, current):
-    """-> {ok, available, version, notes, changed:[yollar], error}. Hiçbir dosyaya dokunmaz."""
+    """-> {ok, available, version, notes, changed:[yollar], error}. Kurulu dosyalara dokunmaz (yalnızca denetim zamanı output/update_check.json'a yazılır)."""
+    neterr = [False]
+    r = _check(cfg, current, neterr)
+    if neterr[0]:
+        r["net_error"] = True                            # bağlantı hatası: kurulum denemesi sayılmaz, bağlantı gelince yeniden denenir
+    return _note_check(r, neterr[0])
+
+
+def _check(cfg, current, neterr):
     url = base_url(cfg)
     out = {"ok": False, "available": False, "version": None, "current": current, "url": url, "at": time.time()}
     if not url:
@@ -134,23 +214,37 @@ def check(cfg, current):
             if not safe_rel(rel) or not re.fullmatch(r"[0-9a-f]{64}", str(meta.get("sha256"))) or not (0 <= int(meta.get("size", -1)) <= MAX_FILE):
                 raise ValueError(f"izin verilmeyen dosya: {str(rel)[:60]}")
     except Exception as e:
+        neterr[0] = isinstance(e, (urllib.error.URLError, TimeoutError, ConnectionError)) and not isinstance(e, urllib.error.HTTPError)
         return dict(out, error=f"Güncelleme bilgisi okunamadı: {e}")
     if not ed25519.verify(bytes.fromhex(pub), signed_bytes(version, files), sig):
         return dict(out, error="Güncelleme paketinin imzası doğrulanamadı; kurulmadı.")
     out.update(ok=True, version=version, notes=str(m.get("notes") or "")[:500])
+    st = read_state()
     if vtuple(version) <= vtuple(current):
-        return out
-    if read_state().get("failed") == version:            # bu sürüm denendi ve açılamadı: aynı paketi yeniden kurma
+        # Onarım: kurulu sürüm yayındakiyle AYNI ama dosyalar imzalı listeden farklıysa (ör. kurulum sırasında elektrik kesildi, yarım ağaç
+        # kendini onayladı) yayındaki dosyalar yeniden kurulur. Yalnızca dağıtım kopyasında; yayıncının klasöründe asla.
+        if vtuple(version) != vtuple(current) or not client() or owner() or st.get("pending"):
+            return out
+        changed = [rel for rel, meta in files.items() if rel not in REPAIR_SKIP and _sha_file(os.path.join(ROOT, *rel.split("/"))) != meta["sha256"]]
+        if not changed or _tries(st, version) >= MAX_TRIES:   # onarılamayan dosya (ör. yazılamıyor): sonsuz deneme yok, sessizce bırak
+            return dict(out, repair_skipped=sorted(changed)) if changed else out
+        return dict(out, available=True, repair=True, changed=sorted(changed), _files=files)
+    if st.get("failed") == version:                      # bu sürüm denendi ve açılamadı: aynı paketi yeniden kurma
         return dict(out, ok=False, error=f"{version} sürümü bu bilgisayarda açılamadı ve geri alındı. Düzeltilmiş yeni bir sürüm yayınlanınca kurulacak.")
+    if _tries(st, version) >= MAX_TRIES:                 # kurulum defalarca yarıda kaldı (kesinti / yazılamayan dosya): döngüye girme
+        return dict(out, ok=False, error=f"{version} sürümü bu bilgisayarda {MAX_TRIES} kez kurulmaya çalışıldı, tamamlanamadı. Yeni bir sürüm yayınlanınca kurulacak.")
     changed = [rel for rel, meta in files.items() if _sha_file(os.path.join(ROOT, *rel.split("/"))) != meta["sha256"]]
     return dict(out, available=True, changed=sorted(changed), _files=files)
 
 
 def apply(cfg, current, log=print):
     """Yeni sürümü indirir, doğrular, yedekler ve yazar. -> check() sonucu + applied. Yazdıktan sonra bot kendini yeniden başlatır."""
-    if read_state().get("pending"):                      # bir sürüm kuruldu, yeniden başlatma / onay bekleniyor: yedeğe dokunma
-        return {"ok": False, "available": False, "version": None, "current": current, "url": base_url(cfg), "at": time.time(),
-                "error": "Bir güncelleme az önce kuruldu; bot yeniden başlayınca yeniden denetlenecek."}
+    refuse = {"ok": False, "available": False, "version": None, "current": current, "url": base_url(cfg), "at": time.time()}
+    if owner():                                          # yayıncının kendi çalışma klasörü yayından asla ezilmez (elle çağrılan yollar dahil)
+        return dict(refuse, error="Yayıncı klasörü: güncelleme kurulmaz.")
+    st0 = read_state()
+    if st0.get("pending"):                               # bir sürüm kuruldu, yeniden başlatma / onay bekleniyor: yedeğe dokunma
+        return dict(refuse, error="Bir güncelleme az önce kuruldu; bot yeniden başlayınca yeniden denetlenecek.")
     r = check(cfg, current)
     if not r.get("available"):
         return r
@@ -175,16 +269,23 @@ def apply(cfg, current, log=print):
         shutil.rmtree(TMP, ignore_errors=True)
         return dict(r, ok=False, error=f"İndirme başarısız, hiçbir dosya değiştirilmedi: {e}")
     shutil.rmtree(BACKUP, ignore_errors=True)
-    new_files = []
+    new_files, before = [], {}
     for rel in r["changed"] + gone:
         cur = os.path.join(ROOT, *rel.split("/"))
         if os.path.isfile(cur):
             b = os.path.join(BACKUP, *rel.split("/"))
             os.makedirs(os.path.dirname(b), exist_ok=True)
             shutil.copy2(cur, b)
+            before[rel] = _sha_file(b)
         else:
             new_files.append(rel)
-    write_state({"pending": True, "from": current, "to": r["version"], "at": time.time(), "files": r["changed"] + gone, "new_files": new_files})
+            before[rel] = None
+    # expect / before: kurulum bitince ve hiç başlamadan önce her dosyanın özeti (None = dosya yok). confirm() ve gözetmen bunlarla
+    # yarıda kalmış bir kurulumu (elektrik kesintisi, zorla kapatma) tam kurulumdan ayırır. Eski güncelleyicinin dosyasında yoktur.
+    expect = {**{rel: files[rel]["sha256"] for rel in r["changed"]}, **{rel: None for rel in gone}}
+    tries = {"v": r["version"], "n": _tries(st0, r["version"]) + 1}
+    write_state({"pending": True, "from": current, "to": r["version"], "at": time.time(), "files": r["changed"] + gone, "new_files": new_files,
+                 "expect": expect, "before": before, "pid": os.getpid(), "tries": tries, **({"repair": True} if r.get("repair") else {})})
     try:
         for rel in r["changed"]:
             cur = os.path.join(ROOT, *rel.split("/"))
@@ -209,7 +310,7 @@ def apply(cfg, current, log=print):
                     os.remove(cur)
             except OSError:
                 pass
-        write_state({"pending": False, "from": current, "to": None, "at": time.time()})
+        write_state({"pending": False, "from": current, "to": None, "at": time.time(), "tries": tries})   # deneme sayısı kalır (yazılamayan dosya: döngü yok)
         shutil.rmtree(TMP, ignore_errors=True)
         return dict(r, ok=False, error=f"Dosyalar yazılamadı, önceki sürüm geri yüklendi: {e}")
     shutil.rmtree(TMP, ignore_errors=True)
@@ -233,13 +334,60 @@ def selftest():
     return True
 
 
-def confirm(running):
-    """Yeni sürüm sorunsuz açıldı: bekleyen işaretini kaldır. Yalnızca ÇALIŞAN sürüm indirilen sürümse (eski süreç onaylamasın)."""
+def confirm(running, log=None):
+    """Yeni sürüm sorunsuz açıldı: bekleyen işaretini kaldır. Yalnızca ÇALIŞAN sürüm indirilen sürümse (eski süreç onaylamasın).
+    Kurulumun yazdığı beklenen özetler varsa önce her dosya denetlenir:
+      - hepsi yeni sürümdeki gibi            -> onay (True)
+      - hiçbiri değişmemiş, eski sürüm açık   -> kurulum dosyalara dokunmadan kesilmiş: bekleme kaldırılır, sürüm "açılamadı" sayılmaz (None)
+      - karışık (bir kısmı yeni, bir kısmı eski) -> onaylanmaz (False); gözetmen temiz önceki sürüme döner, sürüm yeniden denenir.
+    -> True / False / None (yapılacak bir şey yok)"""
     s = read_state()
-    if s.get("pending") and s.get("to") == running:
+    if not s.get("pending"):
+        return None
+    expect, before = s.get("expect"), s.get("before")
+
+    def done():
         s["pending"] = False
         s["ok_at"] = time.time()
         write_state(s)
+        return True
+    if not isinstance(expect, dict):                     # eski güncelleyicinin yazdığı durum (özet yok): eskisi gibi
+        return done() if s.get("to") == running else None
+    try:
+        at = float(s.get("at") or 0)
+    except (TypeError, ValueError):
+        at = 0.0
+    if s.get("pid") == os.getpid() and _T0 <= at:        # kurulumu bu süreç yaptı: bellekte hâlâ eski kod var, yeniden başlatmayı bekle
+        no_restart = s.get("to") == running == s.get("from") and not any(str(x).endswith(".py") for x in s.get("files") or [])
+        return done() if no_restart and not _differs(expect) else None    # .py içermeyen onarım: yeniden başlatma olmayacak
+    if s.get("to") == running and not _differs(expect):
+        return done()
+    if s.get("from") == running and isinstance(before, dict) and not _differs(before):
+        s.update(pending=False, to=None, interrupted=s.get("to"), interrupted_at=time.time())
+        write_state(s)
+        _say(log, f"[güncelleme] {s['interrupted']} sürümünün kurulumu dosyalar değişmeden yarıda kesilmiş; {running} sürümü olduğu gibi çalışıyor, yeni sürüm yeniden denenecek")
+        return None
+    if running not in (s.get("to"), s.get("from")):
+        return None
+    bad = _differs(expect)
+    key = (s.get("to"), at)
+    if key not in _SAID:                                 # her denetimde (dakikada bir) yazmasın: süreç başına bir kez
+        _SAID.add(key)
+        _say(log, f"[güncelleme] {s.get('to')} sürümü yarım kurulmuş görünüyor: {len(bad)} dosya beklenen içerikte değil ({', '.join(bad[:5])}"
+                  f"{' …' if len(bad) > 5 else ''}). Onaylanmadı; bot önceki sürüme ({s.get('from')}) dönecek.")
+    return False
+
+
+def _say(log, msg):
+    if log is None:
+        try:
+            from .log import log
+        except Exception:
+            log = print
+    try:
+        log(msg)
+    except Exception:
+        pass
 
 
 def rollback(log=print):
@@ -247,6 +395,8 @@ def rollback(log=print):
     s = read_state()
     if not s.get("pending"):
         return False
+    exp = s.get("expect")
+    broken = _differs(exp) if isinstance(exp, dict) else []      # kurulum yarıda kalmış: sürümün suçu değil (ui.py ile aynı kural)
     for rel in s.get("files", []):
         if not safe_rel(rel):
             continue
@@ -258,6 +408,11 @@ def rollback(log=print):
                 os.remove(cur)
         except OSError as e:
             log(f"[güncelleme] geri alınamadı {rel}: {e}")
+    if broken:
+        s.update(pending=False, to=None, interrupted=s.get("to"), interrupted_at=time.time())
+        write_state(s)
+        log(f"[güncelleme] {s.get('interrupted')} sürümünün kurulumu yarım kalmıştı; önceki sürüme ({s.get('from')}) dönüldü, yeniden denenecek")
+        return True
     s.update(pending=False, failed=s.get("to"), failed_at=time.time())
     write_state(s)
     log(f"[güncelleme] {s.get('to')} sürümü açılamadı; önceki sürüme ({s.get('from')}) dönüldü")
