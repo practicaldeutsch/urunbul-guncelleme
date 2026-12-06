@@ -97,7 +97,7 @@ def _conn():
                                          case_at REAL, PRIMARY KEY(market, key));
     """)
     mh = {r[1] for r in c.execute("PRAGMA table_info(marks)")}           # 2026.12.05-25: doğrulanan alış fiyatı ve KDV oranı
-    for k, t in (("cost_ok", "REAL"), ("cost_ok_at", "REAL"), ("vat", "REAL")):
+    for k, t in (("cost_ok", "REAL"), ("cost_ok_at", "REAL"), ("vat", "REAL"), ("match", "TEXT"), ("match_by", "TEXT"), ("match_at", "REAL")):     # 2026.12.07-27: ortak kararlar (bot/decisions.py)
         if k not in mh:
             c.execute(f"ALTER TABLE marks ADD COLUMN {k} {t}")
     have = {r[1] for r in c.execute("PRAGMA table_info(lastread)")}     # 2026.12.02-23: son okumada satıcı, teklifler, rozet, ölçü, ağırlık da saklanır
@@ -169,7 +169,7 @@ _BOUGHT = re.compile(r"(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d{1,2})?)\s*(K|Tsd\.?|M
 
 
 def parse_bought(text):
-    """Amazon'un "geçen ay satın alındı" rozeti -> alt sınır (taban) sayı. Rozet bir ilanın BÜTÜN çeşitlerini birlikte sayar.
+    """Amazon'un "geçen ay satın alındı" rozeti -> alt sınır (taban) sayı. Rozetteki sayı olduğu gibi alınır (çeşitli ilanlarda neyi saydığı ilandan ilana değişebilir; çeşit sayısına bölünmez ya da çarpılmaz).
     '1K+ bought in past month' -> 1000, '200+ bought in past month' -> 200, 'Mehr als 200 Mal im letzten Monat gekauft' -> 200,
     'Mehr als 1.000 Mal im letzten Monat gekauft' -> 1000, '1 Tsd.+ Mal im letzten Monat gekauft' -> 1000. Rozet yoksa None."""
     t = re.sub(r"\s+", " ", str(text or ""))
@@ -441,6 +441,21 @@ def last_set(market, asin, d, now=None):
 
 
 def store_read(market, r):
+    """Son okumayı yazar (_store_read_core) ve botun kendi Amazon geçmişine işler (bot/amzhist.py, 2026.12.07-27; asla hata fırlatmaz)."""
+    try:                                                     # ilk noktalar (bir kez) BU okuma yazılmadan önce: yoksa ilk okuma iki kez sayılırdı
+        from . import amzhist
+        amzhist._backfill_once()
+    except Exception:
+        pass
+    _store_read_core(market, r)
+    try:
+        from . import amzhist
+        amzhist.add(market, r.get("asin"), r)
+    except Exception:
+        pass
+
+
+def _store_read_core(market, r):
     """bridge.lookup() sonucunu (bulunmuş ürün sayfası) son okuma olarak yazar: fiyat ve sayfanın bütün okunan alanları."""
     last_set(market, r["asin"], {"price": r.get("price_num"), "avail": r.get("avail"), "seller": r.get("seller"), "bsr": r.get("bsr"),
                                  "rating": r.get("rating"), "reviews": r.get("reviews"), "title": r.get("title"), "err": r.get("err") or "",
@@ -456,7 +471,9 @@ def marks(market):
 
 
 def mark_set(market, key, **kw):
-    """Bir işareti yazar: sds=bool, perm=bool, case_n=int (1..999) ve case_ok=bool. Tarih kendiliğinden yazılır."""
+    """Bir işareti yazar: sds=bool, perm=bool, case_n=int (1..999) ve case_ok=bool, cost_ok, vat, match ('same' | 'different' | '' ) + match_by.
+    Tarih kendiliğinden yazılır."""
+    kw.pop("_keep_at", None)
     key = str(key or "")[:320]
     if not key:
         raise ValueError("Satır bulunamadı.")
@@ -484,6 +501,12 @@ def mark_set(market, key, **kw):
             if v is not None and v not in (0.07, 0.19):
                 raise ValueError("KDV oranı %7 ya da %19 olmalı.")
             c.execute("UPDATE marks SET vat=? WHERE market=? AND key=?", (v, market, key))
+        if "match" in kw:
+            v = kw["match"] or None
+            if v not in (None, "same", "different", "check"):
+                raise ValueError("Karar 'aynı ürün' ya da 'başka ürün' olmalı.")
+            c.execute("UPDATE marks SET match=?, match_by=?, match_at=? WHERE market=? AND key=?",
+                      (v, (str(kw.get("match_by") or "user")[:10]) if v else None, now if v else None, market, key))
         r = c.execute("SELECT * FROM marks WHERE market=? AND key=?", (market, key)).fetchone()
     return dict(r)
 

@@ -6,6 +6,7 @@ Kâr kontrolü çipleri ve satırlar hep bu alandan okur. Kural tablosu (ilk tut
   1  eşleşme "farklı"                         -> Alma   "Amazon'daki ilan başka ürün gibi: '…'."           [Doğru ilanı bul]
   2  Amazon ilanda kendisi satıyor            -> Alma   "Amazon bu ilanda kendisi satıyor; satış şansın çok düşük."
   3  satış izni yok / ASIN pazarda yok (SP)   -> Alma   "Bu ürünü satma iznin yok (Amazon'un cevabı)."
+  3a marka listende "kaçın" (kullanıcı)       -> Alma   "“X” markasını listende “kaçın” diye işaretledin: {not}."  (2026.12.07-27; "iki kez bak" yalnızca not)
   3b eşleşme doğrulanmadı (barkod yok, elle   -> Kontrol et  "Eşleşme doğrulanmadı: aynı ürün mü bak."      [Aynı ürün mü?]
      "aynı ürün" denmedi; 2026.12.05-25)         kâr hiç hesaplanmaz / gösterilmez
   3c kâr hesaplanamaz (fiyat bir adet için    -> Kontrol et  "Kâr hesaplanamaz: en az 10 000 adet, birim fiyat 'ab'."  [Alış fiyatını gir]
@@ -13,7 +14,7 @@ Kâr kontrolü çipleri ve satırlar hep bu alandan okur. Kural tablosu (ilk tut
   4  fiyat yok, son okumada hata var          -> Bekle  "Amazon sayfası okunamadı: {hata}."                 [Yeniden oku]
   5  fiyat yok                                -> Bekle  "Amazon fiyatı okunmadı." (sıradaysa "Sırada {n}.") [Fiyatını oku]
   6  kâr ≤ 0                                  -> Alma   "Zarar: bu fiyatta tanesinde −0,40 €."
-  7  kâr oranı hedefin altında                -> Alma   "Kâr oranı %18, hedefin (%40) altında. Amazon fiyatı 12,90 € olursa al."
+  7  kâr oranı hedefin altında                -> Alma   "Kâr oranı %18, hedefin (%40) altında. Amazon fiyatı en az 12,90 € olursa hedefi tutar." (komisyon basamağında: "Bu fiyatta komisyon basamağı yüzünden kâr hedefin altında; 9,84 €'da ya da 11,20 € ve üstünde hedefi tutar.")
   8  hedefi tutuyor ama kontrol edilecek var  -> Kontrol et  ilk maddenin düz cümlesi                         [ilk maddenin düğmesi]
      (2026.12.05-25: "Al"ın altı koşulu da madde olur: tedarikçi fiyatı 7 günden eski, Amazon fiyatı 72 saatten eski ya da elle yazılmış,
       KDV temeli doğrulanmamış, fiyat herkese açık değil, alış fiyatı değişmiş, ilan başka ürüne de bağlı)
@@ -61,6 +62,9 @@ def checks(row):
     """Kontrol edilecekler listesi (Ayrıntı'daki tek liste, B-12). row: normalize edilmiş satır (bkz. normalize).
     Her madde: {k, q (soru), yes {code,label}, no {code,label} | None, done}. Yalnızca açık maddeler döner."""
     out = []
+    if row.get("sp_state") == "approval" and not row.get("perm"):         # 2026.12.07-27 (denetim §6): onay gerekli -> önce başvuru
+        out.append({"k": "approval", "q": "Amazon bu ürün için satış onayı istiyor", "yes": _act("apply", "Onaya başvur", href=row.get("sp_link") or None),
+                    "no": _act("perm", "Onay aldım")})
     if row.get("same_q"):
         out.append({"k": "same", "q": "Aynı ürün mü? " + row["same_q"], "yes": _act("same"), "no": _act("fix_match", "Hayır, farklı")})
     n = int(row.get("case_n") or 1)
@@ -78,6 +82,8 @@ def checks(row):
 
 def _check_sentence(c, profit_txt):
     k = c["k"]
+    if k == "approval":
+        return f"Amazon bu ürün için satış onayı istiyor. Kâr {profit_txt} görünüyor; önce onaya başvur."
     if k == "case":
         return f"Kâr {profit_txt} görünüyor ama {c['q'].replace('Tedarikçi fiyatı ', 'tedarikçi fiyatı ')}"
     if k == "same":
@@ -110,6 +116,10 @@ def decide(row, target_roi=0.4, sym="€", now=0.0, queue_pos=None, stale_days=S
         return out("alma", "Amazon bu ilanda kendisi satıyor; satış şansın çok düşük.", None, 2)
     if row.get("sp_state") in ("no", "missing"):
         return out("alma", "Bu ürünü satma iznin yok (Amazon'un cevabı)." if row.get("sp_state") == "no" else "Bu Amazon kodu (ASIN) bu pazarda yok (Amazon'un cevabı).", None, 3)
+    bm = row.get("brand_mark") or {}
+    if bm.get("kind") == "avoid":                             # 2026.12.07-27: kullanıcının marka listesi ("kaçın") -> üç sayfada aynı karar
+        note = str(bm.get("note") or "").strip().rstrip(".")
+        return out("alma", f"“{bm.get('name')}” markasını listende “kaçın” diye işaretledin" + (f": {note}." if note else "."), None, "3a")
     if row.get("unconf"):
         r = out("kontrol", "Eşleşme doğrulanmadı: aynı ürün mü bak.", _act("compare"), "3b")
         r["checks"] = [{"k": "same", "q": "Aynı ürün mü? " + (row.get("same_q") or "Barkodla doğrulanmadı."), "yes": _act("same"), "no": _act("fix_match", "Hayır, farklı")}]
@@ -134,8 +144,15 @@ def decide(row, target_roi=0.4, sym="€", now=0.0, queue_pos=None, stale_days=S
     if profit <= 0:
         r = out("alma", f"Zarar: bu fiyatta tanesinde {ptxt}.", None, 6)
     elif not c.get("hit_raw"):
-        need = c.get("need_price")
-        r = out("alma", f"Kâr oranı {pct(c.get('roi'))}, hedefin ({pct(tr)}) altında." + (f" Amazon fiyatı {money(need, sym)} olursa al." if need else ""), None, 7)
+        need, above = c.get("need_price"), c.get("need_above")
+        if need and need < price:                            # 2026.12.07-27 (denetim §15): basamak etkisi; "fiyat düşerse al" gibi okunmasın
+            step = c.get("need_step") or "komisyon"
+            tail = f" Bu fiyatta {step} basamağı yüzünden kâr hedefin altında; {money(need, sym)}'da" + (f" ya da {money(above, sym)} ve üstünde" if above else "") + " hedefi tutar."
+        elif need:
+            tail = f" Amazon fiyatı en az {money(need, sym)} olursa hedefi tutar."
+        else:
+            tail = ""
+        r = out("alma", f"Kâr oranı {pct(c.get('roi'))}, hedefin ({pct(tr)}) altında." + tail, None, 7)
     elif ch or c.get("block") or not c.get("hit"):
         if ch:
             first = ch[0]
@@ -181,7 +198,8 @@ def for_match(x, target_roi, sym="€", now=0.0, queue_pos=None):
            "sp_state": sp.get("state") or "", "has_asin": bool(x.get("asin")), "price": x.get("price"), "price_at": x.get("price_at") if x.get("price") else 0,
            "read_err": x.get("read_err") or "", "calc": c, "offers_n": a.get("offers_n"), "same_q": same_question(mt.get("kind"), x.get("flag")),
            "case_n": x.get("case_n"), "case_ok": x.get("case_ok"), "hazmat": _hazmat(c.get("flags") or x.get("flags")), "sds": x.get("sds"),
-           "listed": bool(x.get("cand")), "unconf": ("conf" in x and not x["conf"]) and row_kind_ok(mt), "refused": x.get("refused") or "", "gates": x.get("gates") or []}
+           "listed": bool(x.get("cand")), "unconf": ("conf" in x and not x["conf"]) and row_kind_ok(mt), "refused": x.get("refused") or "", "gates": x.get("gates") or [],
+           "sp_link": sp.get("link") or x.get("sc_url") or "", "perm": bool(x.get("perm")), "brand_mark": x.get("brand_mark")}
     if row["kind"] == "same":
         row["same_q"] = same_question("", x.get("flag"))
     return decide(row, target_roi, sym, now, queue_pos)
@@ -203,9 +221,19 @@ def for_candidate(it, target_roi, sym="€", now=0.0):
            "price": it.get("amazon_price"), "price_at": (a.get("at") or 0) if it.get("amazon_price") else 0, "read_err": "", "calc": calc,
            "offers_n": a.get("offers_n"), "same_q": "", "case_n": it.get("case_n"), "case_ok": it.get("case_ok"), "hazmat": _hazmat(c.get("flags")),
            "sds": it.get("sds"), "link_bad": it.get("link_status") == "gone", "picked": bool(it.get("pick")), "listed": True,
-           "qty_order": q.get("order"), "tied": q.get("tied"), "refused": it.get("refused") or "", "gates": it.get("gates") or []}
+           "qty_order": q.get("order"), "tied": q.get("tied"), "refused": it.get("refused") or "", "gates": it.get("gates") or [],
+           "sp_link": sp.get("link") or it.get("sc_url") or "", "perm": bool(it.get("perm")), "brand_mark": it.get("brand_mark")}
     if not it.get("asin") and not it.get("amazon_price"):
         row["has_asin"] = False
+    dm = it.get("dec_match") or ""                            # 2026.12.07-27 (denetim §7): ortak karar kaydı / eşleştiricinin kararı adayla gelir
+    if dm == "different":
+        row["kind"] = "diff"
+        row["amz_title"] = (a.get("title") or it.get("amz_title") or "")
+    elif dm == "check":
+        row["unconf"] = True
+        row["same_q"] = it.get("dec_q") or "Barkodla doğrulanmadı."
+    if it.get("flag"):
+        row["same_q"] = same_question("", it.get("flag"))
     return decide(row, target_roi, sym, now)
 
 
@@ -216,8 +244,16 @@ def for_stock(o, sym="€"):
     if "below_be" in al:
         price = (o.get("amz") or {}).get("price")
         return {"code": "zarar", "lvl": "err", "text": "Zarar", "reason": f"Zarar: sepet kutusu fiyatı {money(price, sym)}, zarar etmeme fiyatı {money(o.get('be'), sym)}.", "action": None}
+    if "perm_no" in al:
+        return {"code": "dikkat", "lvl": "err", "text": "Dikkat", "reason": "Dikkat: " + al["perm_no"].get("title", "satış iznin yok") + ".", "action": None}
     if "amazon_on" in al:
         return {"code": "dikkat", "lvl": "warn", "text": "Dikkat", "reason": "Dikkat: Amazon ilana girdi.", "action": None}
+    if "perm_approval" in al:
+        return {"code": "dikkat", "lvl": "warn", "text": "Dikkat", "reason": "Dikkat: Amazon bu ürün için satış onayı istiyor.", "action": None}
+    if "match_diff" in al:
+        return {"code": "dikkat", "lvl": "warn", "text": "Dikkat", "reason": "Dikkat: bu ASIN 'başka ürün' olarak işaretlendi.", "action": None}
+    if "brand_avoid" in al:
+        return {"code": "dikkat", "lvl": "warn", "text": "Dikkat", "reason": "Dikkat: " + al["brand_avoid"].get("title", "marka listende “kaçın”") + ".", "action": None}
     if "sellers_x2" in al:
         return {"code": "dikkat", "lvl": "warn", "text": "Dikkat", "reason": "Dikkat: " + al["sellers_x2"].get("title", "satıcı sayısı arttı") + ".", "action": None}
     if "age" in al:

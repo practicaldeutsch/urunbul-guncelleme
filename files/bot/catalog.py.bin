@@ -50,6 +50,12 @@ def _db():
     c.execute("""CREATE TABLE IF NOT EXISTS sites(
         site_key TEXT PRIMARY KEY, name TEXT, url TEXT, status TEXT, n_products INTEGER, msg TEXT, updated_at REAL)""")
     c.execute("""CREATE TABLE IF NOT EXISTS bcache(site_key TEXT, handle TEXT, updated_at TEXT, codes TEXT, at REAL, PRIMARY KEY(site_key, handle))""")   # 2026.12.05-25
+    if "ok_at" not in [r[1] for r in c.execute("PRAGMA table_info(sites)")]:
+        # 2026.12.07-27 (denetim §8): son BAŞARILI okuma ayrı tutulur (updated_at = son deneme). Eski kayıtlar: başarılı görünen sitede
+        # updated_at; "Son deneme başarısız" notlu sitede o sitenin ürünlerinin en son görüldüğü an.
+        c.execute("ALTER TABLE sites ADD COLUMN ok_at REAL")
+        c.execute("UPDATE sites SET ok_at=updated_at WHERE status='ok' AND COALESCE(msg,'') NOT LIKE '%Son deneme başarısız%'")
+        c.execute("UPDATE sites SET ok_at=(SELECT MAX(seen_at) FROM products p WHERE p.site_key=sites.site_key) WHERE status='ok' AND ok_at IS NULL")
     c.commit()
     _READY[PATH] = True                                  # yeni sütun geçişi ekleyen: yukarıdaki "if ... not in table_info" satırlarının yanına ekle, başka bir şey gerekmez
     return c
@@ -291,9 +297,14 @@ def repair_links():
     return res
 
 
-def set_status(site_key, name, url, status, n=0, msg=""):
+def set_status(site_key, name, url, status, n=0, msg="", ok=None):
+    """Sitenin son denemesi (updated_at). ok=True (varsayılan: status 'ok') -> son başarılı okuma da şimdi (ok_at); ok=False -> ok_at korunur."""
+    ok = (status == "ok") if ok is None else bool(ok)
+    now = time.time()
     with _L, _conn() as c:
-        c.execute("INSERT OR REPLACE INTO sites VALUES(?,?,?,?,?,?,?)", (site_key, name, url, status, n, msg[:200], time.time()))
+        old = c.execute("SELECT ok_at FROM sites WHERE site_key=?", (site_key,)).fetchone()
+        c.execute("INSERT OR REPLACE INTO sites(site_key, name, url, status, n_products, msg, updated_at, ok_at) VALUES(?,?,?,?,?,?,?,?)",
+                  (site_key, name, url, status, n, msg[:200], now, now if ok else (old[0] if old else None)))
 
 
 def _stamp():
@@ -336,8 +347,15 @@ def products(market=None):
 
 
 def last_update():
+    """Son tarama DENEMESİ (başarılı ya da değil)."""
     with _L, _conn() as c:
         return c.execute("SELECT MAX(updated_at) FROM sites").fetchone()[0] or 0
+
+
+def last_ok():
+    """Son BAŞARILI site okuması (2026.12.07-27): çevrimdışı denemeler bunu ilerletmez."""
+    with _L, _conn() as c:
+        return c.execute("SELECT MAX(ok_at) FROM sites").fetchone()[0] or 0
 
 
 def count():
@@ -466,6 +484,17 @@ def asin_pack(akey, market, pack):
     _AMAP.clear()
     with _AL, _aconn() as c:
         return c.execute("UPDATE asins SET pack=? WHERE akey=? AND market=?", (p, akey, market)).rowcount > 0
+
+
+def asin_flag_clear_auto(akey, market, prefixes):
+    """Okuma sırasının kendi koyduğu işareti (prefixes ile başlayan) kaldırır; başka işarete dokunmaz. -> kaldırıldı mı"""
+    with _AL, _aconn() as c:
+        r = c.execute("SELECT flag FROM asins WHERE akey=? AND market=?", (akey, market)).fetchone()
+        if not r or not r[0] or not str(r[0]).startswith(tuple(prefixes)):
+            return False
+        c.execute("UPDATE asins SET flag=NULL WHERE akey=? AND market=?", (akey, market))
+    _AMAP.clear()
+    return True
 
 
 def asin_flag(akey, market, flag):

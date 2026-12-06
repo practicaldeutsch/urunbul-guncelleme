@@ -471,13 +471,16 @@ def restrictions(asin, market, condition="new_new", cfg=None, fresh=False, stop=
     return r
 
 
-def block_reason(res):
-    """'Hedefi tutuyor' engeli: Satamazsın / ASIN yok ise metin, değilse None."""
+def block_reason(res, perm=False):
+    """'Hedefi tutuyor' engeli: Satamazsın / ASIN yok / Onay gerekli (kullanıcı "İzin kontrol edildi" işaretlemediyse) ise metin, değilse None.
+    2026.12.07-27 (denetim §6): "Onay gerekli" ürün "Al" olmaz; karar "Kontrol et: Amazon bu ürün için satış onayı istiyor" (başvuru linkiyle)."""
     st = (res or {}).get("state")
     if st == "no":
         return "satış izni yok (Amazon: Satamazsın)"
     if st == "missing":
         return "ASIN bu pazarda yok (Amazon)"
+    if st == "approval" and not perm:
+        return "Amazon bu ürün için satış onayı istiyor"
     return None
 
 

@@ -268,6 +268,11 @@ def apply(cfg, current, log=print):
     except Exception as e:
         shutil.rmtree(TMP, ignore_errors=True)
         return dict(r, ok=False, error=f"İndirme başarısız, hiçbir dosya değiştirilmedi: {e}")
+    try:                                                 # v27: verinin yedeği (output/backups) kurulumdan hemen önce; alınamasa da kurulum sürer
+        from . import backup
+        backup.pre_update(current, r["version"], log)
+    except Exception as e:
+        log(f"[güncelleme] veri yedeği alınamadı: {e}")
     shutil.rmtree(BACKUP, ignore_errors=True)
     new_files, before = [], {}
     for rel in r["changed"] + gone:

@@ -47,15 +47,71 @@ _WEIGHT = re.compile(r"\d+(?:[.,]\d+)?\s?(?:kg|g)\b", re.I)
 _PETHINT = ("futter", "snack", "leckerli", "dentastix", "treat", "food", "kau", "kibble")
 
 
-def vat_rate(title, cat="", market="DE", override=None):
-    """-> {"rate", "kind": varsayım | sen girdin, "why"}. ABD'de satış vergisi bu hesaba girmez (0).
-    Hız: katalog kurulurken 40 bin satırda çağrılır; pahalı kalıplar yalnızca ucuz bir ön işaret varsa denenir."""
+# 2026.12.07-27 (denetim §3): drogeri / kozmetik sözcükleri. Toptancı (ör. Ehgoo) sakal balsamını ve saç kremini "Grocery & Gourmet Food"
+# etiketliyor; bu sözcüklerden biri varsa tedarikçinin gıda etiketi %7 vermez.
+_DRUG = re.compile(r"(?<![a-zäöü])(bart(?:balsam|öl|oel|pflege|wachs|shampoo|bürste|kamm)\w*|balsam\w*|\w*shampoo\w*|spülung|spuelung|conditioner|leave-?in|"
+                   r"haar(?:shampoo|spray|kur|öl|oel|gel|farbe|wachs|spülung|maske|serum|pflege|creme|lack)\w*|duschgel|dusch\w*|deo|deodorant\w*|deoroller|deospray|"
+                   r"creme\w*|cr\.|lotion|serum|gesichts\w*|körper\w*|koerper\w*|lippen\w*|make-?up|mascara|nagel\w*|parfum\w*|parfüm\w*|eau de|rasier\w*|"
+                   r"aftershave|zahn\w*|mundspül\w*|mundwasser|seife|handwasch\w*|pflege\w*|kosmetik\w*|sonnenschutz|lsf|spf|tampon\w*|binden|windel\w*|"
+                   r"skin ?care|hair|shower|body ?wash|lip ?balm|toothpaste|cosmetic\w*|beauty)(?![a-zäöü])", re.I)
+# Amazon sayfasının ana kategorisi (BSR satırı, ücret tablosundaki adı: bot/data/amazon_fees.json bsr_map): indirimli oranın olabileceği gruplar
+_AMZ_FOOD = ("Grocery & Gourmet", "Grocery & Gourmet Food", "Lebensmittel & Getränke", "Grocery")
+_AMZ_BOOK = ("Books", "Bücher")
+_AMZ_PET = ("Pet Supplies", "Pet Clothing & Food", "Haustier", "Haustierbedarf")
+_FOODCREME = re.compile(r"(?i)(nougat|nuss|schoko|kakao|vanille|fraiche|fraîche|karamell|caramel|dessert|pudding|brotaufstrich|aufstrich|eis\b|torte|kuchen|keks|waffel|"
+                        r"bonbon|praline|füllung|fuellung|zahnpflege-?kaugummi|kaugummi)")
+# 2026.12.07-27 entegrasyon: "Creme" tek başına gıda dışı sayılıyordu (_NOTFOOD) -> Nuss-Nougat-Creme %19 çıkıyordu. Gıda bağlamı: sürülebilir tatlı /
+# fındık-fıstık kreması (önünde gıda kökü, araya yalnızca tire ya da başka bir kök girer). Bakım kremleri (Hand-, Sonnen-, Gesichts-, Schuhcreme) hariç.
+_FOODCREME_CTX = re.compile(r"(?i)(?<![a-zäöüß])(?:nuss|nuß|nougat|schoko\w*|kakao|erdnuss|erdnuß|haselnuss|haselnuß|mandel|pistazien?|karamell|caramel|vanille|kokos|"
+                            r"cashew|sesam|zimt|spekulatius|brotaufstrich|dattel|frucht|erdbeer|himbeer|kirsch|zitronen|keks|waffel)[a-zäöüß-]{0,24}?creme(?![a-zäöüß])")
+_CARECREME = re.compile(r"(?i)(hand|sonnen|gesicht|körper|koerper|fuß|fuss|schuh|lippen|haut|tages|nacht|augen|rasier|bart|haar|baby|wund|zahn|hornhaut|anti)\w*creme")
+
+
+def _food_creme(t):
+    """Gıda kreması (Nuss-Nougat-Creme, Schoko-Creme, Erdnusscreme) -> eşleşen parça; bakım kremi ya da yoksa ''."""
+    m = _FOODCREME_CTX.search(str(t or ""))
+    if not m or _CARECREME.search(m.group(0)):
+        return ""
+    return m.group(0)
+
+
+AMZ_VAT = "Amazon kategorisi"                            # KDV oranının türü: Amazon sayfasının kategorisinden türetildi (ölçülmüş sayılır)
+
+
+def vat_rate(title, cat="", market="DE", override=None, amz_cat=""):
+    """TEK KDV kuralı (2026.12.07-27; bütün sayfalar, dışa aktarımlar ve puan bunu kullanır). Öncelik:
+      1. kullanıcının bu ürün için yazdığı oran (override, %7 / %19)            -> kind "sen girdin"
+      2. Amazon sayfasından okunan kategori (amz_cat; BSR satırının ana kategorisi ya da onun ücret tablosundaki adı):
+         gıda / kitap / evcil hayvan grubu değilse %19 (tedarikçinin etiketi ne derse desin); o gruplardaysa aşağıdaki ad kuralları o kategoriyle
+                                                                                  -> kind "Amazon kategorisi" (türetildi)
+      3. tedarikçinin kategori etiketi + ürün adı (eski kurallar)                -> kind "varsayım"
+    %7 yalnızca indirimli oran grubunda (gıda, kitap, hazır evcil hayvan maması) VE ne Amazon kategorisi ne de drogeri sözcükleri buna karşı
+    çıkmıyorsa verilir. -> {"rate", "kind", "why", "src": user | amazon | supplier}. ABD'de satış vergisi bu hesaba girmez (0)."""
     if market != "DE":
-        return {"rate": 0.0, "kind": ASSUMED, "why": "ABD: satış vergisi fiyata eklenmez"}
+        return {"rate": 0.0, "kind": ASSUMED, "why": "ABD: satış vergisi fiyata eklenmez", "src": "supplier"}
     if override in (0.07, 0.19):
-        return {"rate": float(override), "kind": "sen girdin", "why": f"%{int(round(override * 100))} (sen girdin)"}
+        return {"rate": float(override), "kind": "sen girdin", "why": f"%{int(round(override * 100))} (sen girdin)", "src": "user"}
+    ac = str(amz_cat or "").strip()
+    if ac:
+        grp = "food" if ac in _AMZ_FOOD else "book" if ac in _AMZ_BOOK else "pet" if ac in _AMZ_PET else ""
+        if not grp:
+            return {"rate": 0.19, "kind": AMZ_VAT, "why": f"Amazon kategorisi {ac}: gıda değil, %19", "src": "amazon"}
+        sub = {"food": "Grocery & Gourmet Food", "book": "Books", "pet": "Pet Supplies"}[grp]
+        r = _vat_rules(title, sub)
+        return dict(r, kind=AMZ_VAT, why=f"Amazon kategorisi {ac}: " + r["why"], src="amazon")
+    return dict(_vat_rules(title, cat), src="supplier")
+
+
+def _vat_rules(title, cat=""):
+    """Ad + kategori kuralları (Anlage 2 UStG'nin sadeleştirilmiş hâli; varsayım)."""
     t = str(title or "")
+    fc = _food_creme(t)
+    if _DRUG.search(t) and not _FOODCREME.search(t):
+        return {"rate": 0.19, "kind": ASSUMED, "why": "drogeri / kozmetik ürünü (adından): %19"}
     lo = t.lower()
+    if fc and (not cat or cat in _FOODCATS) and not _NOTFOOD.search(t.replace(fc, " ")) and not _DRINK.search(t) \
+            and not (_DRUG.search(t.replace(fc, " ")) and not _FOODCREME.search(t.replace(fc, " "))):
+        return {"rate": 0.07, "kind": ASSUMED, "why": "gıda (sürülebilir krem: " + fc + "): %7"}
     if (cat in ("Books", "Bücher") or "buch" in lo or "book" in lo) and _BOOK.search(t) and (cat in ("Books", "Bücher") or not _NOTFOOD.search(t)):
         return {"rate": 0.07, "kind": ASSUMED, "why": "kitap: %7"}
     if cat in ("Pet Supplies", "Pet Clothing & Food") and not _PET_ACC.search(t) and (_PETBRAND.search(t) or (_WEIGHT.search(t) and re.search(r"(?i)heu\b|adult|junior|puppy|kitten|senior|welpe|trocken|nass|lamm|huhn|rind|lachs|thunfisch|ente|snack|stick|complete|men[üu]e?\b|cuni|nager|kaninchen|meerschwein", t))):
@@ -211,7 +267,7 @@ def labels(mk, x, P, now, fwarn=""):
         out.append({"k": "KDV hariç mi", "lab": M if x.get("bsrc") == "doğrulandı" else A,
                     "src": ("KDV dahil" if x.get("basis") == "gross" else "KDV hariç") + (" (sitede doğrulandı)" if x.get("bsrc") == "doğrulandı" else " (site türünden tahmin)")})
     if mk == "DE":
-        out.append({"k": "KDV oranı", "lab": "sen girdin" if vv.get("kind") == "sen girdin" else A, "src": vv.get("why") or "%19"})
+        out.append({"k": "KDV oranı", "lab": "sen girdin" if vv.get("kind") == "sen girdin" else D if vv.get("kind") == AMZ_VAT else A, "src": vv.get("why") or "%19"})
     fc_page = bool(a.get("fee_cat"))
     out.append({"k": "Komisyon", "lab": D if fc_page else A, "src": ("kategori Amazon sayfasından" if fc_page else "kategori ürün adından tahmin") + (f" ({c.get('category')})" if c.get("category") else " (varsayılan %15)")})
     dims_page = S.get("dims_kind") == "amazon"

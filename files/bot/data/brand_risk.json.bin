@@ -1,0 +1,66 @@
+{
+ "v": 1,
+ "updated": "2026-12-07",
+ "note": "Marka riski: yalnızca KURALLAR. Belirli bir şirket hakkında hiçbir iddia yok: bu dosyadaki 'brands' listesi bilerek boş gelir, çünkü bir markanın şikâyet / yaptırım davranışı için güvenilir, herkese açık bir kaynak gösterilemedi. Kendi markalarını panelde (Kâr kontrolü › Ayrıntı › Riskler › Marka listem) eklersin; onlar output/brand_list.json dosyasında, senin verinde saklanır (yedeklere girer, program güncellemesi dokunmaz, dağıtım kopyasına girmez). Kurallar yalnızca botun zaten bildiği veriyle çalışır (son Amazon okuması: satıcı, teklif sayısı, kategori, marka; ürün adı; botun kendi Amazon geçmişi) ve yalnızca not çıkarır, kararı (Al / Kontrol et / Alma) değiştirmez.",
+ "fields": {
+  "brands[]": "Paketle gelen marka listesi (boş). Her öğe: name (marka adı, büyük/küçük harf ve boşluk önemsiz), kind ('avoid' = kaçın, 'check' = iki kez bak), reason (neden), source (herkese açık kaynak bağlantısı: zorunlu), added (yyyy-aa-gg). Kaynağı olmayan marka buraya yazılmaz; kullanıcı kendi listesini panelden tutar.",
+  "rules[].id": "Kuralın kısa adı (değişmez anahtar).",
+  "rules[].short": "Satırdaki çipin yazısı.",
+  "rules[].label": "Ayrıntıdaki uzun ad.",
+  "rules[].tip": "Ne düşünmen gerektiğini söyleyen tek cümle (çipin üzerine gelince).",
+  "rules[].lvl": "warn (sarı) ya da info (mavi).",
+  "rules[].when": "Koşullar; hepsi tutarsa kural tutar. brand_sells: true (son okumada ilanı markanın kendisi satıyor; seller.competition), offers_max: N (son okumada yeni teklif sayısı en çok N), brand_required: true (ilanda ya da tedarikçide marka adı var), fee_cats: [ücret tablosu kategorileri] (son okumanın fee_cat alanı), cat_rx: düzenli ifade (Amazon sayfasının BSR kategorisi ya da tedarikçi kategorisi), title_rx: düzenli ifade (tedarikçi adı ya da Amazon sayfa adı). (Amazon'un ilanda görülme payı kural değil: botun kendi Amazon geçmişinden ayrı not olarak gelir, bot/amzhist.py.)"
+ },
+ "brands": [],
+ "rules": [
+  {
+   "id": "brand_sells",
+   "short": "Marka kendisi satıyor",
+   "label": "İlanı markanın kendisi satıyor",
+   "tip": "Son okumada sepet kutusundaki satıcı markanın kendisi. Markalar kendi ilanlarında başka satıcıları sık sık şikâyetle (ör. hak ihlali bildirimi) çıkarır; almadan önce bu marka için satış iznin ve faturan olduğundan emin ol.",
+   "lvl": "warn",
+   "when": {"brand_sells": true}
+  },
+  {
+   "id": "few_sellers",
+   "short": "3'ten az satıcı",
+   "label": "Markalı ilanda 3'ten az satıcı",
+   "tip": "Son okumada bu markalı ilanda en çok 2 yeni teklif vardı. Satıcı az olan markalı ilanlar çoğu zaman marka sahibince korunur (private label); listeye girdiğinde şikâyet alma olasılığı yüksektir.",
+   "lvl": "warn",
+   "when": {"offers_max": 2, "brand_required": true}
+  },
+  {
+   "id": "luxury",
+   "short": "Lüks / tasarımcı kategorisi",
+   "label": "Lüks, saat, mücevher kategorisi",
+   "tip": "Bu kategorilerde Amazon çoğu zaman onay ister ve markalar yetkisiz satıcılara karşı sıkı davranır; yetkili satıcı faturası olmadan alma.",
+   "lvl": "warn",
+   "when": {"fee_cats": ["Jewellery", "Jewelry", "Watches", "Luxury Beauty"], "cat_rx": "schmuck|uhren|luxus|luxury|jewel|watches|designer"}
+  },
+  {
+   "id": "licensed_toys",
+   "short": "Lisanslı oyuncak",
+   "label": "Lisanslı oyuncak / karakter ürünü",
+   "tip": "Adında lisans geçen oyuncak ve karakter ürünleri: lisans sahipleri sahte ve paralel ithalata karşı şikâyette bulunabilir; tedarikçinin lisanslı ürünü sattığını faturayla doğrula.",
+   "lvl": "warn",
+   "when": {"cat_rx": "toys|spielzeug|games", "title_rx": "lizenz|licen[cs]ed|offiziell|official"}
+  },
+  {
+   "id": "media",
+   "short": "Medya / yazılım",
+   "label": "Kitap, müzik, film, yazılım, oyun",
+   "tip": "Medya ve yazılımda Amazon'un ek kuralları var (yeni ürün koşulu, bölge kodu, lisans); sahte kopya şikâyeti sık görülür. Yalnızca resmi dağıtıcı faturasıyla al.",
+   "lvl": "info",
+   "when": {"fee_cats": ["Books", "Music, Video & DVD", "Video Games & Gaming Accessories", "Video Game Consoles", "Media (Books, DVD, Music, Software, Video)"],
+            "cat_rx": "bücher|buecher|musik|dvd|blu-ray|software|games|books|music|video games"}
+  },
+  {
+   "id": "compatible",
+   "short": "Uyumlu ürün (başka marka adı)",
+   "label": "Adında başka bir markanın adı geçen uyumlu ürün",
+   "tip": "“… ile uyumlu / passend für / compatible with” ürünler adında başka bir markanın adını kullanır: marka adının kullanımı şikâyete yol açabilir; ilan adının ve ambalajın uygun olduğunu kontrol et.",
+   "lvl": "info",
+   "when": {"title_rx": "kompatibel mit|compatible with|passend f(?:ü|ue)r|geeignet f(?:ü|ue)r|replacement for|ersatz f(?:ü|ue)r"}
+  }
+ ]
+}

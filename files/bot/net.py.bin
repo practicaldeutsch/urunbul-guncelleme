@@ -757,7 +757,11 @@ def _state(sid, now):
     r, s = _REG[sid], dict(_st(sid))
     if r["fn"] and not r["probe"]:
         s["last_ok"] = s["run_ok"]                           # "son veri" = bağlayıcının son tam yenilemesi (tek tük sayfa isteği sayılmaz)
-    why = r["needs"]() if r["needs"] else None
+    try:
+        why = r["needs"]() if r["needs"] else None
+    except Exception as e:                                   # 2026.12.07-27: bozuk veritabanı (ör. catalog.db) bağlantı durumunu düşürmesin
+        why = None
+        s["err"] = s.get("err") or errtext(e)
     ev = _every(sid)
     out = {"id": sid, "name": r["name"], "group": r["group"], "what": r["what"], "provider": r["provider"], "market": r["market"], "every": ev, "min_every": r["min_every"],
            "can_run": bool(r["fn"]), "can_toggle": bool(r["fn"]) and (callable(r["every"]) or bool(r["every"])), "local": r["local"], "enabled": enabled(sid), "running": sid in _RUNNING, "fixed_every": callable(r["every"])}

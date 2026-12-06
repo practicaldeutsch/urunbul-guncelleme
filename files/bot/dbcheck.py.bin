@@ -1,0 +1,207 @@
+"""Veritabanı dosyası bozuk / kilitli / disk dolu: hangi dosya, ne yapmalı (2026.12.07-27, denetim §1).
+
+Bir sqlite hatası geldiğinde `diagnose(exc)` hangi output/*.db dosyasının sorunlu olduğunu bulur ve düz Türkçe bir ileti döner.
+Hata metni dosya adını içermez; bu yüzden önce hatanın geçtiği modülün dosyası (traceback'teki PATH), sonra bütün dosyalar denetlenir:
+başlık (ilk 16 bayt "SQLite format 3") + salt okunur `PRAGMA quick_check(1)`. Sonuç dosyanın (boyut, değişme anı) ikilisiyle saklanır:
+aynı bozuk dosya için her istekte yeniden denetlenmez.
+
+Yanıt alanı (sunucu ve arayüz sözleşmesi; yedekten geri yükleme modülü bunu kullanacak):
+  db_error: {"file": "asins.db", "kind": "corrupt" | "notdb" | "locked" | "readonly" | "full" | "open", "what": "...", "help": "..."}
+Arayüzün hata kutusunda "Yedekten geri yükle" düğmesi için yer vardır (window.DB_RESTORE kancası bağlanınca görünür)."""
+import os
+import sqlite3
+import threading
+import time
+
+OUT = "output"
+_L = threading.Lock()
+_PROBE = {}                                              # yol -> ((boyut, mtime), sonuç)
+STATE = {}                                               # dosya adı -> {"kind", "at"} : son görülen sorun (sağlık özeti için)
+WHAT = {"asins.db": "Amazon eşleşmeleri (tedarikçi ürünü ↔ ASIN)", "amazon.db": "Amazon fiyat okumaları ve satır işaretlerin (kararların)",
+        "sourcing.db": "alım listen", "orders.db": "siparişlerin ve stoğun", "catalog.db": "tedarikçi kataloğu (yeniden taranabilir)",
+        "match.db": "\"aynı ürün\" kararların", "history.db": "tedarikçi fiyat geçmişi", "net.db": "veri kaynakları", "germany.db": "Almanya trend verisi",
+        "radar.db": "Almanya radar verisi", "spapi.db": "satış izni sonuçları", "security.db": "giriş kayıtları", "bestsellers.db": "çok satanlar listeleri",
+        "bot.db": "eski fırsat kayıtları", "amzhist.db": "botun kendi Amazon okuma geçmişi", "sales.db": "içe aldığın Amazon satış raporları"}
+KIND_TR = {"corrupt": "bozuk görünüyor", "notdb": "bozuk görünüyor (veritabanı dosyası değil)", "locked": "şu an başka bir program tarafından kilitli",
+           "readonly": "salt okunur: yazılamıyor", "full": "yazılamadı: disk dolu", "open": "açılamadı"}
+
+
+def kind_of(exc):
+    """Hata metninden sorun türü ya da None (sqlite hatası değil)."""
+    if not isinstance(exc, sqlite3.Error):
+        return None
+    m = str(exc).lower()
+    if "not a database" in m or "file is encrypted" in m:
+        return "notdb"
+    if "malformed" in m or "disk i/o error" in m or "corrupt" in m:
+        return "corrupt"
+    if "locked" in m or "busy" in m:
+        return "locked"
+    if "readonly" in m or "read-only" in m:
+        return "readonly"
+    if "disk is full" in m or "database or disk is full" in m:
+        return "full"
+    if "unable to open" in m:
+        return "open"
+    return None
+
+
+def probe(path):
+    """Dosya sağlam mı? -> None (sağlam / yok) | "notdb" | "corrupt". Boyut + değişme anı aynı kaldıkça saklı sonuç döner."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    sig = (st.st_size, st.st_mtime_ns)
+    with _L:
+        hit = _PROBE.get(path)
+        if hit and hit[0] == sig:
+            return hit[1]
+    res = None
+    try:
+        if st.st_size:
+            with open(path, "rb") as f:
+                head = f.read(16)
+            if head != b"SQLite format 3\x00":
+                res = "notdb"
+            else:
+                c = sqlite3.connect(f"file:{os.path.abspath(path)}?mode=ro", uri=True, timeout=1)
+                try:
+                    r = c.execute("PRAGMA quick_check(1)").fetchone()
+                    if not r or str(r[0]).lower() != "ok":
+                        res = "corrupt"
+                finally:
+                    c.close()
+    except sqlite3.DatabaseError as e:
+        k = kind_of(e)
+        res = k if k in ("notdb", "corrupt") else None
+    except OSError:
+        res = None
+    with _L:
+        _PROBE[path] = (sig, res)
+    return res
+
+
+def is_locked(path):
+    """Dosyada şu an başka bir bağlantının yazma kilidi var mı? (BEGIN IMMEDIATE, bekleme yok; hemen geri alınır, hiçbir şey yazılmaz.)
+    Yalnızca okuma kilidini sınayan salt okunur denetim (backup.check_db) yazma kilidini görmez: "database is locked" çoğu zaman bundandır."""
+    if not os.path.isfile(path):
+        return False
+    try:
+        c = sqlite3.connect(f"file:{os.path.abspath(path)}?mode=rw", uri=True, timeout=0, isolation_level=None)
+    except sqlite3.Error as e:
+        return "locked" in str(e).lower() or "busy" in str(e).lower()
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        c.execute("ROLLBACK")
+        return False
+    except sqlite3.Error as e:
+        return "locked" in str(e).lower() or "busy" in str(e).lower()
+    finally:
+        c.close()
+
+
+def locked_file(cands=()):
+    """Kilitli dosyanın adı: önce hatanın geçtiği modüllerin dosyaları, sonra output/ altındaki bütün veritabanları (backup.diagnose ile aynı
+    dosya listesi) tek tek denenir. -> ad ya da "" (kilit o arada kalktıysa)."""
+    seen, allp = set(), list(cands)
+    try:
+        from . import backup
+        allp += [os.path.join(OUT, r) for r, kd, _p in backup.collect() if kd == "sqlite"]
+    except Exception:
+        pass
+    allp += sorted(os.path.join(OUT, f) for f in (os.listdir(OUT) if os.path.isdir(OUT) else []) if f.endswith(".db"))
+    for p in allp:
+        ap = os.path.abspath(p)
+        if ap in seen:
+            continue
+        seen.add(ap)
+        if is_locked(p):
+            return os.path.basename(p)
+    return ""
+
+
+def _candidates(tb):
+    """Traceback'teki modüllerin veritabanı yolları (içten dışa)."""
+    out = []
+    while tb is not None:
+        g = tb.tb_frame.f_globals
+        p = g.get("PATH")
+        if isinstance(p, str) and p.endswith(".db"):
+            out.append(p)
+        for v in tb.tb_frame.f_locals.values():
+            if isinstance(v, str) and v.endswith(".db") and len(v) < 300:
+                out.append(v)
+        tb = tb.tb_next
+    return list(reversed(out))
+
+
+def diagnose(exc, tb=None):
+    """-> {"file", "kind", "what", "help", "msg"} ya da None (veritabanı sorunu değil)."""
+    k = kind_of(exc)
+    if not k:
+        return None
+    tb = tb if tb is not None else exc.__traceback__
+    cands = _candidates(tb)
+    name = ""
+    if k in ("notdb", "corrupt"):
+        seen = set()
+        allp = cands + sorted(os.path.join(OUT, f) for f in (os.listdir(OUT) if os.path.isdir(OUT) else []) if f.endswith(".db"))
+        for p in allp:
+            if p in seen:
+                continue
+            seen.add(p)
+            r = probe(p)
+            if r:
+                name, k = os.path.basename(p), r
+                break
+    if not name and k == "locked":                       # 2026.12.07-27 entegrasyon: kilitli dosyanın adı tahmin edilmez, dosya dosya denenir
+        name = locked_file(cands)
+    if not name and cands:
+        name = os.path.basename(cands[0])
+    d = describe(name or "veritabanı", k)
+    with _L:
+        STATE[d["file"]] = {"kind": k, "at": time.time()}
+    return d
+
+
+def describe(name, kind):
+    what = WHAT.get(name, "botun kayıtları")
+    t = KIND_TR.get(kind, "okunamadı")
+    if kind in ("corrupt", "notdb"):
+        msg = f"{name} dosyası {t}. Bu dosyayı kullanan sayfalar ({what}) açılamıyor; öbür sayfalar çalışır."
+        hlp = (f"Ne yapmalı: botu kapat; output klasöründeki {name} dosyasını yedekten geri yükle. Yedek yoksa dosyayı başka bir klasöre taşı "
+               f"(silme): bot açılınca boş bir {name} oluşturur, içindeki kayıtlar ({what}) baştan başlar.")
+    elif kind == "locked":
+        msg = f"{name} dosyası {t} (örn. antivirüs, yedekleme ya da açık kalmış ikinci bir bot penceresi)."
+        hlp = "Birkaç saniye sonra yeniden dene. Sürerse o programı kapat ya da bilgisayarı yeniden başlat."
+    elif kind == "full":
+        msg = f"{name} dosyasına yazılamadı: disk dolu."
+        hlp = "Diskte yer aç (çöp kutusu, eski indirilenler), sonra yeniden dene."
+    elif kind == "readonly":
+        msg = f"{name} dosyası {t}."
+        hlp = "Dosyanın ya da output klasörünün 'salt okunur' ayarını kaldır (sağ tık › Özellikler), sonra yeniden dene."
+    else:
+        msg = f"{name} dosyası {t}."
+        hlp = "Bot klasörünün yerini değiştirmediğinden ve diskin takılı olduğundan emin ol, sonra yeniden dene."
+    return {"file": name, "kind": kind, "what": what, "help": hlp, "msg": msg}
+
+
+def health():
+    """Son görülen veritabanı sorunları (dosya hâlâ aynıysa): [{"file", "kind", ...}] (Bot durumu / arayüz bandı)."""
+    out = []
+    with _L:
+        items = list(STATE.items())
+    for name, st in items:
+        p = os.path.join(OUT, name)
+        if st["kind"] in ("corrupt", "notdb"):
+            if not probe(p):
+                with _L:
+                    STATE.pop(name, None)
+                continue
+        elif time.time() - st["at"] > 120:
+            with _L:
+                STATE.pop(name, None)
+            continue
+        out.append(describe(name, st["kind"]))
+    return out

@@ -1,0 +1,918 @@
+"""Kullanıcının verisinin yedeği ve geri yüklenmesi (2026.12.07-27).
+
+Ne yedeklenir: output/ içindeki bütün SQLite veritabanları (tutarlı kopya: sqlite3 yedekleme API'si, dosya kopyası DEĞİL; bot çalışırken
+de doğru), config.json (ayarlar), output/ içindeki küçük durum dosyaları (fresh.json, bridge-limits.json, remind.json, admin.json,
+capture.key, keşif / fırsat listeleri, marka listesi …) ve output/invoices/ (fatura dosyaları).
+Ne yedeklenmez (yeniden oluşur ya da kişiye/oturuma özeldir): output/cache, output/chrome-bridge (Amazon penceresinin tarayıcı profili),
+output/backups (yedeklerin kendisi), output/update_backup, output/update_tmp, günlükler (*.log), sessions.json, server_ready.json,
+perf_report.json, update_*.json, bridge.json, seal.json, device.json, grant.json, keepa_cats_*.json, *.bin önbellekleri, catalog_demo.db.
+
+Nereye: output/backups/<yyyy-aa-gg_ssddss>_<tür>/ + manifest.json (dosya, boyut, sha256, sqlite integrity_check sonucu, tabloların satır
+sayıları, program sürümü). Yazım önce ".tmp-…" klasörüne yapılır, bitince tek adımda adı verilir: yarım yedek listede görünmez.
+Önceki yedekteki aynı dosya (aynı sha256) yeniden yazılmaz, sabit bağ (hard link) kullanılır; bağ kurulamazsa kopyalanır.
+
+Ne zaman: günde en çok bir kez bot açılınca (güncellik düzenleyicisinin "yedek" görevi), her program güncellemesi kurulmadan hemen
+önce (updater.apply kancası) ve "Şimdi yedekle" ile. Saklama: son 7 günün her birinin en yeni yedeği + son 4 haftanın her birinin en
+yeni yedeği + en yeni 3 "güncelleme öncesi" ve 3 "geri yükleme öncesi" (30 günden yeni) + en yeni yedek; gerisi silinir. Toplam boyut
+sınırı (varsayılan 3000 MB, config.json "backup_max_mb"): sığmazsa en eski yedekler silinir; tek yedek bile sığmıyorsa açık bir iletiyle
+durur. Yazmadan önce diskteki boş yer denetlenir.
+
+Geri yükleme her zaman önce şu anki durumun "geri yükleme öncesi" yedeğini alır (alınamazsa geri yükleme YAPILMAZ), dosyaları tek adımda
+değiştirir (geçici dosya + os.replace) ve neyin değiştiğini söyler. Windows'ta dosya açık olduğu için değiştirilemezse: SQLite dosyasının
+içeriği SQLite'ın kendi yedekleme API'siyle canlı dosyaya yazılır; o da olmazsa dosya output/backups/_pending/ altına konur ve bot bir
+sonraki açılışta (server.serve başında apply_pending) yerine koyar: o durumda sonuç `restart.needed = True` döner ve POST /api/backup_restore
+yanıtı kullanıcıya "botu yeniden başlat" der.
+
+Yedekler HİÇBİR YERE gönderilmez; dağıtım kopyasına ve güncelleme paketine girmez (yayinla.collect "output" klasörünü atlar).
+Yalnızca output/backups altına yazar; adlar doğrulanır (yol hilesi yok). Yalnızca standart kütüphane."""
+import builtins
+import datetime
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import sqlite3
+import threading
+import time
+
+OUT = "output"
+BK = os.path.join(OUT, "backups")
+PENDING = os.path.join(BK, "_pending")
+ROOT_FILES = ("config.json",)
+INCLUDE_DIRS = ("invoices",)
+EXCLUDE_DIRS = {"cache", "chrome-bridge", "backups", "update_backup", "update_tmp", "yayin", "yayin.tmp", "sales_tmp"}
+EXCLUDE_FILES = {"server_ready.json", "perf_report.json", "perf_report.json.tmp", "sessions.json", "seal.json", "device.json", "grant.json",
+                 "bridge.json", "update_state.json", "update_files.json", "update_check.json", "catalog_demo.db"}
+FILE_EXT = (".json", ".key")
+DEFAULT_CAP_MB = 3000
+KEEP_DAYS, KEEP_WEEKS, KEEP_SPECIAL = 7, 4, 3
+SPECIAL_MAX_AGE = 30 * 86400
+NAME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}(?:_[a-z][a-z-]{0,23})?$")
+PART_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$")
+KINDS = {"gunluk": "günlük", "elle": "elle", "guncelleme": "güncelleme öncesi", "geri-yukleme-oncesi": "geri yükleme öncesi"}
+DB_TR = {"asins.db": "Kâr kontrolü eşleşmeleri", "amazon.db": "Amazon okumaları ve satır işaretlerin", "orders.db": "Siparişlerim ve Stoğum",
+         "sourcing.db": "Alım listem", "catalog.db": "tedarikçi ürün kataloğu", "history.db": "tedarikçi fiyat geçmişi ve Fiyat takibi",
+         "germany.db": "Almanya trendleri", "radar.db": "talep radarı", "net.db": "bağlantı durumu", "security.db": "giriş kayıtları",
+         "spapi.db": "satış izni sonuçları", "match.db": "eşleşme kararların", "bestsellers.db": "çok satanlar listeleri",
+         "amzhist.db": "Amazon geçmişi (bizim okumalarımız)", "sales.db": "Amazon satış raporları", "config.json": "ayarlar"}
+_LOCK = threading.Lock()
+_PLANS = {}                                              # onay belirteci -> (son geçerlilik, plan)
+_DIAG = {"key": None, "at": 0.0, "data": None}
+_AY = ("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık")
+
+
+class BackupError(ValueError):
+    """Kullanıcıya gösterilecek düz Türkçe ileti."""
+
+
+# ---------------------------------------------------------------- yardımcılar
+def when_tr(t):
+    d = datetime.datetime.fromtimestamp(float(t))
+    y = f" {d.year}" if d.year != datetime.date.today().year else ""
+    return f"{d.day} {_AY[d.month - 1]}{y} {d:%H:%M}"
+
+
+def size_tr(n):
+    n = float(n or 0)
+    if n >= 1024 ** 3:
+        return f"{n / 1024 ** 3:.1f} GB".replace(".", ",")
+    if n >= 1024 ** 2:
+        return f"{n / 1024 ** 2:.1f} MB".replace(".", ",")
+    return f"{max(1, round(n / 1024))} KB" if n else "0 KB"
+
+
+def app_version():
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "server.py"), encoding="utf-8") as f:
+            m = re.search(r'^VERSION\s*=\s*"([^"]+)"', f.read(200000), re.M)
+        return m.group(1) if m else ""
+    except OSError:
+        return ""
+
+
+def _sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def _cap_bytes(cfg=None):
+    try:
+        if not isinstance(cfg, dict) or "backup_max_mb" not in cfg:          # ayar dosyasından doğrudan (config.load bilinmeyen anahtarı atsa da)
+            try:
+                with open("config.json", encoding="utf-8") as f:
+                    cfg = json.load(f)
+            except (OSError, ValueError):
+                cfg = {}
+        v = float((cfg or {}).get("backup_max_mb") or DEFAULT_CAP_MB)
+        return int(max(50, min(10 ** 6, v)) * 1024 * 1024)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return DEFAULT_CAP_MB * 1024 * 1024
+
+
+def _free_bytes(path):
+    """Diskteki boş yer (testte değiştirilebilir)."""
+    try:
+        return shutil.disk_usage(path).free
+    except OSError:
+        return 0
+
+
+def safe_rel(rel):
+    """Yedekteki dosya adı: 'asins.db', 'config.json', 'invoices/DE_1_….pdf'. Yol hilesi (.., /, \\, sürücü harfi) yok."""
+    rel = str(rel or "")
+    if not rel or len(rel) > 200 or "\\" in rel or rel.startswith("/") or ":" in rel or "\x00" in rel:
+        return False
+    parts = rel.split("/")
+    if len(parts) > 2 or any(not PART_RE.match(p) or p in (".", "..") for p in parts):
+        return False
+    if len(parts) == 2 and parts[0] not in INCLUDE_DIRS:
+        return False
+    return True
+
+
+def _snap_dir(name):
+    """Yedek adını doğrular ve klasörünü verir (output/backups dışına çıkamaz)."""
+    name = str(name or "")
+    if not NAME_RE.match(name):
+        raise BackupError("Yedek bulunamadı (ad geçersiz).")
+    p = os.path.join(BK, name)
+    if os.path.dirname(os.path.realpath(p)) != os.path.realpath(BK):
+        raise BackupError("Yedek bulunamadı (ad geçersiz).")
+    return p
+
+
+def _target(rel):
+    """Yedekteki ada karşılık gelen canlı dosya yolu."""
+    if not safe_rel(rel):
+        raise BackupError("Dosya adı geçersiz.")
+    return rel if rel in ROOT_FILES else os.path.join(OUT, *rel.split("/"))
+
+
+def _is_sqlite(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read(16) == b"SQLite format 3\x00"
+    except OSError:
+        return False
+
+
+def collect():
+    """Yedeklenecek dosyalar: [(ad, tür 'sqlite'|'file', yol)]."""
+    out = []
+    for f in ROOT_FILES:
+        if os.path.isfile(f):
+            out.append((f, "file", f))
+    if os.path.isdir(OUT):
+        for x in sorted(os.listdir(OUT)):
+            p = os.path.join(OUT, x)
+            if x.startswith(".") or os.path.islink(p) or x in EXCLUDE_FILES or ".bozuk-" in x:
+                continue
+            if os.path.isdir(p):
+                if x in INCLUDE_DIRS:
+                    for y in sorted(os.listdir(p)):
+                        q = os.path.join(p, y)
+                        if os.path.isfile(q) and not os.path.islink(q) and safe_rel(f"{x}/{y}"):
+                            out.append((f"{x}/{y}", "file", q))
+                continue
+            if not os.path.isfile(p) or not safe_rel(x):
+                continue
+            if x.endswith(".db"):
+                out.append((x, "sqlite", p))
+            elif x.endswith(FILE_EXT) and not re.match(r"^keepa_cats_.*\.json$", x):
+                out.append((x, "file", p))
+    return out
+
+
+def _db_tables(c):
+    return [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+
+
+def _rows(c):
+    out = {}
+    for t in _db_tables(c):
+        try:
+            out[t] = c.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0]
+        except sqlite3.DatabaseError:
+            out[t] = None
+    return out
+
+
+def check_db(path, quick=False, timeout=5.0):
+    """Bir SQLite dosyasını açıp denetler. -> {"state": ok|bozuk|kilitli|eksik, "integrity", "tables", "error"}"""
+    if not os.path.exists(path):
+        return {"state": "eksik", "integrity": "", "tables": {}, "error": "dosya yok"}
+    try:
+        c = sqlite3.connect(f"file:{os.path.abspath(path)}?mode=ro", uri=True, timeout=timeout)
+    except sqlite3.DatabaseError as e:
+        return {"state": "kilitli" if "lock" in str(e).lower() else "bozuk", "integrity": "", "tables": {}, "error": str(e)[:200]}
+    try:
+        res = [r[0] for r in c.execute("PRAGMA quick_check" if quick else "PRAGMA integrity_check").fetchmany(5)]
+        tables = _rows(c)
+        ok = res == ["ok"]
+        return {"state": "ok" if ok else "bozuk", "integrity": "ok" if ok else "; ".join(map(str, res))[:300], "tables": tables, "error": ""}
+    except sqlite3.OperationalError as e:
+        m = str(e).lower()
+        if "locked" in m or "busy" in m:
+            return {"state": "kilitli", "integrity": "", "tables": {}, "error": str(e)[:200]}
+        return {"state": "bozuk", "integrity": str(e)[:200], "tables": {}, "error": str(e)[:200]}
+    except sqlite3.DatabaseError as e:
+        return {"state": "bozuk", "integrity": str(e)[:200], "tables": {}, "error": str(e)[:200]}
+    finally:
+        c.close()
+
+
+def verify(file):
+    """Bir veritabanı dosyasını açılabilir mi ve integrity_check temiz mi diye denetler. Yalnızca output/ altındaki dosyalar.
+    -> {"ok", "integrity", "tables", "state", "error"}"""
+    p = os.path.realpath(str(file or ""))
+    if not (p == os.path.realpath(OUT) or p.startswith(os.path.realpath(OUT) + os.sep)):
+        raise BackupError("Yalnızca output klasöründeki dosyalar denetlenebilir.")
+    r = check_db(p)
+    r["ok"] = r["state"] == "ok"
+    return r
+
+
+# ---------------------------------------------------------------- yedek listesi
+def _manifest(d):
+    try:
+        with open(os.path.join(d, "manifest.json"), encoding="utf-8") as f:
+            m = json.load(f)
+        return m if isinstance(m, dict) and isinstance(m.get("files"), builtins.list) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _snaps():
+    """Tamamlanmış yedekler, en yenisi önce: [(ad, klasör, manifest)]."""
+    if not os.path.isdir(BK):
+        return []
+    out = []
+    for x in os.listdir(BK):
+        if not NAME_RE.match(x):
+            continue
+        d = os.path.join(BK, x)
+        m = _manifest(d) if os.path.isdir(d) and not os.path.islink(d) else None
+        if m:
+            out.append((x, d, m))
+    out.sort(key=lambda t: (t[2].get("created") or 0, t[0]), reverse=True)
+    return out
+
+
+def _disk_size(paths_seen, d):
+    n = 0
+    for root, _ds, fs in os.walk(d):
+        for f in fs:
+            try:
+                st = os.stat(os.path.join(root, f))
+            except OSError:
+                continue
+            k = (st.st_dev, st.st_ino)
+            if k not in paths_seen:
+                paths_seen.add(k)
+                n += st.st_size
+    return n
+
+
+def total_size():
+    seen, n = set(), 0
+    for _x, d, _m in _snaps():
+        n += _disk_size(seen, d)
+    return n
+
+
+def list():                                              # noqa: A001 (istenen ad)
+    """Yedekler, en yenisi önce: [{"name", "kind", "kind_tr", "created", "date_tr", "size", "size_tr", "files", "health", "bad", "app_version", "reason"}]."""
+    out = []
+    for x, d, m in _snaps():
+        bad = [f["file"] for f in m["files"] if f.get("kind") == "sqlite" and f.get("integrity") != "ok"]
+        size = sum(int(f.get("size") or 0) for f in m["files"])
+        out.append({"name": x, "kind": m.get("kind") or "", "kind_tr": KINDS.get(m.get("kind") or "", m.get("kind") or ""), "created": m.get("created"),
+                    "date_tr": when_tr(m.get("created") or 0), "size": size, "size_tr": size_tr(size), "files": len(m["files"]),
+                    "dbs": sorted(f["file"] for f in m["files"] if f.get("kind") == "sqlite"), "bad": bad,
+                    "health": "sağlam" if not bad else f"{len(bad)} veritabanı sorunlu: {', '.join(bad)}", "app_version": m.get("app_version") or "",
+                    "reason": m.get("reason") or "", "skipped": m.get("skipped") or []})
+    return out
+
+
+def newest_healthy(rel, exclude=()):
+    """Bu dosyanın sağlam kopyasını içeren en yeni yedek: (ad, manifest girdisi) ya da (None, None)."""
+    for x, _d, m in _snaps():
+        if x in exclude:
+            continue
+        for f in m["files"]:
+            if f.get("file") == rel and (f.get("kind") != "sqlite" or f.get("integrity") == "ok"):
+                return x, f
+    return None, None
+
+
+# ---------------------------------------------------------------- yedek alma
+class _Busy(sqlite3.OperationalError):
+    pass
+
+
+def _backup_bounded(s, t, seconds=20.0):
+    """s.backup(t) ama en çok `seconds` saniye: Python'un backup() işlevi kilitli veritabanında SÜRESİZ bekler
+    (SQLITE_BUSY'de uyuyup yeniden dener). İlerleme geri çağrısı süre dolunca hata fırlatır; yedekleme temiz biçimde iptal olur."""
+    end = time.monotonic() + seconds
+
+    def prog(status, remaining, total):
+        if time.monotonic() > end:
+            raise _Busy("database is locked (süre doldu)")
+    s.backup(t, pages=256, progress=prog, sleep=0.1)
+
+
+def _sqlite_copy(src, dst):
+    """Tutarlı kopya (SQLite yedekleme API'si). Kilitliyse 3 kez dener (her deneme en çok 20 sn)."""
+    last = None
+    for i in range(3):
+        s = t = None
+        try:
+            s = sqlite3.connect(f"file:{os.path.abspath(src)}?mode=ro", uri=True, timeout=10)
+            t = sqlite3.connect(dst)
+            _backup_bounded(s, t)
+            t.close()
+            t = None
+            return
+        except sqlite3.OperationalError as e:
+            last = e
+            if "locked" not in str(e).lower() and "busy" not in str(e).lower():
+                raise
+            time.sleep(0.5 * (i + 1))
+        finally:
+            for c in (s, t):
+                if c is not None:
+                    try:
+                        c.close()
+                    except sqlite3.Error:
+                        pass
+    raise last
+
+
+def _prev_index():
+    """Bir önceki yedeğin dosyaları: ad -> (sha256, boyut, yol): aynı içerik yeniden yazılmasın (sabit bağ)."""
+    for _x, d, m in _snaps():
+        idx = {}
+        for f in m["files"]:
+            p = os.path.join(d, "data", *str(f.get("file", "")).split("/"))
+            if f.get("sha256") and os.path.isfile(p) and safe_rel(f.get("file")):
+                idx[f["file"]] = (f["sha256"], f.get("size"), p)
+        return idx
+    return {}
+
+
+def _link_or_keep(dst, prev, sha, size):
+    """dst ile aynı içerikli önceki dosya varsa dst'yi onunla sabit bağa çevirir (yer kazanır)."""
+    if not prev or prev[0] != sha or prev[1] != size:
+        return False
+    tmp = dst + ".lnk"
+    try:
+        os.link(prev[2], tmp)
+        os.replace(tmp, dst)
+        return True
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return False
+
+
+def snapshot(kind="elle", reason="", cfg=None, max_bytes=None, now=None, only=None):
+    """Şu anki verinin yedeği. -> {"ok", "name", "size", "size_tr", "files", "problems", "deleted", "msg"}; sığmazsa / disk doluysa BackupError.
+    only: yalnızca bu adlar (geri yükleme öncesi yedek için değil; testler için)."""
+    if kind not in KINDS:
+        raise BackupError("Yedek türü geçersiz.")
+    if not _LOCK.acquire(timeout=1):
+        raise BackupError("Bir yedekleme ya da geri yükleme zaten sürüyor; birkaç saniye sonra yeniden dene.")
+    try:
+        return _snapshot(kind, reason, cfg, max_bytes, now, only)
+    finally:
+        _LOCK.release()
+
+
+def _snapshot(kind, reason, cfg, max_bytes, now, only, protect=()):
+    now = float(now or time.time())
+    os.makedirs(BK, exist_ok=True)
+    _clean_tmp(now)
+    files = [f for f in collect() if not only or f[0] in only]
+    if not files:
+        raise BackupError("Yedeklenecek veri yok (output klasörü boş).")
+    est = sum(os.path.getsize(p) for _r, _k, p in files if os.path.exists(p))
+    free = _free_bytes(BK)
+    need = int(est * 1.1) + 20 * 1024 * 1024
+    if free < need:
+        raise BackupError(f"Diskte yeterli yer yok: yedek için yaklaşık {size_tr(need)} gerekir, boş yer {size_tr(free)}. "
+                          "Diskte yer aç (ör. eski indirilenler) ya da eski yedekleri sil; yedek alınmadı.")
+    cap = int(max_bytes) if max_bytes else _cap_bytes(cfg)
+    if est > cap:
+        raise BackupError(f"Yedek sığmıyor: bu yedek yaklaşık {size_tr(est)}, yedeklere ayrılan yer {size_tr(cap)}. "
+                          "config.json'daki \"backup_max_mb\" değerini büyüt (ör. 5000); yedek alınmadı.")
+    deleted = prune(now=now, room_for=est, cap=cap, protect=protect)
+    if total_size() + est > cap:
+        raise BackupError(f"Yedek sığmıyor: eski yedekler silinse de yedeklere ayrılan yer ({size_tr(cap)}) yetmiyor (bu yedek yaklaşık {size_tr(est)}; "
+                          "her dosyanın en yeni sağlam yedeği silinmez). config.json'daki \"backup_max_mb\" değerini büyüt; yedek alınmadı.")
+    name = time.strftime("%Y-%m-%d_%H%M%S", time.localtime(now)) + "_" + kind
+    while os.path.exists(os.path.join(BK, name)):
+        now += 1
+        name = time.strftime("%Y-%m-%d_%H%M%S", time.localtime(now)) + "_" + kind
+    tmp = os.path.join(BK, ".tmp-" + name)
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(os.path.join(tmp, "data"))
+    prev = _prev_index()
+    entries, problems, skipped = [], [], []
+    try:
+        for rel, typ, src in files:
+            dst = os.path.join(tmp, "data", *rel.split("/"))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            e = {"file": rel, "kind": typ}
+            if typ == "sqlite":
+                try:
+                    _sqlite_copy(src, dst)
+                    chk = check_db(dst)
+                    e.update(integrity=chk["integrity"] if chk["state"] != "ok" else "ok", tables=chk["tables"])
+                    if chk["state"] != "ok":
+                        problems.append(f"{rel}: bozuk ({chk['integrity'][:80]})")
+                except sqlite3.OperationalError as ex:
+                    if "locked" in str(ex).lower() or "busy" in str(ex).lower():
+                        skipped.append({"file": rel, "reason": "kilitli: başka bir program kullanıyor"})
+                        problems.append(f"{rel}: kilitli, yedeklenemedi")
+                        continue
+                    shutil.copyfile(src, dst)                      # okunamayan dosya: ham kopya (hiçbir şey kaybolmasın), sağlam sayılmaz
+                    e.update(integrity=f"bozuk (ham kopya): {str(ex)[:120]}", tables={})
+                    problems.append(f"{rel}: bozuk, ham kopyası alındı")
+                except sqlite3.DatabaseError as ex:
+                    shutil.copyfile(src, dst)
+                    e.update(integrity=f"bozuk (ham kopya): {str(ex)[:120]}", tables={})
+                    problems.append(f"{rel}: bozuk, ham kopyası alındı")
+            else:
+                shutil.copyfile(src, dst)
+            e["size"] = os.path.getsize(dst)
+            e["sha256"] = _sha(dst)
+            e["linked"] = _link_or_keep(dst, prev.get(rel), e["sha256"], e["size"])
+            entries.append(e)
+        man = {"v": 1, "name": name, "kind": kind, "kind_tr": KINDS[kind], "created": now, "app_version": app_version(), "reason": str(reason or "")[:200],
+               "files": entries, "skipped": skipped}
+        with open(os.path.join(tmp, "manifest.json"), "w", encoding="utf-8") as f:
+            json.dump(man, f, ensure_ascii=False, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
+        os.rename(tmp, os.path.join(BK, name))
+    except OSError as ex:
+        shutil.rmtree(tmp, ignore_errors=True)
+        if getattr(ex, "errno", None) == 28 or "No space" in str(ex):
+            raise BackupError("Disk doldu: yedek yarıda kaldı ve silindi. Diskte yer aç, sonra yeniden dene.") from None
+        raise BackupError(f"Yedek yazılamadı: {ex.__class__.__name__}. Yedek alınmadı.") from None
+    deleted += prune(now=now, protect=protect)
+    _DIAG["key"] = None
+    size = sum(e["size"] for e in entries)
+    msg = f"Yedek alındı: {len(entries)} dosya, {size_tr(size)}." + (f" Sorun: {'; '.join(problems)}." if problems else "")
+    return {"ok": not problems, "name": name, "size": size, "size_tr": size_tr(size), "files": len(entries), "problems": problems, "skipped": skipped,
+            "deleted": deleted, "msg": msg}
+
+
+def _clean_tmp(now):
+    try:
+        for x in os.listdir(BK):
+            p = os.path.join(BK, x)
+            if x.startswith(".tmp-") and os.path.isdir(p) and now - os.path.getmtime(p) > 3600:
+                shutil.rmtree(p, ignore_errors=True)
+    except OSError:
+        pass
+
+
+def _protected(sn):
+    """Her dosyanın sağlam kopyasını içeren EN YENİ yedek asla silinmez (bozuk dosya yalnızca oradan geri gelebilir)."""
+    keep, seen = set(), set()
+    for x, _d, m in sn:                                   # en yenisi önce
+        for f in m["files"]:
+            r = f.get("file")
+            if r in seen:
+                continue
+            if f.get("kind") != "sqlite" or f.get("integrity") == "ok":
+                seen.add(r)
+                keep.add(x)
+    return keep
+
+
+def prune(now=None, room_for=0, cap=None, protect=()):
+    """Saklama kuralı + boyut sınırı. -> silinen yedek adları. room_for: birazdan yazılacak yedeğin boyutu (yer açılır).
+    Asla silinmez: en yeni yedek ve her dosyanın sağlam kopyasını içeren en yeni yedek."""
+    now = float(now or time.time())
+    sn = _snaps()
+    if not sn:
+        return []
+    core = {sn[0][0]} | _protected(sn) | set(protect)
+    keep = set(core)
+    days, weeks = {}, {}
+    special = {"guncelleme": 0, "geri-yukleme-oncesi": 0, "elle": 0}
+    for x, _d, m in sn:                                   # en yenisi önce
+        t = datetime.datetime.fromtimestamp(m.get("created") or 0)
+        k = m.get("kind")
+        if k in special and special[k] < KEEP_SPECIAL and now - (m.get("created") or 0) < SPECIAL_MAX_AGE:
+            keep.add(x)
+            special[k] += 1
+            if k != "elle":
+                continue
+        if k not in ("gunluk", "elle"):
+            continue
+        dk = t.date().isoformat()
+        if k == "gunluk" and dk not in days and len(days) < KEEP_DAYS:
+            days[dk] = x
+        wk = t.isocalendar()[:2]
+        if wk not in weeks and len(weeks) < KEEP_WEEKS:
+            weeks[wk] = x
+    keep |= set(days.values()) | set(weeks.values())
+    gone = []
+    for x, d, _m in sn:
+        if x not in keep:
+            shutil.rmtree(d, ignore_errors=True)
+            gone.append(x)
+    if cap:
+        sn = _snaps()
+        core = ({sn[0][0]} | _protected(sn) | set(protect)) if sn else set()
+        for x, d, _m in reversed(sn):                     # en eskiden başla
+            if total_size() + room_for <= cap:
+                break
+            if x in core:
+                continue
+            shutil.rmtree(d, ignore_errors=True)
+            gone.append(x)
+    return gone
+
+
+def daily(now=None, cfg=None):
+    """Güncellik görevi: bugün yedek yoksa günlük yedek al. -> özet metni (hata: BackupError)."""
+    now = float(now or time.time())
+    today = time.strftime("%Y-%m-%d", time.localtime(now))
+    for x, _d, m in _snaps():
+        if x.startswith(today) and m.get("kind") in ("gunluk", "elle"):
+            return f"bugün zaten yedeklendi ({when_tr(m['created'])})"
+    r = snapshot("gunluk", "günlük yedek", cfg=cfg, now=now)
+    return r["msg"]
+
+
+def last_daily_at():
+    for _x, _d, m in _snaps():
+        if m.get("kind") in ("gunluk", "elle"):
+            return float(m.get("created") or 0)
+    return 0.0
+
+
+def pre_update(current="", new="", log=None):
+    """Program güncellemesi kurulmadan hemen önce (updater.apply kancası). Hata fırlatmaz: yedek alınamasa da güncelleme engellenmez,
+    yalnızca günlüğe yazılır. -> sonuç ya da {"ok": False, "error"}"""
+    try:
+        r = snapshot("guncelleme", f"{current} → {new} güncellemesi öncesi")
+        if log:
+            log(f"[yedek] güncelleme öncesi yedek: {r['name']} ({r['size_tr']})")
+        return r
+    except Exception as e:
+        if log:
+            log(f"[yedek] güncelleme öncesi yedek alınamadı: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+def after_update_start(version, log=None, max_age_s=6 * 3600):
+    """2026.12.07-27 entegrasyon: eski sürümlerin güncelleyicisi (-26 ve öncesi) kurulumdan önce yedek almaz. Yeni sürüm İLK kez açılırken
+    (update_state.json: pending, to == bu sürüm), veritabanları açılmadan ve geçişler çalışmadan önce bir "güncelleme öncesi" yedek alır.
+    Yeni güncelleyici yedeği zaten aldıysa (son 6 saatte "guncelleme" yedeği) hiçbir şey yapmaz. Hata fırlatmaz. -> sonuç | None"""
+    try:
+        st = json.load(open(os.path.join(OUT, "update_state.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(st, dict) or not st.get("pending") or str(st.get("to") or "") != str(version):
+        return None
+    now = time.time()
+    for _x, _d, m in _snaps()[:10]:
+        if m.get("kind") == "guncelleme" and now - float(m.get("created") or 0) < max_age_s:
+            return None
+    try:
+        r = snapshot("guncelleme", f"{st.get('from') or '?'} → {version} güncellemesi: ilk açılış, geçişlerden önce")
+        if log:
+            log(f"[yedek] güncelleme öncesi yedek (ilk açılışta): {r['name']} ({r['size_tr']})")
+        return r
+    except Exception as e:
+        if log:
+            log(f"[yedek] güncelleme öncesi yedek alınamadı: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+def fresh_tasks(fresh):
+    """Güncellik düzenleyicisine eklenecek hafif görev: "Verilerin yedeği" (günde en çok bir kez; açılışta eskiyse)."""
+    def run():
+        return daily()
+    return [fresh.Task("yedek", run, "Verilerin yedeği", max_age_s=86400, last_ok=last_daily_at, cost=fresh.LIGHT, needs_online=False, min_gap_s=3600,
+                       on_event=("start",), max_run_s=600,
+                       what="Veritabanları, ayarlar ve faturalar günde bir kez output/backups klasörüne (son 7 gün + 4 hafta). Yedekler hiçbir yere gönderilmez.")]
+
+
+# ---------------------------------------------------------------- geri yükleme
+def _replace(src, dst):
+    """Dosyayı tek adımda değiştirir (testte Windows kilidi taklit edilebilir)."""
+    os.replace(src, dst)
+
+
+def _restore_one(snapdir, entry, stage):
+    """Tek dosyayı geri yükler. -> nasıl yapıldı: "dosya" | "sqlite-api" | "bekliyor" """
+    rel = entry["file"]
+    src = os.path.join(snapdir, "data", *rel.split("/"))
+    dst = _target(rel)
+    os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)
+    tmp = os.path.join(os.path.dirname(dst) or ".", "." + os.path.basename(dst) + ".geri-yukle.tmp")
+    shutil.copyfile(src, tmp)
+    with open(tmp, "rb+") as f:
+        os.fsync(f.fileno())
+    for sfx in ("-journal", "-wal", "-shm"):             # eski günlük dosyası yeni dosyaya uygulanmasın
+        j = dst + sfx
+        if entry.get("kind") == "sqlite" and os.path.exists(j):
+            try:
+                os.replace(j, os.path.join(stage, os.path.basename(j) + ".eski"))
+            except OSError:
+                pass
+    for i in range(5):
+        try:
+            _replace(tmp, dst)
+            return "dosya"
+        except PermissionError:
+            time.sleep(0.3 * (i + 1))
+        except OSError:
+            break
+    if entry.get("kind") == "sqlite":                     # Windows: dosya açık. İçeriği SQLite'ın kendi yoluyla yaz
+        s = t = None
+        try:
+            s = sqlite3.connect(f"file:{os.path.abspath(tmp)}?mode=ro", uri=True, timeout=5)
+            t = sqlite3.connect(dst, timeout=10)
+            _backup_bounded(s, t, 15.0)
+            t.close()
+            t = None
+            if check_db(dst)["state"] == "ok":
+                os.remove(tmp)
+                return "sqlite-api"
+        except sqlite3.Error:
+            pass
+        finally:
+            for c in (s, t):
+                if c is not None:
+                    try:
+                        c.close()
+                    except sqlite3.Error:
+                        pass
+    os.makedirs(PENDING, exist_ok=True)                  # bot yeniden açılınca yerine konur
+    pend = os.path.join(PENDING, rel.replace("/", "__"))
+    os.replace(tmp, pend)
+    pl = _pending_load()
+    pl[rel] = os.path.basename(pend)
+    _pending_save(pl)
+    return "bekliyor"
+
+
+def _pending_load():
+    try:
+        with open(os.path.join(PENDING, "pending.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        return {k: v for k, v in d.items() if safe_rel(k) and isinstance(v, str) and PART_RE.match(v)} if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _pending_save(d):
+    os.makedirs(PENDING, exist_ok=True)
+    tmp = os.path.join(PENDING, "pending.json.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f)
+    os.replace(tmp, os.path.join(PENDING, "pending.json"))
+
+
+def apply_pending(log=None):
+    """Bot açılırken (server.serve başında, veritabanları açılmadan): bekleyen geri yüklemeleri yerine koyar. -> yerine konan adlar."""
+    pl = _pending_load()
+    done = []
+    for rel, fn in sorted(pl.items()):
+        src = os.path.join(PENDING, fn)
+        try:
+            dst = _target(rel)
+            if not os.path.isfile(src):
+                continue
+            for sfx in ("-journal", "-wal", "-shm"):
+                if os.path.exists(dst + sfx):
+                    os.replace(dst + sfx, src + sfx + ".eski")
+            os.replace(src, dst)
+            done.append(rel)
+        except (OSError, BackupError) as e:
+            if log:
+                log(f"[yedek] bekleyen geri yükleme yapılamadı: {rel}: {e}")
+    if pl:
+        shutil.rmtree(PENDING, ignore_errors=True)
+    if done and log:
+        log(f"[yedek] açılışta geri yüklendi: {', '.join(done)}")
+    return done
+
+
+def _state(rel):
+    p = _target(rel)
+    if not os.path.exists(p):
+        return {"exists": False}
+    d = {"exists": True, "size": os.path.getsize(p)}
+    try:
+        d["sha256"] = _sha(p)
+    except OSError:
+        pass
+    if rel.endswith(".db"):
+        chk = check_db(p, quick=True, timeout=2)
+        d.update(state=chk["state"], tables=chk["tables"])
+    return d
+
+
+def restore(snapshot, files=None, running=True):
+    """Bir yedekten geri yükler. files=None: yedekteki bütün dosyalar (security.db hariç: yalnızca açıkça seçilirse).
+    Önce şu anki durumun "geri yükleme öncesi" yedeği alınır; alınamazsa hiçbir şey değişmez (BackupError).
+    -> {"ok", "snapshot", "safety", "files": [{"file", "what", "how", "changed", "before", "after"}], "restart": {"needed", "recommended", "text"}, "msg"}"""
+    d = _snap_dir(snapshot)
+    m = _manifest(d)
+    if not m:
+        raise BackupError("Yedek bulunamadı ya da eksik (manifest yok).")
+    by = {f["file"]: f for f in m["files"] if safe_rel(f.get("file"))}
+    if files is None:
+        want = [r for r in by if r != "security.db"]
+    else:
+        if not isinstance(files, (builtins.list, tuple)) or not files or len(files) > 500:
+            raise BackupError("Geri yüklenecek dosya seçilmedi.")
+        want = []
+        for r in files:
+            r = str(r)
+            if r not in by:
+                raise BackupError(f"{r} bu yedekte yok.")
+            want.append(r)
+    for r in want:                                       # yedekteki kopya hâlâ sağlam mı (dosya bozulmuş / değiştirilmiş olabilir)
+        p = os.path.join(d, "data", *r.split("/"))
+        if not os.path.isfile(p):
+            raise BackupError(f"{r}: yedekteki kopya yok; geri yükleme yapılmadı.")
+        if by[r].get("sha256") and _sha(p) != by[r]["sha256"]:
+            raise BackupError(f"{r}: yedekteki kopya değişmiş (özeti tutmuyor); geri yükleme yapılmadı. Başka bir yedeği seç.")
+        if by[r].get("kind") == "sqlite" and check_db(p)["state"] != "ok":
+            raise BackupError(f"{r}: yedekteki kopya da sağlam değil; geri yükleme yapılmadı. Daha eski bir yedeği seç.")
+    if not _LOCK.acquire(timeout=1):
+        raise BackupError("Bir yedekleme ya da geri yükleme zaten sürüyor; birkaç saniye sonra yeniden dene.")
+    try:
+        before = {r: _state(r) for r in want}
+        try:
+            safety = _snapshot("geri-yukleme-oncesi", f"{snapshot} geri yüklemesinden önceki durum", None, None, None, None, protect=(snapshot,))
+        except BackupError as e:
+            raise BackupError(f"Önce şu anki durumun yedeği alınmalı ama alınamadı: {e} Geri yükleme yapılmadı.") from None
+        stage = os.path.join(BK, safety["name"])
+        res, pending = [], []
+        for r in want:
+            try:
+                how = _restore_one(d, by[r], stage)
+            except OSError as e:
+                res.append({"file": r, "what": DB_TR.get(r, ""), "how": "hata", "error": f"{type(e).__name__}", "changed": False, "before": before[r], "after": {}})
+                continue
+            after = {"size": by[r].get("size"), "sha256": by[r].get("sha256"), "tables": by[r].get("tables") or {}}
+            if how == "bekliyor":
+                pending.append(r)
+            res.append({"file": r, "what": DB_TR.get(r, ""), "how": how, "changed": before[r].get("sha256") != by[r].get("sha256"),
+                        "before": {k: v for k, v in before[r].items() if k != "sha256"}, "after": {k: v for k, v in after.items() if k != "sha256"}})
+        _DIAG["key"] = None
+        bad = [x for x in res if x["how"] == "hata"]
+        changed = [x["file"] for x in res if x["changed"] and x["how"] != "hata"]
+        rec = bool(running and any(x["file"].endswith(".db") and x["how"] in ("dosya", "sqlite-api") for x in res))
+        text = ""
+        if pending:
+            text = f"{', '.join(pending)} şu an açık olduğu için değiştirilemedi: botu kapatıp 00_BASLAT_BOT.bat ile yeniden başlat; açılışta yerine konur."
+        elif rec:
+            text = "Geri yükleme bitti. Sayfaların eski veriyi göstermemesi için botu yeniden başlatman önerilir."
+        when = when_tr(m.get("created") or 0)
+        msg = (f"{len(res) - len(bad)} dosya {when} yedeğinden geri yüklendi" + (f" ({len(changed)} dosya değişti)" if changed else " (hiçbiri farklı değildi)")
+               + f". Önceki durum “{safety['name']}” yedeğinde saklandı." + (f" Yazılamayan: {', '.join(x['file'] for x in bad)}." if bad else ""))
+        return {"ok": not bad, "snapshot": snapshot, "when_tr": when, "safety": safety["name"], "files": res, "changed": changed, "pending": pending,
+                "restart": {"needed": bool(pending), "recommended": rec, "text": text}, "msg": msg}
+    finally:
+        _LOCK.release()
+
+
+def restore_plan(snapshot=None, files=None, file=None, newest_healthy_of=None):
+    """İki adımlı onayın ilk adımı: ne geri yükleneceğini söyler ve 2 dakika geçerli tek kullanımlık belirteç verir.
+    file + newest_healthy_of: hata panelindeki "Yedekten geri yükle" (o dosyanın sağlam kopyasını içeren en yeni yedek)."""
+    rel = newest_healthy_of or file
+    if newest_healthy_of:
+        if not safe_rel(rel):
+            raise BackupError("Dosya adı geçersiz.")
+        snapshot, ent = newest_healthy(rel)
+        if not snapshot:
+            raise BackupError(f"{rel} dosyasının sağlam bir yedeği yok. Botu kapatıp bu dosyayı silersen bot boş bir dosya oluşturur (içindeki kayıtlar gider).")
+        files = [rel]
+    d = _snap_dir(snapshot)
+    m = _manifest(d)
+    if not m:
+        raise BackupError("Yedek bulunamadı ya da eksik.")
+    by = {f["file"]: f for f in m["files"]}
+    want = [r for r in by if r != "security.db"] if not files else [str(r) for r in files]
+    for r in want:
+        if r not in by:
+            raise BackupError(f"{r} bu yedekte yok.")
+    when = when_tr(m.get("created") or 0)
+    lines = [{"file": r, "what": DB_TR.get(r, ""), "size_tr": size_tr(by[r].get("size")), "rows": sum(v or 0 for v in (by[r].get("tables") or {}).values()) if by[r].get("tables") else None,
+              "healthy": by[r].get("kind") != "sqlite" or by[r].get("integrity") == "ok"} for r in want]
+    names = ", ".join(r for r in want[:6]) + (f" ve {len(want) - 6} dosya daha" if len(want) > 6 else "")
+    text = (f"{when} tarihli yedekten şu dosyalar geri yüklenecek: {names}. Bu dosyalarda o tarihten sonra yapılan değişiklikler kaybolur. "
+            "Önce şu anki durumun yedeği alınır; istersen ondan geri dönebilirsin.")
+    tok = secrets.token_urlsafe(18)
+    now = time.time()
+    for k in [k for k, v in _PLANS.items() if v[0] < now]:
+        _PLANS.pop(k, None)
+    _PLANS[tok] = (now + 120, {"snapshot": snapshot, "files": want})
+    return {"token": tok, "snapshot": snapshot, "when_tr": when, "files": lines, "text": text, "expires_in": 120}
+
+
+def restore_confirm(token, running=True):
+    """İkinci adım: belirteç doğruysa (tek kullanımlık, 2 dakika) geri yükler."""
+    p = _PLANS.pop(str(token or ""), None)
+    if not p or p[0] < time.time():
+        raise BackupError("Onayın süresi doldu ya da geçersiz; geri yüklemeyi yeniden başlat.")
+    return restore(p[1]["snapshot"], p[1]["files"], running=running)
+
+
+# ---------------------------------------------------------------- sağlık
+def diagnose(cache_s=20):
+    """Her veritabanı için: ok / bozuk / kilitli / eksik + düz Türkçe cümle + o dosyanın sağlam kopyasını içeren en yeni yedek."""
+    names = {r for r, k, _p in collect() if k == "sqlite"}
+    sn = _snaps()
+    if sn:
+        names |= {f["file"] for f in sn[0][2]["files"] if f.get("kind") == "sqlite"}
+    key = []
+    for r in sorted(names):
+        try:
+            st = os.stat(_target(r))
+            key.append((r, st.st_mtime_ns, st.st_size))
+        except OSError:
+            key.append((r, None))
+    key = (tuple(key), sn[0][0] if sn else "")
+    if _DIAG["key"] == key and time.time() - _DIAG["at"] < cache_s and _DIAG["data"] is not None:
+        return _DIAG["data"]
+    out = []
+    for r in sorted(names):
+        chk = check_db(_target(r), quick=True, timeout=1.5)
+        st = chk["state"]
+        bk, _ent = newest_healthy(r)
+        bkm = next((m for x, _d, m in sn if x == bk), None)
+        what = DB_TR.get(r, "")
+        wtxt = f" ({what})" if what else ""
+        if st == "ok":
+            text = f"{r}{wtxt} sağlam."
+        elif st == "kilitli":
+            text = f"{r}{wtxt} şu an başka bir program tarafından kilitli (antivirüs ya da yedekleme programı olabilir). Birkaç saniye sonra yeniden bak."
+        elif st == "eksik":
+            text = f"{r}{wtxt} yok: bot gerektiğinde boş bir dosya oluşturur" + (", eski kayıtlar yedekten geri yüklenebilir." if bk else ".")
+        else:
+            text = f"{r}{wtxt} bozuk: bu dosyadaki kayıtlar okunamıyor." + (" Yedekten geri yükle." if bk else " Sağlam bir yedeği yok.")
+        out.append({"file": r, "state": st, "what": what, "text": text, "error": chk.get("error") or (chk.get("integrity") if st == "bozuk" else ""),
+                    "backup": bk, "backup_tr": when_tr(bkm["created"]) if bkm else ""})
+    _DIAG.update(key=key, at=time.time(), data=out)
+    return out
+
+
+# ---------------------------------------------------------------- sunucu yardımcıları
+def api_get(path, q, cfg):
+    if path == "/api/backups":
+        items = list()
+        tot, cap, free = total_size(), _cap_bytes(cfg), _free_bytes(BK if os.path.isdir(BK) else ".")
+        need = max([int(x.get("size") or 0) for x in items[:1]] or [0])
+        msg = ""                                            # 2026.12.07-27 entegrasyon: disk / sınır iletisi (yalnızca gerekince)
+        if free is not None and need and free < 2 * need:
+            msg = f"Diskte yer az ({size_tr(free)} boş): bir sonraki yedek (yaklaşık {size_tr(need)}) sığmayabilir. Diskte yer aç."
+        elif cap and tot > 0.8 * cap:
+            msg = f"Yedekler sınıra yaklaştı ({size_tr(tot)} / {size_tr(cap)}): yeni yedek alınınca en eskiler silinir."
+        return 200, {"items": items, "total": tot, "total_tr": size_tr(tot), "cap": cap, "cap_tr": size_tr(cap),
+                     "free": free, "free_tr": size_tr(free) if free is not None else "", "disk_msg": msg, "dir": "output/backups", "busy": _LOCK.locked(),
+                     "note": "Yedekler yalnızca bu bilgisayarda durur; hiçbir yere gönderilmez."}
+    if path == "/api/db_health":
+        items = diagnose()
+        return 200, {"items": items, "bad": sum(1 for x in items if x["state"] in ("bozuk", "eksik")), "locked": sum(1 for x in items if x["state"] == "kilitli")}
+    return 404, {"error": "bulunamadı"}
+
+
+def api_post(path, b, cfg, log=None):
+    try:
+        if path == "/api/backup_now":
+            r = snapshot("elle", "Şimdi yedekle", cfg=cfg)
+            return 200, r
+        if path == "/api/backup_restore":
+            if b.get("token"):
+                r = restore_confirm(b.get("token"), running=True)
+                if log:
+                    log(f"[yedek] geri yükleme: {r['snapshot']} -> {', '.join(x['file'] for x in r['files'])}")
+                return 200, r
+            files = b.get("files")
+            if files is not None and not isinstance(files, (builtins.list, tuple)):
+                raise BackupError("Geri yüklenecek dosya seçilmedi.")
+            if b.get("file") and b.get("newest_healthy"):
+                return 200, restore_plan(newest_healthy_of=str(b.get("file"))[:200])
+            return 200, restore_plan(str(b.get("snapshot") or "")[:80], [str(x)[:200] for x in files] if files else None)
+    except BackupError as e:
+        return 400, {"error": str(e)}
+    return 404, {"error": "bulunamadı"}

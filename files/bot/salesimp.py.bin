@@ -1,0 +1,958 @@
+"""Amazon satış raporunun içe alınması (2026.12.07-27): Stoğum'un kârı tahmin olmaktan çıksın.
+
+API gerekmez: satıcı Seller Central'dan raporu CSV olarak indirir, panelde "Amazon satış raporu yükle" ile verir.
+Desteklenen dosyalar (yalnızca metin: CSV / TXT; Excel (.xlsx/.xls) ve PDF açılmaz, kullanıcıya CSV olarak indirmesi söylenir):
+  1. İşlem raporu / tarih aralığı raporu ("Date Range Report", "Transaction"; Almanca "Datumsbereichsbericht", "Transaktionen"):
+     başlıktan önce açıklama satırları olabilir (genellikle 7 satır), ayırıcı ',' ya da ';', ondalık nokta ya da virgül, UTF-8 (BOM'lu/BOM'suz)
+     ya da cp1252. Sütunlar: date/time, settlement id, type, order id, sku, description, quantity, marketplace, fulfillment, …, product sales,
+     product sales tax, shipping credits, …, promotional rebates, …, selling fees, fba fees, other transaction fees, other, total
+     (Almanca karşılıkları takma ad tablosunda; doğrulanamayanlar için önizlemede sütun eşlemesini kullanıcı onaylar).
+  2. Yedek: "All Orders" / "Tüm siparişler" düz dosyası (sekme ayraçlı: amazon-order-id, purchase-date, order-status, sku, asin, quantity,
+     currency, item-price, item-tax, shipping-price, item-promotion-discount …). Bu raporda Amazon ücretleri YOKTUR: yalnızca adet ve ciro gelir.
+Kaynaklar (doğrulama, 2026-12-06): developer-docs.amazon/sp-api/docs/report-type-values-payment (işlem raporu sütun adları, tireli biçim),
+developer-docs.amazon/sp-api/docs/report-type-values-order (All Orders sütunları, sekme ayraçlı), salestax.help.sovos.com/hc/en-us/articles/4404858172439
+(başlık 8. satırda, 1–7 açıklama; "date/time", "order id", "quantity", "product sales", "product sales tax"), amalytix.com (Almanca: "Stückzahl",
+"Verkaufsgebühren", ondalık virgül, "Transaktionsstatus", "Freigabedatum der Transaktion"), amalytix.com/kb/faq/seller-dashboard ("Rabatte aus Werbeaktionen",
+tür "Erstattung").
+
+Kayıt: output/sales.db (ayrı dosya). Aynı dosya iki kez yüklenirse hiçbir şey eklenmez: satır anahtarı = pazar + sipariş no + SKU + tür + tarih/saat +
+ödeme dönemi no + (dosyada aynı satır birden çok varsa) sıra no. Kısmi iadeler ayrı satırdır; yalnızca tutarı tam birim fiyatına yakın iadeler
+"iade edilen adet" sayılır. Para birimleri ayrı tutulur: pazarın para biriminde olmayan satırlar karşılaştırmaya girmez, ayrıca söylenir.
+SKU -> ASIN eşlemesi: All Orders dosyasından kendiliğinden öğrenilir, kalanları kullanıcı bir kez yazar (önizlemede öneriyle).
+Bot hiçbir şeyi Amazon'a göndermez; dosya bu bilgisayarda kalır. Yalnızca standart kütüphane."""
+import contextlib
+import csv
+import hashlib
+import io
+import os
+import re
+import secrets
+import sqlite3
+import threading
+import time
+
+PATH = os.path.join("output", "sales.db")
+MAX_BYTES = 20 * 1024 * 1024
+MAX_ROWS = 200_000
+MAX_COLS = 120
+MAX_CELL = 5000
+PREVIEW_TTL = 1800
+_L = threading.RLock()
+_PREV = {}
+ASIN_RE = re.compile(r"^(?:B0[A-Z0-9]{8}|[0-9]{9}[0-9X])$")
+ASIN_IN = re.compile(r"\b(B0[A-Z0-9]{8})\b")
+CUR_OF_MK = {"DE": "EUR", "US": "USD"}
+SYM = {"EUR": "€", "USD": "$", "GBP": "£"}
+
+# ---------------------------------------------------------------- sütun takma adları (küçük harf, '-' '_' boşluğa çevrilmiş, fazla boşluk tek)
+# "doğrulandı": Amazon'un geliştirici belgesinde ya da Seller Central'dan indirilen dosyayı gösteren kaynakta görüldü; gerisi takma addır
+# ve önizlemede kullanıcıya gösterilir.
+ALIASES = {
+    "date": ["date/time", "date time", "datum/uhrzeit", "datum uhrzeit", "date", "datum", "purchase date", "kaufdatum", "transaction date"],
+    "settlement": ["settlement id", "abrechnungsnummer", "abrechnungs id", "settlement"],
+    "type": ["type", "typ", "transaction type", "transaktionstyp", "art"],
+    "order_id": ["order id", "amazon order id", "bestellnummer", "bestell nr", "bestell nr.", "order number"],
+    "sku": ["sku", "seller sku", "merchant sku", "händler sku"],
+    "asin": ["asin"],
+    "description": ["description", "beschreibung", "product name", "produktname", "artikelbezeichnung", "title"],
+    "qty": ["quantity", "menge", "stückzahl", "stueckzahl", "anzahl", "quantity purchased"],
+    "marketplace": ["marketplace", "store", "sales channel", "vertriebskanal"],
+    "fulfillment": ["fulfillment", "fulfilment", "versand", "fulfillment channel", "versand durch"],
+    "product_sales": ["product sales", "umsätze", "umsaetze", "produktumsätze", "verkäufe", "item price", "artikelpreis"],
+    "product_sales_tax": ["product sales tax", "produktumsatzsteuer", "umsatzsteuer auf produktumsätze", "item tax"],
+    "shipping": ["shipping credits", "gutschrift für versandkosten", "versandgutschriften", "shipping price"],
+    "shipping_tax": ["shipping credits tax", "steuer auf versandgutschrift", "shipping tax"],
+    "giftwrap": ["gift wrap credits", "giftwrap credits", "gutschrift für geschenkverpackung", "gift wrap price"],
+    "giftwrap_tax": ["giftwrap credits tax", "gift wrap credits tax", "steuer auf geschenkverpackungsgutschriften", "gift wrap tax"],
+    "promo": ["promotional rebates", "rabatte aus werbeaktionen", "item promotion discount", "aktionsrabatte"],
+    "promo_tax": ["promotional rebates tax", "steuer auf aktionsrabatte"],
+    "withheld_tax": ["marketplace withheld tax", "einbehaltene steuer auf marketplace", "marketplace facilitator tax"],
+    "selling_fees": ["selling fees", "verkaufsgebühren", "verkaufsgebuehren"],
+    "fba_fees": ["fba fees", "gebühren zu versand durch amazon", "versand durch amazon gebühren", "fba gebühren"],
+    "other_fees": ["other transaction fees", "andere transaktionsgebühren", "sonstige transaktionsgebühren"],
+    "other": ["other", "andere", "sonstige", "sonstiges"],
+    "total": ["total", "gesamt", "summe", "insgesamt"],
+    "currency": ["currency", "währung", "waehrung"],
+    "order_status": ["order status", "bestellstatus"],
+    "tx_status": ["transaction status", "transaktionsstatus"],
+}
+VERIFIED = {"date/time", "settlement id", "type", "order id", "sku", "description", "quantity", "marketplace", "fulfillment", "product sales",
+            "product sales tax", "shipping credits", "shipping credits tax", "gift wrap credits", "giftwrap credits tax", "promotional rebates",
+            "promotional rebates tax", "marketplace withheld tax", "selling fees", "fba fees", "other transaction fees", "other", "total",
+            "stückzahl", "verkaufsgebühren", "rabatte aus werbeaktionen", "transaktionsstatus", "transaction status",
+            "amazon order id", "purchase date", "order status", "asin", "currency", "item price", "item tax", "shipping price", "item promotion discount"}
+LABEL = {"date": "Tarih", "settlement": "Ödeme dönemi no", "type": "Tür", "order_id": "Sipariş no", "sku": "SKU", "asin": "ASIN", "description": "Ürün adı",
+         "qty": "Adet", "marketplace": "Pazar yeri", "fulfillment": "Gönderim", "product_sales": "Ürün satışı", "product_sales_tax": "Ürün satış vergisi",
+         "shipping": "Kargo geliri", "shipping_tax": "Kargo vergisi", "giftwrap": "Hediye paketi", "giftwrap_tax": "Hediye paketi vergisi",
+         "promo": "Promosyon indirimi", "promo_tax": "Promosyon vergisi", "withheld_tax": "Amazon'un kestiği vergi", "selling_fees": "Satış komisyonu",
+         "fba_fees": "FBA ücreti", "other_fees": "Diğer işlem ücretleri", "other": "Diğer", "total": "Toplam (Amazon'un ödediği)", "currency": "Para birimi",
+         "order_status": "Sipariş durumu", "tx_status": "İşlem durumu"}
+MONEY = ("product_sales", "product_sales_tax", "shipping", "shipping_tax", "giftwrap", "giftwrap_tax", "promo", "promo_tax", "withheld_tax",
+         "selling_fees", "fba_fees", "other_fees", "other", "total")
+NEED = {"range": ("date", "type", "product_sales", "total"), "orders": ("date", "order_id", "qty", "product_sales")}
+TYPES = {"order": ["order", "bestellung", "commande", "ordine", "pedido", "shipment"],
+         "refund": ["refund", "erstattung", "rückerstattung", "rueckerstattung", "remboursement", "rimborso", "reembolso"],
+         "adjustment": ["adjustment", "anpassung", "korrektur"],
+         "transfer": ["transfer", "übertrag", "uebertrag", "überweisung"],
+         "service": ["service fee", "servicegebühr", "servicegebuehr", "dienstleistungsgebühr"],
+         "fba_inventory": ["fba inventory fee", "fba lagergebühr", "lagergebühren für versand durch amazon", "gebühr für lagerbestand bei versand durch amazon"]}
+TYPE_TR = {"order": "Satış", "refund": "İade", "adjustment": "Düzeltme", "transfer": "Ödeme aktarımı", "service": "Hizmet ücreti",
+           "fba_inventory": "FBA stok ücreti", "other": "Diğer"}
+MONTHS = {"jan": 1, "januar": 1, "january": 1, "feb": 2, "februar": 2, "february": 2, "mar": 3, "mär": 3, "mrz": 3, "märz": 3, "march": 3, "apr": 4, "april": 4,
+          "may": 5, "mai": 5, "jun": 6, "juni": 6, "june": 6, "jul": 7, "juli": 7, "july": 7, "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+          "oct": 10, "okt": 10, "oktober": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "dez": 12, "dezember": 12, "december": 12}
+MP = [(r"amazon\.com\.be|amazon\.fr|amazon\.it|amazon\.es|amazon\.nl|amazon\.de|amazon\.ie", "DE", "EUR"), (r"amazon\.co\.uk", "UK", "GBP"),
+      (r"amazon\.se", "SE", "SEK"), (r"amazon\.pl", "PL", "PLN"), (r"amazon\.com\.tr", "TR", "TRY"), (r"amazon\.ca", "CA", "CAD"),
+      (r"amazon\.com\.mx", "MX", "MXN"), (r"amazon\.com(?![.\w])", "US", "USD")]
+FORMULA = ("=", "+", "-", "@", "\t", "\r")
+
+
+class ImportError_(ValueError):
+    """Kullanıcıya gösterilecek düz Türkçe ileti."""
+
+
+# ---------------------------------------------------------------- biçim
+def money(v, cur="EUR"):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return "—"
+    s = f"{abs(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return ("−" if v < 0 else "") + s + " " + SYM.get(cur, cur)
+
+
+def safe_cell(v):
+    """Excel'e giden metin hücresi: formül gibi başlıyorsa başına ' konur."""
+    return ("'" + v) if isinstance(v, str) and v[:1] in FORMULA else v
+
+
+def _norm_head(h):
+    h = str(h or "").replace("﻿", "").strip().strip('"').strip().lower()
+    h = re.sub(r"[_\-]+", " ", h)
+    return re.sub(r"\s+", " ", h)
+
+
+_ALIAS_IDX = {}
+for _k, _vs in ALIASES.items():
+    for _v in _vs:
+        _ALIAS_IDX.setdefault(_norm_head(_v), _k)
+
+
+# ---------------------------------------------------------------- çözme
+def decode(raw):
+    """Baytlar -> (metin, kodlama). Excel / PDF / ikili dosyada ImportError_."""
+    if not isinstance(raw, (bytes, bytearray)):
+        raise ImportError_("Dosya okunamadı.")
+    if not raw.strip():
+        raise ImportError_("Dosya boş.")
+    if len(raw) > MAX_BYTES:
+        raise ImportError_(f"Dosya çok büyük (en çok {MAX_BYTES // (1024 * 1024)} MB). Seller Central'da daha kısa bir tarih aralığı seçip birkaç dosya yükle.")
+    head = bytes(raw[:8])
+    if head.startswith(b"PK\x03\x04") or head.startswith(b"\xd0\xcf\x11\xe0"):
+        raise ImportError_("Bu bir Excel dosyası (.xlsx / .xls). Bot yalnızca CSV / TXT okur: Seller Central'da raporu CSV olarak indir "
+                           "ya da Excel'de Dosya › Farklı kaydet › “CSV UTF-8 (virgülle ayrılmış)” seç.")
+    if head.startswith(b"%PDF") or head.startswith(b"\x7fELF") or head.startswith(b"MZ"):
+        raise ImportError_("Bu dosya bir rapor tablosu değil (PDF ya da program). Seller Central'dan raporu CSV olarak indir.")
+    if raw[:3] == b"\xef\xbb\xbf":
+        text, enc = bytes(raw[3:]).decode("utf-8", errors="replace"), "UTF-8 (BOM)"
+    elif raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        try:
+            text, enc = bytes(raw).decode("utf-16"), "UTF-16"
+        except UnicodeDecodeError:
+            raise ImportError_("Dosyanın karakter kodlaması okunamadı. CSV UTF-8 olarak kaydet.") from None
+    else:
+        try:
+            text, enc = bytes(raw).decode("utf-8"), "UTF-8"
+        except UnicodeDecodeError:
+            try:
+                text, enc = bytes(raw).decode("cp1252"), "Windows-1252"
+            except UnicodeDecodeError:
+                text, enc = bytes(raw).decode("latin-1"), "Latin-1"
+    if "\x00" in text:
+        raise ImportError_("Dosyada metin olmayan baytlar var (ikili dosya). Seller Central'dan raporu CSV olarak indir.")
+    return text, enc
+
+
+def _split(line, delim):
+    try:
+        return next(csv.reader([line], delimiter=delim))
+    except (csv.Error, StopIteration):
+        return []
+
+
+def find_header(text, max_lines=40):
+    """Başlık satırını bulur (önündeki açıklama satırlarını atlar). -> (satır no, ayırıcı, başlıklar, önsöz metni, karakter konumu)"""
+    lines = text.splitlines(keepends=True)
+    best = (0, None)
+    pos = 0
+    for i, ln in enumerate(lines[:max_lines]):
+        s = ln.rstrip("\r\n")
+        for d in ("\t", ";", ","):
+            if d not in s:
+                continue
+            cells = _split(s, d)
+            if len(cells) < 3:
+                continue
+            score = sum(1 for c in cells if _norm_head(c) in _ALIAS_IDX)
+            if score > best[0]:
+                best = (score, (i, d, cells, "".join(lines[:i]), pos))
+        pos += len(ln)
+    if best[0] < 3:
+        raise ImportError_("Dosyada Amazon raporu başlığı bulunamadı (ör. “date/time, type, order id, sku, … total” ya da "
+                           "“Datum/Uhrzeit; Typ; Bestellnummer; …”). Seller Central'dan işlem raporunu (tarih aralığı raporu) CSV olarak indir.")
+    return best[1]
+
+
+def auto_mapping(headers):
+    m = {}
+    for i, h in enumerate(headers):
+        k = _ALIAS_IDX.get(_norm_head(h))
+        if k and k not in m:
+            m[k] = i
+    return m
+
+
+def report_kind(m):
+    if "type" in m and ("total" in m or "selling_fees" in m or "fba_fees" in m):
+        return "range"
+    if "order_id" in m and "product_sales" in m and ("asin" in m or "sku" in m):
+        return "orders"
+    return "range" if "type" in m else "orders"
+
+
+def _dec_hint(rows, cols):
+    c = d = 0
+    for r in rows[:500]:
+        for i in cols:
+            if i < len(r):
+                v = r[i].strip()
+                if re.search(r"\d,\d{1,2}\)?-?$", v):
+                    c += 1
+                elif re.search(r"\d\.\d{1,2}\)?-?$", v):
+                    d += 1
+    return "," if c > d else "."
+
+
+def num(v, dec="."):
+    """'1.234,56' / '1,234.56' / '-2,41' / '(3.10)' / '2,41-' / '€ 12,90' -> sayı; boş -> 0.0; formül ya da metin -> None."""
+    s = str(v or "").strip().replace(" ", "").replace(" ", "")
+    if not s:
+        return 0.0
+    if s[0] in ("=", "@", "+") or s.startswith(("-=", "-@")):
+        if not re.fullmatch(r"\+\d[\d.,]*", s):
+            return None
+    s = re.sub(r"(?i)\b(EUR|USD|GBP)\b|[€$£\s']", "", s)
+    neg = False
+    if s.startswith("(") and s.endswith(")"):
+        neg, s = True, s[1:-1]
+    if s.endswith("-"):
+        neg, s = True, s[:-1]
+    if s.startswith("-"):
+        neg, s = not neg, s[1:]
+    s = s.lstrip("+")
+    if dec == ",":
+        s = s.replace(".", "").replace(",", ".")
+    else:
+        s = s.replace(",", "")
+    if not re.fullmatch(r"\d+(?:\.\d+)?", s):
+        return None
+    x = float(s)
+    if x > 1e9:
+        return None
+    return -x if neg else x
+
+
+def parse_date(v, us=False):
+    """Amazon'un tarih biçimleri -> 'YYYY-AA-GG' ya da ''. 'Nov 3, 2026 1:23:45 AM PST', '03.11.2026 08:15:02 UTC', '2026-11-03T…', '3 Nov 2026', '03.Nov.2026', '11/03/2026'."""
+    s = str(v or "").strip()
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", s)
+    if m:
+        y, mo, d = int(m[1]), int(m[2]), int(m[3])
+    else:
+        m = re.search(r"(\d{1,2})\.(\d{1,2})\.(\d{4})", s)
+        if m:
+            d, mo, y = int(m[1]), int(m[2]), int(m[3])
+        else:
+            m = re.search(r"([A-Za-zÄäÖöÜü]{3,9})\.? (\d{1,2}),? (\d{4})", s)
+            if m and m[1].lower() in MONTHS:
+                mo, d, y = MONTHS[m[1].lower()], int(m[2]), int(m[3])
+            else:
+                m = re.search(r"(\d{1,2})[. ]+([A-Za-zÄäÖöÜü]{3,9})[. ]+(\d{4})", s)
+                if m and m[2].lower() in MONTHS:
+                    d, mo, y = int(m[1]), MONTHS[m[2].lower()], int(m[3])
+                else:
+                    m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", s)
+                    if not m:
+                        return ""
+                    a, b, y = int(m[1]), int(m[2]), int(m[3])
+                    mo, d = (a, b) if us else (b, a)
+    try:
+        import datetime
+        return datetime.date(y, mo, d).isoformat() if 2000 <= y <= 2100 else ""
+    except ValueError:
+        return ""
+
+
+def norm_type(v):
+    s = re.sub(r"\s+", " ", str(v or "").strip().lower())
+    for k, al in TYPES.items():
+        if s in al:
+            return k
+    for k, al in TYPES.items():
+        if any(s.startswith(a) for a in al):
+            return k
+    return "other"
+
+
+def mp_of(v):
+    s = str(v or "").lower()
+    for rx, mk, cur in MP:
+        if re.search(rx, s):
+            return mk, cur
+    return None, None
+
+
+def _clean(v):
+    s = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", str(v or "")).strip()
+    return s[:300]
+
+
+# ---------------------------------------------------------------- dosya -> satırlar
+def parse(raw, mapping=None, market="DE"):
+    """Baytlar -> {"kind", "encoding", "delimiter", "headers", "mapping", "rows": [satır], "warnings", "skipped"}."""
+    text, enc = decode(raw)
+    i, delim, headers, pre, pos = find_header(text)
+    if len(headers) > MAX_COLS:
+        raise ImportError_(f"Dosyada çok fazla sütun var ({len(headers)}). Amazon raporu olmayabilir.")
+    m = auto_mapping(headers)
+    if mapping:
+        hn = [_norm_head(h) for h in headers]
+        for k, h in mapping.items():
+            if k not in ALIASES:
+                continue
+            if h in (None, "", -1):
+                m.pop(k, None)
+                continue
+            idx = h if isinstance(h, int) and not isinstance(h, bool) else (hn.index(_norm_head(h)) if _norm_head(h) in hn else None)
+            if idx is None or not 0 <= idx < len(headers):
+                raise ImportError_(f"“{LABEL.get(k, k)}” için seçilen sütun dosyada yok.")
+            m[k] = idx
+    kind = report_kind(m)
+    reader = csv.reader(io.StringIO(text[pos:]), delimiter=delim)
+    try:
+        next(reader)
+    except (csv.Error, StopIteration):
+        raise ImportError_("Başlık satırı okunamadı.") from None
+    body, warn = [], []
+    n = 0
+    try:
+        for n, r in enumerate(reader):
+            if n >= MAX_ROWS:
+                warn.append(f"Dosyada {MAX_ROWS:,} satırdan fazlası var; ilk {MAX_ROWS:,} satır okundu. Daha kısa tarih aralığıyla yeniden indir.".replace(",", "."))
+                break
+            if not any(c.strip() for c in r):
+                continue
+            if any(len(c) > MAX_CELL for c in r):
+                warn.append(f"{n + i + 2}. satırda çok uzun bir hücre var; satır atlandı.")
+                continue
+            body.append(r)
+    except csv.Error as e:
+        raise ImportError_(f"Dosya CSV olarak okunamadı ({n + i + 2}. satır civarı: {str(e)[:80]}).") from None
+    dec = _dec_hint(body, [m[k] for k in MONEY if k in m])
+    cur0 = None
+    cm = re.search(r"\b(EUR|USD|GBP)\b", pre)
+    if cm:
+        cur0 = cm.group(1)
+    g = lambda r, k: r[m[k]] if k in m and m[k] < len(r) else ""
+    rows, skipped, formulas = [], {"cancelled": 0, "nodate": 0, "badnum": 0}, 0
+    occ = {}
+    for r in body:
+        d = parse_date(g(r, "date"), us=(market == "US"))
+        if not d:
+            skipped["nodate"] += 1
+            continue
+        mk, cur = mp_of(g(r, "marketplace"))
+        cur = (g(r, "currency").strip().upper()[:3] or None) if "currency" in m else cur
+        mk = mk or market
+        cur = cur or cur0 or CUR_OF_MK.get(mk, "EUR")
+        x = {"date": d, "dt_raw": _clean(g(r, "date"))[:60], "settlement": _clean(g(r, "settlement"))[:40], "order_id": _clean(g(r, "order_id"))[:40],
+             "sku": _clean(g(r, "sku"))[:80], "asin": "", "description": _clean(g(r, "description"))[:200], "market": mk, "cur": cur,
+             "fulfillment": _clean(g(r, "fulfillment"))[:30]}
+        a = _clean(g(r, "asin")).upper()
+        x["asin"] = a if ASIN_RE.match(a) else ""
+        if kind == "orders":
+            st = _clean(g(r, "order_status")).lower()
+            if st.startswith(("cancel", "storn")):
+                skipped["cancelled"] += 1
+                continue
+            x["type"], x["type_raw"] = "order", "order"
+        else:
+            x["type_raw"] = _clean(g(r, "type"))[:40]
+            x["type"] = norm_type(x["type_raw"])
+        bad = False
+        q = num(g(r, "qty"), ".")
+        x["qty"] = int(q) if q is not None and q == int(q) and 0 <= q <= 100000 else 0
+        for k in MONEY:
+            if k not in m:
+                x[k] = None
+                continue
+            raw_v = g(r, k)
+            v = num(raw_v, dec)
+            if v is None:
+                if str(raw_v).strip()[:1] in FORMULA:
+                    formulas += 1
+                bad = True
+                v = 0.0
+            x[k] = round(v, 4)
+        if kind == "orders":
+            x["promo"] = -abs(x["promo"]) if x.get("promo") else x.get("promo")
+            x["total"] = None
+        if bad:
+            skipped["badnum"] += 1
+        base = (x["market"], x["order_id"], x["sku"], x["type_raw"].lower(), x["dt_raw"], x["settlement"],
+                x["description"] if not x["order_id"] else "", x.get("total") if not x["order_id"] else "")
+        occ[base] = occ.get(base, 0) + 1
+        x["key"] = hashlib.sha1(repr(base + (occ[base],)).encode("utf-8")).hexdigest()
+        rows.append(x)
+    if formulas:
+        warn.append(f"Formül gibi başlayan {formulas} hücre sayı olarak okunmadı (0 sayıldı). Dosyayı Seller Central'dan yeniden indir.")
+    if skipped["nodate"]:
+        warn.append(f"Tarihi okunamayan {skipped['nodate']} satır atlandı.")
+    return {"kind": kind, "encoding": enc, "delimiter": {"\t": "sekme", ";": "noktalı virgül", ",": "virgül"}[delim], "decimal": "virgül" if dec == "," else "nokta",
+            "headers": headers, "mapping": m, "rows": rows, "warnings": warn, "skipped": skipped, "header_line": i + 1}
+
+
+# ---------------------------------------------------------------- kayıt
+@contextlib.contextmanager
+def _conn():
+    os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
+    c = sqlite3.connect(PATH, timeout=30)
+    c.row_factory = sqlite3.Row
+    c.executescript("""
+        CREATE TABLE IF NOT EXISTS imp(id TEXT PRIMARY KEY, name TEXT, at REAL, kind TEXT, rows INTEGER, added INTEGER, market TEXT, d_from TEXT, d_to TEXT);
+        CREATE TABLE IF NOT EXISTS line(key TEXT PRIMARY KEY, imp TEXT, market TEXT, cur TEXT, date TEXT, dt_raw TEXT, settlement TEXT, order_id TEXT, sku TEXT,
+            asin TEXT, description TEXT, type TEXT, type_raw TEXT, fulfillment TEXT, qty INTEGER, product_sales REAL, product_sales_tax REAL, shipping REAL,
+            shipping_tax REAL, giftwrap REAL, giftwrap_tax REAL, promo REAL, promo_tax REAL, withheld_tax REAL, selling_fees REAL, fba_fees REAL,
+            other_fees REAL, other REAL, total REAL, kind TEXT);
+        CREATE INDEX IF NOT EXISTS line_sku ON line(market, sku);
+        CREATE INDEX IF NOT EXISTS line_asin ON line(market, asin);
+        CREATE INDEX IF NOT EXISTS line_order ON line(order_id);
+        CREATE TABLE IF NOT EXISTS skumap(market TEXT, sku TEXT, asin TEXT, at REAL, src TEXT, PRIMARY KEY(market, sku));
+    """)
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
+
+
+def skumap(market):
+    with _L, _conn() as c:
+        return {r["sku"]: r["asin"] for r in c.execute("SELECT sku, asin FROM skumap WHERE market=?", (market,))}
+
+
+def skumap_set(market, sku, asin, src="elle"):
+    sku = _clean(sku)[:80]
+    asin = str(asin or "").strip().upper()
+    if not sku:
+        raise ImportError_("SKU boş olamaz.")
+    with _L, _conn() as c:
+        if not asin:
+            c.execute("DELETE FROM skumap WHERE market=? AND sku=?", (market, sku))
+            return {"sku": sku, "asin": ""}
+        if not ASIN_RE.match(asin):
+            raise ImportError_("ASIN okunamadı (B0 ile başlayan 10 karakter).")
+        c.execute("INSERT OR REPLACE INTO skumap VALUES(?,?,?,?,?)", (market, sku, asin, time.time(), src))
+    return {"sku": sku, "asin": asin}
+
+
+def _stock_titles(market):
+    try:
+        p = os.path.join("output", "orders.db")
+        if not os.path.exists(p):
+            return []
+        c = sqlite3.connect(f"file:{os.path.abspath(p)}?mode=ro", uri=True, timeout=5)
+        try:
+            return [(r[0], r[1] or "") for r in c.execute("SELECT DISTINCT asin, title FROM orders WHERE market=? AND COALESCE(asin,'')!='' AND status!='cancel'", (market,))]
+        finally:
+            c.close()
+    except sqlite3.DatabaseError:
+        return []
+
+
+def _words(s):
+    return {w for w in re.findall(r"[a-z0-9äöüß]{3,}", str(s or "").lower())}
+
+
+def suggest_asin(sku, description, titles):
+    """SKU -> ASIN önerisi: SKU'da ASIN geçiyorsa o; yoksa Stoğum'daki ürün adlarıyla ortak kelime oranı en yüksek olan (en az %50)."""
+    m = ASIN_IN.search(str(sku or "").upper())
+    if m:
+        return m.group(1), "SKU'da ASIN yazıyor"
+    dw = _words(description)
+    best = (0.0, None)
+    for a, t in titles:
+        tw = _words(t)
+        if dw and tw:
+            s = len(dw & tw) / min(len(dw), len(tw))
+            if s > best[0]:
+                best = (s, a)
+    if best[0] >= 0.5:
+        return best[1], f"ürün adı Stoğum'daki adla %{int(best[0] * 100)} örtüşüyor"
+    return "", ""
+
+
+def preview(file_bytes, name="", market="DE", mapping=None):
+    """1. adım: dosyayı okur, kaydetmez. -> {"preview_id", "kind", "encoding", "columns": [{"index", "header", "maps_to", "label", "verified"}],
+    "missing", "sample", "counts", "skus": [{"sku", "description", "asin", "suggest", "why"}], "warnings", "currencies", "period"}"""
+    if market not in CUR_OF_MK:
+        raise ImportError_("Pazar DE ya da US olmalı.")
+    p = parse(file_bytes, mapping, market)
+    m = p["mapping"]
+    inv = {v: k for k, v in m.items()}
+    cols = [{"index": i, "header": h[:80], "maps_to": inv.get(i, ""), "label": LABEL.get(inv.get(i, ""), ""), "verified": _norm_head(h) in {_norm_head(v) for v in VERIFIED}}
+            for i, h in enumerate(p["headers"])]
+    missing = [k for k in NEED[p["kind"]] if k not in m]
+    if p["kind"] == "range" and "order_id" not in m:
+        missing.append("order_id")
+    if "sku" not in m and "asin" not in m:
+        missing.append("sku")
+    rows = p["rows"]
+    sm = skumap(market)
+    titles = _stock_titles(market)
+    skus = {}
+    for x in rows:
+        if x["sku"] and x["type"] in ("order", "refund"):
+            s = skus.setdefault(x["sku"], {"sku": x["sku"], "description": x["description"], "asin": x["asin"] or sm.get(x["sku"], ""), "n": 0})
+            s["n"] += 1
+    for s in skus.values():
+        if not s["asin"]:
+            s["suggest"], s["why"] = suggest_asin(s["sku"], s["description"], titles)
+    curs = {}
+    for x in rows:
+        curs[x["cur"]] = curs.get(x["cur"], 0) + 1
+    dates = sorted(x["date"] for x in rows)
+    known = set()
+    try:
+        with _L, _conn() as c:
+            for i in range(0, len(rows), 500):
+                part = [x["key"] for x in rows[i:i + 500]]
+                known |= {r[0] for r in c.execute(f"SELECT key FROM line WHERE key IN ({','.join('?' * len(part))})", part)}
+    except sqlite3.DatabaseError:
+        pass
+    pid = secrets.token_urlsafe(12)
+    now = time.time()
+    with _L:
+        for k in [k for k, v in _PREV.items() if v["exp"] < now]:
+            _PREV.pop(k, None)
+        while len(_PREV) >= 5:
+            _PREV.pop(min(_PREV, key=lambda k: _PREV[k]["exp"]))
+        _PREV[pid] = {"exp": now + PREVIEW_TTL, "raw": bytes(file_bytes), "name": _clean(name)[:120], "market": market, "mapping": mapping}
+    types = {}
+    for x in rows:
+        types[x["type"]] = types.get(x["type"], 0) + 1
+    warn = list(p["warnings"])
+    if p["kind"] == "orders":
+        warn.append("Bu “All Orders” (sipariş) raporu: Amazon ücretleri ve iadeler bu dosyada YOK; yalnızca adet ve ciro gelir, kâr tahmini sürer. "
+                    "Gerçek kâr için işlem raporunu (tarih aralığı raporu) yükle.")
+    other_cur = {k: v for k, v in curs.items() if k != CUR_OF_MK[market]}
+    if other_cur:
+        warn.append("Başka para biriminde satırlar ayrı tutulur, karşılaştırmaya girmez: " + ", ".join(f"{k} {v} satır" for k, v in other_cur.items()) + ".")
+    return {"preview_id": pid, "kind": p["kind"], "kind_tr": "İşlem raporu (tarih aralığı)" if p["kind"] == "range" else "Sipariş raporu (All Orders)",
+            "encoding": p["encoding"], "delimiter": p["delimiter"], "decimal": p["decimal"], "header_line": p["header_line"], "columns": cols,
+            "missing": [{"k": k, "label": LABEL.get(k, k)} for k in dict.fromkeys(missing)],
+            "fields": [{"k": k, "label": LABEL[k]} for k in ALIASES],
+            "sample": [{k: x.get(k) for k in ("date", "type", "order_id", "sku", "asin", "description", "qty", "product_sales", "selling_fees", "fba_fees", "total", "cur")}
+                       for x in rows[:10]],
+            "counts": {"rows": len(rows), "new": sum(1 for x in rows if x["key"] not in known), "known": sum(1 for x in rows if x["key"] in known), "types": types,
+                       "skipped": p["skipped"]},
+            "skus": sorted(skus.values(), key=lambda s: (bool(s["asin"]), -s["n"]))[:300], "currencies": curs,
+            "period": {"from": dates[0] if dates else "", "to": dates[-1] if dates else ""}, "warnings": warn,
+            "note": "Önizleme: henüz hiçbir şey kaydedilmedi. Sütun eşlemesini ve SKU → ASIN eşleşmelerini kontrol et, sonra “İçe al”a bas."}
+
+
+def commit(preview_id, mapping=None, skumap_in=None, market=None):
+    """2. adım: önizlenen dosyayı (istenirse düzeltilmiş eşlemeyle) kaydeder. Aynı satır ikinci kez eklenmez.
+    -> {"added", "known", "rows", "skus_unmapped", "msg"}"""
+    with _L:
+        p = _PREV.get(str(preview_id or ""))
+    if not p or p["exp"] < time.time():
+        raise ImportError_("Önizlemenin süresi doldu; dosyayı yeniden seç.")
+    market = market or p["market"]
+    if market not in CUR_OF_MK:
+        raise ImportError_("Pazar DE ya da US olmalı.")
+    mp = mapping if isinstance(mapping, dict) else p["mapping"]
+    parsed = parse(p["raw"], mp, market)
+    m = parsed["mapping"]
+    miss = [LABEL[k] for k in NEED[parsed["kind"]] if k not in m]
+    if parsed["kind"] == "range" and "order_id" not in m:
+        miss.append(LABEL["order_id"])
+    if "sku" not in m and "asin" not in m:
+        miss.append(LABEL["sku"])
+    if miss:
+        raise ImportError_("Şu bilgilerin sütunu seçilmedi: " + ", ".join(miss) + ". Önizlemede eşle, sonra yeniden dene.")
+    for sku, asin in (skumap_in or {}).items() if isinstance(skumap_in, dict) else ():
+        if str(asin or "").strip():
+            skumap_set(market, sku, asin)
+    rows = parsed["rows"]
+    iid = hashlib.sha256(p["raw"]).hexdigest()[:24]
+    added = 0
+    learned = 0
+    with _L, _conn() as c:
+        for x in rows:
+            if x["sku"] and x["asin"]:
+                if not c.execute("SELECT 1 FROM skumap WHERE market=? AND sku=?", (x["market"], x["sku"])).fetchone():
+                    c.execute("INSERT INTO skumap VALUES(?,?,?,?,?)", (x["market"], x["sku"], x["asin"], time.time(), "rapor"))
+                    learned += 1
+            cols = ["key", "imp", "market", "cur", "date", "dt_raw", "settlement", "order_id", "sku", "asin", "description", "type", "type_raw", "fulfillment", "qty",
+                    *MONEY, "kind"]
+            vals = [x["key"], iid, x["market"], x["cur"], x["date"], x["dt_raw"], x["settlement"], x["order_id"], x["sku"], x["asin"], x["description"], x["type"],
+                    x["type_raw"], x["fulfillment"], x["qty"], *[x.get(k) for k in MONEY], parsed["kind"]]
+            cur = c.execute(f"INSERT OR IGNORE INTO line({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})", vals)
+            added += cur.rowcount
+        dates = sorted(x["date"] for x in rows)
+        old = c.execute("SELECT added FROM imp WHERE id=?", (iid,)).fetchone()
+        c.execute("INSERT OR REPLACE INTO imp VALUES(?,?,?,?,?,?,?,?,?)", (iid, p["name"], time.time(), parsed["kind"], len(rows), (old["added"] if old else 0) + added,
+                                                                       market, dates[0] if dates else "", dates[-1] if dates else ""))
+        sm = {r["sku"] for r in c.execute("SELECT sku FROM skumap WHERE market=?", (market,))}
+    with _L:
+        _PREV.pop(str(preview_id), None)
+    unm = sorted({x["sku"] for x in rows if x["sku"] and not x["asin"] and x["sku"] not in sm and x["type"] in ("order", "refund")})
+    msg = (f"{len(rows)} satır okundu, {added} yeni satır eklendi" + (f", {len(rows) - added} satır zaten vardı" if len(rows) - added else "") + "."
+           + (f" ASIN'i bilinmeyen {len(unm)} SKU var: Stoğum'la eşleşmesi için ASIN'lerini yaz." if unm else ""))
+    return {"added": added, "known": len(rows) - added, "rows": len(rows), "learned": learned, "skus_unmapped": unm[:100], "import_id": iid, "msg": msg}
+
+
+def imports():
+    with _L, _conn() as c:
+        return [dict(r) for r in c.execute("SELECT * FROM imp ORDER BY at DESC")]
+
+
+def import_delete(iid):
+    iid = str(iid or "")
+    if not re.fullmatch(r"[0-9a-f]{24}", iid):
+        raise ImportError_("Yükleme bulunamadı.")
+    with _L, _conn() as c:
+        n = c.execute("DELETE FROM line WHERE imp=?", (iid,)).rowcount
+        c.execute("DELETE FROM imp WHERE id=?", (iid,))
+    return {"deleted": n}
+
+
+# ---------------------------------------------------------------- özet
+def _lines_for(c, market, asin=None, order_id=None):
+    if order_id:
+        return [dict(r) for r in c.execute("SELECT * FROM line WHERE order_id=? ORDER BY date", (str(order_id)[:40],))]
+    skus = [r[0] for r in c.execute("SELECT sku FROM skumap WHERE market=? AND asin=?", (market, asin))]
+    q = "SELECT * FROM line WHERE (asin=?" + (f" OR sku IN ({','.join('?' * len(skus))})" if skus else "") + ") ORDER BY date"
+    return [dict(r) for r in c.execute(q, (asin, *skus))]          # başka pazar / para birimindeki satırlar da gelir: özet onları ayrı sayar
+
+
+def _f(v):
+    return float(v or 0.0)
+
+
+def aggregate(lines, cur):
+    """Satırlar (tek para birimi) -> sayılar. Kısmi iade: tutarı tam birim fiyatın %90'ından azsa adet sayılmaz."""
+    a = {"units": 0, "returned": 0, "partial_refunds": 0, "gross": 0.0, "promo": 0.0, "refunds": 0.0, "fees": 0.0, "selling_fees": 0.0, "fba_fees": 0.0,
+         "other_fees": 0.0, "tax": 0.0, "other": 0.0, "net": 0.0, "orders": set(), "first": "", "last": "", "has_fees": False, "lines": 0, "cur": cur}
+    unit_prices = [(_f(x["product_sales"]) / x["qty"]) for x in lines if x["type"] == "order" and x["qty"] and _f(x["product_sales"]) > 0]
+    up = sorted(unit_prices)[len(unit_prices) // 2] if unit_prices else None
+    for x in lines:
+        if x["cur"] != cur:
+            continue
+        a["lines"] += 1
+        a["first"] = min(a["first"] or x["date"], x["date"])
+        a["last"] = max(a["last"], x["date"])
+        fees = _f(x["selling_fees"]) + _f(x["fba_fees"]) + _f(x["other_fees"])
+        if x["selling_fees"] is not None or x["fba_fees"] is not None:
+            a["has_fees"] = True
+        gross = _f(x["product_sales"]) + _f(x["shipping"]) + _f(x["giftwrap"])
+        tax = _f(x["product_sales_tax"]) + _f(x["shipping_tax"]) + _f(x["giftwrap_tax"]) + _f(x["promo_tax"]) + _f(x["withheld_tax"])
+        if x["type"] == "order":
+            a["units"] += int(x["qty"] or 0)
+            a["gross"] += gross
+            if x["order_id"]:
+                a["orders"].add(x["order_id"])
+        elif x["type"] == "refund":
+            a["refunds"] += gross
+            q = int(x["qty"] or 0)
+            if q and up and abs(_f(x["product_sales"])) >= 0.9 * up * q:
+                a["returned"] += q
+            elif q or _f(x["product_sales"]):
+                a["partial_refunds"] += 1
+        else:
+            a["other"] += _f(x["total"]) if x["total"] is not None else gross + fees
+        a["promo"] += _f(x["promo"])
+        a["fees"] += fees
+        a["selling_fees"] += _f(x["selling_fees"])
+        a["fba_fees"] += _f(x["fba_fees"])
+        a["other_fees"] += _f(x["other_fees"])
+        a["tax"] += tax
+        a["net"] += _f(x["total"]) if x["total"] is not None else gross + _f(x["promo"]) + fees + tax
+    a["orders"] = len(a["orders"])
+    for k in ("gross", "promo", "refunds", "fees", "selling_fees", "fba_fees", "other_fees", "tax", "other", "net"):
+        a[k] = round(a[k], 2)
+    a["units_net"] = max(0, a["units"] - a["returned"])
+    return a
+
+
+def summary(market, asin=None, order_id=None, vat_rate=None, landed_unit=None, est_unit=None):
+    """Gerçekleşen satış (yüklenen raporlardan). vat_rate: Almanya'da satıcının ödeyeceği KDV oranı (ör. 0.19; kayıtsız satıcı için 0).
+    landed_unit: birim toplam maliyet (Stoğum satırının gerçek maliyeti). est_unit: botun tahmini birim kârı (karşılaştırma için).
+    -> {"ok", "cur", "units", "returned", "units_net", "gross", "fees", "refunds", "promo", "net", "vat_due", "per_unit_left", "profit_unit", "profit",
+        "compare_text", "lines", "other_cur": {...}, "has_fees", "text": [cümleler], "period"}"""
+    if market not in CUR_OF_MK:
+        return {"ok": False, "error": "Pazar DE ya da US olmalı."}
+    asin = str(asin or "").strip().upper()
+    if not order_id and not ASIN_RE.match(asin):
+        return {"ok": False, "error": "ASIN okunamadı."}
+    if not os.path.exists(PATH):
+        return {"ok": True, "lines": 0, "text": ["Amazon satış raporu henüz yüklenmedi."]}
+    with _L, _conn() as c:
+        L = _lines_for(c, market, asin, order_id)
+    cur = CUR_OF_MK[market]
+    a = aggregate([x for x in L if x["market"] == market], cur)
+    other = {}
+    for x in L:
+        if x["cur"] != cur or x["market"] != market:
+            k = x["cur"] if x["market"] in (market, None, "") else f"{x['market']} {x['cur']}"
+            other[k] = other.get(k, 0) + 1
+    out = {"ok": True, **a, "other_cur": other, "text": []}
+    if not a["lines"]:
+        out["text"].append("Yüklenen raporlarda bu ürünün satışı yok." + (f" Başka para biriminde {sum(other.values())} satır var (ayrı tutuldu)." if other else ""))
+        return out
+    r = vat_rate if vat_rate is not None else (0.19 if market == "DE" else 0.0)
+    taxable = a["gross"] + a["promo"] + a["refunds"]
+    vat_due = round(taxable * r / (1 + r), 2) if market == "DE" and r else 0.0
+    out["vat_due"], out["vat_rate"] = vat_due, r
+    left = a["net"] - vat_due
+    out["left"] = round(left, 2)
+    per = f"{a['first']} – {a['last']}"
+    out["period"] = per
+    out["text"].append(f"{a['units']} adet satıldı, {a['returned']} adet iade ({a['orders']} sipariş, {per})" +
+                       (f"; {a['partial_refunds']} kısmi iade/düzeltme tutar olarak sayıldı" if a["partial_refunds"] else "") + ".")
+    if a["has_fees"]:
+        out["text"].append(f"Ciro {money(a['gross'], cur)}, Amazon ücretleri {money(-a['fees'], cur)} (komisyon {money(-a['selling_fees'], cur)}, "
+                           f"FBA {money(-a['fba_fees'], cur)}), iadeler {money(a['refunds'], cur)}; Amazon'un ödediği {money(a['net'], cur)}.")
+    else:
+        out["text"].append(f"Ciro {money(a['gross'], cur)}. Bu raporda Amazon ücretleri yok (sipariş raporu): gerçek kâr için işlem raporunu yükle.")
+    if vat_due:
+        out["text"].append(f"KDV payı (%{int(round(r * 100))}, satış ve iadelerden hesaplandı): {money(-vat_due, cur)}.")
+    if a["units_net"] > 0 and a["has_fees"]:
+        out["per_unit_left"] = round(left / a["units_net"], 2)
+        if landed_unit is not None:
+            pu = round(left / a["units_net"] - float(landed_unit), 2)
+            out["profit_unit"] = pu
+            out["profit"] = round(left - float(landed_unit) * a["units_net"], 2)
+            out["compare_text"] = (f"tahmin {money(est_unit, cur)} / gerçek {money(pu, cur)} adet başı" if est_unit is not None else f"gerçek {money(pu, cur)} adet başı")
+            out["text"].append(f"Gerçekleşen kâr: {money(out['profit'], cur)} ({a['units_net']} adet, birim maliyet {money(landed_unit, cur)}); " + out["compare_text"] + ".")
+    out["text"].append("Reklam (Sponsored Products) ve aylık depolama ücreti raporda ayrı hizmet satırlarıdır, ürüne bağlanmaz; bu hesapta yok.")
+    if other:
+        out["text"].append("Başka para biriminde satırlar ayrı tutuldu: " + ", ".join(f"{k} {v} satır" for k, v in other.items()) + ".")
+    return out
+
+
+def _stock_rows(market):
+    """orders.db'den (yalnızca okunur) iptal edilmemiş, ASIN'li satırlar: FIFO dağıtımı için."""
+    p = os.path.join("output", "orders.db")
+    if not os.path.exists(p):
+        return []
+    c = sqlite3.connect(f"file:{os.path.abspath(p)}?mode=ro", uri=True, timeout=10)
+    c.row_factory = sqlite3.Row
+    try:
+        return [dict(r) for r in c.execute("SELECT * FROM orders WHERE market=? AND status!='cancel' AND COALESCE(asin,'')!='' AND status IN ('shipped','live','done') "
+                                           "ORDER BY COALESCE(d_shipped, d_live, d_ordered), id", (market,))]
+    except sqlite3.DatabaseError:
+        return []
+    finally:
+        c.close()
+
+
+def allocate(market, rows=None, vat_for=None, landed_for=None):
+    """Gerçek satışları (net adet) aynı ASIN'in stok satırlarına en eskiden başlayarak dağıtır (FIFO).
+    landed_for(o): satırın birim iniş maliyeti (2026.12.07-27 entegrasyon: TEK kâr hesabının, sourcing.evaluate via orders.calc_input, "landed"
+    toplamı: alış + sipariş masrafı payı + depoya nakliye + hazırlık). Verilmezse orders.unit_landed (yalnız alış + masraf; eski davranış).
+    -> {order_id: {"units", "left_unit", "landed", "profit_unit", "profit", "est_unit", "text", "period", "cur"}}, {asin: summary}"""
+    from . import orders
+    rows = rows if rows is not None else _stock_rows(market)
+    by = {}
+    for o in rows:
+        if o.get("asin"):
+            by.setdefault(o["asin"].upper(), []).append(o)
+    out, sums = {}, {}
+    if not by or not os.path.exists(PATH):
+        return out, sums
+    cur = CUR_OF_MK[market]
+    for a, rs in by.items():
+        vr = None
+        if vat_for:
+            try:
+                vr = vat_for(rs[0])
+            except Exception:
+                vr = None
+        s = summary(market, a, vat_rate=vr)
+        if not s.get("lines"):
+            continue
+        sums[a] = s
+        if not s.get("has_fees") or not s.get("units_net"):
+            for o in rs:
+                out[o["id"]] = {"units": 0, "text": s["text"][0], "no_fees": not s.get("has_fees"), "cur": cur, "period": s.get("period", "")}
+            continue
+        left_unit = s["left"] / s["units_net"]
+        rest = s["units_net"]
+        for o in sorted(rs, key=lambda o: (o.get("d_shipped") or o.get("d_live") or o.get("d_ordered") or "", o["id"])):
+            cap = orders.units(o)
+            n = min(rest, cap)
+            rest -= n
+            landed = None
+            if landed_for:
+                try:
+                    landed = landed_for(o)
+                except Exception:
+                    landed = None
+            landed = round(float(landed), 4) if landed is not None else orders.unit_landed(o, market)
+            d = {"units": n, "left_unit": round(left_unit, 2), "landed": landed, "cur": cur, "period": s.get("period", ""),
+                 "profit_unit": round(left_unit - landed, 2) if n else None, "profit": round(n * (left_unit - landed), 2) if n else None}
+            out[o["id"]] = d
+        if rest > 0:
+            sums[a]["unallocated"] = rest
+    return out, sums
+
+
+class _OneCalc:
+    """2026.12.07-27 entegrasyon (tek sayı): gerçekleşen kârın KDV oranı ve birim iniş maliyeti, Stoğum / Siparişlerim satırının TAHMİNİYLE
+    aynı hesaptan (orders.calc -> sourcing.evaluate; aynı son Amazon okuması, aynı ortak karar kaydı, aynı stok yaşı) gelir.
+    Stoğum yanıtında satır zaten hesaplandıysa (o["calc"]) o sonuç kullanılır; yoksa satır için bir kez hesaplanır."""
+
+    def __init__(self, market, view_items=None):
+        self.market, self._ev = market, {}
+        for o in view_items or []:
+            c = o.get("calc") or {}
+            if o.get("id") is not None and c.get("landed"):
+                self._ev[o["id"]] = c
+        self._last = self._P = None
+
+    def ev(self, o):
+        if o.get("id") in self._ev:
+            return self._ev[o["id"]]
+        from . import orders, amazon, sourcing
+        if self._P is None:
+            try:
+                self._last = amazon.last_map(self.market)
+            except Exception:
+                self._last = {}
+            self._P = sourcing.params(self.market)
+        import datetime as _dt
+        lr = self._last.get(o.get("asin") or "") if o.get("asin") else None
+        lr = lr if lr and lr.get("at") else None
+        ev = orders.calc(self.market, dict(o), (lr or {}).get("price"), lr, self._P, None, orders._age(o, _dt.date.today()))
+        self._ev[o.get("id")] = ev
+        return ev
+
+    def vat(self, o):
+        if self.market != "DE":
+            return 0.0
+        ev = self.ev(o)
+        s = ev.get("sale") or {}
+        if s.get("vat_rate") is not None:
+            return float(s["vat_rate"])
+        v = ev.get("vat")
+        return float(v["rate"]) if isinstance(v, dict) and v.get("rate") is not None else None
+
+    def landed(self, o):
+        L = self.ev(o).get("landed") or {}
+        return L.get("total")
+
+
+def _vat_for(market):
+    oc = _OneCalc(market)
+    def f(o):
+        try:
+            return oc.vat(o)
+        except Exception:
+            return None
+    return f
+
+
+def attach_stock(market, view):
+    """Stoğum yanıtına gerçek satışları ekler (orders.stock(...) sonucu üzerinde; satırlara dokunur, hesabı değiştirmez):
+    o["sales_real"] = {"units", "profit_unit", "profit", "est_unit", "text"}; view["sales_real"] = özet. Rapor yoksa hiçbir şey eklenmez."""
+    try:
+        if not os.path.exists(PATH):
+            return view
+        oc = _OneCalc(market, view.get("items"))
+        al, sums = allocate(market, vat_for=lambda o: oc.vat(o), landed_for=lambda o: oc.landed(o))
+        cur = CUR_OF_MK[market]
+        tot, n = 0.0, 0
+        for o in view.get("items") or []:
+            d = al.get(o.get("id"))
+            if not d:
+                continue
+            d = dict(d)
+            if o.get("profit") is not None:
+                d["est_unit"] = o["profit"]
+            if d.get("profit_unit") is not None:
+                d["text"] = (f"tahmin {money(d['est_unit'], cur)} / gerçek {money(d['profit_unit'], cur)} adet başı" if d.get("est_unit") is not None
+                             else f"gerçek {money(d['profit_unit'], cur)} adet başı") + f" ({d['units']} adet, {d['period']})"
+                tot += d["profit"] or 0
+                n += d["units"]
+            s = sums.get(str(o.get("asin") or "").upper())
+            if s:
+                d["lines"] = s.get("text")
+            o["sales_real"] = d
+        if n:
+            view["sales_real"] = {"profit": round(tot, 2), "units": n, "cur": cur, "text": f"Amazon raporuna göre gerçekleşen kâr {money(tot, cur)} ({n} adet)"}
+        view["sales_imports"] = len(imports())
+    except Exception:
+        pass
+    return view
+
+
+def attach_orders(market, view):
+    """Siparişlerim yanıtına (orders.view sonucu) aynı dağıtımla gerçek satışları ekler."""
+    return attach_stock(market, view)
+
+
+def excel_cells(market, asin):
+    """Excel sütunları: ("Gerçek satış adedi", "Gerçek ödeme (Amazon raporu)") — formül enjeksiyonuna karşı korumalı."""
+    if not asin or not os.path.exists(PATH):
+        return "", ""
+    s = summary(market, asin)
+    if not s.get("lines"):
+        return "", ""
+    return f"{s.get('units_net', 0)}", safe_cell(money(s.get("net"), s.get("cur") or CUR_OF_MK.get(market, "EUR")))
+
+
+# ---------------------------------------------------------------- sunucu yardımcıları
+def api_get(path, q, cfg):
+    mk = str((cfg or {}).get("marketplace") or "US").upper()
+    try:
+        if path == "/api/sales_summary":
+            return 200, summary(mk, q.get("asin"), q.get("order_id") or None)
+        if path == "/api/sales_imports":
+            return 200, {"items": imports(), "skumap": [{"sku": k, "asin": v} for k, v in sorted(skumap(mk).items())]}
+    except ImportError_ as e:
+        return 400, {"error": str(e)}
+    return 404, {"error": "bulunamadı"}
+
+
+def api_post(path, q, raw, body, cfg):
+    """q: sorgu (sales_preview için ?name=), raw: gövde baytları (sales_preview), body: JSON gövde (diğerleri)."""
+    mk = str((cfg or {}).get("marketplace") or "US").upper()
+    try:
+        if path == "/api/sales_preview":
+            return 200, preview(raw, q.get("name") or "", mk)
+        b = body() if callable(body) else (body or {})
+        if path == "/api/sales_commit":
+            mp = b.get("mapping")
+            if mp is not None and not isinstance(mp, dict):
+                raise ImportError_("Sütun eşlemesi okunamadı.")
+            sk = b.get("skumap")
+            return 200, commit(b.get("preview_id"), mp, sk if isinstance(sk, dict) else None, mk)
+        if path == "/api/sales_skumap":
+            return 200, skumap_set(mk, b.get("sku"), b.get("asin"))
+        if path == "/api/sales_import_del":
+            return 200, import_delete(b.get("id"))
+    except ImportError_ as e:
+        return 400, {"error": str(e)}
+    return 404, {"error": "bulunamadı"}

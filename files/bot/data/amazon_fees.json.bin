@@ -774,7 +774,9 @@
      "https://sell.amazon.de/fba-gebuhren-fur-niedrigpreisige-artikel"
     ],
     "checked": "2026-12-05"
-   }
+   },
+   "valid_to": "2027-01-14",
+   "next_change": "2027-01-15: AB ücret değişikliği duyuruldu (zarf, küçük paket ve düşük fiyat FBA ücretlerinde artış; ev tekstili komisyonu); resmî kaynaktan doğrulanmadı, uygulanmadı"
   },
   "peak": {
    "from": "10-15",
@@ -1573,5 +1575,34 @@
    "official": true,
    "checked": "2026-12-02"
   }
- ]
+ ],
+ "next": {
+  "DE": {
+   "valid_from": "2027-01-15",
+   "verified": false,
+   "status": "duyuruldu, doğrulanmadı",
+   "notes": [
+    "duyuruldu, doğrulanmadı: zarf FBA ücretleri ortalama +0,11 €/adet (İsveç hariç) — kaynak: ppc.land özeti; resmî duyuru (Seller Forums 5c6acdb1…) bu ortamdan açılamadı",
+    "duyuruldu, doğrulanmadı: küçük paket FBA ücretleri ortalama +0,05 €/adet (İsveç hariç) — ppc.land",
+    "duyuruldu, doğrulanmadı: düşük fiyat FBA ücretleri ortalama +0,10 €/adet; daha önce hariç tutulan kategorilerde de 20 €'ya kadar düşük fiyat tarifesi (Grocery & Gourmet, Beauty/Health/Personal Care, Business/Industrial/Scientific, Office Products, Books, Amazon Device Accessories, Kitchen) — ppc.land",
+    "duyuruldu, doğrulanmadı: Home Linen & Rugs (ev tekstili ve halı) komisyonu 20 €'ya kadar %15 → %8 — ppc.land",
+    "duyuruldu, doğrulanmadı: büyük boy basamakları 5'ten 4'e, ortalama −0,13 €/adet; çoklu adet siparişte (≥%5 indirim) ~−0,44 €/adet — ppc.land",
+    "yakıt ve lojistik ek ücreti %2 olarak kalıyor (2 Kasım 2026'dan beri %2; ücret kartı 261014-FBA-Rate-Card-DE.pdf)",
+    "Basamak başına ücret değerleri yalnızca ortalama olarak duyuruldu; resmî yeni ücret kartı yayımlanınca bu bölüme 'fba' / 'referral' olarak yazılıp 'verified': true yapılmalı. O zaman 15 Ocak 2027'de kendiliğinden geçerli olur."
+   ],
+   "sources": [
+    {
+     "what": "2027 ücret değişikliği özeti (ikincil kaynak, resmî değil)",
+     "url": "https://ppc.land/amazon-cuts-uk-fulfillment-fees-for-2027-as-eu-small-parcel-fees-rise/",
+     "official": false
+    },
+    {
+     "what": "Amazon Seller Forums duyurusu (resmî; bu ortamdan açılamadı, doğrulanmadı)",
+     "url": "https://sellercentral.amazon.de/seller-forums/discussions/t/5c6acdb1-f7a8-49b5-b945-191b1acb1c23",
+     "official": true,
+     "checked": false
+    }
+   ]
+  }
+ }
 }

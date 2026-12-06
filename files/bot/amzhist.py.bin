@@ -1,0 +1,676 @@
+"""Botun KENDİ Amazon geçmişi (2026.12.07-27): Amazon penceresinden yapılan her başarılı okumanın küçük bir kaydı.
+
+- Kaynak yalnızca botun kendi okumalarıdır: kullanıcının başlattığı fiyat sırası (amzq) ve tek okuma (/api/bridge_lookup); ikisi de
+  amazon.store_read'den geçer, kanca orada `add()` çağırır. Bu modül Amazon'a ASLA istek atmaz, okuma başlatmaz, zamanlayıcı kurmaz.
+- Saklanan: zaman, fiyat, sepet kutusundaki satıcı (sayfadaki "Verkauf durch"), Amazon ilanda mı, teklif sayısı, en düşük teklif,
+  sepet kutusunu Amazon mı gönderiyor (FBA), "geçen ay satın alındı" rozeti (taban), BSR + kategori, puan, yorum sayısı.
+- Küçük kalsın diye: yalnızca DEĞİŞİM yeni nokta olur (fiyat, satıcı, Amazon, teklif sayısı, en düşük teklif, FBA, rozet, kategori,
+  BSR'de en az %5 oynama) ve her ASIN için günde en az bir nokta; değişmeyen okuma son noktanın `n` sayacını artırır (okuma sayısı
+  doğru kalır). ASIN başına en çok CAP nokta (eskiler silinir).
+- Dosya: output/amzhist.db (ayrı dosya; amazon.db'ye dokunmaz). Dosya yoksa oluşturulur; bozuksa `add()` hiçbir zaman hata
+  fırlatmaz (okuma kaydı bozulmasın), bozuk dosya `amzhist.db.bozuk-<zaman>` adıyla kenara alınır (silinmez; yedekten dönülebilir)
+  ve boş geçmişle sürülür.
+- Özet cümleleri her zaman kaç okumaya ve hangi döneme dayandığını söyler; 3 okumadan azla hiçbir sonuç çıkarılmaz. Gelecek tahmini
+  yok, BSR'den satış tahmini yok.
+- İlk açılışta bir kez: amazon.db'deki son okuma (lastread) ve bir önceki okuma (prev_*) alanlarından, yer imi gözlemlerinden (snap)
+  ilk noktalar kurulur (backfill; tekrar çalışmaz, aynı noktayı iki kez yazmaz).
+Yalnızca standart kütüphane."""
+import contextlib
+import os
+import re
+import sqlite3
+import statistics
+import threading
+import time
+
+PATH = os.path.join("output", "amzhist.db")
+CAP = 400                                                # ASIN başına en çok nokta
+MIN_READS = 3                                            # bundan az okumayla hiçbir sonuç cümlesi kurulmaz
+MIN_PRICE_FOR_STABILITY = 4                              # "fiyat oynak / sabit" için en az bu kadar fiyatlı okuma
+VOLATILE = 0.20                                          # (en yüksek - en düşük) / ortanca bunu geçerse "fiyat oynak"
+AMAZON_NOTE = 0.30                                       # Amazon okumaların en az bu payında ilandaysa karar notu
+BSR_STEP = 0.05                                          # BSR bu orandan az oynadıysa yeni nokta yazılmaz
+ASIN_RE = re.compile(r"^(?:B0[A-Z0-9]{8}|[0-9]{9}[0-9X])$")
+MARKETS = ("DE", "US")
+SYM = {"DE": "€", "US": "$"}
+_L = threading.RLock()
+_READY = {}
+_NOTES = {}                                              # pazar -> ((mtime, boyut), {asin: notlar})
+COLS = ("price", "seller", "amazon_on", "offers_n", "offers_low", "bb_fba", "bought", "bsr", "bsr_cat", "rating", "reviews")
+
+
+class Broken(Exception):
+    """output/amzhist.db okunamıyor (bozuk)."""
+
+
+# ---------------------------------------------------------------- biçim (panelin biçimi: 4,90 € · %24 · 06.12.2026)
+def money(v, sym="€"):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return "—"
+    s = f"{abs(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return ("−" if v < 0 else "") + s + " " + sym
+
+
+_LOC1 = {0: "ında", 1: "inde", 2: "sinde", 3: "ünde", 4: "ünde", 5: "inde", 6: "sında", 7: "sinde", 8: "inde", 9: "unda"}
+_LOC10 = {1: "unda", 2: "sinde", 3: "unda", 4: "ında", 5: "sinde", 6: "ında", 7: "inde", 8: "inde", 9: "ında"}
+
+
+def loc(n):
+    """Sayıya iyelik + bulunma eki (Türkçe ses uyumu, sayının okunuşunun son sözcüğüne göre): 2'sinde, 3'ünde, 50'sinde, 35'inde, 100'ünde."""
+    try:
+        n = abs(int(round(float(n))))
+    except (TypeError, ValueError):
+        return "'inde"
+    if n == 0:
+        return "'ında"
+    if n % 10:
+        return "'" + _LOC1[n % 10]
+    if n % 100:
+        return "'" + _LOC10[(n // 10) % 10]
+    if n % 1000:
+        return "'ünde"
+    return "'inde"
+
+
+def poss(n):
+    """Sayıya iyelik eki: %43'ü, %20'si, %35'i, %6'sı (loc ile aynı ses uyumu)."""
+    return loc(n).replace("nde", "").replace("nda", "")
+
+
+def pct(v):
+    return "%" + str(int(round(float(v) * 100)))
+
+
+def dstr(t):
+    return time.strftime("%d.%m.%Y", time.localtime(float(t)))
+
+
+def nstr(n):
+    return f"{int(n):,}".replace(",", ".")
+
+
+# ---------------------------------------------------------------- dosya
+def _quarantine(why=""):
+    """Bozuk dosyayı kenara alır (silmez). En çok 2 eski bozuk kopya tutulur."""
+    try:
+        if os.path.exists(PATH):
+            dst = PATH + ".bozuk-" + time.strftime("%Y%m%d-%H%M%S")
+            os.replace(PATH, dst)
+            for sfx in ("-journal", "-wal", "-shm"):
+                if os.path.exists(PATH + sfx):
+                    os.replace(PATH + sfx, dst + sfx)
+        d = os.path.dirname(PATH) or "."
+        old = sorted(x for x in os.listdir(d) if x.startswith(os.path.basename(PATH) + ".bozuk-") and not x.endswith(("-journal", "-wal", "-shm")))
+        for x in old[:-2]:
+            for sfx in ("", "-journal", "-wal", "-shm"):
+                try:
+                    os.remove(os.path.join(d, x + sfx))
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    _READY.pop(PATH, None)
+    _READY.pop(("bf", PATH), None)
+    _NOTES.clear()
+
+
+@contextlib.contextmanager
+def _conn():
+    os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
+    c = None
+    try:
+        c = sqlite3.connect(PATH, timeout=30)
+        c.row_factory = sqlite3.Row
+        if not _READY.get(PATH) or not os.path.exists(PATH):
+            c.executescript("""
+                CREATE TABLE IF NOT EXISTS pts(id INTEGER PRIMARY KEY AUTOINCREMENT, market TEXT, asin TEXT, at REAL, last_at REAL, day TEXT,
+                    n INTEGER DEFAULT 1, price REAL, seller TEXT, amazon_on INTEGER, offers_n INTEGER, offers_low REAL, bb_fba INTEGER,
+                    bought INTEGER, bsr INTEGER, bsr_cat TEXT, rating REAL, reviews INTEGER, src TEXT);
+                CREATE INDEX IF NOT EXISTS pts_k ON pts(market, asin, at);
+                CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+            """)
+            _READY[PATH] = True
+    except sqlite3.DatabaseError as e:
+        if c is not None:
+            c.close()
+        if not _is_broken(e):
+            raise
+        raise Broken(str(e)) from None
+    try:
+        with c:
+            yield c
+    except sqlite3.DatabaseError as e:
+        if _is_broken(e):
+            raise Broken(str(e)) from None
+        raise
+    finally:
+        c.close()
+
+
+def _is_broken(e):
+    """Dosya bozuk mu (kilitli / geçici hata değil)?"""
+    m = str(e).lower()
+    if "locked" in m or "busy" in m:
+        return False
+    return ("malformed" in m or "not a database" in m or "encrypted" in m or "disk image" in m or "no such table" in m
+            or type(e) is sqlite3.DatabaseError)
+
+
+# ---------------------------------------------------------------- okumayı sadeleştirme
+def _num(v, lo=None, hi=None, kind=float):
+    if v is None or isinstance(v, bool):
+        return None
+    try:
+        x = kind(v)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if x != x or (lo is not None and x < lo) or (hi is not None and x > hi):
+        return None
+    return x
+
+
+def _b(v):
+    return None if v is None else int(bool(v))
+
+
+def normalize(read):
+    """bridge.lookup sonucu (ham metinler: price_num, offers, bought, bsr metni …) ya da lastread biçimindeki sözlük -> nokta alanları.
+    Başarılı okuma değilse (fiyat da satıcı da yok) None."""
+    d = dict(read or {})
+    raw = "price_num" in d or isinstance(d.get("offers"), str) or isinstance(d.get("bought"), str) or isinstance(d.get("bsr"), str)
+    if raw:
+        from . import amazon
+        x = amazon.page_extra(d)
+        seller = re.sub(r"\s+", " ", str(d.get("seller") or "")).strip()[:80]
+        price = d.get("price_num")
+        if price is None and d.get("price") is not None:
+            price = d["price"] if isinstance(d["price"], (int, float)) else amazon.parse_price(d.get("price"))
+        out = {"price": price, "seller": seller, "amazon_on": x["amazon_on"] if seller else None, "offers_n": x["offers_n"],
+               "offers_low": x["offers_low"], "bb_fba": x["bb_fba"], "bought": x["bought"], "bsr": x["bsr"], "bsr_cat": x["bsr_cat"],
+               "rating": d["rating"] if isinstance(d.get("rating"), (int, float)) else amazon.parse_rating(d.get("rating")),
+               "reviews": d["reviews"] if isinstance(d.get("reviews"), int) else amazon.parse_count(d.get("reviews"))}
+    else:
+        out = {k: d.get(k) for k in COLS}
+    p = {"price": _num(out.get("price"), 0.01, 1e6), "seller": re.sub(r"\s+", " ", str(out.get("seller") or "")).strip()[:80],
+         "amazon_on": _b(out.get("amazon_on")), "offers_n": _num(out.get("offers_n"), 0, 100000, int), "offers_low": _num(out.get("offers_low"), 0.01, 1e6),
+         "bb_fba": _b(out.get("bb_fba")), "bought": _num(out.get("bought"), 1, 1e8, int), "bsr": _num(out.get("bsr"), 1, 1e9, int),
+         "bsr_cat": re.sub(r"\s+", " ", str(out.get("bsr_cat") or "")).strip()[:80], "rating": _num(out.get("rating"), 1, 5),
+         "reviews": _num(out.get("reviews"), 0, 1e9, int)}
+    if p["price"] is None and not p["seller"]:
+        return None
+    return p
+
+
+def _changed(last, p):
+    """Son noktaya göre yeni nokta gerekir mi? Bu okumada okunamayan alan (None) değişim sayılmaz."""
+    if last is None:
+        return True
+    for k in ("price", "offers_low"):
+        if p[k] is not None and (last[k] is None or abs(float(p[k]) - float(last[k])) > 0.004):
+            return True
+    if p["seller"] and p["seller"].casefold() != str(last["seller"] or "").casefold():
+        return True
+    for k in ("amazon_on", "offers_n", "bb_fba", "bought"):
+        if p[k] is not None and p[k] != last[k]:
+            return True
+    if p["bsr_cat"] and p["bsr_cat"] != (last["bsr_cat"] or ""):
+        return True
+    if p["bsr"] is not None and (last["bsr"] is None or abs(p["bsr"] - last["bsr"]) > BSR_STEP * max(1, last["bsr"])):
+        return True
+    return False
+
+
+def _day(t):
+    return time.strftime("%Y-%m-%d", time.localtime(t))
+
+
+def _insert(c, market, asin, at, p, src):
+    c.execute("INSERT INTO pts(market, asin, at, last_at, day, n, price, seller, amazon_on, offers_n, offers_low, bb_fba, bought, bsr, bsr_cat, rating, reviews, src)"
+              " VALUES(?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?)",
+              (market, asin, at, at, _day(at), p["price"], p["seller"], p["amazon_on"], p["offers_n"], p["offers_low"], p["bb_fba"], p["bought"],
+               p["bsr"], p["bsr_cat"], p["rating"], p["reviews"], src))
+    n = c.execute("SELECT COUNT(*) FROM pts WHERE market=? AND asin=?", (market, asin)).fetchone()[0]
+    if n > CAP:
+        c.execute("DELETE FROM pts WHERE id IN (SELECT id FROM pts WHERE market=? AND asin=? ORDER BY at, id LIMIT ?)", (market, asin, n - CAP))
+
+
+def add(market, asin, read, now=None, src="okuma"):
+    """Bir başarılı Amazon okumasını geçmişe işler. -> "new" | "changed" | "same" | None (okuma başarılı değil ya da kaydedilemedi).
+    Hiçbir zaman hata fırlatmaz: geçmiş kaydı, okumanın kendisini asla bozmamalı."""
+    try:
+        asin = str(asin or "").strip().upper()
+        if market not in MARKETS or not ASIN_RE.match(asin):
+            return None
+        p = normalize(read)
+        if p is None:
+            return None
+        now = float(now or time.time())
+        for attempt in (0, 1):
+            try:
+                _backfill_once()
+                with _L, _conn() as c:
+                    last = c.execute("SELECT * FROM pts WHERE market=? AND asin=? ORDER BY at DESC, id DESC LIMIT 1", (market, asin)).fetchone()
+                    if last is not None and now < (last["at"] or 0):
+                        return "same"                    # saat geri alınmış: geçmişin sırası bozulmasın
+                    if _changed(last, p) or last["day"] != _day(now):
+                        _insert(c, market, asin, now, p, src)
+                        r = "new" if last is None else "changed"
+                    else:
+                        c.execute("UPDATE pts SET n=n+1, last_at=?, rating=COALESCE(?, rating), reviews=COALESCE(?, reviews) WHERE id=?",
+                                  (now, p["rating"], p["reviews"], last["id"]))
+                        r = "same"
+                _NOTES.clear()
+                return r
+            except Broken:
+                if attempt:
+                    return None
+                _quarantine()
+    except Exception:
+        return None
+    return None
+
+
+# ---------------------------------------------------------------- tek seferlik ilk noktalar (backfill)
+def _backfill_once():
+    if _READY.get(("bf", PATH)):
+        return
+    try:
+        with _L, _conn() as c:
+            done = c.execute("SELECT v FROM meta WHERE k='backfill'").fetchone()
+        if not done:
+            backfill()
+        _READY[("bf", PATH)] = True
+    except Broken:
+        raise
+    except Exception:
+        pass
+
+
+def backfill(amazon_path=None, now=None):
+    """amazon.db'deki lastread (son okuma + bir önceki okuma) ve snap (yer imi gözlemleri) satırlarından ilk noktaları kurar.
+    Bir kez çalışır (meta 'backfill'); aynı (pazar, ASIN, zaman) noktası iki kez yazılmaz. -> {"asins", "points", "from_last", "from_prev", "from_snap"}"""
+    from . import amazon
+    src = amazon_path or amazon.PATH
+    res = {"asins": 0, "points": 0, "from_last": 0, "from_prev": 0, "from_snap": 0}
+    rows, snaps = [], []
+    if os.path.exists(src):
+        try:
+            a = sqlite3.connect(f"file:{os.path.abspath(src)}?mode=ro", uri=True, timeout=10)
+            a.row_factory = sqlite3.Row
+            try:
+                tabs = {r[0] for r in a.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                if "lastread" in tabs:
+                    have = {r[1] for r in a.execute("PRAGMA table_info(lastread)")}
+                    rows = [dict(r) for r in a.execute("SELECT * FROM lastread")]
+                    for r in rows:
+                        for k in amazon.LAST_COLS:
+                            if k not in have:
+                                r[k] = None
+                if "snap" in tabs:
+                    snaps = [dict(r) for r in a.execute("SELECT * FROM snap ORDER BY at")]
+            finally:
+                a.close()
+        except sqlite3.DatabaseError:
+            rows, snaps = [], []
+    pts = []                                             # (market, asin, at, p, src)
+    for r in rows:
+        mk, asin = r.get("market"), str(r.get("asin") or "").upper()
+        if mk not in MARKETS or not ASIN_RE.match(asin):
+            continue
+        if r.get("at") and (r.get("price") is not None or r.get("seller")):
+            p = normalize(r)
+            if p:
+                pts.append((mk, asin, float(r["at"]), p, "ilk:son okuma"))
+                res["from_last"] += 1
+        if r.get("prev_at") and (r.get("prev_price") is not None or r.get("prev_seller")):
+            p = normalize({"price": r.get("prev_price"), "seller": r.get("prev_seller"), "amazon_on": r.get("prev_amazon_on"), "offers_n": r.get("prev_offers_n")})
+            if p:
+                pts.append((mk, asin, float(r["prev_at"]), p, "ilk:önceki okuma"))
+                res["from_prev"] += 1
+    for s in snaps:
+        mk, asin = s.get("market"), str(s.get("asin") or "").upper()
+        if mk not in MARKETS or not ASIN_RE.match(asin) or not s.get("at") or s.get("price") is None:
+            continue
+        p = normalize({"price": s.get("price"), "bsr": s.get("bsr"), "rating": s.get("rating"), "reviews": s.get("reviews"), "offers_n": s.get("offers")})
+        if p:
+            pts.append((mk, asin, float(s["at"]), p, "ilk:yer imi"))
+            res["from_snap"] += 1
+    pts.sort(key=lambda x: (x[0], x[1], x[2]))
+    seen = set()
+    with _L, _conn() as c:
+        if c.execute("SELECT v FROM meta WHERE k='backfill'").fetchone():
+            return dict(res, skipped=True)
+        for mk, asin, at, p, s in pts:
+            if c.execute("SELECT 1 FROM pts WHERE market=? AND asin=? AND ABS(at-?)<0.001", (mk, asin, at)).fetchone():
+                continue
+            _insert(c, mk, asin, at, p, s)
+            res["points"] += 1
+            seen.add((mk, asin))
+        c.execute("INSERT OR REPLACE INTO meta VALUES('backfill', ?)", (str(now or time.time()),))
+    res["asins"] = len(seen)
+    _NOTES.clear()
+    return res
+
+
+# ---------------------------------------------------------------- okuma
+def series(market, asin):
+    """Noktalar (eskiden yeniye): [{"at", "last_at", "n", "price", "seller", "amazon_on", "offers_n", "offers_low", "bb_fba", "bought", "bsr", "bsr_cat",
+    "rating", "reviews", "src"}]. Dosya bozuksa Broken."""
+    asin = str(asin or "").strip().upper()
+    if market not in MARKETS or not ASIN_RE.match(asin):
+        return []
+    _backfill_once()
+    with _L, _conn() as c:
+        return [{k: r[k] for k in r.keys() if k not in ("id", "market", "asin", "day")}
+                for r in c.execute("SELECT * FROM pts WHERE market=? AND asin=? ORDER BY at, id", (market, asin))]
+
+
+def _w(pts, key):
+    """Okuma ağırlıklı değerler: her nokta n okumayı temsil eder; değeri okunamamış noktalar sayılmaz."""
+    out = []
+    for p in pts:
+        if p.get(key) is not None and p.get(key) != "":
+            out.extend([p[key]] * max(1, int(p.get("n") or 1)))
+    return out
+
+
+def _period(pts):
+    a = pts[0]["at"]
+    b = max(p.get("last_at") or p["at"] for p in pts)
+    return a, b
+
+
+def summary(market, asin, now=None):
+    """Botun kendi okumalarından özet. Her cümle kaç okumaya ve hangi döneme dayandığını söyler. 3 okumadan azla sonuç yok.
+    -> {"ok", "reads", "points", "first", "last", "enough", "price": {min, median, max, n, label}, "amazon_share", "bb": [...],
+        "sellers": {...}, "bsr": {...}, "badge": {...}, "lines": [cümle], "notes": [karar notu]} ya da {"ok": False, "error"}"""
+    sym = SYM.get(market, "")
+    try:
+        pts = series(market, asin)
+    except Broken:
+        return {"ok": False, "error": "Amazon geçmişi dosyası (output/amzhist.db) okunamıyor. Bir sonraki okumada kenara alınıp yeniden başlar; eski geçmiş Yedekler'den geri yüklenebilir."}
+    reads = sum(max(1, int(p.get("n") or 1)) for p in pts)
+    out = {"ok": True, "market": market, "asin": str(asin or "").upper(), "reads": reads, "points": len(pts), "enough": reads >= MIN_READS,
+           "lines": [], "notes": [], "first": None, "last": None}
+    if not pts:
+        out["lines"].append("Bot bu ürünün Amazon sayfasını henüz okumadı; geçmiş yok.")
+        return out
+    a, b = _period(pts)
+    out["first"], out["last"] = a, b
+    per = f"{dstr(a)} – {dstr(b)}" if dstr(a) != dstr(b) else dstr(a)
+    if reads < MIN_READS:
+        out["lines"].append(f"Henüz {reads} okuma var ({per}); geçmiş için yeterli değil (en az {MIN_READS} okuma gerekir).")
+        return out
+    base = f"{reads} okuma, {per}"
+    # fiyat
+    pr = _w(pts, "price")
+    if pr:
+        med = statistics.median(pr)
+        lo, hi = min(pr), max(pr)
+        label = ""
+        if len(pr) >= MIN_PRICE_FOR_STABILITY and med > 0:
+            label = "fiyat oynak" if (hi - lo) / med > VOLATILE else "fiyat sabit"
+        out["price"] = {"min": lo, "median": round(med, 2), "max": hi, "n": len(pr), "label": label, "spread": round((hi - lo) / med, 3) if med else None}
+        s = f"Fiyat ({len(pr)} fiyatlı okuma, {per}): en düşük {money(lo, sym)}, ortanca {money(med, sym)}, en yüksek {money(hi, sym)}"
+        if label == "fiyat oynak":
+            s += f"; fiyat oynak (en yüksek ile en düşük arası ortancanın {pct((hi - lo) / med)}{poss(round((hi - lo) / med * 100))})."
+        elif label:
+            s += f"; fiyat sabit sayılır (fark ortancanın {pct((hi - lo) / med)}{poss(round((hi - lo) / med * 100))}, sınır {pct(VOLATILE)})."
+        else:
+            s += f"; oynak mı demek için en az {MIN_PRICE_FOR_STABILITY} fiyatlı okuma gerekir."
+        out["lines"].append(s)
+        if label == "fiyat oynak":
+            out["notes"].append({"k": "oynak", "lvl": "warn", "short": "Fiyat oynak",
+                                 "tip": f"Botun kendi {len(pr)} okumasında ({per}) fiyat {money(lo, sym)} ile {money(hi, sym)} arasında oynadı. Kâr, okunan son fiyata göre hesaplandı."})
+    else:
+        out["lines"].append(f"Fiyat: {base} içinde fiyat görünen okuma yok.")
+    # Amazon ilanda mı
+    am = _w(pts, "amazon_on")
+    if len(am) >= MIN_READS:
+        share = sum(am) / len(am)
+        out["amazon_share"] = round(share, 3)
+        out["lines"].append(f"Amazon ilanda satıcıydı: okumalarımızın {pct(share)}{loc(round(share * 100))} ({len(am)} okumanın {sum(am)}{loc(sum(am))}, {per})." if sum(am) else
+                            f"Amazon ilanda satıcı olarak hiç görülmedi ({len(am)} okuma, {per}).")
+        if share >= AMAZON_NOTE:
+            out["notes"].append({"k": "amazon", "lvl": "warn", "short": f"Amazon okumaların {pct(share)}{loc(round(share * 100))}",
+                                 "tip": f"Botun kendi {len(am)} okumasının {sum(am)}{loc(sum(am))} ({per}) Amazon bu ilanda satıcıydı. Şu an satmıyor görünse de geri dönebilir."})
+    # sepet kutusu satıcısı
+    sl = _w(pts, "seller")
+    if len(sl) >= MIN_READS:
+        cnt, disp = {}, {}
+        for s in sl:
+            k = s.casefold()
+            cnt[k] = cnt.get(k, 0) + 1
+            disp.setdefault(k, s)
+        top = sorted(cnt.items(), key=lambda kv: -kv[1])[:3]
+        out["bb"] = [{"seller": disp[k], "reads": n, "share": round(n / len(sl), 3)} for k, n in top]
+        out["lines"].append("Sepet kutusu (" + f"{len(sl)} okuma, {per}): " + "; ".join(f"okumalarımızın {pct(n / len(sl))}{loc(round(n / len(sl) * 100))} {disp[k]}" for k, n in top) +
+                            (f"; {len(cnt)} farklı satıcı görüldü." if len(cnt) > 3 else "."))
+    # satıcı sayısı
+    of = [(p["at"], p["offers_n"]) for p in pts if p.get("offers_n") is not None]
+    ofw = _w(pts, "offers_n")
+    if len(ofw) >= MIN_READS:
+        f0, f1 = of[0][1], of[-1][1]
+        trend = "arttı" if f1 > f0 else "azaldı" if f1 < f0 else "aynı kaldı"
+        out["sellers"] = {"first": f0, "last": f1, "min": min(ofw), "max": max(ofw), "trend": trend, "reads": len(ofw)}
+        out["lines"].append(f"Satıcı sayısı {trend}: ilk okumada {f0}, son okumada {f1} (en az {min(ofw)}, en çok {max(ofw)}; {len(ofw)} okuma, "
+                            f"{dstr(of[0][0])} – {dstr(of[-1][0])}).")
+    # BSR (aynı kategoride ilk ve son)
+    bs = [p for p in pts if p.get("bsr")]
+    if sum(max(1, int(p.get("n") or 1)) for p in bs) >= MIN_READS:
+        cat = bs[-1].get("bsr_cat") or ""
+        same = [p for p in bs if (p.get("bsr_cat") or "") == cat] or bs
+        b0, b1 = same[0]["bsr"], same[-1]["bsr"]
+        if b1 < b0 * 0.9:
+            d = "iyileşti (sıra numarası küçüldü)"
+        elif b1 > b0 * 1.1:
+            d = "kötüleşti (sıra numarası büyüdü)"
+        else:
+            d = "belirgin değişmedi (±%10)"
+        nr = sum(max(1, int(p.get("n") or 1)) for p in same)
+        out["bsr"] = {"first": b0, "last": b1, "cat": cat, "dir": d.split(" ")[0], "reads": nr}
+        out["lines"].append(f"Satış sırası (BSR{', ' + cat if cat else ''}) {d}: {nstr(b0)} → {nstr(b1)} ({nr} okuma, {dstr(same[0]['at'])} – {dstr(same[-1]['at'])}). "
+                            "Bot BSR'den satış adedi tahmin etmez.")
+    # rozet
+    bg = [p for p in pts if p.get("bought")]
+    nb = sum(max(1, int(p.get("n") or 1)) for p in pts)
+    if bg:
+        g0, g1 = bg[0]["bought"], bg[-1]["bought"]
+        seen_n = sum(max(1, int(p.get("n") or 1)) for p in bg)
+        out["badge"] = {"first": g0, "last": g1, "reads": seen_n}
+        out["lines"].append(f"“Geçen ay satın alındı” rozeti {seen_n} okumada görüldü ({nb} okumadan, {per}): ilk {nstr(g0)}+, son {nstr(g1)}+.")
+    else:
+        out["badge"] = {"first": None, "last": None, "reads": 0}
+        out["lines"].append(f"“Geçen ay satın alındı” rozeti {nb} okumanın hiçbirinde görülmedi ({per}).")
+    return out
+
+
+def notes(market, asins):
+    """Liste satırları için karar notları (kural değişikliği değil, yalnızca bilgi): {asin: [{"k", "lvl", "short", "tip"}]}.
+    Yalnızca en az 3 okuması olan ve notu çıkan ASIN'ler döner. Dosya değişmedikçe önbellekten."""
+    want = {str(a or "").upper() for a in asins or () if a}
+    if market not in MARKETS or not want:
+        return {}
+    try:
+        st = os.stat(PATH)
+        key = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return {}
+    hit = _NOTES.get(market)
+    if not hit or hit[0] != key:
+        data = {}
+        try:
+            with _L, _conn() as c:
+                rows = c.execute("SELECT asin, at, n, price, amazon_on FROM pts WHERE market=? ORDER BY asin, at", (market,)).fetchall()
+        except (Broken, sqlite3.DatabaseError):
+            rows = []
+        by = {}
+        for r in rows:
+            by.setdefault(r["asin"], []).append(dict(r))
+        for a, pts in by.items():
+            reads = sum(max(1, int(p["n"] or 1)) for p in pts)
+            if reads < MIN_READS:
+                continue
+            per = f"{dstr(pts[0]['at'])} – {dstr(pts[-1]['at'])}"
+            out = []
+            pr = _w(pts, "price")
+            if len(pr) >= MIN_PRICE_FOR_STABILITY:
+                med = statistics.median(pr)
+                if med > 0 and (max(pr) - min(pr)) / med > VOLATILE:
+                    out.append({"k": "oynak", "lvl": "warn", "short": "Fiyat oynak",
+                                "tip": f"Botun kendi {len(pr)} okumasında ({per}) fiyat {money(min(pr), SYM[market])} ile {money(max(pr), SYM[market])} arasında oynadı."})
+            am = _w(pts, "amazon_on")
+            if len(am) >= MIN_READS and sum(am) / len(am) >= AMAZON_NOTE:
+                out.append({"k": "amazon", "lvl": "warn", "short": f"Amazon okumaların {pct(sum(am) / len(am))}{loc(round(sum(am) / len(am) * 100))}",
+                            "tip": f"Botun kendi {len(am)} okumasının {sum(am)}{loc(sum(am))} ({per}) Amazon bu ilanda satıcıydı."})
+            if out:
+                data[a] = out
+        _NOTES[market] = (key, data)
+        hit = _NOTES[market]
+    return {a: hit[1][a] for a in want if a in hit[1]}
+
+
+def reads_count(market, asins):
+    """{asin: okuma sayısı} (Excel / satır için)."""
+    want = sorted({str(a or "").upper() for a in asins or () if a})
+    if market not in MARKETS or not want or not os.path.exists(PATH):
+        return {}
+    out = {}
+    try:
+        with _L, _conn() as c:
+            for i in range(0, len(want), 500):
+                part = want[i:i + 500]
+                for r in c.execute(f"SELECT asin, SUM(n) AS n, MIN(at) AS a, MAX(COALESCE(last_at, at)) AS b FROM pts WHERE market=? AND asin IN ({','.join('?' * len(part))}) GROUP BY asin",
+                                   (market, *part)):
+                    out[r["asin"]] = {"reads": int(r["n"] or 0), "first": r["a"], "last": r["b"]}
+    except (Broken, sqlite3.DatabaseError):
+        return {}
+    return out
+
+
+def excel_cell(market, asin):
+    """Excel sütunu "Amazon geçmişi (bizim okumalarımız)": kısa, okuma sayısı ve dönemle. Formül olarak okunamaz (başta harf/rakam)."""
+    if not asin:
+        return ""
+    s = summary(market, asin)
+    if not s.get("ok"):
+        return "geçmiş okunamadı"
+    if not s["reads"]:
+        return "okuma yok"
+    per = f"{dstr(s['first'])}–{dstr(s['last'])}"
+    if not s["enough"]:
+        return f"{s['reads']} okuma ({per}): yeterli değil"
+    bits = [f"{s['reads']} okuma ({per})"]
+    p = s.get("price")
+    if p:
+        bits.append(f"fiyat {money(p['min'], SYM[market])}–{money(p['max'], SYM[market])}" + (f" ({p['label']})" if p.get("label") else ""))
+    if s.get("amazon_share") is not None:
+        bits.append(f"Amazon ilanda {pct(s['amazon_share'])}")
+    if s.get("bb"):
+        bits.append(f"sepet kutusu {s['bb'][0]['seller']} {pct(s['bb'][0]['share'])}")
+    return "; ".join(bits)
+
+
+def stale_list(market, days, now=None):
+    """Takip edilen / sahip olunan / listedeki ASIN'lerden N gündür (ya da hiç) okunmamış olanlar. YALNIZCA BİLGİ: okuma başlatmaz.
+    Kaynaklar (yalnızca okunur): Stoğum (orders.db: depoda / satışta, kalan > 0), Alım listem (sourcing.db), Kâr kontrolü eşleşmeleri (asins.db).
+    -> [{"asin", "where": ["Stoğum", ...], "last": zaman|None, "days": gün|None}] en eskisi önce."""
+    now = float(now or time.time())
+    days = max(0, int(days))
+    where = {}
+
+    def q(path, sql, args, label):
+        if not os.path.exists(path):
+            return
+        try:
+            c = sqlite3.connect(f"file:{os.path.abspath(path)}?mode=ro", uri=True, timeout=5)
+            try:
+                for (a,) in c.execute(sql, args):
+                    a = str(a or "").strip().upper()
+                    if ASIN_RE.match(a):
+                        where.setdefault(a, [])
+                        if label not in where[a]:
+                            where[a].append(label)
+            finally:
+                c.close()
+        except sqlite3.DatabaseError:
+            pass
+    q(os.path.join("output", "orders.db"), "SELECT asin FROM orders WHERE market=? AND status IN ('shipped','live') AND COALESCE(qty_left,0)>0", (market,), "Stoğum")
+    q(os.path.join("output", "sourcing.db"), "SELECT asin FROM items WHERE market=? AND COALESCE(asin,'')!=''", (market,), "Alım listem")
+    q(os.path.join("output", "asins.db"), "SELECT asin FROM asins WHERE market=? AND COALESCE(asin,'')!=''", (market,), "Kâr kontrolü")
+    rc = reads_count(market, list(where))
+    out = []
+    for a, w in where.items():
+        last = (rc.get(a) or {}).get("last")
+        d = None if not last else int((now - float(last)) // 86400)
+        if d is None or d >= days:
+            out.append({"asin": a, "where": w, "last": last, "days": d})
+    out.sort(key=lambda x: (x["last"] is not None, x["last"] or 0))
+    return out
+
+
+# ---------------------------------------------------------------- sunucu yardımcıları (server.py kancaları çağırır)
+def annotate(market, items, brand_fn=None):
+    """Liste satırlarına karar notu ekler (kural DEĞİŞMEZ): x["verdict"]["notes"] (+ x["hist_reads"]).
+    brand_fn(x, lr) -> [not] (seller.brand_flags varsa kanca onu verir). Hata olursa satırlara dokunmaz."""
+    try:
+        items = [x for x in (items or []) if isinstance(x, dict)]
+        asins = [x.get("asin") for x in items if x.get("asin")]
+        nt = notes(market, asins)
+        rc = reads_count(market, asins)
+        last = {}
+        if brand_fn:
+            try:
+                from . import amazon
+                last = amazon.last_map(market)
+            except Exception:
+                last = {}
+        for x in items:
+            a = str(x.get("asin") or "").upper()
+            add_ = list(nt.get(a, []))
+            if brand_fn:
+                try:
+                    add_ += brand_fn(x, last.get(a) or {}) or []
+                except Exception:
+                    pass
+            if a in rc:
+                x["hist_reads"] = rc[a]["reads"]
+            v = x.get("verdict")
+            if isinstance(v, dict):                          # 2026.12.07-27 entegrasyon: satırlar önbellekte (Alım listem) -> her istekte yeniden eklenmez
+                ks = {n.get("k") for n in add_}
+                old = [n for n in (v.get("notes") or []) if n.get("k") not in ks and not str(n.get("k") or "").startswith(("brand_", "oynak", "amazon"))]
+                if add_ or v.get("notes"):
+                    v["notes"] = old + add_
+            elif add_:
+                x["notes"] = add_
+    except Exception:
+        pass
+    return items
+
+
+def api_get(path, q, cfg):
+    """GET /api/amz_history?market=&asin= -> (kod, gövde)."""
+    mk = str(q.get("market") or (cfg or {}).get("marketplace") or "US").upper()
+    if mk not in MARKETS:
+        return 400, {"error": "Pazar DE ya da US olmalı."}
+    if path == "/api/amz_history":
+        asin = str(q.get("asin") or "").strip().upper()
+        if not ASIN_RE.match(asin):
+            return 400, {"error": "ASIN okunamadı (B0 ile başlayan 10 karakter)."}
+        s = summary(mk, asin)
+        if not s.get("ok"):
+            return 200, {"ok": False, "error": s["error"], "points": [], "summary": s}
+        pts = series(mk, asin)
+        return 200, {"ok": True, "market": mk, "asin": asin, "currency": {"DE": "EUR", "US": "USD"}[mk],
+                     "points": [{k: p.get(k) for k in ("at", "last_at", "n", "price", "seller", "amazon_on", "offers_n", "offers_low", "bb_fba", "bought", "bsr", "bsr_cat")}
+                                for p in pts], "summary": s,
+                     "note": "Yalnızca botun kendi Amazon okumaları (fiyat sırası ve tek okuma). Bot bunun için Amazon'u açmaz."}
+    if path == "/api/amz_stale":
+        try:
+            d = max(1, min(365, int(q.get("days") or 14)))
+        except ValueError:
+            d = 14
+        return 200, {"days": d, "items": stale_list(mk, d), "note": "Yalnızca bilgi: bot bu ürünleri kendiliğinden okumaz; okumayı sen başlatırsın."}
+    return 404, {"error": "bulunamadı"}

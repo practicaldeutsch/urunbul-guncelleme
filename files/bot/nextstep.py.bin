@@ -73,7 +73,7 @@ def _steps(inp, cur):
     priced = int(m.get("priced") or 0)
     win = bool(b.get("seen") or b.get("running"))
     signed = b.get("signed") is True
-    reviewed = priced > 0 and (bool(inp.get("reviewed")) or int(m.get("al") or 0) + int(m.get("kontrol") or 0) == 0)
+    reviewed = priced > 0 and (bool(inp.get("reviewed")) or int(m.get("al") or 0) + int(m.get("kontrol_kar") if m.get("kontrol_kar") is not None else (m.get("kontrol") or 0)) == 0)
     ordered = bool(o.get("has"))
     st = [{"k": "window", "t": "Amazon penceresi", "done": win},
           {"k": "signin", "t": "Amazon girişi", "done": signed},
@@ -150,14 +150,16 @@ def compute(inp):
         stale_only = src == "amk" and int(m.get("need_new") or 0) == 0
         wait_round = bool(rs) and rs[0]["at"] - now >= 60      # saat dolu (bot yeniden başlasa da sınır sürer: bridge-limits.json)
         if (q.get("stop_reason") == "hourly" and my_q and (wait_round or (not rs and free_in > 0))) or (wait_round and b.get("running", True)):
-            at = rs[0]["at"] if rs else now + free_in
+            # 2026.12.07-27 (denetim §13): devam saati TEK kaynaktan (amzq.status resume_at; üst satır "Bot şu an" da onu yazar)
+            at = q["resume_at"] if (q.get("stop_reason") == "hourly" and my_q and q.get("resume_at")) else (rs[0]["at"] if rs else now + free_in)
             okn = int(q.get("last_round_ok") or q.get("ok") or 0) if q.get("stop_reason") == "hourly" and my_q else 0
-            gn = int(m.get("al") or 0) + int(m.get("kontrol") or 0)
+            # 2026.12.07-27 (denetim §5): sayı YALNIZCA kararı "Al" olan satırlar (eskiden Al + Kontrol et: fiyatsız / doğrulanmamış satırlar da sayılıyordu)
+            gn = al
             return res("S8", (f"{okn} ürünün fiyatı okundu. Kalan {need} ürün için {clock_ek(clock(at))} devam edebilirsin." if okn else
                               f"Bu saatin {hourly} sayfası doldu. {need} ürün için {clock_ek(clock(at))} devam edebilirsin."),
-                       f"Amazon hesabını korumak için bot saatte en çok {hourly} sayfa açar. Bu arada okunanlardan {gn}'{ek(gn, 'poss')} kârlı görünüyor."
+                       f"Amazon hesabını korumak için bot saatte en çok {hourly} sayfa açar. Bu arada okunanlardan {gn}'{ek(gn, 'poss')} Al çıktı."
                        if gn else f"Amazon hesabını korumak için bot saatte en çok {hourly} sayfa açar. Bu arada okunanlara bakabilirsin.",
-                       go(f"{gn} kârlı ürüne bak" if gn else "Okunanlara bak", "karsiliklar", filter="al" if al else ("kontrol" if gn else "")),
+                       go(f"{gn} kârlı ürüne bak" if gn else f"Okunanlara bak ({_nf(priced)} okundu, Al çıkan yok)", "karsiliklar", filter="al" if gn else ""),
                        act(f"{clock_ek(clock(at))} bana hatırlat", "remind", at=at), at=at, reminder=inp.get("reminder"))
         if not b.get("found", True):
             return res("S0", "Bu bilgisayarda Chrome ya da Edge bulunamadı.", "Bot Amazon fiyatını ayrı bir Chrome penceresinden okur.",
@@ -196,9 +198,10 @@ def compute(inp):
     if al > 0 and not reviewed:
         return res("S11", f"{al} ürün hedefini tutuyor.", "Her birinde aynı ürün olduğunu ve koli adedini kontrol et, sonra alım listene ekle.",
                    go(f"{al} ürüne bak", "karsiliklar", filter="al"))
-    if al == 0 and kon > 0:
-        return res("S12", f"Kârlı görünen {kon} ürün senin onayını bekliyor.", "Aynı ürün mü, koli kaç adet: tek tık.",
-                   go(f"{kon} ürünü kontrol et", "karsiliklar", filter="kontrol"))
+    kk = int(m.get("kontrol_kar") if m.get("kontrol_kar") is not None else kon)     # Kontrol et satırlarından kârı HESAPLANMIŞ ve artı olanlar
+    if al == 0 and kk > 0:
+        return res("S12", f"Kârlı görünen {kk} ürün senin onayını bekliyor.", "Aynı ürün mü, koli kaç adet: tek tık.",
+                   go(f"{kk} ürünü kontrol et", "karsiliklar", filter="kontrol"))
     picked = int(c.get("picked") or 0)
     if picked > 0 and not int(o.get("open") or 0):
         bk = c.get("basket") or {}

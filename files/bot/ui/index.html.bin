@@ -28,6 +28,7 @@ header select{color:var(--ink);background:#fff}
 header .run{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 header .run .bar{width:150px;background:#33475a}header .run .bar>i{background:var(--brand)}
 #runtxt{color:var(--on-dark-2)}
+.dbband{position:sticky;top:0;z-index:44;margin:0;border-radius:0;align-items:center}.dbband .row{gap:8px;flex-wrap:wrap}.dbband[hidden]{display:none}
 #botdown{position:sticky;top:0;z-index:45;background:var(--err);color:#fff;padding:10px 20px}#botdown code{background:#0003;padding:0 4px}
 /* kur şeridi */
 .tick{display:flex;gap:16px;align-items:baseline;white-space:nowrap;font-size:14px;color:#fff;min-width:0}
@@ -1149,6 +1150,7 @@ body:has(#odlg){overflow:hidden}
 </svg>
 <a class="skip" href="#main" id="skip">Ana içeriğe geç</a>
 <div id="botdown" role="alert" hidden></div>
+<div class="notice err dbband" id="dbband" role="alert" hidden></div>
 <div class="shell">
 <header>
   <button class="btn iconly navtoggle" id="navtoggle" type="button" aria-label="Menü" title="Menü" aria-controls="nav" aria-expanded="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-menu"></use></svg></button>
@@ -1168,7 +1170,7 @@ body:has(#odlg){overflow:hidden}
 <div class="navscrim" id="navscrim"></div>
 
 <script>
-const TOKEN="__TOKEN__",UI_VERSION="2026.12.06-26";let stale=false;
+const TOKEN="__TOKEN__",UI_VERSION="2026.12.07-27";let stale=false;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 /* ---------- sade görünüm (2026.12.01-22): ikonlar, "Diğer" menüsü, katlanır açıklama, menü çekmecesi ---------- */
@@ -1244,18 +1246,45 @@ matchMedia("(max-width:1023px)").addEventListener("change",m=>{if(!m.matches)nav
 let BOOTMK="";       /* açılışta adresteki pazar (#de/… ya da #us/…): ilk ayar isteği doğrudan o pazarla gelir */
 let cfg=null,linked=false,defaultLogin=false,markets=[],cats=[],rows=[],status={running:false,done:0,total:0},audit=[],inbox=[],srcTab="__csv__",sortKey="score",sortDir=-1,filt={q:"",v:""};
 
+/* 2026.12.07-27 (denetim §1): sunucu 5xx verince ya da yanıt vermeyince AYNI adres (GET, sorgu hariç) hemen yeniden istenmez:
+   5 sn → 30 sn → 120 sn bekler; 5xx dört kez üst üste gelirse durur ve üstteki bantta "Yeniden dene" düğmesi çıkar. Hiçbir döngü
+   normal aralığından hızlı istek atamaz (beklerken api() ağa gitmeden aynı hatayı döner). POST (kullanıcının tıklaması) etkilenmez. */
+const BACK={},BACKOFF=[5000,30000,120000],BACK_STOP=4;
+function backKey(path,method){return (method||"GET")==="GET"?String(path).split("?")[0]:""}
+function backFail(k,j,net){if(!k)return;const b=BACK[k]||(BACK[k]={n:0});b.n++;b.msg=j&&j.error||"Bot yanıt vermedi.";b.db=j&&j.db_error||null;b.code=j&&j.code||"";b.net=!!net;
+  b.until=Date.now()+BACKOFF[Math.min(b.n-1,BACKOFF.length-1)];b.stopped=!net&&b.n>=BACK_STOP;dbBand()}
+function backReset(){for(const k in BACK)delete BACK[k];dbBand()}
+function dbBand(){const el=$("#dbband");if(!el)return;const L=Object.entries(BACK);if(!L.length){el.hidden=true;el.innerHTML="";return}
+  const db=L.map(([,b])=>b.db).find(Boolean),stop=L.some(([,b])=>b.stopped),net=L.every(([,b])=>b.net),b0=(L.find(([,b])=>b.db)||L[0])[1];
+  const wait=Math.max(0,Math.round((Math.min(...L.map(([,b])=>b.until))-Date.now())/1000));
+  const msg=db?`<b>${esc(db.msg||(db.file+" dosyasında sorun var."))}</b> ${esc(db.help||"")}`:net?"<b>Bot yanıt vermiyor.</b> Bot penceresi kapandıysa 00_BASLAT_BOT.bat ile yeniden başlat.":`<b>Bir sayfa sunucudan hata aldı.</b> ${esc(b0.msg||"")}`;
+  el.hidden=false;el.innerHTML=`${ic("error")}<div class="grow">${msg}<div class="hint">${stop?"Bot bu sayfayı yeniden istemeyi durdurdu; sorunu giderince “Yeniden dene”ye bas.":`Yeniden deneme ${wait} sn sonra (her denemede daha seyrek).`}</div></div>
+   <div class="row">${db&&typeof window.DB_RESTORE==="function"?`<button class="btn sm" data-act="dbrestore" data-file="${esc(db.file)}">Yedekten geri yükle</button>`:`<span id="dbrestore_slot" data-file="${esc(db?db.file:"")}"></span>`}<button class="btn sm primary" data-act="dbretry">Yeniden dene</button></div>`}
+document.addEventListener("change",e=>{if(e.target&&e.target.dataset&&e.target.dataset.cmpnoads==="1"){window.__cmpNoAds=!!e.target.checked;try{localStorage.setItem("cmpNoAds",window.__cmpNoAds?"1":"")}catch(_){}render(undefined,true)}});
+try{window.__cmpNoAds=localStorage.getItem("cmpNoAds")==="1"}catch(_){}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest('[data-act="dbretry"],[data-act="dbrestore"]');if(!b)return;e.preventDefault();e.stopPropagation();
+  if(b.dataset.act==="dbrestore"){if(typeof window.DB_RESTORE==="function")window.DB_RESTORE(b.dataset.file||"");return}
+  backReset();NX.at=0;NX.d=null;if(typeof AMK==="object"&&AMK){AMK.at=0;if(AMK.data&&AMK.data.error)AMK.data=null}BOARD=null;nextLoad();render()},true);
 async function api(path,method="GET",body){
-  const r=await fetch("/api/"+path,{method,headers:{"X-Token":TOKEN,"Content-Type":"application/json",...(typeof cfg==="object"&&cfg&&cfg.marketplace?{"X-Market":cfg.marketplace}:BOOTMK?{"X-Market":BOOTMK}:{})},body:body===undefined?undefined:(body instanceof Blob?body:JSON.stringify(body))});
+  const bk=backKey(path,method),bo=bk&&BACK[bk];
+  if(bo&&(bo.stopped||Date.now()<bo.until)){const er=new Error(bo.msg);er.kind=bo.db?"db":"";er.code=bo.code;er.backoff=true;er.db=bo.db;throw er}
+  let r;try{r=await fetch("/api/"+path,{method,headers:{"X-Token":TOKEN,"Content-Type":"application/json",...(typeof cfg==="object"&&cfg&&cfg.marketplace?{"X-Market":cfg.marketplace}:BOOTMK?{"X-Market":BOOTMK}:{})},body:body===undefined?undefined:(body instanceof Blob?body:JSON.stringify(body))})}
+  catch(e){backFail(bk,{error:"Bot yanıt vermedi. Bot penceresi açık mı?"},true);throw new Error("Bot yanıt vermedi. Bot penceresi açık mı? Sürerse 00_BASLAT_BOT.bat ile yeniden başlat.")}
   const j=await r.json().catch(()=>({error:"Bot yanıt vermedi. Sayfayı yenile; sürerse botu yeniden başlat."}));
   if(r.status===401||(r.status===403&&j.error==="token")){location.reload();throw new Error("Oturum yenileniyor")}
   if(r.status===423){lockScreen(j.seal);throw new Error("Panel kilitli: önce kurucu parolasıyla kilidi aç.")}
   if(r.status===404){stale=true;throw new Error("Bot eski sürümle çalışıyor: bot penceresini kapatıp 00_BASLAT_BOT.bat ile yeniden başlat.")}
-  if(!r.ok){const er=new Error(j.error||r.status);er.kind=j.kind||"";er.code=j.code||"";er.queue=j.queue||null;throw er}
+  if(r.status>=500)backFail(bk,j,false);
+  else if(bk&&BACK[bk]){delete BACK[bk];dbBand()}
+  if(j&&j.db_error&&r.ok&&bk){backFail(bk,{error:j.db_error.msg,db_error:j.db_error,code:"db"},false)}     /* /api/next 200 + db_error: kart sorunu anlatır, istek yine seyrekleşir */
+  if(!r.ok){const er=new Error(j.error||r.status);er.kind=j.kind||"";er.code=j.code||"";er.queue=j.queue||null;er.db=j.db_error||null;throw er}
   return j;
 }
 const TOAST_ERR=/yapılamadı|edilemedi|başarısız|Başarısız|alınamadı|ulaşılamadı|Kaydedilemedi|Kurulamadı|bulunamadı|geçersiz|olmalı|Önce |HATA|[Hh]ata/;
 function toast(m,k){const t=$("#toast");m=String(m??"");k=k||(TOAST_ERR.test(m)?"warn":/eklendi|kaydedildi|Kaydedildi|kuruldu|yenilendi|getirildi|açıldı|silindi|değişti|uygulandı|bitti/.test(m)?"ok":"info");
   t.className="toast "+k;t.innerHTML=ic(k==="ok"?"ok":k==="warn"?"warning":k==="err"?"error":"info")+`<span>${esc(m)}</span>`;t.hidden=false;t.onclick=()=>{t.hidden=true};clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,Math.min(12000,Math.max(3500,m.length*70)))}       // uzun ileti daha uzun durur; tıklayınca kapanır
+/* Excel / CSV formül enjeksiyonu: = + - @ sekme ya da satır başıyla başlayan METİN ' ile başlar (sunucudaki config.xl_cell ile aynı kural; yalnızca sayı olan "-1,5" dokunulmaz) */
+const xlCell=v=>(typeof v==="string"&&/^[=+\-@\t\r]/.test(v)&&!/^-?\d+(?:[.,]\d+)?$/.test(v))?"'"+v:v;
 const symOf=c=>(markets.find(m=>m.currency===(c||cfg?.currency))||{symbol:"$"}).symbol;
 async function saveCfg(msg="Kaydedildi"){try{await api("config","POST",cfg);await loadCfg();toast(msg)}catch(e){toast("Kaydedilemedi: "+e.message)}}
 let CAPKEY="";async function loadCfg(){const j=await api("config");cfg=j.config;CAPKEY=j.capture_key||"";cats=j.categories;window.__catTR=j.cat_tr||{};markets=j.markets||[];linked=!!j.linked;loadCfg.stored=j.stored_market||cfg.marketplace;setTimeout(cmpBadge,0);clearTimeout(loadCfg.t1);clearTimeout(loadCfg.t2);loadCfg.t1=setTimeout(()=>api("track").then(t=>altBadge(t.unseen)).catch(()=>{}),1500);loadCfg.t2=setTimeout(deBadge,1600);clearTimeout(loadCfg.t3);loadCfg.t3=setTimeout(obriefLoad,1700);document.querySelector("header .run").hidden=!linked;window.__navamz=linked||!!j.keepa_linked;stale=j.version!==UI_VERSION;window.__calc=j.calc||null;window.__plp=j.plp||null;window.__keepa=!!j.keepa_linked;defaultLogin=!!j.default_login;$("#mkt").innerHTML=markets.map(m=>`<option value="${m.code}" ${m.code===cfg.marketplace?"selected":""}>${m.label}</option>`).join("")}
@@ -1388,7 +1417,7 @@ function boardView(){
     <section class="panel"><h3>${ic(b.market==="DE"?"calendar":"check")}${b.market==="DE"?"Sipariş tarihi yaklaşanlar":"Bugünün işleri"}</h3>${tasks}</section>
     <section class="panel akar"><h3>${ic("match")}Amazon kârı <span class="hint">hedef ${term("roi")} ${pct(b.target_roi)}</span></h3>${cands}</section>
     <section class="panel"><h3>${ic("info")}Durum</h3><ul class="stl">${L(net,`<a href="#baglanti">Bot durumu</a>`)}${L(br,`<a href="#baglanti">Bot durumu</a>`)}${NET&&NET.seal==="none"?"":L(seal,`<a href="#guvenlik">Güvenlik</a>`)}${b.default_login?L(["warn","Giriş parolan hâlâ 1234"],`<a href="${mhref("hesaplar")}">Şimdi değiştir</a>`):""}
-     ${b.peak?`<li>${stx("info","Amazon yoğun sezon ücreti alıyor (15 Ekim – 14 Ocak).")}</li>`:""}${fx?`<li class="sub">Kur${b.fx_at?" ("+esc(dDate(String(b.fx_at).slice(0,10)))+")":""}: ${fx}</li>`:""}${cov}</ul></section></div>${ordHome(b)}`}
+     ${b.peak?`<li>${stx("info","Amazon yoğun sezon ücreti alıyor (15 Ekim – 14 Ocak).")}</li>`:""}${fx?`<li class="sub">Kur${b.fx_at?" ("+esc(dDate(String(b.fx_at).slice(0,10)))+")":b.fx_auto?" (yedek kur, güncel değil; internet gelince güncellenir)":" (elle girdiğin kur)"}: ${fx}</li>`:""}${cov}</ul></section></div>${ordHome(b)}`}
 /* ---------- Amazon penceresi (botun açtığı ayrı Chrome penceresi; kodda "bridge") ---------- */
 let BR=null,brBusy=false;
 async function brLoad(){try{BR=await api("bridge")}catch(e){BR={error:e.message}}if(route()==="baglanti"&&!$("#main").querySelector("input:focus,select:focus"))render()}
@@ -1461,7 +1490,7 @@ async function netLoad(){
   try{const r=await fetch("/api/net",{headers:{"X-Token":TOKEN}});
     if(r.status===401||r.status===403){location.reload();return}
     if(r.status===404){netDown=false;netPaint();return}
-    const j=await r.json();const was=netDown;netDown=false;NET=j;
+    const j=await r.json();const was=netDown;netDown=false;if(!r.ok||!j||!j.summary){netPaint();return}NET=j;   /* 2026.12.07-27: hata yanıtı durum sayılmaz */
     secBadge(j.sec_unseen||0);if(SEAL_BAD.has(j.seal)&&!lockOn){await secLoad();return}if(lockOn&&!SEAL_BAD.has(j.seal)){location.reload();return}if(lockOn){netPaint();return}
     if(j.version&&j.version!==UI_VERSION){let k="";try{k=sessionStorage.getItem("reloaded")||""}catch(e){}if(k!==j.version){try{sessionStorage.setItem("reloaded",j.version)}catch(e){}location.reload();return}}
     if(was)toast("Bot yeniden bağlandı");
@@ -1489,6 +1518,7 @@ function netRow(x){
 let FRESH=null;
 const FST={ok:"Güncel",busy:"Yenileniyor",stale:"Sırada",error:"Alınamadı",offline:"İnternet yok",off:"Kapalı"},FSI={ok:"check",busy:"refresh",stale:"clock",error:"warning",offline:"offline",off:"clock"};
 function freshPanel(){
+  if(!FRESH&&!freshPanel.l){freshPanel.l=1;api("fresh").then(j=>{FRESH=j;freshPanel.l=0;if(route()==="baglanti"&&!typingInMain())render(undefined,true)}).catch(()=>{setTimeout(()=>{freshPanel.l=0},30000)})}   /* 2026.12.07-27: sayfa açılınca hemen (eskiden bir sonraki bağlantı yoklamasını bekliyordu) */
   if(!FRESH||FRESH.disabled||!FRESH.items)return "";
   const F=FRESH,P=F.plan||{},off=NET&&NET.online===false;
   const head={ok:"Her şey güncel",busy:"Güncelleniyor",behind:"Bazı veriler eski",offline:"Çevrimdışı: son veriler gösteriliyor"}[F.state]||esc(F.text||"");
@@ -1529,6 +1559,7 @@ V.baglanti=()=>{
    <div class="netstrip" aria-hidden="true">${NET.items.map(x=>`<span class="${x.running?"run":x.state}" title="${esc(x.name)}: ${NST[x.running?"run":x.state]}"></span>`).join("")}</div><p class="netsum">${CNT}</p>
    ${s.setup?`<p class="hint">${s.setup} kaynak henüz kurulmadı: aşağıda “Kurulum gerekli” yazanlara bak.</p>`:""}
    ${freshPanel()}
+   ${bkPanel()}
    ${brPanel()}
    ${groups.filter(g=>g[0]!=="Canlı veri").map(g=>`<section class="netgrp"><h3>${esc(g[0])}</h3>${g[1].map(netRow).join("")}</section>`).join("")}
    <section class="netgrp"><h3>Bağlantı günlüğü</h3>${NET.events.length?`<ul class="netlog">${NET.events.map(e=>`<li><time>${fmtT(e.at)}</time>${esc(e.text)}</li>`).join("")}</ul>`:`<p class="hint">Kesinti kaydı yok.</p>`}</section>
@@ -1627,7 +1658,7 @@ function feePanel(){
   return `<div class="panel" id="feepanel"><h3>Amazon ücret tablosu ve hesaplayıcı</h3>
    <p>Tedarik sayfasındaki kâr hesabı, Amazon'un komisyon ve FBA (Amazon deposu) ücret tablosunu kullanır. Kurulu tablo: <b>${d.builtin?"hazır gelen yaklaşık değerler":esc(dDate(d.updated))}</b>${d.age_days!=null&&!d.builtin?` (${d.age_days} gün önce)`:""}${m.valid_from?` · ${esc(mkDom())} tarifesi ${esc(trDates(m.valid_from))} tarihinden beri geçerli`:""}.</p>
    ${old||d.builtin?`<div class="notice warn">${ic("warning")}<div><b>${d.builtin?"Gerçek ücret tablosu kurulu değil; hesaplar yaklaşık.":"Tablo 60 günden eski; Amazon ücretleri değişmiş olabilir."}</b> Aşağıdaki düğmeyle yenile.</div></div>`:""}
-   ${m.next_change?`<p class="hint">Duyurulan sonraki değişiklik: ${esc(trDates(m.next_change))}</p>`:""}${m.warn?`<div class="notice warn" role="status">${ic("warning")}<div>${esc(m.warn)}</div></div>`:m.valid_to?`<p class="hint">Bu tablo ${esc(dDate(m.valid_to))} tarihine kadar geçerli.</p>`:""}
+   ${m.next_change?`<p class="hint">Duyurulan sonraki değişiklik: ${esc(trDates(m.next_change))}</p>`:""}${m.next&&!m.next.verified&&(m.next.notes||[]).length?`<details class="hint"><summary>${esc(dDate(m.next.valid_from))} değişiklikleri: duyuruldu, doğrulanmadı (uygulanmıyor)</summary><ul>${m.next.notes.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`:m.next&&m.next.verified?`<p class="hint">${esc(dDate(m.next.valid_from))} tablosu hazır: ${m.next.status==="active"?"şu an geçerli":"o gün kendiliğinden geçerli olur"}.</p>`:""}${m.warn?`<div class="notice warn" role="status">${ic("warning")}<div>${esc(m.warn)}</div></div>`:m.valid_to?`<p class="hint">Bu tablo ${esc(dDate(m.valid_to))} tarihine kadar geçerli.</p>`:""}
    <div class="row"><a class="btn" data-ic="refresh" href="${esc(feeCalcUrl())}" target="_blank" rel="noopener noreferrer" data-act="feerefresh" title="Amazon'un kendi hesaplayıcısını yeni sekmede açar ve botun ücret tablosunu yeniler">Hesaplayıcıyı aç ve ücret tablosunu yenile ↗</a>
     <a class="btn" href="${isDE()?"https://sell.amazon.de/preisgestaltung":"https://sell.amazon.com/pricing"}" target="_blank" rel="noopener noreferrer">Resmi ücret sayfası ↗</a></div>
    ${FEE.msg?`<div class="notice ${FEE.ok?"ok":"warn"}" role="status">${ic(FEE.ok?"ok":"warning")}<div>${esc(FEE.msg)}</div></div>`:""}
@@ -2172,7 +2203,7 @@ V.ana=()=>{
   if(!home.data&&!home.loading)homeLoad();nxFresh();
   const d=home.data,crawl=sitesInfo.crawl||{};
   const i=d&&d.info,ivs=[[0,"Kapalı"],[30,"30 dakikada bir"],[60,"Saatte bir"],[180,"3 saatte bir"],[360,"6 saatte bir"]];
-  const infoBox=i?`<div class="kpis"><div class="kpi"><b>${nf(i.products)}</b><span>ürün</span></div><div class="kpi"><b>${nf(i.sites_ok)}</b><span>sitede ürün var (${nf(i.sites_total)} siteden)</span></div><div class="kpi"><b>${nf(i.discount_count)}</b><span>en az %${i.discount_min} indirimli</span></div><div class="kpi"><b>${i.running||crawl.running?"Taranıyor"+(crawl.total?` ${crawl.done}/${crawl.total}`:""):fmtT(i.last_scan)}</b><span>son tarama</span></div><div class="kpi"><label for="hint">Siteleri kendiliğinden tara</label><select id="hint">${ivs.map(([v,l])=>`<option value="${v}" ${v===(cfg.auto_refresh_minutes??60)?"selected":""}>${l}</option>`).join("")}</select></div></div>`:"";
+  const infoBox=i?`<div class="kpis"><div class="kpi"><b>${nf(i.products)}</b><span>ürün</span></div><div class="kpi"><b>${nf(i.sites_ok)}</b><span>sitede ürün var (${nf(i.sites_total)} siteden)</span></div><div class="kpi"><b>${nf(i.discount_count)}</b><span>en az %${i.discount_min} indirimli</span></div><div class="kpi"><b>${i.running||crawl.running?"Taranıyor"+(crawl.total?` ${crawl.done}/${crawl.total}`:""):i.last_scan?fmtT(i.last_scan):"henüz yok"}</b><span>son başarılı tarama${i.last_try_failed&&!(i.running||crawl.running)?` · <span class="warn-t">son deneme başarısız (${esc(fmtT(i.last_try))})</span>`:""}</span></div><div class="kpi"><label for="hint">Siteleri kendiliğinden tara</label><select id="hint">${ivs.map(([v,l])=>`<option value="${v}" ${v===(cfg.auto_refresh_minutes??60)?"selected":""}>${l}</option>`).join("")}</select></div></div>`:"";
   const disc=!d?`<div class="panel"><span class="skel" style="width:40%"></span><br><span class="skel"></span><br><span class="skel" style="width:70%"></span><p class="hint" style="margin:8px 0 0">İndirimler yükleniyor…</p></div>`:d.error?`<p class="empty">${esc(d.error)}</p>`:d.discounts&&d.discounts.length?`<div class="carwrap"><div class="car" id="car" tabindex="0" role="region" aria-label="İndirimli ürünler">${d.discounts.map(discLine).join("")}</div></div><p class="hint">En çok indirimli ${d.discounts.length} ürün (toplam ${nf(i.discount_count)}). Hepsi <a href="#ara" data-act="alldisc">Ürün ara</a>'da.</p>`
    :`<p class="empty">${crawl.running?"Siteler taranıyor, indirimler birazdan görünür.":"Şu an %30 ve üstü indirimli ürün yok. Sıradaki taramada yeniden bakılır."}</p>`;
   const carCtl=d&&!d.error&&d.discounts&&d.discounts.length?`<div class="end acts carctl"><button class="btn sm iconly carb" data-act="carprev" aria-label="Önceki ürünler" title="Önceki ürünler">${ic("chevron-left")}</button><button class="btn sm iconly carb" data-act="carnext" aria-label="Sonraki ürünler" title="Sonraki ürünler">${ic("chevron-right")}</button><button class="btn sm" id="carpause" data-act="carpause" data-ic="${carStop?"play":"pause"}">${carStop?"Kaydırmayı başlat":"Kaydırmayı durdur"}</button></div>`:"";
@@ -2184,7 +2215,7 @@ V.ana=()=>{
   ${nxc}
   ${boardView()}
   <section class="hsearch" aria-label="Ürün ara"><label class="lbl" for="hq">Tedarikçi sitelerinde ürün ara</label><div class="row"><div class="search">${ic("search")}<input id="hq" type="search" maxlength="120" placeholder="${isDE()?"Ürün adını Almanca yaz, örn: Kerze":"Ürün adını İngilizce yaz, örn: candle"}" value="${esc(home.q)}"></div><select id="hcat" aria-label="Kategori"><option value="">Tüm kategoriler</option>${[...cats,"Diğer"].map(c=>`<option value="${esc(c)}" ${c===home.cat?"selected":""}>${esc(catTR(c))}</option>`).join("")}</select><button class="btn${nxc?"":" primary"}" data-act="homesearch">Ara</button></div>${langRule()}</section>
-  ${infoBox?`<details class="sect" id="hinfo"><summary>${ic("store")}<b>Katalog ve tarama</b> <span class="hint">${nf(i.products)} ürün · son tarama ${i.running||crawl.running?"sürüyor":esc(fmtT(i.last_scan))}</span></summary><div>${infoBox}</div></details>`:""}
+  ${infoBox?`<details class="sect" id="hinfo"><summary>${ic("store")}<b>Katalog ve tarama</b> <span class="hint">${nf(i.products)} ürün · ${i.running||crawl.running?"tarama sürüyor":"son başarılı tarama: "+(i.last_scan?esc(fmtT(i.last_scan)):"henüz yok")+(i.last_try_failed?" · son deneme başarısız":"")}</span></summary><div>${infoBox}</div></details>`:""}
   <details class="sect blk" id="hdisc" ${home.discOpen?"open":""}><summary>${ic("tag")}<b>İndirimdeki ürünler${i?` (${nf(i.discount_count)})`:""}</b> <span class="hint">en az %30${d&&d.discounts&&d.discounts.length?` · en çok indirimli ${d.discounts.length} ürün`:""}</span></summary>${home.discOpen?`<div><div class="blkhead">${carCtl}</div>${disc}</div>`:"<div></div>"}</details>
   <details class="sect" ${home.open?"open":""} id="hdeals"><summary>${ic("tag")}<b>Kategorilere göre ucuz ürünler</b> <span class="hint">alış ${trn(home.min)}–${money(home.max,CS())}</span></summary>
    <div><div class="row"><label class="f">Alış en az (${CS()})<input id="hmin" inputmode="decimal" value="${home.min}" size="6"></label><label class="f">en çok (${CS()})<input id="hmax" inputmode="decimal" value="${home.max}" size="6"></label><button class="btn" data-act="homego" style="align-self:flex-end">Kategorideki ucuz ürünleri göster</button></div>${sec}</div></details>`;
@@ -2238,9 +2269,12 @@ function srRow(x,mode){const sym=CS(),c=x.calc,L=c.landed,s=c.sale,m=v=>money(v,
   const open=SR[mode].open.has(x.id);
   const lim=[c.need_price!=null?`en az ${m(c.need_price)}`:"",s&&L?`toplam maliyet en çok ${m(c.max_landed)}`:"",c.rrp_roi!=null&&!s?`tavsiye fiyatla (${LISTE_FIYAT()} ${m(x.rrp)}) kâr oranı ${pct(c.rrp_roi)}`:""].filter(Boolean).join(" · ");
   const oc=(x.orders||[])[0],ochip=oc?`<a class="tag info ordchip" href="${mhref("siparisler")}" data-act="ordgo" data-id="${oc.id}" title="Siparişlerim'de aç${x.orders.length>1?` (bu üründen ${x.orders.length} sipariş var)`:""}: ${esc(oc.status_tr)}">${ic("cart")}<span class="tl">Sipariş verildi: ${oc.qty} adet, ${esc(oc.date_tr)}</span></a>`:"";
-  const tags=riskTags(c.flags)+(x.inv?invTag(x.inv):"")+caseTag(x)+permTag(x);
+  const tags=riskTags(c.flags)+(x.inv?invTag(x.inv):"")+caseTag(x)+permTag(x)+plTag(x);
   const a=v.action||{},ctx=a.code==="cost_upd"?`<button class="btn sm" data-act="costupd" data-id="${x.id}">Güncelle</button>`
     :a.code==="cost_ok"?`<button class="btn sm" data-act="costopen" data-costkind="src" data-costref="${x.id}">${esc(a.label)}</button>`
+    :a.code==="apply"?`<a class="btn sm" href="${esc(a.href||x.sc_url||"#")}" target="_blank" rel="noopener noreferrer" data-ic="external">${esc(a.label)}</a>`
+    :a.code==="same"?`<button class="btn sm" data-act="srsame" data-id="${x.id}">${esc(a.label)}</button>`
+    :a.code==="fix_match"?`<button class="btn sm" data-act="sredit" data-mode="${mode}" data-id="${x.id}">${esc(a.label)}</button>`
     :a.code==="order"?`<button class="btn sm" data-act="ordnew" data-id="${x.id}">${ic("cart")}Sipariş ver</button>`
     :a.code==="find"||(!x.amazon_price&&!x.asin)?`<button class="btn sm" data-act="brlook" data-mode="${mode}" data-id="${x.id}" title="Bot Amazon'da barkod ya da adla arar ve fiyatı okur">${x.asin?"Fiyatını oku":"Amazon'da bul"}</button>`
     :a.code==="read"||a.code==="refresh"||a.code==="reread"||!x.amazon_price?`<button class="btn sm" data-act="brlook" data-mode="${mode}" data-id="${x.id}" title="Bot bu ürünün Amazon sayfasını açar ve fiyatı okur">${a.code==="refresh"?"Fiyatı yenile":"Fiyatını oku"}</button>`
@@ -2276,7 +2310,7 @@ function srParams(mode,d){const P=d.params,mc=isDE()?"EUR":"USD",f=(k,l,v)=>`<la
    <div class="row">${f("inbound_kg","Depoya nakliye ("+CS()+"/kg)",srM(P.inbound_kg))}${f("inbound_min","Depoya nakliye en az (birim, "+CS()+")",srM(P.inbound_min))}${f("eu_ship_unit","Depoya nakliye, ağırlık bilinmiyorsa (birim, "+CS()+")",srM(P.eu_ship_unit))}</div>
    <div class="row">${f("test_budget","Test bütçesi ("+CS()+")",srM(P.test_budget))}${f("test_qty","Satış verisi yokken test adedi",srN(P.test_qty))}${f("months_default","Satış süresi bilinmiyorsa stokta kalış (ay)",srN(P.months_default))}${f("fba_days","FBA kabul süresi (gün)",srN(P.fba_days))}</div>
    ${isDE()?`<div class="row"><label class="ck" title="Stok Almanya'da durursa Almanya KDV kaydı gerekir"><input type="checkbox" data-srp="vat_reg" ${P.vat_reg!==false?"checked":""}> Almanya KDV kaydım var <span class="hint">(kapalıysa alış fiyatı KDV dahil kalır, Amazon ücretlerine KDV eklenir)</span></label></div>`:""}
-   <div class="row"><label class="ck"><input type="checkbox" data-srp="fx_auto" ${P.fx_auto?"checked":""}> Kurları her gün resmî kurdan al${P.fx_auto&&P.fx_at?` <span class="hint">(Avrupa Merkez Bankası, ${esc(dDate(P.fx_at))})</span>`:""}</label>${Object.keys(P.fx).filter(k=>k!==mc).map(k=>`<label>1 ${k} = kaç ${mc}<input type="text" size="7" data-srp="fx_${k}" value="${esc(srN(P.fx[k]))}" ${P.fx_auto?"readonly":""}></label>`).join("")}${isDE()?`<label class="ck"><input type="checkbox" data-srp="no_cee" ${P.no_cee?"checked":""}> Stok yalnızca Almanya'da (ürün başına ek ücret)</label>`:""}<label class="ck"><input type="checkbox" data-srp="peak" ${P.peak?"checked":""}> Yoğun sezon ücretlerini her zaman uygula <span class="hint">(${d.peak_now?"şu an yoğun sezon: zaten uygulanıyor":"15 Ekim – 14 Ocak arasında kendiliğinden uygulanır"})</span></label><button class="btn primary" data-act="srparams" data-mode="${mode}">Ayarları kaydet</button></div>
+   <div class="row"><label class="ck"><input type="checkbox" data-srp="fx_auto" ${P.fx_auto?"checked":""}> Kurları her gün resmî kurdan al${P.fx_auto&&P.fx_at?` <span class="hint">(Avrupa Merkez Bankası, ${esc(dDate(P.fx_at))})</span>`:P.fx_auto?` <span class="hint warn-t">(şu an yedek kur (güncel değil): resmî kur henüz alınamadı; internet gelince güncellenir)</span>`:""}</label>${Object.keys(P.fx).filter(k=>k!==mc).map(k=>`<label>1 ${k} = kaç ${mc}<input type="text" size="7" data-srp="fx_${k}" value="${esc(srN(P.fx[k]))}" ${P.fx_auto?"readonly":""}></label>`).join("")}${isDE()?`<label class="ck"><input type="checkbox" data-srp="no_cee" ${P.no_cee?"checked":""}> Stok yalnızca Almanya'da (ürün başına ek ücret)</label>`:""}<label class="ck"><input type="checkbox" data-srp="peak" ${P.peak?"checked":""}> Yoğun sezon ücretlerini her zaman uygula <span class="hint">(${d.peak_now?"şu an yoğun sezon: zaten uygulanıyor":"15 Ekim – 14 Ocak arasında kendiliğinden uygulanır"})</span></label><button class="btn primary" data-act="srparams" data-mode="${mode}">Ayarları kaydet</button></div>
    <p class="hint">Hazır gelen nakliye ve hazırlık payları yaklaşıktır; kendi maliyetine göre değiştir. Kendi kurunu yazmak için kur kutusunun işaretini kaldır.</p></div></details>`}
 function srImport(d){const I=SR.imp;if(!I)return `<details class="sect" id="srimpd" ${d.all?"":"open"}><summary>${ic("upload")}<b>Fiyat listesi yükle</b> <span class="hint">tedarikçinin barkodlu (${BARKOD()}) Excel listesi</span></summary><div>
    <p>Listede <b>alış fiyatı</b> ve <b>barkod</b> (ya da ürün adı) sütunu olmalı.</p>
@@ -2796,7 +2830,7 @@ let tk={data:null,win:"7",min:"5",drops:null,news:null,backs:null,loading:false,
 async function tkLoad(){
   if(tk.loading)return;tk.loading=true;const mk=MK();
   try{const [t,d,n,b]=await Promise.all([api("track"),api("search?"+new URLSearchParams({drop:tk.min||1,dropdays:tk.win,sort:"drop",div:1,min:0,max:1e12,per:24})),api("search?"+new URLSearchParams({newdays:7,sort:"new",div:1,min:0,max:1e12,per:16})),api("search?"+new URLSearchParams({backdays:7,sort:"new",div:1,min:0,max:1e12,per:12}))]);
-    if(mk===MK()){tk.data=t;tk.drops=d;tk.news=n;tk.backs=b;tk.mk=mk;altBadge(t.unseen)}}catch(e){tk.data={error:e.message}}
+    if(mk===MK()){tk.data=t;tk.drops=d;tk.news=n;tk.backs=b;tk.mk=mk;altBadge(t.unseen)}}catch(e){tk.data={error:e.message};tk.mk=mk}   /* 2026.12.07-27: mk yazılmazsa hata -> yeniden yükle döngüsü (bozuk history.db'de sekme çöküyordu) */
   tk.loading=false;if(route()==="takip")render();
 }
 function altBadge(n){altLast=n||0;["#altn","#altn2"].forEach(k=>{const b=$(k);if(b){b.hidden=!n;badgeTxt(b,n,"yeni uyarı")}})}
@@ -3069,7 +3103,7 @@ function fndLocal(){
 /* ---------- Amazon karşılıkları: tedarikçi ürünü ↔ Amazon ilanı eşleşmeleri, Amazon penceresinden okunan fiyat ve kâr ---------- */
 const AMK={data:null,mk:"",at:0,loading:false,only:false,minm:"",nop:false,hit:false,chk:false,noamz:false,maxsel:"",q:"",sort:"v",v:"",edit:"",del:"",ask:"",pollT:0,show:50,open:new Set()};   /* show: tabloda gösterilen satır (Daha fazla göster ile 50 artar) */
 async function amkLoad(soft){if(AMK.loading)return;AMK.loading=true;const mk=MK();
-  try{const j=await api("amz_matches");if(mk===MK()){AMK.data=j;AMK.mk=mk;AMK.at=Date.now()}}catch(e){if(!soft||!AMK.data){AMK.data={error:e.message,items:[]};AMK.mk=mk}}
+  try{const j=await api("amz_matches");if(mk===MK()){AMK.data=j;AMK.mk=mk;AMK.at=Date.now()}}catch(e){AMK.at=Date.now();if(!soft||!AMK.data||e.db){AMK.data={error:e.message,items:[],db_error:e.db||null};AMK.mk=mk}}
   AMK.loading=false;if(route()==="karsiliklar"&&!(soft&&typingInMain()))render(undefined,!!soft);amkPoll();if(AMK.data&&AMK.data.counts)navAlBadge({al:AMK.data.counts.al})}
 function amkPoll(){clearTimeout(AMK.pollT);const q=AMK.data&&AMK.data.queue;if(!q||!q.running)return;
   AMK.pollT=setTimeout(async()=>{if(route()!=="karsiliklar"||AMK.mk!==MK())return;
@@ -3108,7 +3142,7 @@ const OLDWIN_NOTE=`<b>Güncellemeden önce açılmış Amazon penceresi hâlâ a
 function winNote(b,q){const N=(k,i,body)=>`<div class="notice ${k} amkmsg" role="status">${ic(i)}<div class="grow">${body}</div></div>`;
   return winClosed(b)&&b.old_window?N("err","error",OLDWIN_NOTE):winClosed(b)?N("warn","window",`<b>Amazon fiyatlarını okumak için önce Amazon penceresini aç.</b> Açılınca Amazon'a alıcı hesabınla bir kez giriş yaparsın.`)
     :b&&b.paused?N("warn","clock",`Amazon penceresi ${Math.floor(b.paused/60)+1} dakika duraklatıldı. ${esc(b.pause_why||"")}`)
-    :(b&&b.hour>=b.hourly?N("warn","clock",`Bu saatin ${b.hourly} sayfası doldu. ${atTxt(Date.now()/1000+((q||{}).hour_free_in||0))} devam edebilirsin; okunanlar tekrar okunmaz.`):"")}
+    :(b&&b.hour>=b.hourly?N("warn","clock",`Bu saatin ${b.hourly} sayfası doldu. ${atTxt((q||{}).resume_at||Date.now()/1000+((q||{}).hour_free_in||0))} devam edebilirsin; okunanlar tekrar okunmaz.`):"")}
 function qProg(q,h){return qCard(q,route()==="stogum")}
 /* ---------- 2026.12.02-23 satıcı bilgileri: rekabet, risk, koli içi, satış izni, ilk sipariş (Amazon karşılıkları ve tedarik sayfası aynı) ---------- */
 const RKI={hazmat:"warning",expiry:"clock",season:"calendar"},RKC={hazmat:"warn",expiry:"wait",season:"info"};
@@ -3156,23 +3190,25 @@ const permTag=x=>x.asin&&x.sp&&x.sp.state?spTag(x):x.asin?(x.perm?`<span class="
 function qtyLine(q,sym){if(!q)return "";
   if(q.source==="none")return `<span class="hint qline" title="Amazon ürün sayfasında “geçen ay satın alındı” rozeti yok ya da sayfa okunmadı. Satış, BSR'den tahmin edilmez.">${esc(q.text)}${q.tied!=null?` · bağlanan ${money(q.tied,sym)}`:""}</span>`;
   if(!q.order)return `<span class="hint qline">${esc(q.text)}</span>`;
-  return `<span class="hint qline" title="Amazon rozeti en az ${q.bought} satış diyor (ilanın bütün çeşitleri birlikte). Payın = rozet ÷ (satıcı sayısı + 1); satıcı sayısı: tüm yeni teklifler; FBA olanların sayısı bu sayfada yazmıyor.">Önerilen ilk sipariş <b>${q.order}</b>${q.days?` · ${q.days} gün`:""}${q.tied!=null?` · ${money(q.tied,sym)}`:""}</span>`}
+  return `<span class="hint qline" title="Amazon rozeti en az ${q.bought} satış diyor (Amazon rozetindeki sayı; çeşitli ilanlarda neyi saydığı ilandan ilana değişebilir). Payın = rozet ÷ (satıcı sayısı + 1); satıcı sayısı: tüm yeni teklifler; FBA olanların sayısı bu sayfada yazmıyor.">Önerilen ilk sipariş <b>${q.order}</b>${q.days?` · ${q.days} gün`:""}${q.tied!=null?` · ${money(q.tied,sym)}`:""}</span>`}
 function verdictCell(c){const b=c.block||[],tip=esc(b.join(" · "));
   if(b.some(t=>/^Amazon satıyor|^satış izni yok|^ASIN bu pazarda yok/.test(t)))return `<span title="${tip}">${stx("err","Önerilmez")}</span>`;
   if(c.hit)return stx("ok","Hedefi tutuyor");if(c.margin!=null&&c.margin<=0||c.profit!=null&&c.profit<=0)return stx("err","Zarar");
   if(c.hit_raw&&b.length)return `<span title="${tip}">${stx("warn","Kontrol gerekli")}</span>`;return stx("warn","Hedefin altında")}
 /* Ayrıntı: hesap dökümü, satış ve sipariş, koli içi adet, riskler, satış izni. kind: "akey" (karşılık) | "src" (aday); ref: anahtar */
 function detBox(x,c,kind,ref,sym){c=c||{};const S=c.sale||{},L=c.land||c.landed||{},q=c.qty,fl=c.flags||x.flags||[],a=x.amz||{};const m=v=>money(v,sym),row=(k,v,t)=>`<div class="dr"><span class="dk"${t?` title="${esc(t)}"`:""}>${k}</span><span class="dv">${v}</span></div>`;
-  const calc=c.profit!=null?`<div class="dettbl">${row("Satış fiyatı",m(S.price||x.price||x.amazon_price))}${S.vat?row("KDV",`− ${m(S.vat)}${S.vat_rate!=null?` <span class="hint">%${Math.round(S.vat_rate*100)}${c.vat&&c.vat.kind==="sen girdin"?" (sen girdin)":" (varsayım)"}</span>`:""}`):""}
+  const calc=c.profit!=null?`<div class="dettbl">${row("Satış fiyatı",m(S.price||x.price||x.amazon_price))}${S.vat?row("KDV",`− ${m(S.vat)}${S.vat_rate!=null?` <span class="hint" title="${esc((c.vat&&c.vat.why)||"")}">%${Math.round(S.vat_rate*100)}${c.vat&&c.vat.kind==="sen girdin"?" (sen girdin)":c.vat&&c.vat.kind==="Amazon kategorisi"?" (Amazon kategorisinden)":" (varsayım)"}</span>`:""}`):""}
    ${row("Komisyon",`− ${m(S.referral)}`+(S.fee_cat?` <span class="hint"><span title="${esc(S.fee_cat)}">${esc(catTR(S.fee_cat))}</span> · ${a.fee_cat?"kategori: Amazon sayfası":"kategori: ürün adından tahmin"}</span>`:""))}
    ${row("FBA ücreti",`− ${m(S.fba)} <span class="hint">${esc(S.fba_tier||"")}${S.dims_src?" · ölçü: "+esc(S.dims_src):" · ölçü bilinmiyor: tahmini"}</span>`)}
    ${row("Depolama",S.storage!=null?`− ${m(S.storage)} <span class="hint">${(S.months||0).toLocaleString("tr-TR",{maximumFractionDigits:1})} ay stokta${S.sto_est?" · ölçü yok: 25×20×10 cm kutu sayıldı":" · aylık hacim ücreti"}</span>`:`<span class="hint">ölçü bilinmiyor: depolama hesaba katılmadı</span>`,"Hacim × bu ayın depolama ücreti (Ocak–Eylül düşük, Ekim–Aralık yüksek) × satış süresi")}
    ${row("Reklam + iade payı",`− ${m(S.ads)} <span class="hint">KDV hariç satış fiyatı üzerinden</span>`)}${S.vat_fees?row("Not",`<span class="hint">KDV kaydın yok: Amazon ücretlerine KDV eklendi, alış KDV dahil</span>`):""}
-   ${row("Toplam maliyet",`− ${m(L.total)} <span class="hint">birim ${m(L.unit)}${L.case_n>1?` (koli ${L.case_n}'e bölündü)`:""} + depoya nakliye ${m(L.ship)}${L.ship_est?" (ağırlık yok: tahmini)":""} + hazırlık ${m(L.prep)}</span>`)}
+   ${row("Toplam maliyet",`− ${m(L.total)} <span class="hint">${L.basis==="paid"?"ödediğin birim fiyat":"birim"} ${m(L.unit)}${L.pack>1?` (${L.pack}'li paket: ${L.pack} birim)`:""}${L.case_n>1?` (koli ${L.case_n}'e bölündü)`:""}${L.extra?` + sipariş masrafı payı ${m(L.extra)}`:""}${L.noship?" (nakliye ve hazırlık dahil: elle girdiğin toplam maliyet)":` + depoya nakliye ${m(L.ship)}${L.ship_est?" (ağırlık yok: tahmini)":""}${L.pack>1?" (paketin ağırlığıyla, en az tutar bir kez)":""} + hazırlık ${m(L.prep)}`}</span>`,L.pack>1?"Paketli ilan Amazon'a tek birim gider: alış = birim × paket adedi, nakliye paketin ağırlığıyla, en az tutar ilan başına bir kez.":"")}
+   ${(c.inputs||{}).min_months?row("Depolama süresi",`<span class="hint">gerçek: ürün ${String(c.inputs.min_months).replace(".",",")} aydır depoda</span>`):""}
    ${row("Net kâr",`<b>${m(c.profit)}</b> <span class="hint">kâr oranı ${pct(c.roi)} · satıştan kalan pay ${pct(c.margin)}</span>`)}
-   ${c.break_even?row("Zarar etmeme fiyatı",m(c.break_even),"Amazon'da bu fiyatın altına inersen zarar edersin"):""}${c.need_price?row("Hedef için en az",m(c.need_price)):""}</div>`:x.refused?`<p class="hint">Kâr ${esc(x.refused)}. Tedarikçiden tek ürünün KDV hariç fiyatını öğrenip aşağıya yaz.</p>`:x.conf===""?`<p class="hint">Eşleşme doğrulanmadı: önce “Aynı ürün mü?” sorusunu cevapla. Aynı ürünse kâr görünür.</p>`:`<p class="hint">Kâr için Amazon fiyatı gerekli.${c.break_even?` Zarar etmeme fiyatı ${m(c.break_even)}.`:""}</p>`;
+   ${c.cmp_no_ads?row("Başka araçlarla karşılaştır",(window.__cmpNoAds?`<span class="hint">reklam ve iade hariç: kâr ${m(c.cmp_no_ads.profit)} · kâr oranı ${pct(c.cmp_no_ads.roi)} (yalnızca karşılaştırma; karar değişmez)</span>`:`<span class="hint">Bu botun kâr oranı reklamı (%${Math.round((c.cmp_no_ads.ads_pct||0)*100)}) ve iadeyi (%${Math.round((c.cmp_no_ads.return_pct||0)*100)}) de düşer; bu yüzden yalnızca alış + komisyon + FBA sayan araçlardan düşük görünür.</span>`)+` <label class="ck cmpna"><input type="checkbox" data-cmpnoads="1" ${window.__cmpNoAds?"checked":""}> reklam ve iade hariç göster</label>`):""}
+   ${c.break_even?row("Zarar etmeme fiyatı",m(c.break_even),"Amazon'da bu fiyatın altına inersen zarar edersin"):""}${c.need_price?row("Hedef için en az",m(c.need_price)+(c.need_above?` <span class="hint">· basamak yüzünden: ${m(c.need_price)}'da ya da ${m(c.need_above)} ve üstünde hedefi tutar</span>`:"")):""}</div>`:x.refused?`<p class="hint">Kâr ${esc(x.refused)}. Tedarikçiden tek ürünün KDV hariç fiyatını öğrenip aşağıya yaz.</p>`:x.conf===""?`<p class="hint">Eşleşme doğrulanmadı: önce “Aynı ürün mü?” sorusunu cevapla. Aynı ürünse kâr görünür.</p>`:`<p class="hint">Kâr için Amazon fiyatı gerekli.${c.break_even?` Zarar etmeme fiyatı ${m(c.break_even)}.`:""}</p>`;
   const qty=q?`<div class="dettbl">${q.source==="none"?row("Satış",`${esc(q.text)}`,"Rozet yoksa test adedi Ayarlar'dan değişir"):`
-   ${row("Aylık satış (Amazon rozeti)",`en az ${q.bought}`,"Amazon'un “geçen ay satın alındı” rozeti. İlanın bütün çeşitlerini (renk, boy) birlikte sayar; tek çeşidin satışı daha az olabilir.")}
+   ${row("Aylık satış (Amazon rozeti)",`en az ${q.bought}`,"Amazon'un “geçen ay satın alındı” rozeti. Amazon rozetindeki sayı; çeşitli ilanlarda neyi saydığı ilandan ilana değişebilir.")}
    ${row("Sana düşen satış (ayda)",(q.share!=null?String(q.share).replace(".",","):"—")+` <span class="hint">(${esc(q.basis_text||"satıcı sayısı: tüm yeni teklifler; FBA olanların sayısı bu sayfada yazmıyor")})</span>`,"Rozet ÷ (satıcı sayısı + 1). Satıcı sayısı: tüm yeni teklifler (ürün sayfasındaki teklif kutusu); FBA olanların sayısı bu sayfada yazmıyor. Amazon ilanda satıyorsa 0.")}
    ${row("Önerilen ilk sipariş",`<b>${q.order}</b>${q.case_n>1?` <span class="hint">(${q.case_n}'lik koliye yuvarlandı)</span>`:""}`,"En az: 1 aylık pay ile test bütçesi ÷ birim maliyet; koli katına yuvarlanır")}
    ${row("Satış süresi (gün)",q.days||"—")}`}${row("Bağlanan para",q.tied!=null?m(q.tied):"—")}</div>`:"";
@@ -3182,7 +3218,7 @@ function detBox(x,c,kind,ref,sym){c=c||{};const S=c.sale||{},L=c.land||c.landed|
   const hz=fl.some(f=>f.kind==="hazmat");
   const risk=fl.length?`<ul class="detrisk">${fl.map(f=>`<li>${riskTags([f],true)} <span class="hint">${esc(f.tip||"")}</span></li>`).join("")}</ul>${hz&&x.asin?`<label class="ck"><input type="checkbox" data-mark="sds" data-asin="${esc(x.asin)}" ${x.sds?"checked":""}> Güvenlik belgem var <span class="hint">(işaretlemeden bu satır Al olmaz)</span></label>`:""}`:`<p class="hint">Ad kurallarına göre risk işareti yok.</p>`;
   const perm=x.asin&&x.sp?spDet(x):x.asin?`<p><a class="btn sm" data-ic="external" href="${esc(x.sc_url)}" target="_blank" rel="noopener noreferrer">Satış iznini Seller Central'da kontrol et</a></p><p class="detperm"><label class="ck nowrap"><input type="checkbox" data-mark="perm" data-asin="${esc(x.asin)}" ${x.perm?"checked":""}> İzin kontrol edildi</label>${x.perm&&x.perm_at?` <span class="hint">(${dDate(new Date(x.perm_at*1000).toISOString())})</span>`:""}</p>`:"";
-  return `<div class="detbox"><div class="detcol"><h4>Hesap</h4>${calc}</div><div class="detcol"><h4>Satış ve sipariş</h4>${qty}${src}<h4>Koli</h4>${cs}</div><div class="detcol"><h4>Riskler</h4>${risk}<h4>Satış izni</h4>${perm||`<p class="hint">ASIN yok.</p>`}</div></div>${x.orphan?"":trustBox(x,kind,ref)}`}
+  return `<div class="detbox"><div class="detcol"><h4>Hesap</h4>${calc}</div><div class="detcol"><h4>Satış ve sipariş</h4>${qty}${src}${amzHistBox(x.asin)}<h4>Koli</h4>${cs}</div><div class="detcol"><h4>Riskler</h4>${risk}${brandBox(x)}<h4>Satış izni</h4>${perm||`<p class="hint">ASIN yok.</p>`}</div></div>${x.orphan?"":trustBox(x,kind,ref)}`}
 async function markAct(el){try{const body=el.dataset.mark?{kind:"asin",ref:el.dataset.asin,[el.dataset.mark]:el.checked}:null;if(!body)return;
   await api("mark","POST",body);toast(el.dataset.mark==="sds"?(el.checked?"Güvenlik belgesi işaretlendi.":"Güvenlik belgesi işareti kaldırıldı."):(el.checked?"Satış izni kontrol edildi olarak kaydedildi.":"İzin işareti kaldırıldı."));await sellerReload()}catch(e){toast(e.message);el.checked=!el.checked}}
 async function caseSave(kind,ref,ok){const inp=document.querySelector(`.casein[data-casekind="${kind}"][data-caseref="${CSS.escape(ref)}"]`),n=Number(inp?inp.value:1);
@@ -3196,6 +3232,8 @@ const seenAgo=t=>{if(!t)return "";const d=Math.max(0,Date.now()/1000-t);return d
 function asmChip(x){const L=(x.labels||[]).filter(l=>l.lab==="varsayım");if(!L.length)return "";
   return ` <span class="tag warn asmchip" title="${esc("Tahmin edilen rakamlar: "+L.map(l=>l.k+" ("+l.src+")").join("; ")+". Ayrıntı'da kaynaklarıyla.")}">${ic("info")}<span class="tl">${L.length}\u00a0varsayım</span></span>`}
 const shortSrc=s=>String(s||"").replace(/\s*\([^)]*\)\s*$/,"").trim()||String(s||"");      /* satırda tedarikçi adının parantezli şirket eki gösterilmez (tam ad title'da) */
+/* 2026.12.07-27 (rakipler §D): 3'ten az satıcı + marka satıcının kendisi / markasız -> özel marka uyarısı (yalnızca uyarı; kararı değiştirmez) */
+const plTag=x=>x.comp&&x.comp.few_pl?`<span class="tag warn fewpl" title="Bu ilanda 3'ten az satıcı var ve marka satıcının kendisi ya da markasız görünüyor: özel marka (private label) ilanı olabilir. Satış izni gerekebilir; marka sahibi şikâyet edebilir.">${ic("warning")}<span class="tl">Tek satıcılı ilan: özel marka olabilir, satış izni ve marka şikâyeti riski</span></span>`:"";
 function trustTags(x){const o=[],why=((x.verdict||{}).reason||"");if(x.pub===false&&!x.cost_ok&&x.conf!==""&&!/herkese açık/.test(why))o.push(`<span class="tag warn" title="Bu tedarikçinin fiyatı yalnızca giriş yapan iş müşterilerine görünüyor; bot onu sitenin veri akışından okudu. Tedarikçiden doğrulayıp Ayrıntı'ya yaz.">${ic("lock")}<span class="tl">Fiyat herkese açık değil: tedarikçiden doğrula</span></span>`);
   if(x.cost_chg&&!/Alış fiyatı değişti/.test(why))o.push(`<span class="tag warn costchg" title="Adaydaki alış fiyatı, tedarikçi sitesinde bugün görülen fiyattan farklı.">${ic("warning")}<span class="tl">Alış fiyatı değişti: ${money(x.cost_chg[0],CS())} → ${money(x.cost_chg[1],CS())}</span></span>`);
   return o.length?` ${o.join(" ")}`:""}
@@ -3230,6 +3268,7 @@ function amkCtx(x){const v=x.verdict||{},a=v.action,ak=esc(x.akey);if(!a)return 
   if(a.code==="compare")return AMK.open.has(x.akey)?"":`<button class="btn sm" data-act="amkdet" data-akey="${ak}" aria-expanded="false" aria-controls="amkd_${hk(x.akey)}">${esc(a.label)}</button>`;
   if(a.code==="cost_ok")return `<button class="btn sm" data-act="costopen" data-costkind="akey" data-costref="${ak}">${esc(a.label)}</button>`;
   if(a.code==="edit_match")return `<button class="btn sm" data-act="amkedit" data-akey="${ak}">${esc(a.label)}</button>`;
+  if(a.code==="apply")return `<a class="btn sm" href="${esc(a.href||x.sc_url||"#")}" target="_blank" rel="noopener noreferrer" data-ic="external">${esc(a.label)}</a>`;
   return ""}
 function amkRow(x){const sym=CS(),c=x.calc||{},v=x.verdict||{},hasUrl=/^https?:\/\//i.test(x.url||""),ak=esc(x.akey),mt=x.match||{},open=AMK.open.has(x.akey),atl=x.page_title||x.amazon_title||"";
   const name=!x.in_catalog?`<span class="vname">${esc(atl||x.asin)}</span>`:hasUrl?`<a class="vname" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" lang="${LANGP()}" title="${esc(x.title)} (tedarikçi sayfası)">${esc(x.title)}</a>`:`<span class="vname" lang="${LANGP()}" title="${esc(x.title)}">${esc(x.title)}</span>`;
@@ -3251,7 +3290,7 @@ function amkRow(x){const sym=CS(),c=x.calc||{},v=x.verdict||{},hasUrl=/^https?:\
    <div class="vpair">${name}<span class="vsub">${sub}${asmChip(x)}</span></div><div class="vnums">${nums}</div><div class="vacts">${ops}</div>${edit}${det}</div>`}
 /* Ayrıntı: kontrol edilecekler, "Aynı ürün mü?", Amazon ilanı (paket, rekabet, ölçü), hesap, satış, koli, riskler, satış izni */
 function amkDet(x){const sym=CS(),c=x.calc||{},ak=esc(x.akey),pk=x.pack>1,fl=c.flags||x.flags||[];
-  const tags=[riskTags(fl),x.inv?invTag(x.inv):"",caseTag(x),permTag(x),x.cand?`<span class="tag ok">Alım listende</span>`:""].join("");
+  const tags=[riskTags(fl),x.inv?invTag(x.inv):"",caseTag(x),permTag(x),plTag(x),x.cand?`<span class="tag ok">Alım listende</span>`:""].join("");
   const price=x.price?`<p>Amazon fiyatı <b>${money(x.price,sym)}</b> <span class="hint">${amkAge(x.price_at)} okundu${x.avail?" · "+esc(availTR(x.avail)):""}</span>${x.read_err?` <span class="hint warn-t">son deneme: ${esc(x.read_err)}</span>`:""}</p>`
     :`<p>${stx("wait","Fiyatı okunmadı")}${x.read_err?` <span class="hint">son deneme: ${esc(x.read_err)}</span>`:x.price_at?` <span class="hint">sayfa açıldı ama fiyat görünmedi (${amkAge(x.price_at)})${x.avail?" · "+esc(availTR(x.avail)):""}</span>`:""}</p>`;
   const amz=`<h4>Amazon ilanı</h4><p><a href="${esc(amzDp(x.asin))}" target="_blank" rel="noopener noreferrer" lang="${LANGP()}">${esc(x.page_title||x.amazon_title||x.asin)} ↗</a> <span class="asin">${esc(x.asin)}</span></p>${price}
@@ -3305,9 +3344,9 @@ async function amkAct(act,t){const ak=t.dataset.akey;
   if(act==="amkdet"){const k=t.dataset.akey;if(AMK.open.has(k))AMK.open.delete(k);else AMK.open.add(k);render();return true}
   if(act==="caseok"){await caseSave(t.dataset.casekind,t.dataset.caseref,true);return true}
   if(act==="amkmore"){const i=AMK.show;AMK.show+=50;render();document.querySelectorAll("#amkrows>.krow")[i]?.querySelector("a,button,input")?.focus();return true}
-  if(act==="amkcsv"){const L=amkList(AMK.data),c=v=>{v=String(v??"");return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v},n=v=>v==null?"":String(v).replace(".",",");
-    const rows=[["Karar","Neden","Tedarikçi ürünü","Tedarikçi","EAN","ASIN","Amazon ilanı","Eşleşme","Paket","Koli içi","Alış","Amazon fiyatı","Net kâr","Marj %","ROI %","Başa baş fiyatı","Rekabet","Aylık satış (Amazon rozeti, en az)","Önerilen ilk sipariş","Satış süresi (gün)","Bağlanan para","Riskler","Satış izni"]].concat(L.map(x=>{const k=x.calc||{},cp=x.comp||{},q=k.qty||{};return [(x.verdict||{}).text||"",(x.verdict||{}).reason||"",x.title,x.source,x.upc,x.asin,x.page_title||x.amazon_title,(x.match||{}).label||"",x.pack,(x.case_n||1)+(x.case_n>1&&!x.case_ok?" (doğrula)":""),n(x.cost?Math.round((x.cost_net||x.cost)/(x.case_n||1)*(x.pack||1)*100)/100:null),n(x.price),n(k.profit),n(k.margin!=null?Math.round(k.margin*1000)/10:null),n(k.roi!=null?Math.round(k.roi*1000)/10:null),n(k.break_even),
-      [cp.amazon_on?"Amazon satıyor":"",cp.offers!=null?cp.offers+" satıcı":"",cp.bb?"Sepet kutusu: "+(cp.bb==="fba"?"Amazon deposundan":"satıcının kendi kargosu"):"",cp.brand_sells?"Marka kendisi satıyor":""].filter(Boolean).join("; ")||(x.comp?"":"okunmadı"),q.bought||(q.source?"satış verisi yok":""),q.order??"",q.days||"",n(q.tied),(k.flags||x.flags||[]).map(f=>f.label).join("; "),x.sp&&x.sp.state?x.sp.label:x.perm?"kontrol edildi":"izin kontrol edilmedi"]}));
+  if(act==="amkcsv"){const L=amkList(AMK.data),c=v=>{v=xlCell(String(v??""));return /[;"\n\r\t]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v},n=v=>v==null?"":String(v).replace(".",",");
+    const rows=[["Karar","Neden","Tedarikçi ürünü","Tedarikçi","EAN","ASIN","Amazon ilanı","Eşleşme","Paket","Koli içi","Alış","Amazon fiyatı","Net kâr","Marj %","ROI %","Başa baş fiyatı","Rekabet","Aylık satış (Amazon rozeti, en az)","Önerilen ilk sipariş","Satış süresi (gün)","Bağlanan para","Riskler","Satış izni","Amazon geçmişi (bizim okumalarımız)"]].concat(L.map(x=>{const k=x.calc||{},cp=x.comp||{},q=k.qty||{};return [(x.verdict||{}).text||"",(x.verdict||{}).reason||"",x.title,x.source,x.upc,x.asin,x.page_title||x.amazon_title,(x.match||{}).label||"",x.pack,(x.case_n||1)+(x.case_n>1&&!x.case_ok?" (doğrula)":""),n(k.unit_cost!=null?Math.round(k.unit_cost/(x.case_n||1)*(x.pack||1)*100)/100:x.cost?Math.round((x.cost_net||x.cost)/(x.case_n||1)*(x.pack||1)*100)/100:null),n(x.price),n(k.profit),n(k.margin!=null?Math.round(k.margin*1000)/10:null),n(k.roi!=null?Math.round(k.roi*1000)/10:null),n(k.break_even),
+      [cp.amazon_on?"Amazon satıyor":"",cp.offers!=null?cp.offers+" satıcı":"",cp.bb?"Sepet kutusu: "+(cp.bb==="fba"?"Amazon deposundan":"satıcının kendi kargosu"):"",cp.brand_sells?"Marka kendisi satıyor":""].filter(Boolean).join("; ")||(x.comp?"":"okunmadı"),q.bought||(q.source?"satış verisi yok":""),q.order??"",q.days||"",n(q.tied),(k.flags||x.flags||[]).map(f=>f.label).join("; "),x.sp&&x.sp.state?x.sp.label:x.perm?"kontrol edildi":"izin kontrol edilmedi",histCell(x)]}));
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(c).join(";")).join("\r\n")],{type:"text/csv;charset=utf-8"}));a.download="amazon-karsiliklari-"+MK().toLowerCase()+".csv";document.body.appendChild(a);a.click();a.remove();return true}
   if(act==="amkstart"||act==="amkone"){t.disabled=true;const old=t.innerHTML;if(act==="amkstart"){t.classList.add("busy");t.textContent="Başlatılıyor…"}
     try{const q=await api("amzq_start","POST",act==="amkone"?{akeys:[ak]}:{days:AMK.data?AMK.data.days:7});if(AMK.data)AMK.data.queue=q;if(BOT.d)BOT.d.queue=q;
@@ -3339,7 +3378,92 @@ function amkMinm(el){const v=el.value.trim().replace("%","");if(v&&!/^-?\d+([.,]
    Sıradaki adım kartı (/api/next, sunucuda hesaplanır), satır başına tek karar (verdict, sunucuda), üst şeritte "Bot şu an",
    saat sınırının turları ve saatleri, hatırlatma (yalnızca haber verir; okuma başlatmaz), sözlük. */
 const VD_IC={al:"ok",kontrol:"warning",bekle:"clock",alma:"error",ok:"ok",dikkat:"warning",yaslaniyor:"warning",oku:"clock",zarar:"error",bitti:"info"};
-const vdTag=v=>v&&v.code?`<span class="vd ${esc(v.code)}">${ic(VD_IC[v.code]||"info")}${esc(v.text)}</span>`:"";
+/* ---------- v27 (2026.12.07-27): Amazon geçmişi (bizim okumalarımız), yedekler, Amazon satış raporu, marka listem. Yalnızca bu blok + küçük çağrılar. ---------- */
+document.head.insertAdjacentHTML("beforeend","<style>.amzh ul,.slines{margin:4px 0 0 18px;padding:0}.amzh li,.slines li{margin:2px 0}.hnote{margin-left:4px}.bktbl td,.bktbl th{padding:4px 8px}.smap select{max-width:180px}.smap td{padding:2px 6px;vertical-align:top}</style>");
+function vdNotes(v){return (v&&v.notes||[]).map(n=>`<span class="tag ${({err:"err",warn:"warn",info:"info",ok:"ok"})[n.lvl]||"info"} hnote" title="${esc(n.tip||"")}">${ic(n.lvl==="err"?"error":n.lvl==="warn"?"warning":"info")}<span class="tl">${esc(n.short||"")}</span></span>`).join("")}
+/* Amazon geçmişi: yalnızca botun kendi okumaları; panel Amazon'u açmaz, yalnızca /api/amz_history okunur */
+const AH={};
+function amzHistBox(asin){if(!asin)return "";const k=MK()+":"+asin,h=AH[k];
+  if(h&&h.j&&Date.now()-h.at<60000)return ahRender(k,h.j);
+  if(!h||!h.loading){AH[k]={loading:true,at:Date.now(),j:h&&h.j};api("amz_history?market="+encodeURIComponent(MK())+"&asin="+encodeURIComponent(asin)).then(j=>{AH[k]={j,at:Date.now()};ahFill(k)}).catch(e=>{AH[k]={j:{ok:false,error:e.message,points:[],summary:{lines:[]}},at:Date.now()};ahFill(k)})}
+  return h&&h.j?ahRender(k,h.j):`<div class="amzh" data-amzh="${esc(k)}"><h4>Amazon geçmişi (bizim okumalarımız)</h4><p class="hint">Yükleniyor…</p></div>`}
+function ahFill(k){document.querySelectorAll(`[data-amzh="${CSS.escape(k)}"]`).forEach(el=>{el.outerHTML=ahRender(k,AH[k].j)})}
+function ahRender(k,j){const s=j.summary||{},P=(j.points||[]).filter(p=>p.price!=null),now=Date.now()/1000;
+  const ch=s.reads>=2&&P.length>=2?stepChart("ah_"+k.replace(/[^A-Za-z0-9]/g,""),[{name:"Amazon fiyatı",color:"#1565c0",pts:P.map(p=>({at:p.at,v:p.price}))}],P[0].at,Math.max(now,P[P.length-1].last_at||P[P.length-1].at),{h:130,label:"Amazon fiyatı (botun kendi okumaları)"}):"";
+  return `<div class="amzh" data-amzh="${esc(k)}"><h4>Amazon geçmişi (bizim okumalarımız)</h4>${j.ok===false?`<p class="hint warn-t">${esc(j.error||"Geçmiş okunamadı.")}</p>`:""}${ch}
+   <ul class="hint">${(s.lines||[]).map(l=>`<li>${esc(l)}</li>`).join("")}</ul><p class="hint">Yalnızca botun kendi okumaları (fiyat sırası ve tek okuma); bot bunun için Amazon'u açmaz, gelecek tahmini yapmaz.</p></div>`}
+function histCell(x){const n=x.hist_reads||0,no=((x.verdict||{}).notes||[]).filter(t=>t.k==="oynak"||t.k==="amazon").map(t=>t.short);return n?`${n} okuma`+(no.length?"; "+no.join("; "):""):"okuma yok"}
+/* Yedekler (Bot durumu) */
+let BK={j:null,h:null,loading:false,at:0};
+async function bkLoad(){if(BK.loading)return;BK.loading=true;try{const [j,h]=await Promise.all([api("backups"),api("db_health")]);BK={j,h,loading:false,at:Date.now()}}catch(e){BK={j:{error:e.message,items:[]},h:{items:[]},loading:false,at:Date.now()}}
+  if(route()==="baglanti"&&!typingInMain())render(undefined,true)}
+function dbErrBox(d){if(!d||!d.file)return "";const lk=/^(kilitli|locked|readonly|full)$/.test(d.kind||"");return `<p>${ic("error")} <b>${esc(d.file)}</b> ${lk?"şu an yazılamıyor (kilitli / salt okunur / disk dolu): yedek gerekmez, nedeni giderip yeniden dene.":"bozuk görünüyor."}${lk?"":` <button class="btn sm" data-act="bkfix" data-file="${esc(d.file)}">${ic("refresh")}Yedekten geri yükle</button>`}</p>`}
+/* hata şeridi (dbBand) kancası: diğer geliştiricinin "Yedekten geri yükle" düğmesi bunu çağırır; yalnızca o dosya, sağlam kopyasını içeren en yeni yedekten */
+window.DB_RESTORE=f=>{if(f)bkPlanShow({file:f,newest_healthy:true},document.activeElement)};
+function bkPanel(){if(!BK.j||Date.now()-BK.at>60000){if(!BK.loading)setTimeout(bkLoad,0);if(!BK.j)return `<section class="panel"><h3>${ic("stack")}Yedekler</h3><p class="hint">Yedekler okunuyor…</p></section>`}
+  const j=BK.j,h=BK.h||{items:[]},bad=(h.items||[]).filter(x=>x.state!=="ok");
+  const hl=bad.length?`<div class="notice err" role="alert">${ic("error")}<div class="grow"><b>${bad.length} veritabanında sorun var.</b><ul>${bad.map(x=>`<li>${esc(x.text)}${x.backup&&x.state!=="kilitli"?` <button class="btn sm" data-act="bkfix" data-file="${esc(x.file)}">${ic("refresh")}Yedekten geri yükle (${esc(x.backup_tr)})</button>`:""}</li>`).join("")}</ul></div></div>`
+    :`<p class="hint">${ic("ok")} ${(h.items||[]).length} veritabanının hepsi sağlam.</p>`;
+  const rows=(j.items||[]).map(x=>`<tr><td>${esc(x.date_tr)}</td><td>${esc(x.kind_tr)}</td><td>${esc(x.size_tr)}</td><td>${x.bad&&x.bad.length?`<span class="tag warn">${ic("warning")}<span class="tl">${esc(x.health)}</span></span>`:`<span class="tag ok">${ic("ok")}<span class="tl">sağlam</span></span>`}</td>
+     <td><button class="btn sm ghost" data-act="bkrest" data-name="${esc(x.name)}" aria-label="${esc(x.date_tr)} yedeğinden geri yükle">${ic("refresh")}Geri yükle</button></td></tr>`).join("");
+  return `<section class="panel" aria-label="Yedekler"><h3>${ic("stack")}Yedekler</h3>${j.error?`<p class="err">${esc(j.error)}</p>`:""}${hl}
+   <div class="row"><button class="btn" data-act="bknow"${j.busy?" disabled":""}>${ic("plus")}Şimdi yedekle</button><span class="hint">Yedekler ${esc(j.total_tr||"0 KB")} / sınır ${esc(j.cap_tr||"")}${j.free_tr?` · diskte ${esc(j.free_tr)} boş`:""}</span></div>${j.disk_msg?`<p class="warn-t">${ic("warning")} ${esc(j.disk_msg)}</p>`:""}
+   ${rows?`<div class="tablewrap"><table class="atbl bktbl"><thead><tr><th>Tarih</th><th>Tür</th><th>Boyut</th><th>Durum</th><th><span class="sr">İşlem</span></th></tr></thead><tbody>${rows}</tbody></table></div>`:`<p class="hint">Henüz yedek yok. “Şimdi yedekle”ye bas; bot ayrıca günde bir kez açılışta yedek alır.</p>`}
+   <details class="sect"><summary>Ayrıntı</summary><p class="hint">Yedekler bu bilgisayarda <code>output/backups</code> klasöründe durur, hiçbir yere gönderilmez. Günde bir kez bot açılınca ve her program güncellemesinden önce alınır; son 7 günün ve son 4 haftanın yedeği saklanır. Geri yüklemeden önce şu anki durumun da yedeği alınır.</p></details></section>`}
+async function bkPlanShow(body,t){try{const p=await api("backup_restore","POST",body);
+    odlgOpen("Yedekten geri yükle",`<p>${esc(p.text)}</p><ul>${p.files.map(f=>`<li><b>${esc(f.file)}</b>${f.what?` <span class="hint">(${esc(f.what)})</span>`:""} · ${esc(f.size_tr)}${f.rows!=null?` · ${nf(f.rows)} kayıt`:""}${f.healthy?"":` <span class="warn-t">sağlam değil</span>`}</li>`).join("")}</ul><p class="hint">Onay 2 dakika geçerli.</p>`,
+      `<button class="btn primary" data-act="bkok" data-tok="${esc(p.token)}">${ic("refresh")}Geri yükle</button><button class="btn" data-act="odlgx">Vazgeç</button>`,t)}catch(x){toast(x.message)}}
+/* Amazon satış raporu (Stoğum, Siparişlerim) */
+let SI={prev:null};
+function salesImpBox(){return `<details class="sect" id="salesimp"><summary>${ic("upload")}<b>Amazon satış raporu yükle</b> <span class="hint">gerçek satış, Amazon ücretleri ve gerçekleşen kâr</span></summary><div>
+   <p>Seller Central'dan işlem raporunu (tarih aralığı raporu) <b>CSV</b> olarak indir ve buraya ver. Bot dosyayı yalnızca bu bilgisayarda okur; hiçbir yere göndermez. Aynı dosyayı iki kez yüklersen hiçbir şey iki kez sayılmaz.</p>
+   <p class="hint">Nerede: Seller Central › <b>Ödemeler</b> (Payments) › <b>Rapor deposu</b> (Reports Repository) › Hesap türü “Tümü”, Rapor türü “İşlem” (Transaction) › tarih aralığı › <b>Rapor iste</b> › hazır olunca <b>İndir</b> (CSV). Bu menü yolu doğrulanmadı: hesabında farklıysa “İşlem” / “Transaction” raporunu ara (Kılavuz, “Amazon satış raporu”). Excel dosyası (.xlsx) açılmaz: Excel'de “Farklı kaydet › CSV UTF-8” seç.</p>
+   <div class="row"><button class="btn" data-act="salesup">${ic("upload")}Rapor dosyasını seç (CSV)</button></div></div></details>`}
+function salesRealCell(o){const r=o.sales_real;if(!r)return "";if(r.no_fees)return `<div class="hint">Amazon raporunda ücret yok</div>`;if(!r.units)return "";
+  return `<div class="hint" title="${esc((r.lines||[]).join(" "))}">gerçek: <b class="${r.profit_unit>=0?"pos":"neg"}">${money(r.profit_unit,CS())}</b> (${r.units} adet, Amazon raporu)</div>`}
+function salesKpi(d){const r=d&&d.sales_real;return r?`<div class="kpi"><b class="${r.profit>=0?"":"neg"}">${money(r.profit,CS())}</b><span title="Yüklediğin Amazon raporundaki gerçek satışlardan: Amazon'un ödediği − KDV payı − gerçek birim maliyet">gerçekleşen kâr (Amazon raporu, ${r.units} adet)</span></div>`:""}
+function salesRealRows(o,row){const r=o.sales_real;return `${row("Gerçekleşen kâr (Amazon raporu)",`<b class="${r.profit>=0?"pos":"neg"}">${money(r.profit,CS())}</b> <span class="hint">${esc(r.text||"")}</span>`)}<ul class="hint slines">${(r.lines||[]).map(l=>`<li>${esc(l)}</li>`).join("")}</ul>${o.real?row("Girdiğin fiyatlarla (tahmini)",`${money(o.real.profit,CS())} <span class="hint">${o.real.units} satıştan</span>`):""}`}
+function salesPrevBody(p){const opt=(sel)=>`<option value="">—</option>`+p.fields.map(f=>`<option value="${esc(f.k)}" ${sel===f.k?"selected":""}>${esc(f.label)}</option>`).join("");
+  const cols=p.columns.map(c=>`<tr><td>${esc(c.header)}${c.verified?"":` <span class="hint" title="Bu başlık adı doğrulanmış listede yok: eşlemeyi kontrol et">(?)</span>`}</td><td><select data-smapcol="${c.index}" aria-label="${esc(c.header)} sütunu">${opt(c.maps_to)}</select></td></tr>`).join("");
+  const sk=p.skus.map(s=>`<tr><td>${esc(s.sku)}</td><td class="hint">${esc((s.description||"").slice(0,60))}</td><td><input data-skuasin="${esc(s.sku)}" maxlength="10" size="11" value="${esc(s.asin||s.suggest||"")}" placeholder="B0…" aria-label="${esc(s.sku)} ASIN">${!s.asin&&s.suggest?`<div class="hint">öneri: ${esc(s.why)}</div>`:""}</td></tr>`).join("");
+  const c=p.counts;return `<p><b>${esc(p.kind_tr)}</b> · ${c.rows} satır (${c.new} yeni, ${c.known} zaten vardı) · ${esc(p.period.from)} – ${esc(p.period.to)} · ${esc(p.encoding)}, ayırıcı ${esc(p.delimiter)}, ondalık ${esc(p.decimal)}</p>
+   ${p.warnings.length?`<div class="notice warn">${ic("warning")}<div><ul>${p.warnings.map(w=>`<li>${esc(w)}</li>`).join("")}</ul></div></div>`:""}
+   ${p.missing.length?`<p class="warn-t">Eşlenmemiş: ${p.missing.map(m=>esc(m.label)).join(", ")}. Aşağıda sütununu seç.</p>`:""}
+   <details ${p.missing.length?"open":""}><summary>Sütun eşlemesi</summary><table class="smap"><tbody>${cols}</tbody></table></details>
+   ${sk?`<details open><summary>SKU → ASIN (${p.skus.length}) <span class="hint">Stoğum satırlarıyla eşleşmesi için; bir kez yazman yeter</span></summary><table class="smap"><tbody>${sk}</tbody></table></details>`:""}
+   <p class="hint">${esc(p.note)}</p>`}
+/* Marka listem */
+let BRL={L:null,loading:false};
+async function brLoadList(){if(BRL.loading)return;BRL.loading=true;try{BRL.L=(await api("brand_list")).brands||[]}catch(e){BRL.L=BRL.L||[]}BRL.loading=false}
+const bnorm=s=>String(s||"").toLowerCase().replace(/[^a-z0-9äöüß]/g,"");
+function brandBox(x){const b=x.brand||(x.amz||{}).brand||"";if(!BRL.L&&!BRL.loading)brLoadList();const L=BRL.L||[];
+  const hit=b&&L.find(y=>bnorm(y.name)===bnorm(b));
+  const mine=`<button class="btn sm ghost" data-act="brlist">${ic("info")}Marka listem (${L.length})</button>`;
+  if(!b)return `<p class="hint">Marka bilinmiyor. ${mine}</p>`;
+  return hit?`<p><span class="tag ${hit.kind==="avoid"?"err":"warn"}">${ic("warning")}<span class="tl">Marka listende: ${hit.kind==="avoid"?"kaçın":"dikkat"}</span></span> <span class="hint">${esc(hit.note||"not yok")} (${esc(hit.added||"")})</span> <button class="btn sm ghost" data-act="brdel" data-name="${esc(hit.name)}">Listeden çıkar</button> ${mine}</p>`
+    :`<p><button class="btn sm ghost" data-act="bradd" data-name="${esc(b)}">${ic("plus")}“${esc(b)}” markasını listeme ekle</button> ${mine}</p>`}
+const V27ACT=new Set(["bknow","bkrest","bkfix","bkok","salesup","salesok","bradd","bradok","brdel","brlist"]);
+document.addEventListener("click",async e=>{const t=e.target&&e.target.closest?e.target.closest("[data-act]"):null;if(!t||!V27ACT.has(t.dataset.act))return;e.preventDefault();e.stopImmediatePropagation();const act=t.dataset.act;
+  if(act==="bknow"){t.disabled=true;try{const r=await api("backup_now","POST",{});toast(r.msg,r.ok?"ok":"warn")}catch(x){toast(x.message)}BK.at=0;bkLoad();return}
+  if(act==="bkrest"){bkPlanShow({snapshot:t.dataset.name},t);return}
+  if(act==="bkfix"){bkPlanShow({file:t.dataset.file,newest_healthy:true},t);return}
+  if(act==="bkok"){t.disabled=true;try{const r=await api("backup_restore","POST",{token:t.dataset.tok});odlgClose();toast(r.msg,r.ok?"ok":"warn");if(r.restart&&r.restart.text)setTimeout(()=>toast(r.restart.text,"warn"),400);
+      if(typeof backReset==="function")backReset();render()}catch(x){toast(x.message);t.disabled=false}BK.at=0;bkLoad();return}
+  if(act==="salesup"){const inp=document.createElement("input");inp.type="file";inp.accept=".csv,.txt,text/csv,text/plain";inp.className="sr";document.body.appendChild(inp);
+    inp.addEventListener("change",async()=>{const f=inp.files[0];inp.remove();if(!f)return;if(f.size>20*1024*1024){toast("Dosya çok büyük (en çok 20 MB). Daha kısa bir tarih aralığı seç.");return}
+      try{const p=await api("sales_preview?name="+encodeURIComponent(f.name.slice(0,120)),"POST",f);SI.prev=p;
+        odlgOpen("Amazon satış raporu: önizleme",salesPrevBody(p),`<button class="btn primary" data-act="salesok">${ic("check")}İçe al</button><button class="btn" data-act="odlgx">Vazgeç</button>`,t)}catch(x){toast(x.message)}},{once:true});inp.click();return}
+  if(act==="salesok"){const p=SI.prev;if(!p)return;const mapping={},skumap={};
+    document.querySelectorAll("[data-smapcol]").forEach(s=>{if(s.value)mapping[s.value]=+s.dataset.smapcol});
+    let bad="";document.querySelectorAll("[data-skuasin]").forEach(i=>{const v=i.value.trim().toUpperCase();if(v&&!/^(B0[A-Z0-9]{8}|[0-9]{9}[0-9X])$/.test(v))bad=i.dataset.skuasin;else if(v)skumap[i.dataset.skuasin]=v});
+    if(bad){toast(`${bad} için ASIN okunamadı (B0 ile başlayan 10 karakter).`);return}
+    t.disabled=true;try{const r=await api("sales_commit","POST",{preview_id:p.preview_id,mapping,skumap});odlgClose();SI.prev=null;toast(r.msg,"ok");if(typeof STK!=="undefined"){STK.loading=false;STK.data=null}if(typeof ORD!=="undefined")ORD.data=null;render()}catch(x){toast(x.message);t.disabled=false}return}
+  if(act==="bradd"){odlgOpen("Markayı listeme ekle",`<p><b>${esc(t.dataset.name)}</b></p><div class="row"><label class="f">Ne yapayım <select id="br_kind"><option value="check">İki kez bak (dikkat)</option><option value="avoid">Kaçın</option></select></label><label class="f grow">Notun <input id="br_note" maxlength="300" placeholder="ör. marka şikâyet ediyor, fatura iste"></label></div><p class="hint">“Kaçın”: bu markanın ürünleri her sayfada <b>Alma</b> olur. “İki kez bak”: yalnızca “Marka listende” çipi görünür. Liste senin verinde durur.</p>`,
+      `<button class="btn primary" data-act="bradok" data-name="${esc(t.dataset.name)}">${ic("plus")}Ekle</button><button class="btn" data-act="odlgx">Vazgeç</button>`,t);return}
+  if(act==="bradok"||act==="brdel"){t.disabled=true;try{const r=await api("brand_set","POST",act==="brdel"?{name:t.dataset.name,remove:true}:{name:t.dataset.name,note:($("#br_note")||{}).value||"",kind:($("#br_kind")||{}).value||"check"});BRL.L=r.brands;if(act==="bradok")odlgClose();toast(act==="brdel"?"Marka listeden çıkarıldı.":"Marka listene eklendi.","ok");sellerReload()}catch(x){toast(x.message);t.disabled=false}return}
+  if(act==="brlist"){await brLoadList();const L=BRL.L||[];odlgOpen("Marka listem",L.length?`<ul>${L.map(b=>`<li><b>${esc(b.name)}</b> · ${b.kind==="avoid"?"kaçın":"iki kez bak"} · <span class="hint">${esc(b.note||"not yok")} (${esc(b.added||"")})</span> <button class="btn sm ghost" data-act="brdel" data-name="${esc(b.name)}">Çıkar</button></li>`).join("")}</ul>`:`<p class="hint">Listen boş. Bir satırın Ayrıntı › Riskler bölümünden markayı ekleyebilirsin.</p>`,`<button class="btn" data-act="odlgx">Kapat</button>`,t);return}
+},true);
+const vdTag=v=>v&&v.code?`<span class="vd ${esc(v.code)}">${ic(VD_IC[v.code]||"info")}${esc(v.text)}</span>`+vdNotes(v):"";
 const VWORD={al:"Al",kontrol:"Kontrol et",bekle:"Bekle",alma:"Alma"};
 /* saat + Türkçe ek: 14:20'de, 15:30'da, 14:04'te (sunucudaki nextstep.clock_ek ile aynı kural) */
 function numEnd(n){n=Math.abs(n|0);const W=["ır","ir","i!","üç","öt","eş","ı!","i!","iz","uz"],T=["","on","i!","uz","ık","i!","ış","iş","en","an"];return n===0?W[0]:n%10?W[n%10]:n%100?T[(n%100)/10|0]:n%1000?"üz":"in"}
@@ -3383,7 +3507,7 @@ function preLine(){if(!BR){brLoad();return ""}if(BR.error||!BR.found)return "";c
   return note+`<p class="amkpre">${ic("ok")}<span>Amazon penceresi açık · giriş: <b>${a.signed?"yapıldı":"bilinmiyor"}</b> · teslimat: <b>${esc(a.loc||z||"okunamadı")}</b></span></p>`}
 /* ---------- Sıradaki adım ---------- */
 let NX={d:null,mk:"",busy:false,at:0};
-async function nextLoad(){if(NX.busy)return;NX.busy=true;const mk=MK();try{const j=await api("next");if(j.pending){NX.busy=false;clearTimeout(nextLoad.t);nextLoad.t=setTimeout(nextLoad,2500);return}if(mk===MK()){NX.d=j;NX.mk=mk;NX.at=Date.now();if(j.bridge&&BR&&!BR.error){/* pencere durumu kartla aynı kaynaktan */}navAlBadge(j.summary)}}catch(e){if(!NX.d||NX.mk!==mk){NX.d={error:e.message};NX.mk=mk}}
+async function nextLoad(){if(NX.busy)return;NX.busy=true;const mk=MK();try{const j=await api("next");if(j.pending){NX.busy=false;clearTimeout(nextLoad.t);nextLoad.t=setTimeout(nextLoad,2500);return}if(mk===MK()){NX.d=j;NX.mk=mk;NX.at=Date.now();if(j.bridge&&BR&&!BR.error){/* pencere durumu kartla aynı kaynaktan */}navAlBadge(j.summary)}}catch(e){NX.at=Date.now();if(!NX.d||NX.mk!==mk||e.db){NX.d={error:e.message,db_error:e.db||null};NX.mk=mk}}
   NX.busy=false;if(["ana","karsiliklar","avrupa"].includes(route())&&!typingInMain()&&!$("#odlg"))render(undefined,true)}
 function nxFresh(){if(!NX.d||NX.mk!==MK()){if(!NX.busy)nextLoad();return false}if(Date.now()-NX.at>20000&&!NX.busy)setTimeout(nextLoad,0);return true}
 const NSI={done:"ok",current:"chevron-right",todo:"clock"};
@@ -3427,7 +3551,7 @@ function botPaint(){const el=$("#botnow");if(!el)return;const b=BOT.d,q=(b&&b.qu
   const page=b&&b.page?b.page:"baglanti";el.setAttribute("href",mhref(page));el.title="Bot şu an: "+txt+" · ayrıntı için tıkla";
   const i=el.querySelector("use");if(i)i.setAttribute("href","#i-"+(q.running?"refresh":lvl==="warn"?"warning":lvl==="wait"?"clock":"check"))}
 function qDoneToast(s){if(!s||s.running||!s.ended_at||qDoneToast.seen===s.ended_at)return;qDoneToast.seen=s.ended_at;
-  const gn=NX.d&&NX.d.summary?(NX.d.summary.al||0)+(NX.d.summary.kontrol||0):0;
+  const gn=NX.d&&NX.d.summary?(NX.d.summary.al||0):0;
   if(s.stop_reason==="done")toastAct(`Fiyat okuma bitti: ${s.ok} ürün okundu${s.total-s.ok>0?`, ${s.total-s.ok} üründe fiyat yok`:""}.`,"ok","Bak",mhref("karsiliklar"));
   else if(s.stop_reason==="hourly")toastAct(s.last_error||"Saat sınırına gelindi; okuma durdu.","info","Okunanlara bak",mhref("karsiliklar"));
   else if(s.stop_reason&&s.stop_reason!=="user")toastAct(s.last_error||"Fiyat okuma durdu.","warn","Ne yapmalı?",mhref("ana"))}
@@ -3470,6 +3594,8 @@ function afterBr(){if(AMK.data&&AMK.data.queue&&BR&&!BR.error)AMK.data.queue.bri
   NX.at=0;render(undefined,true);nextLoad();botPoll()}
 /* ---------- Kâr kontrolü: Ayrıntı içindeki "Kontrol edilecekler" ve "Aynı ürün mü?" ---------- */
 function chkBtn(b,x,kind){if(!b)return "";const ak=esc(x.akey||""),id=x.id!=null?x.id:"";
+  if(b.code==="apply")return `<a class="btn sm" href="${esc(b.href||x.sc_url||"#")}" target="_blank" rel="noopener noreferrer" data-ic="external">${esc(b.label)}</a>`;
+  if(b.code==="perm")return x.asin?`<button class="btn sm" data-act="vperm" data-asin="${esc(x.asin)}">${esc(b.label)}</button>`:"";
   const m={same:`data-act="${kind==="src"?"srsame":"amksame"}" data-akey="${ak}" data-id="${id}"`,fix_match:`data-act="${kind==="src"?"sredit":"amkdiff"}" data-akey="${ak}" data-id="${id}" data-mode="eu"`,
     case:`data-act="vcase" data-casekind="${kind}" data-caseref="${esc(kind==="src"?String(id):x.akey)}" data-n="${b.n||x.case_n||1}"`,case1:`data-act="vcase" data-casekind="${kind}" data-caseref="${esc(kind==="src"?String(id):x.akey)}" data-n="1"`,
     sds:`data-act="vsds" data-asin="${esc(x.asin||"")}"`,link:`data-act="srlchk" data-mode="eu" data-id="${id}"`,
@@ -3496,10 +3622,12 @@ function sameBox(x){const mt=x.match||{},atl=x.page_title||x.amazon_title||"",a=
 async function vAct(act,t){
   if(act==="amksame"||act==="amkdiff"||act==="amkundo"){const x=(AMK.data&&AMK.data.items||[]).find(i=>i.akey===t.dataset.akey);if(!x)return true;t.disabled=true;
     const dec=act==="amksame"?"same":act==="amkdiff"?"different":"";
-    try{await api("match_decide","POST",{a:{id:"c:"+x.hk,title:x.title,brand:x.brand},b:{asin:x.asin,title:x.page_title||x.amazon_title},decision:dec});
+    try{await api("match_decide","POST",{a:{id:"c:"+x.hk,title:x.title,brand:x.brand},b:{asin:x.asin,title:x.page_title||x.amazon_title},decision:dec,akey:x.akey});
       if(dec==="same"&&x.flag)await api("asin_set","POST",{akey:x.akey,flag_clear:true});
       toast(dec==="same"?"Kaydedildi: aynı ürün.":dec==="different"?"Kaydedildi: farklı ürün. Doğru ilanı Diğer › Karşılığı değiştir ile yazabilirsin.":"Kararın geri alındı.","ok");await amkLoad(true);nextLoad()}catch(e){toast(e.message);t.disabled=false}return true}
   if(act==="vcase"){const n=Number(t.dataset.n)||1;t.disabled=true;try{await api("mark","POST",{kind:t.dataset.casekind,ref:t.dataset.caseref,case_n:n,case_ok:true});toast(n>1?`Koli içi ${n} kaydedildi: birim maliyet ${n}'e bölünüyor.`:"Kaydedildi: fiyat tek ürün için.","ok");await sellerReload();nextLoad()}catch(e){toast(e.message);t.disabled=false}return true}
+  if(act==="vperm"){t.disabled=true;try{await api("mark","POST",{kind:"asin",ref:t.dataset.asin,perm:true});toast("Kaydedildi: satış onayını aldın.","ok");await sellerReload();nextLoad()}catch(e){toast(e.message);t.disabled=false}return true}
+  if(act==="srsame"){t.disabled=true;try{await api("match_decide","POST",{src:Number(t.dataset.id),decision:"same"});toast("Kaydedildi: aynı ürün. Kâr kontrolü'nde de geçerli.","ok");await sellerReload();nextLoad()}catch(e){toast(e.message);t.disabled=false}return true}
   if(act==="vsds"){t.disabled=true;try{await api("mark","POST",{kind:"asin",ref:t.dataset.asin,sds:true});toast("Güvenlik belgesi işaretlendi.","ok");await sellerReload();nextLoad()}catch(e){toast(e.message);t.disabled=false}return true}
   if(act==="skipto"){const el=document.getElementById(t.dataset.t);if(el){el.scrollIntoView({block:"start"});const f=el.querySelector("a,button:not([disabled]),input");(f||el).focus()}return true}
   if(act==="amkv"){AMK.v=t.dataset.v||"";AMK.show=50;render();$(`[data-act="amkv"][data-v="${CSS.escape(AMK.v)}"]`)?.focus();return true}
@@ -3620,7 +3748,7 @@ function ordDet(o){const sym=curSym(o.cur),M=v=>money(v,sym),row=(k,v)=>`<div cl
   const steps=(o.status==="cancel"?OCHAIN.filter(s=>o[ODCOL[s]]).concat(["cancel"]):OCHAIN).map(s=>{const col=ODCOL[s],has=!!o[col];
     return `<div class="dr"><span class="dk">${OLONG[s]}</span><span class="dv">${has?`<input type="date" class="odate" data-odate="${col}" data-id="${o.id}" value="${esc(o[col])}" max="${todayISO()}" aria-label="${OLONG[s]} tarihi">`:`<span class="hint">—</span>`}</span></div>`}).join("");
   const recv=o.qty_recv!=null?`<input type="text" inputmode="numeric" size="4" class="orecv" data-orecv="${o.id}" value="${o.qty_recv}" aria-label="Teslim alınan adet">`:`<span class="hint">henüz teslim alınmadı</span>`;
-  const real=o.real?`${row("Gerçekleşen kâr (tahmini)",`<b class="${o.real.profit>=0?"pos":"neg"}">${money(o.real.profit,CS())}</b> <span class="hint">${o.real.units} satıştan</span>`)}<p class="hint">Girdiğin satış fiyatlarıyla, tedarik sayfasıyla aynı ücret hesabından çıkan tahmin; Amazon'un ödeme raporuyla karşılaştır.${o.real.unpriced?` Fiyatı yazılmamış ${o.real.unpriced} satış sayılmadı.`:""}</p>`:o.sold?`<p class="hint">${o.sold} satış var; fiyat yazılmadığı için gerçekleşen kâr hesaplanmadı.</p>`:"";
+  const real=o.sales_real&&o.sales_real.units?salesRealRows(o,row):o.real?`${row("Gerçekleşen kâr (tahmini)",`<b class="${o.real.profit>=0?"pos":"neg"}">${money(o.real.profit,CS())}</b> <span class="hint">${o.real.units} satıştan</span>`)}<p class="hint">Girdiğin satış fiyatlarıyla, tedarik sayfasıyla aynı ücret hesabından çıkan tahmin; Amazon'un ödeme raporuyla karşılaştır.${o.real.unpriced?` Fiyatı yazılmamış ${o.real.unpriced} satış sayılmadı.`:""}</p>`:o.sold?`<p class="hint">${o.sold} satış var; fiyat yazılmadığı için gerçekleşen kâr hesaplanmadı.</p>`:"";
   return `<div class="detbox"><div><h4>Adımlar ve tarihler</h4><div class="dettbl">${steps}</div>${(o.step>0||o.status==="cancel")?`<p><button class="btn sm" data-act="ordback" data-id="${o.id}">${ic("chevron-left")}Son adımı geri al</button></p>`:""}</div>
    <div><h4>Maliyet</h4><div class="dettbl">${row("Sipariş adedi",o.qty)}${row("Teslim alınan",recv)}${row("Birim alış",M(o.unit_cost))}${row("Kargo ve diğer masraf",M(o.extra_cost||0))}${row("Birim toplam maliyet",`<b>${money(o.unit_landed,CS())}</b>`)}${row("Toplam tutar",M(o.total))}${ocatRow(o,row)}</div><p class="hint">Masraf ${o.qty_recv!=null?"teslim alınan":"sipariş"} adede (${o.units}) bölünür.</p>${ospRow(o)}</div>
    <div><h4>Fatura ve not</h4><div class="dettbl">${row("Fatura",o.has_inv?`${esc(o.inv_name||"fatura")} <span class="hint">${Math.max(1,Math.round((o.inv_size||0)/1024))} KB</span>`:`<span class="warn-t">Fatura yok</span>`)}${row("Tedarikçi",esc(o.supplier||"—"))}${o.note?row("Not",esc(o.note)):""}</div>
@@ -3694,15 +3822,15 @@ function stkRow(o){const sym=CS(),open=STK.open.has(o.id),a=o.amz,asin=o.asin?`<
    <td class="azn"><input type="text" inputmode="numeric" size="4" class="stkleft" data-stkleft="${o.id}" value="${o.qty_left??0}" aria-label="Kalan adet: ${esc(o.title)}"><div class="hint">${o.units} geldi${o.sold?` · ${o.sold} satıldı`:""}</div></td>
    <td class="azn"><b>${money(o.unit_landed,sym)}</b><div class="hint">bağlı ${money((o.qty_left||0)*o.unit_landed,sym)}</div></td>
    <td class="azn"><b class="${o.age>180?"warn-t":""}">${o.age??"—"}</b> gün<div class="hint">depoya giriş ${esc(dDate(o.d_in))}</div></td>
-   <td class="azn">${amz}</td><td class="azn">${pr}</td>
+   <td class="azn">${amz}</td><td class="azn">${pr}${salesRealCell(o)}</td>
    <td class="azn act">${acts([o.qty_left>0?`<button class="btn sm" data-act="stksold" data-id="${o.id}">${ic("minus")}Satıldı</button>`:`<span class="dis-why">Kalan adet yok</span>`,`<button class="btn sm ghost" data-act="stkdet" data-id="${o.id}" aria-expanded="${open}">${ic(open?"chevron-up":"chevron-down")}Ayrıntı</button>`],menu)}</td></tr>${det}`}
 function stkDet(o){const sym=CS(),a=o.amz||{},row=(k,v)=>`<div class="dr"><span class="dk">${k}</span><span class="dv">${v}</span></div>`,yn=v=>v==null?"—":v?"satıyor":"satmıyor";
   const sales=(o.sales||[]).length?`<div class="dettbl">${o.sales.map(s=>`<div class="dr"><span class="dk">${esc(dDate(s.d_sold))}</span><span class="dv">${s.qty} adet${s.price?" · "+money(s.price,sym):` <span class="hint">fiyat yazılmadı</span>`} <button class="btn sm ghost danger" data-act="stksaledel" data-id="${s.id}" aria-label="Bu satış kaydını sil">${ic("trash")}Sil</button></span></div>`).join("")}</div>`:`<p class="hint">Satış kaydı yok. Satış olunca <b>Satıldı</b>'ya bas.</p>`;
-  const real=o.real?row("Gerçekleşen kâr (tahmini)",`<b class="${o.real.profit>=0?"pos":"neg"}">${money(o.real.profit,sym)}</b> <span class="hint">${o.real.units} satıştan, girdiğin fiyatlarla</span>`):"";
+  const real=o.sales_real&&o.sales_real.units?salesRealRows(o,row):o.real?row("Gerçekleşen kâr (tahmini)",`<b class="${o.real.profit>=0?"pos":"neg"}">${money(o.real.profit,sym)}</b> <span class="hint">${o.real.units} satıştan, girdiğin fiyatlarla</span>`):"";
   const prev=a.prev_at?`<h4>Bir önceki okumayla</h4><div class="dettbl">${row("Okuma",`${esc(dDate(new Date(a.prev_at*1000).toISOString()))} → ${esc(dDate(new Date(a.at*1000).toISOString()))}`)}${row("Fiyat",`${money(a.prev_price,sym)} → ${money(a.price,sym)}`)}${row("Satıcı sayısı",`${a.prev_offers_n??"—"} → ${a.offers_n??"—"}`)}${row("Amazon",`${yn(a.prev_amazon_on)} → ${yn(a.amazon_on)}`)}</div>`:`<p class="hint">Bir önceki okuma yok: uyarılar iki okumayı karşılaştırır.</p>`;
   const al=(o.alerts||[]).length?`<ul class="detrisk">${o.alerts.map(x=>`<li>${stkTag(x)} ${esc(x.tip)}</li>`).join("")}</ul>`:`<p class="hint">Uyarı yok.</p>`;
   return `<div class="detbox"><div><h4>Satışlar</h4>${sales}${real}${o.real?`<p class="hint">Aynı ücret hesabından tahmin; Amazon'un ödeme raporuyla karşılaştır.</p>`:""}</div>
-   <div><h4>Uyarılar</h4>${al}${prev}</div>
+   <div><h4>Uyarılar</h4>${al}${prev}${amzHistBox(o.asin)}</div>
    <div><h4>Maliyet</h4><div class="dettbl">${row("Birim toplam maliyet",money(o.unit_landed,sym))}${row("Zarar etmeme fiyatı",o.be?money(o.be,sym):"—")}${row("Stok yaşı",(o.age??"—")+" gün")}${row("Kalan",(o.qty_left??0)+" adet")}${ocatRow(o,row)}</div><p class="hint">${o.kind==="order"?"Birim maliyet siparişten gelir (alış + masraf payı).":"Elle eklenen satırın maliyeti yazdığın değerdir."} Kâr Amazon fiyatından KDV, komisyon, FBA, depolama, reklam ve iade payı düşülerek hesaplanır.</p>${ospRow(o)}</div></div>`}
 function stkAddForm(){return `<details class="sect" id="stkadd"><summary>${ic("plus")}<b>Elle stok ekle</b> <span class="hint">bottan önce Amazon'a gönderdiğin ürünler için</span></summary><div>
    <div class="row">${OF("sa_title","Ürün adı","",{cls:"grow"})}${OF("sa_asin","ASIN","")}</div>
@@ -3719,10 +3847,10 @@ V.stogum=()=>{const t=`<h2>Stoğum</h2>`;
   const N=(k,i,b)=>`<div class="notice ${k}" role="status">${ic(i)}<div class="grow">${b}</div></div>`;
   const notes=preLine()+(qrun?qProg(q,br.hourly||40):winNote(br,q))+(d.remind&&!qrun?N("warn","clock",`<b>${esc(d.remind)}</b> Fiyat, satıcı sayısı ve sepet kutusu değişmiş olabilir; yukarıdaki düğmeyle oku.`):"")
     +(d.peak_storage?N("info","info",`<b>Ekim–Aralık depolama ücreti daha yüksek:</b> ${trn(d.peak_storage.oct_dec)} ${sym}/${d.peak_storage.unit} (Ocak–Eylül ${trn(d.peak_storage.jan_sep)} ${sym}/${d.peak_storage.unit}). Yavaş satan ürünü bu aylarda depoda tutmak daha pahalı.`):"");
-  const kp=`<div class="kpis okpis"><div class="kpi"><b>${nf(sm.qty)}</b><span>stoktaki adet</span></div><div class="kpi"><b>${money(sm.tied,sym)}</b><span>bağlı para</span></div><div class="kpi"><b class="${sm.profit_left>=0?"":"neg"}">${money(sm.profit_left,sym)}</b><span title="Kalan adet × bugünkü Amazon fiyatıyla birim net kâr (gerçek maliyetle)">tahmini kalan kâr${sm.profit_missing?` (${sm.profit_missing} üründe fiyat yok)`:""}</span></div><div class="kpi"><b class="${sm.old?"warn-t":""}">${nf(sm.old)}</b><span>180 günü geçen kalem</span></div></div>`;
+  const kp=`<div class="kpis okpis"><div class="kpi"><b>${nf(sm.qty)}</b><span>stoktaki adet</span></div><div class="kpi"><b>${money(sm.tied,sym)}</b><span>bağlı para</span></div><div class="kpi"><b class="${sm.profit_left>=0?"":"neg"}">${money(sm.profit_left,sym)}</b><span title="Kalan adet × bugünkü Amazon fiyatıyla birim net kâr (gerçek maliyetle)">tahmini kalan kâr${sm.profit_missing?` (${sm.profit_missing} üründe fiyat yok)`:""}</span></div>${salesKpi(d)}<div class="kpi"><b class="${sm.old?"warn-t":""}">${nf(sm.old)}</b><span>180 günü geçen kalem</span></div></div>`;
   const alist=d.alerts.length?`<section class="panel stkal" aria-label="Dikkat isteyenler"><h3>${ic("warning")}Dikkat isteyenler <span class="hint">${d.alerts.length} uyarı</span></h3><ul>${d.alerts.slice(0,8).map(a=>`<li>${stkTag(a)} <button type="button" class="linkbtn" data-act="stkfocus" data-id="${a.id}">${esc(a.title_p)}</button><span class="hint">${esc(a.tip)}</span></li>`).join("")}</ul>${d.alerts.length>8?`<p class="hint">ve ${d.alerts.length-8} uyarı daha; satırlarda rozet olarak görünür.</p>`:""}</section>`:"";
   const table=`<div class="tablewrap" role="region" aria-label="Stoktaki ürünler"><table class="atbl stkt"><thead><tr><th>Ürün</th><th>Kalan adet</th><th>Birim maliyet</th><th>Stok yaşı</th><th>Amazon (son okuma)</th><th>Net kâr (birim)</th><th><span class="sr">İşlemler</span></th></tr></thead><tbody>${d.items.map(stkRow).join("")}</tbody></table></div>`;
-  return head+notes+kp+alist+howH+table+`<p class="hint">Net kâr bugünkü Amazon fiyatıyla ve bu satırın gerçek maliyetiyle hesaplanır (tedarik sayfasıyla aynı ücret hesabı). ${AGE_NOTE}</p>`+stkAddForm()};
+  return head+notes+kp+alist+howH+table+`<p class="hint">Net kâr bugünkü Amazon fiyatıyla ve bu satırın gerçek maliyetiyle hesaplanır (tedarik sayfasıyla aynı ücret hesabı). ${AGE_NOTE}</p>`+stkAddForm()+salesImpBox()};
 const AGE_NOTE="Stok yaşı depoya giriş tarihinden sayılır; 180 günü geçince uyarı çıkar, 241. günden sonra Amazon ek depolama ücreti alır.";
 async function stkAct(act,t){const id=+t.dataset.id,o=STK.data&&STK.data.items?STK.data.items.find(x=>x.id===id):null;
   if(act==="stkgo"){STK.focus=id;STK.data=null;return true}
@@ -3941,7 +4069,7 @@ document.addEventListener("click",async e=>{
   if(act==="carnext"){carMove(1);return}
   if(act==="alldisc"){AR().f={...AD,cats:[],sites:[],disc:30,sort:"disc"};araGo(0);return}
   if(act==="aracsv"){t.disabled=true;try{const f=AR().f,all=[];let tot=0;for(let pg=0;pg<34;pg++){const j=await api("search?"+araQS({...f,div:false},pg,300));all.push(...j.items);tot=j.total;if(all.length>=j.total||!j.items.length)break}
-      const k=window.__calc,q=v=>{let t=String(v??"");if(/^[=+\-@]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'},num=v=>v===""||v==null?"":String(Number(v).toFixed(2)).replace(".",",");
+      const k=window.__calc,q=v=>{const t=xlCell(String(v??""));return '"'+t.replace(/"/g,'""')+'"'},num=v=>v===""||v==null?"":String(Number(v).toFixed(2)).replace(".",",");
       const rowsCsv=[["Ürün","Çeşit","Marka","Kategori","Alış fiyatı ("+CS()+")","Eski fiyat ("+CS()+")","İndirim %","Kâr için en az Amazon fiyatı ("+(k?k.currency:"")+")","Private label","PL puanı","Hedef kâr için en az satış fiyatı","Notlar","Satış yeri","Ürün linki","Barkod","ASIN","Amazon linki"].map(q).join(";")].concat(all.map(x=>{const r=cmpCalc({cost:x.cost,price:""});return [q(x.title),q(x.vl||""),q(x.brand),q(catTR(x.cat)),num(x.cost),num(x.was||""),x.pct||"",r&&r.be?num(r.be):"",q(x.pl?{ok:"Uygun",check:"İncele",no:"Uygun değil"}[x.pl.verdict]:""),x.pl?x.pl.score:"",x.pl&&x.pl.need?num(x.pl.need):"",q(x.pl?x.pl.why.join(" | "):""),q(x.source),q(x.url),q(x.upc?"'"+x.upc:""),q(x.asin||""),q(x.asin?amzDp(x.asin):amzSearch(x.upc||x.title))].join(";")}));
       const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+rowsCsv.join("\r\n")],{type:"text/csv;charset=utf-8"}));a.download="urunler-"+new Date().toISOString().slice(0,10)+".csv";document.body.appendChild(a);a.click();a.remove();toast(all.length<tot?"İlk "+all.length+" ürün indirildi (toplam "+tot+"); süzgeçle daralt":all.length+" ürün indirildi")}catch(e){toast(e.message)}t.disabled=false;return}
   if(act==="asinfind"){const items=(AR().res.items||[]).filter(x=>!x.asin).slice(0,10).map(x=>({akey:x.akey,upc:x.upc,title:x.title,brand:x.brand||""}));t.disabled=true;try{const j=await api("asin_find","POST",{items,market:MK()});toast(j.error?j.error+" ("+j.found.length+" ürün bulundu)":j.found.length+" / "+j.asked+" ürünün ASIN'i bulundu"+((j.rejected||[]).length?"; "+j.rejected.length+" üründe Amazon'da aynısı yok (en az %"+(j.min_sim||90)+" benzerlik gerekli)":"")+(j.tokens_left!=null?" (kalan jeton "+j.tokens_left+")":""));araGo(AR().page)}catch(e){toast(e.message);t.disabled=false}return}

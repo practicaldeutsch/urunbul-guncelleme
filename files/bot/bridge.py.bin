@@ -381,10 +381,14 @@ def _lim_load():
         return
     now = time.time()
     try:
-        disk = [float(t) for t in (d.get("hits") or []) if 0 <= now - float(t) < 3600][-HOURLY * 2:]
+        # 2026.12.07-27 (denetim §17): saat geri alınmışsa diskteki "gelecekteki" kayıtlar ATILMAZ: ilk görüldükleri an (şimdi) açılmış sayılır
+        # ve bir saat sayılır (sayaç saat geri alınıp bot yeniden başlatılınca sıfırlanmasın).
+        disk = [min(float(t), now) for t in (d.get("hits") or []) if now - min(float(t), now) < 3600][-HOURLY * 2:]
         from collections import Counter
         cm, cd = Counter(_S["hits"]), Counter(disk)       # aynı an iki kez sayılmasın ama aynı anda açılmış iki sayfa da tek sayılmasın
         _S["hits"] = sorted((cm | cd).elements())
+        if any(float(t) > now for t in (d.get("hits") or [])):
+            _S["_lim_dirty"] = True                       # ilk görülme anı diske de yazılsın (bir sonraki yeniden başlatmada yine sayılır)
         pu = float(d.get("paused_until") or 0)
         if pu > _S["paused_until"] and pu - now < 7200:      # gelecekte kalan makul bir duraklama (saat ileri alınmışsa en çok 2 saat)
             _S.update(paused_until=pu, pause_why=str(d.get("pause_why") or "")[:300])
@@ -393,10 +397,17 @@ def _lim_load():
         pass
 
 
+def _hits_now(now):
+    """Kilit altında: son bir saatteki sayfalar. Saat geri alındıysa gelecekteki kayıt ilk görüldüğü ana (now) çekilir: sayılmaya devam eder."""
+    _S["hits"] = sorted(min(t, now) for t in _S["hits"] if now - min(t, now) < 3600)
+    return _S["hits"]
+
+
 def _lim_save():
     from .config import atomic_write
     now = time.time()
     with _L:
+        _hits_now(now)
         d = {"hits": [t for t in _S["hits"] if now - t < 3600], "paused_until": _S["paused_until"] if _S["paused_until"] > now else 0.0,
              "pause_why": _S["pause_why"] if _S["paused_until"] > now else "", "last": _S["last"]}
     try:
@@ -507,9 +518,13 @@ def _budget():
     now = time.time()
     with _L:
         _lim_load()
+        dirty = _S.pop("_lim_dirty", False)
+    if dirty:
+        _lim_save()
+    with _L:
         if now < _S["paused_until"]:
             raise BridgeError(f"Amazon penceresi {int((_S['paused_until'] - now) // 60) + 1} dakika duraklatıldı: {_S['pause_why']}")
-        _S["hits"] = [t for t in _S["hits"] if now - t < 3600]
+        _hits_now(now)
         if len(_S["hits"]) >= HOURLY:
             raise BridgeError(f"Saatlik sayfa sınırına ulaşıldı ({HOURLY}). Bot siteleri yormamak için bekliyor; biraz sonra yeniden dene.")
         wait = _S["last"] + random.uniform(*GAP) - now
@@ -709,7 +724,11 @@ def status():
     now = time.time()
     with _L:
         _lim_load()
-        hits = [t for t in _S["hits"] if now - t < 3600]
+        dirty = _S.pop("_lim_dirty", False)
+    if dirty:
+        _lim_save()
+    with _L:
+        hits = list(_hits_now(now))
         st = {"browser": label or "", "found": bool(exe), "running": False, "err": _S["err"], "hour": len(hits), "hourly": HOURLY,
               "paused": max(0, int(_S["paused_until"] - now)), "pause_why": _S["pause_why"] if now < _S["paused_until"] else "", "amazon": dict(_S["amazon"]), "zip": settings()["zip"]}
     st["running"] = alive()

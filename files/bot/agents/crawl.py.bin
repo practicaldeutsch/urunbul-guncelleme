@@ -371,7 +371,7 @@ class CrawlAgent:
             if st != "ok" and old.get("status") == "ok" and (old.get("n_products") or 0) > 0:
                 # bu sefer okunamadı ama katalogda ürünleri duruyor: durumu bozma, sadece not düş
                 base_msg = str(old.get("msg") or "").split(" · Son deneme")[0]
-                catalog.set_status(s["key"], s["name"], s["url"], "ok", old["n_products"], f"{base_msg} · Son deneme başarısız, eski ürünler duruyor")
+                catalog.set_status(s["key"], s["name"], s["url"], "ok", old["n_products"], f"{base_msg} · Son deneme başarısız, eski ürünler duruyor", ok=False)
                 return st
             catalog.set_status(s["key"], s["name"], s["url"], st, n, msg)
             return st

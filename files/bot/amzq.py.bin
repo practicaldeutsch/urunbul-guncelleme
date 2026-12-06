@@ -225,6 +225,9 @@ def _hard_keys(res, pack):
     return out
 
 
+AUTO_FLAGS = ("Amazon ilanının adı eşleşme kaydedildiğinden farklı", "Amazon sayfasındaki ad tedarikçi ürünüyle çelişiyor")     # sıranın koyduğu işaretler
+
+
 def conflict(sup_title, sup_brand, stored_title, page_title, pack=1, minsim=90):
     """Amazon sayfasındaki ad, kayıtlı eşleşmeyle açıkça çelişiyor mu? -> çelişki nedeni (metin) ya da "".
     Toptancı adları kısaltmalıdır ("ZC", "HS"); bu yüzden tedarikçi adıyla sayfa adı arasındaki her kesin çelişki işaret sayılmaz.
@@ -339,6 +342,11 @@ def _run(market, items, minsim, log, on_read=None):
                 log(f"[amazon sırası] karşılaştırma HATA: {type(e).__name__}: {e}")
             if flag:
                 catalog.asin_flag(it["akey"], market, flag)
+            elif title and not str(it["akey"]).startswith(("src:", "stk:")):
+                try:                                         # 2026.12.07-27 (denetim §4): okuma temiz -> sıranın KENDİ koyduğu "ad değişmiş" işareti kalkar
+                    catalog.asin_flag_clear_auto(it["akey"], market, AUTO_FLAGS)
+                except Exception as e:
+                    log(f"[amazon sırası] işaret kaldırılamadı: {type(e).__name__}: {e}")
             with _L:
                 _Q["ok"] += 1
                 _Q["flagged"] += 1 if flag else 0

@@ -126,6 +126,18 @@ def _money(v, name):
     return round(x, 4)
 
 
+def _cost(v, name):
+    """Alış fiyatı / birim maliyet: boşsa None; yazıldıysa 0'dan büyük olmalı (2026.12.07-27, denetim §19: eksi fiyat sessizce boşalıyordu)."""
+    if v not in (None, "") and num(v) is None:
+        raise ValueError(f"{name} için bir sayı yaz (örn: 4,90).")
+    x = num(v)
+    if x is None:
+        return None
+    if not 0 < x < 1e7:
+        raise ValueError(f"{name} 0'dan büyük olmalı (örn: 4,90).")
+    return round(x, 4)
+
+
 def _date(v, name="Tarih", today=None):
     """'2026-12-03' ya da '3.12.2026' -> ISO; boş -> None. Gelecek tarih (yarından sonrası) kabul edilmez."""
     if v in (None, ""):
@@ -202,29 +214,76 @@ def unit_landed(o, market=None):
     return round((_f(o.get("unit_cost")) + (_f(o.get("extra_cost")) / u if u else 0.0)) * fx, 4)
 
 
-def _calc_item(o, lr):
-    """Kâr hesabı için tedarik adayına benzer sözlük (sourcing.sale ile aynı ücret hesabı)."""
+def _dec(market, o):
+    """Ortak karar kaydı (bot/decisions.py): Kâr kontrolü / Alım listem'de verilen KDV oranı, aynı ürün kararı, izin ve belge işaretleri."""
+    from . import decisions, amazon
+    try:
+        marks = amazon.marks(market)
+    except Exception:
+        return {}
+    pk = o.get("pkey") or ""
+    if not pk and o.get("src_id"):
+        try:
+            from . import sourcing
+            with sourcing._L, sourcing._conn() as c:
+                r = c.execute("SELECT pkey, ean, title, brand FROM items WHERE id=?", (int(o["src_id"]),)).fetchone()
+            if r:
+                pk = r["pkey"] or decisions.pkey_of(r["ean"], r["title"], r["brand"])
+        except Exception:
+            pk = ""
+    pk = pk or decisions.pkey_of(o.get("ean"), o.get("title"), o.get("brand"))
+    return decisions.get(marks, pk, o.get("asin") or "", (f"src:{o['src_id']}",) if o.get("src_id") else ())
+
+
+def calc_input(market, o, lr=None, dec=None, age_days=None):
+    """Stoğum / Siparişlerim satırının TEK kâr hesabına (sourcing.evaluate) girdisi. Bilerek farklı olanlar AÇIK girdidir ve dökümde görünür:
+      _paid  = gerçekten ödenen birim fiyat (sipariş satırı; KDV eklenmez),
+      _extra = siparişin kargo ve diğer masrafının adet başına payı ("Sipariş masrafı"),
+      _min_months = ürünün depoda şimdiye dek kaldığı süre (ay; tahmini süreden uzunsa depolama bununla),
+      elle eklenen stok ("Birim toplam maliyet"): nakliye ve hazırlık zaten içinde sayılır (_noship).
+    Diğer her şey (KDV kuralı, ücret tablosu, ölçü, reklam + iade) öbür sayfalarla aynıdır."""
     from . import sourcing
+    dec = dec if dec is not None else _dec(market, o)
+    u = units(o)
     it = {"title": o.get("title") or "", "asin": o.get("asin") or "", "category": o.get("category") or "", "weight_g": o.get("weight_g"),
-          "len_cm": o.get("len_cm"), "wid_cm": o.get("wid_cm"), "hei_cm": o.get("hei_cm"), "case_n": 1, "case_ok": True}
+          "len_cm": o.get("len_cm"), "wid_cm": o.get("wid_cm"), "hei_cm": o.get("hei_cm"), "case_n": 1, "case_ok": True,
+          "cost": _f(o.get("unit_cost")), "cur": o.get("cur") or ("EUR" if market == "DE" else "USD"), "_paid": True,
+          "_extra": (_f(o.get("extra_cost")) / u) if (u and o.get("kind") != "stock") else 0.0,
+          "vat": dec.get("vat") if dec.get("vat") in (0.07, 0.19) else None, "sds": bool(dec.get("sds")), "perm": bool(dec.get("perm"))}
+    if o.get("kind") == "stock":
+        it["_noship"] = True
+    if age_days:
+        it["_min_months"] = round(age_days / 30.0, 2)
     it["amz"] = {k: lr.get(k) for k in sourcing._AMZ_KEYS} if lr and lr.get("at") else None
     return it
 
 
-def profit_at(market, o, price, lr=None, P=None):
-    """Bu satırın gerçek maliyetiyle bir satış fiyatındaki birim net kâr (tedarik sayfasıyla aynı ücret hesabı)."""
-    from . import sourcing
-    P = P or sourcing.params(market)
-    it = _calc_item(o, lr)
-    s = sourcing.sale(market, it, float(price), P)
-    return round(s["left"] - unit_landed(o, market), 2), s
+def _calc_item(o, lr):
+    """Eski ad (geriye uyumluluk): calc_input."""
+    return calc_input(o.get("market") or "DE", o, lr, {})
 
 
-def break_even(market, o, lr=None, P=None):
+def calc(market, o, price=None, lr=None, P=None, dec=None, age_days=None):
+    """Satırın tam kâr dökümü (sourcing.evaluate). price None -> yalnızca başa baş / gereken fiyat."""
     from . import sourcing
     P = P or sourcing.params(market)
+    it = calc_input(market, o, lr, dec, age_days)
+    if price:
+        it["amazon_price"] = float(price)
+    return sourcing.evaluate(market, it, P)
+
+
+def profit_at(market, o, price, lr=None, P=None, dec=None, age_days=None):
+    """Bu satırın gerçek maliyetiyle bir satış fiyatındaki birim net kâr (TEK kâr hesabı). -> (kâr, satış dökümü)"""
+    ev = calc(market, o, price, lr, P, dec, age_days)
+    s = dict(ev.get("sale") or {})
+    s["landed"] = ev.get("landed")
+    return (ev.get("profit") if ev.get("profit") is not None else 0.0), s
+
+
+def break_even(market, o, lr=None, P=None, dec=None, age_days=None):
     try:
-        return sourcing._need_price(market, _calc_item(o, lr), P, unit_landed(o, market), 0.0)
+        return calc(market, o, None, lr, P, dec, age_days).get("break_even")
     except Exception:
         return None
 
@@ -258,7 +317,7 @@ def add(market, lines, date=None, supplier="", order_no="", extra_cost=None, cur
         q = _int(ln.get("qty"), "Adet", 1, 1_000_000)
         if not q:
             raise ValueError("Her ürün için adet yaz (en az 1).")
-        uc = _money(ln.get("unit_cost"), "Birim alış fiyatı")
+        uc = _cost(ln.get("unit_cost"), "Birim alış fiyatı")
         if uc is None:
             raise ValueError("Her ürün için birim alış fiyatını yaz.")
         o = {k: _clean_txt(k, ln.get(k) if ln.get(k) not in (None, "") else src.get(k)) for k in ("title", "brand", "ean", "asin", "url", "category")}
@@ -296,7 +355,7 @@ def add_stock(market, d, today=None):
     q = _int(d.get("qty"), "Adet", 1, 1_000_000)
     if not q:
         raise ValueError("Adet yaz (en az 1).")
-    uc = _money(d.get("unit_cost"), "Birim toplam maliyet")
+    uc = _cost(d.get("unit_cost"), "Birim toplam maliyet")
     if uc is None:
         raise ValueError("Birim toplam maliyeti yaz.")
     o = {k: _clean_txt(k, d.get(k)) for k in ("title", "brand", "ean", "asin", "url", "supplier", "category", "note")}
@@ -338,7 +397,7 @@ def update(market, oid, fields, today=None):
             elif k in ("qty_recv", "qty_left"):
                 new[k] = _int(v, "Teslim alınan adet" if k == "qty_recv" else "Kalan adet", 0, 1_000_000)
             elif k in ("unit_cost", "extra_cost"):
-                new[k] = _money(v, "Birim alış fiyatı" if k == "unit_cost" else "Kargo ve diğer masraf")
+                new[k] = _cost(v, "Birim alış fiyatı") if k == "unit_cost" else _money(v, "Kargo ve diğer masraf")
                 if k == "unit_cost" and new[k] is None:
                     raise ValueError("Birim alış fiyatını yaz.")
                 if k == "extra_cost" and new[k] is None:
@@ -500,14 +559,19 @@ def sales_of(c, ids):
     return out
 
 
-def realised(market, o, sales, lr=None, P=None):
+def realised(market, o, sales, lr=None, P=None, dec=None, age_days=None):
     """Girilen satış fiyatlarıyla gerçekleşen kâr (tahmini; aynı ücret hesabı). Fiyatsız satış kayıtları sayılmaz."""
     priced = [s for s in sales if s.get("price")]
     if not priced:
         return None
     tot, n = 0.0, 0
+    d_in = o.get("d_shipped") or o.get("d_live") or o.get("d_received") or o.get("d_ordered")
     for s in priced:
-        p, _ = profit_at(market, o, s["price"], lr, P)
+        try:                                                 # 2026.12.07-27: depolama, ürünün SATIŞ gününe dek depoda kaldığı süreyle (bugünkü yaşla değil)
+            ad = max(0, (datetime.date.fromisoformat(s.get("d_sold")) - datetime.date.fromisoformat(d_in)).days) if d_in and s.get("d_sold") else age_days
+        except (TypeError, ValueError):
+            ad = age_days
+        p, _ = profit_at(market, o, s["price"], lr, P, dec, ad)        # aynı tek hesap ve ortak KDV kararı (eskiden kullanıcının KDV oranı burada yok sayılıyordu)
         tot += p * int(s["qty"])
         n += int(s["qty"])
     return {"profit": round(tot, 2), "units": n, "unpriced": sum(int(s["qty"]) for s in sales if not s.get("price"))}
@@ -633,7 +697,7 @@ def asins(market):
                                         (market,))]
 
 
-def decorate(market, o, today=None, P=None, lr=None, sales=None):
+def decorate(market, o, today=None, P=None, lr=None, sales=None, dec=None, age_days=None):
     """Panelde gösterilecek hesaplanmış alanlar."""
     t = _today(today)
     st = o["status"]
@@ -662,7 +726,7 @@ def decorate(market, o, today=None, P=None, lr=None, sales=None):
     if sales is not None:
         o["sales"] = sales
         o["sold"] = sum(int(s["qty"]) for s in sales)
-        o["real"] = realised(market, o, sales, lr, P)
+        o["real"] = realised(market, o, sales, lr, P, dec, age_days)
     return o
 
 
@@ -680,7 +744,11 @@ def view(market, status="", supplier="", q="", today=None):
     from . import sourcing
     P = sourcing.params(market)
     for o in allr:
-        decorate(market, o, t, P, last.get(o.get("asin") or ""), sl.get(o["id"], []))
+        ss = sl.get(o["id"], [])
+        if any(x.get("price") for x in ss):                # tek sayı: Stoğum'daki "Gerçekleşen kâr (tahmini)" ile aynı girdiler
+            decorate(market, o, t, P, last.get(o.get("asin") or ""), ss, _dec(market, o), _age(o, t) if o["status"] in ("shipped", "live") else None)
+        else:
+            decorate(market, o, t, P, last.get(o.get("asin") or ""), ss)
     words = [w for w in re.sub(r"\s+", " ", str(q or "").lower()).split(" ") if w][:8]
     out = []
     for o in allr:
@@ -744,14 +812,29 @@ def _sp_txt(sp):
     return f"{sp.get('label') or ''} (Amazon, {time.strftime('%d.%m.%Y', time.localtime(sp['at']))})" if sp.get("at") else sp.get("label") or ""
 
 
+def _xls27(market, asin):
+    """v27 Excel sütunları: Amazon geçmişi (bizim okumalarımız), gerçek satış adedi ve Amazon'un ödediği (yüklenen Amazon raporundan)."""
+    try:
+        from . import amzhist, salesimp
+        return (amzhist.excel_cell(market, asin), *salesimp.excel_cells(market, asin))
+    except Exception:
+        return ("", "", "")
+
+
 def csv_text(market, status="", supplier="", q="", today=None):
     """Siparişler (Excel için ';' ayraçlı CSV, ondalık virgül, formül enjeksiyonuna karşı korumalı). Tedarik sayfasının indirme biçimiyle aynı."""
     v = view(market, status, supplier, q, today)
+    try:                                                     # Amazon raporundan gerçekleşen kâr: ekrandaki (Ayrıntı) sayıyla aynı dağıtım ve hesap
+        from . import salesimp
+        salesimp.attach_orders(market, v)
+    except Exception:
+        pass
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
     w.writerow(["Sipariş tarihi", "Ürün", "ASIN", "EAN", "Tedarikçi", "Sipariş / fatura no", "Durum", "Durum tarihi", "Adet", "Teslim alınan", "Birim alış",
-                "Kargo ve diğer masraf", "Para birimi", "Toplam tutar", "Birim toplam maliyet (" + v["currency"] + ")", "Fatura", "Satılan", "Gerçekleşen kâr (tahmini)", "Not", "Kategori", "Satış izni"])
-    cell0 = lambda x: ("'" + x) if isinstance(x, str) and x and x[0] in "=+-@\t\r" else x
+                "Kargo ve diğer masraf", "Para birimi", "Toplam tutar", "Birim toplam maliyet (" + v["currency"] + ")", "Fatura", "Satılan", "Gerçekleşen kâr (tahmini)", "Not", "Kategori", "Satış izni", "Amazon geçmişi (bizim okumalarımız)", "Gerçek satış adedi (Amazon raporu)", "Amazon'un ödediği (Amazon raporu)", "Gerçekleşen kâr (Amazon raporu)"])
+    from .config import xl_cell
+    cell0 = xl_cell                                          # Excel formül enjeksiyonuna karşı (ortak kural)
     cell = lambda x: str(round(x, 2)).replace(".", ",") if isinstance(x, float) else cell0(x)
     for o in v["items"]:
         w.writerow([cell(x) for x in (o.get("d_ordered") or "", o["title"], o.get("asin") or "", o.get("ean") or "", o.get("supplier") or "", o.get("order_no") or "",
@@ -759,7 +842,8 @@ def csv_text(market, status="", supplier="", q="", today=None):
                                       "" if o.get("qty_recv") is None else int(o["qty_recv"]), float(o.get("unit_cost") or 0), float(o.get("extra_cost") or 0),
                                       o.get("cur") or "", float(o["total"]), float(o["unit_landed"]), "var" if o["has_inv"] else "Fatura yok", o.get("sold") or 0,
                                       float(o["real"]["profit"]) if o.get("real") else "", o.get("note") or "", o.get("category_tr") or "",
-                                      _sp_txt(o.get("sp")))])
+                                      _sp_txt(o.get("sp"))) + _xls27(market, o.get("asin"))
+                     + (float((o.get("sales_real") or {})["profit"]) if (o.get("sales_real") or {}).get("profit") is not None else "",)])
     sm = v["summary"]
     w.writerow([])
     w.writerow(["Açık sipariş", sm["open"]])
@@ -809,6 +893,24 @@ def alerts_for(market, o, lr, age, be, now=None):
             out.append({"k": "stale", "lvl": "wait", "short": "Fiyat okunmadı" if rd is None else f"Fiyat {rd} gündür okunmadı",
                         "title": "Fiyat hiç okunmadı" if rd is None else f"Fiyat {rd} gündür okunmadı",
                         "tip": "Amazon fiyatı, satıcı sayısı ve Buy Box bilgisi eski: sayfadaki “Stoktaki ürünlerin Amazon fiyatını getir” düğmesiyle güncelle."})
+    sp = o.get("sp") or {}
+    if sp.get("state") in ("no", "missing"):                 # 2026.12.07-27 (denetim §6): satış izni yok -> "Sorun yok" değil, uyarı
+        out.append({"k": "perm_no", "lvl": "err", "short": "Satış iznin yok" if sp["state"] == "no" else "ASIN bu pazarda yok",
+                    "title": "Amazon bu ürünü satmana izin vermiyor (Satamazsın)" if sp["state"] == "no" else "Bu ASIN bu pazarda yok (Amazon)",
+                    "tip": "Amazon'un satış izni cevabı: bu ürün senin hesabınla satılamaz. Stoğu geri çekmeyi ya da onay için Seller Central'a başvurmayı düşün."})
+    elif sp.get("state") == "approval" and not o.get("perm"):
+        out.append({"k": "perm_approval", "lvl": "warn", "short": "Satış onayı gerekli",
+                    "title": "Amazon bu ürün için satış onayı istiyor",
+                    "tip": "Onay alınmadan ilan satışa açılmaz. Onay linkinden başvur; aldıysan Kâr kontrolü'nde “Onay aldım” işaretle."})
+    bm = o.get("brand_mark") or {}
+    if bm.get("kind") == "avoid":                            # 2026.12.07-27: marka listem "kaçın" (Kâr kontrolü / Alım listem'de Alma)
+        out.append({"k": "brand_avoid", "lvl": "warn", "short": "Marka listende: kaçın",
+                    "title": f"“{bm.get('name')}” markasını listende “kaçın” diye işaretledin",
+                    "tip": (bm.get("note") or "Not yazılmamış") + ". Yeni sipariş verme; kalan stoğu nasıl satacağını düşün."})
+    if o.get("dec_match") == "different":
+        out.append({"k": "match_diff", "lvl": "warn", "short": "Başka ürün işaretli",
+                    "title": "Bu ASIN 'başka ürün' olarak işaretlendi",
+                    "tip": "Kâr kontrolü ya da Alım listem'de bu tedarikçi ürünü ile Amazon ilanının farklı ürün olduğu işaretlendi: ilanı kontrol et."})
     if age is not None and age > AGE_WARN:
         out.append({"k": "age", "lvl": "warn", "short": f"Stok {age} gün",
                     "title": f"Stok {AGE_WARN} günü geçti: {AGE_FEE}. günden sonra ek depolama ücreti başlar",
@@ -832,10 +934,16 @@ def stock(market, today=None, now=None):
     items, alerts = [], []
     for o in rows:
         lr = last.get(o.get("asin") or "") if o.get("asin") else None
-        decorate(market, o, t, P, lr, sl.get(o["id"], []))
         o["age"] = _age(o, t)
+        dec = _dec(market, o)                                  # ortak karar kaydı (KDV oranı, aynı ürün kararı, izin işareti)
+        decorate(market, o, t, P, lr, sl.get(o["id"], []), dec, o["age"])
         o["d_in"] = o.get("d_shipped") or o.get("d_live") or o.get("d_ordered")
-        o["be"] = break_even(market, o, lr, P)
+        o["dec_match"], o["perm"] = dec.get("match") or "", bool(dec.get("perm"))
+        o["vat_ov"] = dec.get("vat")
+        o["brand_mark"] = seller.brand_mark(o.get("brand"), (lr or {}).get("brand"))
+        ev0 = calc(market, o, (lr or {}).get("price") if lr and lr.get("at") else None, lr, P, dec, o["age"])
+        o["be"] = ev0.get("break_even")
+        o["calc"] = {k: ev0.get(k) for k in ("profit", "roi", "margin", "break_even", "need_price", "landed", "sale", "vat", "inputs", "cmp_no_ads")}
         a = None
         if lr and (lr.get("at") and (lr.get("price") is not None or lr.get("seller"))):
             a = {k: lr.get(k) for k in ("at", "price", "seller", "offers_n", "offers_low", "amazon_on", "bb_fba", "prev_at", "prev_price", "prev_amazon_on", "prev_offers_n")}
@@ -843,9 +951,8 @@ def stock(market, today=None, now=None):
             a["comp"] = seller.competition(lr, o.get("brand") or "")
         o["amz"] = a
         o["profit"] = None
-        if a and a.get("price"):
-            p, s = profit_at(market, o, a["price"], lr, P)
-            o["profit"], o["fee_approx"] = p, bool(s.get("fee_approx"))
+        if a and a.get("price") and ev0.get("profit") is not None:
+            o["profit"], o["fee_approx"] = ev0["profit"], bool(ev0.get("approx"))
         o["alerts"] = alerts_for(market, o, lr, o["age"], o["be"], now)
         from . import verdict as _vd                         # 2026.12.05-25: satır başına tek karar cümlesi
         o["verdict"] = _vd.for_stock(dict(o, age_fee=AGE_FEE), {"DE": "€", "US": "$"}.get(market, ""))

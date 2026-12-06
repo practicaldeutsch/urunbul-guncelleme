@@ -1,6 +1,7 @@
 """ReportAgent: CSV + sıralanabilir HTML rapor + Telegram uyarısı."""
 from ..log import log
 import csv
+from ..config import xl_cell
 import html
 import json
 import urllib.parse
@@ -22,8 +23,7 @@ class ReportAgent:
         with open(f"{self.out}/deals.csv", "w", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
-            w.writerows({k: ("'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") else v)
-                         for k, v in r.items()} for r in rows)       # CSV/Excel formül enjeksiyonu
+            w.writerows({k: xl_cell(v) for k, v in r.items()} for r in rows)       # CSV/Excel formül enjeksiyonu
         cols = list(rows[0])
         th = "".join(f"<th onclick='s({i})'>{c}</th>" for i, c in enumerate(cols))
         tr = ""

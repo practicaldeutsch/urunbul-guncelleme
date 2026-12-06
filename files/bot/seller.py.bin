@@ -325,8 +325,17 @@ def competition(lr, brand=""):
     sk = _bk(seller)
     brand_sells = bool(sk) and not lr.get("amazon_on") and any(b and len(b) >= 3 and (sk == b or sk.startswith(b) or b.startswith(sk) and len(sk) >= 4) for b in (b1, b2))
     bb = None if lr.get("bb_fba") is None else ("fba" if lr.get("bb_fba") else "fbm")
-    return {"amazon_on": bool(lr.get("amazon_on")), "offers": lr.get("offers_n"), "low": lr.get("offers_low"), "bb": bb, "brand_sells": brand_sells,
-            "seller": seller, "known": bool(seller or lr.get("offers_n") is not None or bb)}
+    on = lr.get("offers_n")
+    # 2026.12.07-27 (rakipler §D: 3'ten az teklif -> özel marka olabilir): az satıcı + marka satıcının kendisi / markasız / jenerik
+    # 2026.12.07-27 entegrasyon: eşik marka riski kurallarından (brand_risk.json few_sellers.offers_max); markası kullanıcının listesindeyse de işaretlenir
+    pl = on is not None and int(on) <= few_sellers_max() and not lr.get("amazon_on") and (brand_sells or not (b1 or b2) or bool(_GENERIC.search(f"{brand} {lr.get('brand') or ''}"))
+                                                                                 or bool(brand_mark(brand, lr.get("brand"))))
+    return {"amazon_on": bool(lr.get("amazon_on")), "offers": on, "low": lr.get("offers_low"), "bb": bb, "brand_sells": brand_sells,
+            "seller": seller, "known": bool(seller or on is not None or bb), "few_pl": bool(pl)}
+
+
+_GENERIC = re.compile(r"(?i)\b(generic|unbranded|no ?brand|ohne marke|noname|no-name|markenlos)\b")
+FEW_PL_TXT = "Tek satıcılı ilan: özel marka olabilir, satış izni ve marka şikâyeti riski"
 
 
 _TERMS = {"key": None, "by": {}, "host": {}, "names": {}}
@@ -541,3 +550,121 @@ def match_suggestions(market, item, limit=3, min_score=60):
                         "price": lr.get("price"), "price_at": lr.get("at"), "from": src})
     res["suggestions"] = out[:limit]
     return res
+
+
+# ---------------------------------------------------------------- 2026.12.07-27 marka riski (v27-marka)
+# Kurallar: bot/data/brand_risk.json (paketle gelir; marka listesi BOŞ: kaynaksız şirket iddiası yok). Kullanıcının kendi listesi:
+# output/brand_list.json (senin verin: yedeklere girer, güncelleme dokunmaz, dağıtım kopyasına girmez). Yalnızca not üretir; kararı değiştirmez.
+BRAND_LIST = os.path.join("output", "brand_list.json")
+
+
+def _bnorm(s):
+    return re.sub(r"[^a-z0-9äöüß]", "", str(s or "").lower())
+
+
+_BL = {"key": None, "L": []}
+
+
+def brand_list():
+    """Kullanıcının marka listesi: [{"name", "note", "kind": "check"|"avoid", "added"}]. Dosya değişmedikçe bellekten (satır başına okunmaz)."""
+    try:
+        st = os.stat(BRAND_LIST)
+        key = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return []
+    if _BL["key"] == key:
+        return list(_BL["L"])
+    try:
+        with open(BRAND_LIST, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return []
+    L = d.get("brands") if isinstance(d, dict) else None
+    L = [b for b in L if isinstance(b, dict) and _bnorm(b.get("name"))] if isinstance(L, list) else []
+    _BL.update(key=key, L=L)
+    return list(L)
+
+
+def brand_set(name, note="", kind="check", remove=False):
+    """Markayı listeye ekler / notunu değiştirir (remove=True: çıkarır). -> yeni liste"""
+    name = re.sub(r"\s+", " ", str(name or "")).strip()[:80]
+    if not _bnorm(name):
+        raise ValueError("Marka adı boş olamaz.")
+    if kind not in ("check", "avoid"):
+        raise ValueError("Tür “iki kez bak” ya da “kaçın” olmalı.")
+    L = [b for b in brand_list() if _bnorm(b.get("name")) != _bnorm(name)]
+    if not remove:
+        if len(L) >= 2000:
+            raise ValueError("Marka listesi dolu (en çok 2.000 marka).")
+        L.append({"name": name, "note": re.sub(r"\s+", " ", str(note or "")).strip()[:300], "kind": kind, "added": datetime.date.today().isoformat()})
+    os.makedirs(os.path.dirname(BRAND_LIST), exist_ok=True)
+    tmp = BRAND_LIST + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"v": 1, "brands": L}, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, BRAND_LIST)
+    return L
+
+
+def brand_flags(x, lr=None):
+    """Satırın marka riski notları -> [{"k", "lvl", "short", "tip"}]. x: satır (brand, title, category / cat, page_title), lr: son Amazon okuması."""
+    lr = lr or {}
+    R = _load("brand_risk.json")
+    brands = [b for b in (x.get("brand"), lr.get("brand")) if _bnorm(b)]
+    out = []
+    mine = {_bnorm(b.get("name")): b for b in brand_list()}
+    mine.update({_bnorm(b.get("name")): b for b in R.get("brands") or [] if isinstance(b, dict) and b.get("source") and _bnorm(b.get("name")) not in mine})
+    for b in brands:
+        hit = mine.get(_bnorm(b))
+        if hit:
+            av = hit.get("kind") == "avoid"
+            out.append({"k": "brand_list", "lvl": "err" if av else "warn", "short": "Marka listende: " + ("kaçın" if av else "dikkat"),
+                        "tip": f"{hit.get('name')} senin marka listende ({hit.get('added') or 'tarih yok'}): {hit.get('note') or 'not yazılmamış'}"})
+            break
+    title = " ".join(str(v or "") for v in (x.get("title"), x.get("page_title"), lr.get("title")))
+    cat = " ".join(str(v or "") for v in (lr.get("bsr_cat"), x.get("category"), x.get("cat"), x.get("bsr_cat")))
+    comp = competition(lr, x.get("brand") or "") if lr.get("at") else {}
+    for r in R.get("rules") or []:
+        w = r.get("when") or {}
+        ok = bool(w)
+        if "brand_sells" in w:
+            ok = ok and bool(comp.get("brand_sells")) == bool(w["brand_sells"])
+        if "offers_max" in w:
+            ok = ok and lr.get("offers_n") is not None and lr["offers_n"] <= w["offers_max"] and not lr.get("amazon_on")
+        if w.get("brand_required"):
+            ok = ok and bool(brands)
+        if "fee_cats" in w or "cat_rx" in w:
+            ok = ok and ((lr.get("fee_cat") or "") in (w.get("fee_cats") or []) or bool(w.get("cat_rx") and _rx(w["cat_rx"]).search(cat)))
+        if "title_rx" in w:
+            ok = ok and bool(_rx(w["title_rx"]).search(title))
+        if ok and comp.get("few_pl") and r.get("id") in ("brand_sells", "few_sellers"):
+            continue                                         # aynı uyarı satırda zaten "Tek satıcılı ilan: özel marka olabilir…" çipi olarak var (tek çip)
+        if ok:
+            out.append({"k": "brand_" + str(r.get("id")), "lvl": r.get("lvl") or "info", "short": r.get("short") or "", "tip": r.get("tip") or ""})
+    return out
+
+
+def brand_mark(*brands):
+    """2026.12.07-27 entegrasyon: satırın markası kullanıcının marka listesinde mi? -> {"name", "kind": "check"|"avoid", "note", "added"} | None.
+    TEK karar (bot/verdict.py) bunu okur: "kaçın" -> Alma (kural 3a, üç sayfada aynı); "iki kez bak" yalnızca not (brand_flags)."""
+    L = brand_list()
+    if not L:
+        return None
+    if _BL.get("mk") != _BL["key"]:                          # normalize edilmiş sözlük dosya değişince bir kez (20 000 satırda satır başına kurulmaz)
+        _BL["mine"], _BL["mk"] = {_bnorm(b.get("name")): b for b in L}, _BL["key"]
+    mine = _BL["mine"]
+    for b in brands:
+        hit = mine.get(_bnorm(b)) if _bnorm(b) else None
+        if hit:
+            return {"name": hit.get("name"), "kind": hit.get("kind") or "check", "note": hit.get("note") or "", "added": hit.get("added") or ""}
+    return None
+
+
+def few_sellers_max():
+    """Özel marka (private label) çipi ve marka riski kuralı aynı eşiği kullanır: brand_risk.json 'few_sellers' kuralının offers_max'ı (yoksa 2)."""
+    try:
+        for r in _load("brand_risk.json").get("rules") or []:
+            if r.get("id") == "few_sellers" and isinstance((r.get("when") or {}).get("offers_max"), int):
+                return int(r["when"]["offers_max"])
+    except Exception:
+        pass
+    return 2

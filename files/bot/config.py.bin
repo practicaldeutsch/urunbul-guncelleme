@@ -491,3 +491,14 @@ def cat_tr_map(names=None):
     cat_tr("x")
     d = dict(_CAT_TR["d"])
     return d if names is None else {str(n): d.get(str(n), str(n)) for n in names}
+
+
+_XL_NUM = re.compile(r"^-?\d+(?:[.,]\d+)?$")
+
+
+def xl_cell(v):
+    """Excel / CSV formül enjeksiyonuna karşı TEK kural (2026.12.07-27, denetim §10; bütün dışa aktarımlar): metin = + - @ sekme ya da satır başı
+    ile başlıyorsa başına ' eklenir (Excel onu formül değil metin sayar). Yalnızca sayı olan metin ("-1,5") dokunulmaz."""
+    if isinstance(v, str) and v and v[0] in "=+-@\t\r" and not _XL_NUM.match(v):
+        return "'" + v
+    return v

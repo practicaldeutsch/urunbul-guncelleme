@@ -1,0 +1,95 @@
+"""Ürünle birlikte taşınan kullanıcı kararları (2026.12.07-27, denetim §7).
+
+Bir kez verilen karar bütün sayfalarda aynıdır: Kâr kontrolü, Alım listem, Siparişlerim ve Stoğum aynı kaydı okur ve yazar.
+Anahtar: (pazar, tedarikçi ürün anahtarı, ASIN). Tedarikçi ürün anahtarı katalogdaki eşleşme anahtarıdır (akey): barkod varsa
+"u:<14 haneli EAN>", yoksa "t:<ad>|<marka>[|v:<çeşit>]". Kayıt amazon.db `marks` tablosunda "d:<anahtar>|<ASIN>" satırıdır.
+
+Saklanan kararlar:
+  match      "same" (kullanıcı: Evet, aynı ürün) | "different" (kullanıcı ya da eşleştirici: başka ürün) | "" (karar yok)
+  match_by   "user" | "matcher"
+  cost_ok    tedarikçiden doğrulanan KDV hariç alış fiyatı (tedarikçi birimi) + cost_ok_at
+  vat        kullanıcının KDV oranı (0,07 / 0,19)
+  case_n / case_ok   tedarikçi fiyatı kaç adet için (koli içi) ve doğrulandı mı
+  sds / perm  "Güvenlik belgem var" ve "İzin kontrol edildi" işaretleri. Bunlar Amazon ilanının (ASIN) özelliğidir: ayrıca "a:<ASIN>"
+             satırında da tutulur (ASIN'i olan her sayfa görür; eski sürümler de okur).
+
+Eski sürümlerin sayfa başına işaretleri (Kâr kontrolü: akey satırı ve match.db; Alım listem: "src:<id>" satırı) migrate() ile bir kez
+bu kayda kopyalanır: boş alanlar doldurulur, dolu alan ezilmez (tekrar çalıştırmak bir şey değiştirmez, hiçbir şey silinmez)."""
+import re
+import unicodedata
+
+FIELDS = ("match", "match_by", "cost_ok", "vat", "case_n", "case_ok", "sds", "perm")
+ASIN_RX = re.compile(r"^[A-Z0-9]{10}$")
+
+
+def key(pkey, asin):
+    pkey, asin = str(pkey or "")[:300], str(asin or "").upper()
+    return f"d:{pkey}|{asin}" if pkey and ASIN_RX.match(asin) else ""
+
+
+def _norm(s):
+    s = unicodedata.normalize("NFKD", str(s or "").lower())
+    s = "".join(ch for ch in s if not unicodedata.combining(ch))
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", s)).strip()
+
+
+def pkey_of(ean="", title="", brand=""):
+    """Kataloğa bakılamadığında tedarikçi ürün anahtarı: barkod varsa u:<EAN14>, yoksa t:<ad>|<marka> (katalogdaki akey biçimi)."""
+    e = re.sub(r"\D", "", str(ean or ""))
+    if 8 <= len(e) <= 14:
+        return "u:" + e.zfill(14)
+    t = _norm(title)
+    return ("t:" + t + "|" + _norm(brand))[:300] if t else ""
+
+
+def get(marks, pkey, asin, legacy=()):
+    """Birleşik karar: önce d: kaydı, boş alanlar için eski kayıtlar (sırayla), sds/perm için ayrıca a:<ASIN>. -> dict (alan yoksa None)."""
+    marks = marks or {}
+    srcs = [marks.get(key(pkey, asin)) or {}] + [marks.get(k) or {} for k in legacy if k]
+    if asin:
+        srcs.append(marks.get("a:" + str(asin).upper()) or {})
+    out = {"key": key(pkey, asin)}
+    for f in FIELDS + ("cost_ok_at", "case_at", "match_at", "sds_at", "perm_at"):
+        out[f] = next((s.get(f) for s in srcs if s.get(f) not in (None, "")), None)
+    return out
+
+
+def put(market, pkey, asin, **kw):
+    """Kararı yazar (amazon.mark_set alan kuralları). sds / perm ASIN satırına da yazılır. -> d: kaydı (ya da ASIN yoksa None)."""
+    from . import amazon
+    k = key(pkey, asin)
+    asin_kw = {f: kw[f] for f in ("sds", "perm") if f in kw}
+    if asin_kw and asin:
+        amazon.mark_set(market, "a:" + str(asin).upper(), **asin_kw)
+    if not k:
+        return None
+    return amazon.mark_set(market, k, **kw)
+
+
+def migrate(market, pairs, marks=None):
+    """Eski sayfa işaretlerini ortak kayda kopyalar. pairs: [(pkey, asin, [eski anahtarlar], match_karar_ya_da_None)].
+    Yalnızca d: kaydında BOŞ olan alanlar yazılır; -> yazılan kayıt sayısı. Tekrar çağırmak bir şey değiştirmez."""
+    from . import amazon
+    marks = amazon.marks(market) if marks is None else marks
+    n = 0
+    for pkey, asin, legacy, mdec in pairs:
+        k = key(pkey, asin)
+        if not k:
+            continue
+        cur = marks.get(k) or {}
+        kw = {}
+        for lk in legacy:
+            old = marks.get(lk) or {}
+            if old.get("cost_ok") and not cur.get("cost_ok") and "cost_ok" not in kw:
+                kw["cost_ok"] = float(old["cost_ok"])
+            if old.get("vat") in (0.07, 0.19) and cur.get("vat") is None and "vat" not in kw:
+                kw["vat"] = old["vat"]
+            if old.get("case_n") and not cur.get("case_n") and "case_n" not in kw:
+                kw["case_n"], kw["case_ok"] = int(old["case_n"]), bool(old.get("case_ok"))
+        if mdec in ("same", "different") and not cur.get("match"):
+            kw["match"], kw["match_by"] = mdec, "user"
+        if kw:
+            r = amazon.mark_set(market, k, _keep_at=True, **kw)
+            marks[k] = r
+            n += 1
+    return n
