@@ -19,10 +19,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import similar, textsearch, auth, config, marketplaces
 from .agents.audit import audit, apply_fix
-from .log import log, tail
+from .log import log, plain, tail
 from .orchestrator import Orchestrator
 
-VERSION = "2026.12.05-25"
+VERSION = "2026.12.06-26"
 TOKEN = secrets.token_urlsafe(24)
 SESS = auth.Sessions()
 HERE = os.path.dirname(__file__)
@@ -557,12 +557,20 @@ def _src_stamp():
 _STAMP0 = _src_stamp()
 _SRV = {"srv": None}
 _RESTART_SINCE = [0.0]                                   # dosyaların değiştiği ilk kez ne zaman görüldü
+_RESTART_LOCK = threading.Lock()                          # zamanlayıcı ve kurulum sonrası tetikleme aynı anda yeniden başlatmasın
 
 
 def _restart_if_updated():
     """Bot dosyaları güncellendiyse (yeni sürüm kopyalandıysa) kendini yeniden başlatır; kullanıcı pencereyi kapatmak zorunda kalmaz."""
-    if _src_stamp() == _STAMP0:
+    if _src_stamp() == _STAMP0 or not _RESTART_LOCK.acquire(blocking=False):
         return
+    try:
+        _restart_locked()
+    finally:
+        _RESTART_LOCK.release()
+
+
+def _restart_locked():
     _RESTART_SINCE[0] = _RESTART_SINCE[0] or time.time()
     with LOCK:
         if CRAWL["running"] and not CRAWL["stop"]:
@@ -574,8 +582,9 @@ def _restart_if_updated():
         time.sleep(1)
     with LOCK:
         busy = CRAWL["running"] or STATE["running"]
-    busy = busy or _amzq_running()                       # Amazon fiyat sırası okurken/yazarken yeniden başlatma (BUSY_WAIT_MAX yine sınırlar)
-    if busy and time.time() - _RESTART_SINCE[0] < BUSY_WAIT_MAX:
+    aq = _amzq_running()                                 # Amazon fiyat sırası okurken yeniden başlatma: tur bitene kadar (en çok AMZQ_WAIT_MAX)
+    busy = busy or aq
+    if busy and time.time() - _RESTART_SINCE[0] < (AMZQ_WAIT_MAX if aq else BUSY_WAIT_MAX):
         return                                           # süren iş (ör. kâr analizi) bitsin; en çok BUSY_WAIT_MAX sn beklenir, sonra yine de yeniden başlar
     time.sleep(3)                                        # kopyalama bitsin
     log("[güncelleme] yeni sürüm bulundu, bot yeniden başlıyor…")
@@ -847,86 +856,6 @@ def _amz_match(cfg, title, brand, price, upc="", asin=""):
     return m, (round((k["fee_fixed"] + landed) / den, 2) if den > 0 else None)
 
 
-def _capture(cfg, payload):
-    from . import amazon
-    try:
-        r = _capture_do(cfg, payload)
-        amazon.log_capture("OK " + json.dumps({k: r.get(k) for k in ("type", "market", "asin", "status", "price", "bsr", "missing", "n", "added", "name") if r.get(k) is not None}, ensure_ascii=False)
-                           + " dil=" + str((payload or {}).get("lang"))[:8] + " ceviri=" + str(bool((payload or {}).get("translated"))) + " konum=" + str((payload or {}).get("loc"))[:30])
-        return r
-    except ValueError as e:
-        p = payload if isinstance(payload, dict) else {}
-        amazon.log_capture("HATA " + str(e)[:120] + " host=" + str(p.get("host"))[:40] + " tür=" + str(p.get("type"))[:20] + " url=" + str(p.get("url"))[:120])
-        raise
-
-
-def _capture_do(cfg, payload):
-    """Kullanıcının tarayıcısındaki "Bota gönder" yer iminden gelen sayfa verisi. Pazar, sayfanın alan adından belirlenir."""
-    from . import amazon, bestsellers
-    if not isinstance(payload, dict):
-        raise ValueError("Veri okunamadı.")
-    if not hmac.compare_digest(str(payload.get("k") or ""), amazon.capture_key()):
-        raise ValueError("Bu veri bu botun yer iminden gelmedi. Yer imini \"Amazon arşivim\" bölümünden yeniden ekle.")
-    mk = amazon.market_of_host(payload.get("host"))
-    if not mk or mk not in marketplaces.ENABLED:
-        raise ValueError("Bu sayfa amazon.com ya da amazon.de sayfası değil.")
-    if payload.get("type") == "product":
-        p = amazon.clean_product(payload["product"]) if isinstance(payload.get("product"), dict) else None
-        if not p or not p["title"]:
-            raise ValueError("Ürün bilgisi okunamadı. Ürün sayfası tam yüklendikten sonra yeniden dene.")
-        st = amazon.record(mk, p, keep_title=bool(payload.get("translated")))
-        amazon.set_bought(mk, p["asin"], p.get("bought"))
-        return {"type": "product", "market": mk, "asin": p["asin"], "title": p["title"], "status": st, "price": p["price"], "bsr": p["bsr"],
-                "missing": [n for n, v in (("fiyat", p["price"]), ("satış sırası", p["bsr"])) if v is None]}
-    if payload.get("type") == "bestsellers":
-        raw = [x for x in (payload.get("items") if isinstance(payload.get("items"), list) else []) if isinstance(x, dict)][:200]
-        try:
-            off = (max(1, min(10, int(payload.get("page") or 1))) - 1) * 50
-        except (TypeError, ValueError, OverflowError):
-            off = 0
-        its = [amazon.clean_list_item(x, n) for n, x in enumerate(raw, 1)]
-        if off and max(x["rank"] for x in its) <= 50:     # sıra rozeti okunamadıysa sayfa numarasından hesapla
-            its = [dict(x, rank=x["rank"] + off) for x in its]
-        its = [x for x in its if x["title"] or x["asin"]]
-        if len(its) < 3:
-            raise ValueError("Bu sayfada çok satanlar listesi bulunamadı.")
-        name = re.sub(r"^(Best Sellers in|Bestseller in|Amazon Best Sellers:?|Amazon Bestseller:?)\s*", "", re.sub(r"\s+", " ", str(payload.get("name") or "")).strip(), flags=re.I)[:120] or "Best Sellers"
-        cat = bestsellers.slug(name)
-        lo_, hi_ = min(x["rank"] for x in its), max(x["rank"] for x in its)
-        page2 = lo_ > 50
-        if page2 or hi_ <= 50:                           # tek sayfa geldi: listenin öbür yarısı korunur
-            have = {x["asin"] for x in its if x["asin"]}
-            keep = [dict(x, asin=x["asin"] if not x["asin"].startswith("t:") else "") for x in bestsellers.items(mk, cat)
-                    if x["asin"] not in have and ((x["rank"] <= 50) if page2 else (x["rank"] > 50))]
-            its = (keep + its) if page2 else (its + keep)
-        url = str(payload.get("url") or "")[:300]
-        n = bestsellers.save_list(mk, cat, name, "browser", its, url if re.match(r"^https://www\.amazon\.(com|de)/[^\s\"'<>]*$", url) else "")
-        known = amazon.known(mk)
-        for x in its:                                    # arşivde zaten izlenen ürünlerin fiyatı listeden de güncellenir
-            if x["asin"] in known and x["price"]:
-                amazon.record(mk, {"asin": x["asin"], "title": "", "brand": "", "image": "", "price": x["price"], "bsr": None, "bsr_cat": "",
-                                   "rating": x["rating"], "reviews": x["reviews"], "offers": None})
-        return {"type": "bestsellers", "market": mk, "cat": cat, "name": name, "n": n, "page2": page2, "few": len(raw) < 45, "noprice": not any(x["price"] for x in its)}
-    if payload.get("type") == "search":                  # arama sonuç sayfası: görünen ürünlerin fiyat/puan/yorum bilgisi
-        raw = [x for x in (payload.get("items") if isinstance(payload.get("items"), list) else []) if isinstance(x, dict)][:120]
-        n = added = 0
-        for x in raw:
-            c = amazon.clean_list_item(x, 1)
-            if not c["asin"] or not c["title"]:
-                continue
-            st = amazon.record(mk, {"asin": c["asin"], "title": c["title"], "brand": "", "image": c["image"], "price": c["price"], "bsr": None, "bsr_cat": "",
-                                    "rating": c["rating"], "reviews": c["reviews"], "offers": None}, keep_title=True)
-            amazon.set_bought(mk, c["asin"], c.get("bought"))
-            n += 1
-            added += st == "new"
-        if not n:
-            raise ValueError("Bu sayfada ürün bulunamadı.")
-        return {"type": "search", "market": mk, "n": n, "added": added, "noprice": not any(amazon.parse_price(x.get("price")) for x in raw)}
-    raise ValueError("Bu sayfa türü bulunamadı. Sayfayı yenile.")
-
-
-_AMZ_CACHE = {}
-DE_NEXT = [0]
 _DEP = {"key": None, "data": None, "at": 0}
 _DEP_LOCK = threading.Lock()
 
@@ -1067,25 +996,6 @@ def _de_products(cfg, fresh=False):
         return data
 
 
-def _amz_view(cfg):
-    """Arşivdeki ürünler + katalog eşleşmesi. Eşleştirme pahalıdır; ürün, katalog ve ayarlar değişmedikçe önbellekten gelir."""
-    from . import amazon
-    mk = cfg.get("marketplace", "US")
-    from . import matchdb
-    base = (id(_rows(cfg)), _minsim(cfg), json.dumps(_calc(cfg), sort_keys=True), matchdb.REV[0])
-    if _AMZ_CACHE.get("base") != (mk, base):
-        _AMZ_CACHE.clear()
-        _AMZ_CACHE["base"] = (mk, base)
-    out = []
-    for p_ in amazon.products(mk)[:1500]:
-        key = (p_["title"], p_["brand"], p_["price"])
-        hit = _AMZ_CACHE.get(p_["asin"])
-        if not hit or hit[0] != key:
-            hit = (key, _amz_match(cfg, p_["title"], p_["brand"], p_["price"], asin=p_["asin"]))
-            _AMZ_CACHE[p_["asin"]] = hit
-        m, be = hit[1]
-        out.append({**p_, "match": m, "be": be})
-    return out
 BS_NEXT = [0.0]                                          # zamanlayıcı bu andan önce Keepa'yı yeniden denemez
 BS_COST = 150                                            # bir kategoriyi yenilemenin jeton bedeli: liste 50 + 100 ürün
 
@@ -2454,6 +2364,7 @@ def _crawl_watchdog():
 
 UPD = {"last": None, "checked": 0.0, "busy": False, "wait_since": 0.0}
 BUSY_WAIT_MAX = 300                                      # güncelleme / yeniden başlatma, süren bir iş yüzünden en çok bu kadar (sn) bekler
+AMZQ_WAIT_MAX = 1200                                     # Amazon fiyat sırası çalışırken: tur (40 sayfa, ~9 dk) yarıda kesilmesin, en çok 20 dk
 SEAL_FREE = ("/api/net", "/api/ticker", "/api/logout", "/api/status", "/api/guide", "/api/fresh")        # panel kilitliyken de yanıtlanan uçlar
 
 
@@ -2468,11 +2379,14 @@ def _update(cfg, do_apply):
         crawling = CRAWL["running"] or STATE["running"] or aq   # Amazon fiyat sırası çalışırken kurma: yalnızca denetle
         if not crawling:
             UPD["wait_since"] = 0.0
-        elif do_apply and UPD.get("wait_since") and time.time() - UPD["wait_since"] > BUSY_WAIT_MAX:
+        elif do_apply and UPD.get("wait_since") and time.time() - UPD["wait_since"] > (AMZQ_WAIT_MAX if aq else BUSY_WAIT_MAX):
             crawling = False                             # yeterince beklendi: süren iş güncellemeyi daha fazla tutamaz
     try:
         r = updater.apply(cfg, VERSION, log) if (do_apply and not crawling) else updater.check(cfg, VERSION)
         r.pop("_files", None)
+        if r.get("error") and plain(r["error"]) != r["error"]:      # ağ hatası: kullanıcıya düz Türkçe, ham metin yalnızca günlükte
+            log(f"[güncelleme] {r['error']}")
+            r["error"] = plain(r["error"])
         if do_apply and crawling and r.get("available"):
             r["waiting"] = True                          # tarama birkaç saniyede durdurulur; zamanlayıcı ardından kurar
             with LOCK:
@@ -2481,6 +2395,8 @@ def _update(cfg, do_apply):
                     CRAWL["stop"] = True                 # site taraması kaldığı yerden sonra sürer (en eski siteden başlar)
                     log("[güncelleme] yeni sürüm var: site taraması durduruluyor, ardından kurulacak")
         UPD["last"], UPD["checked"] = r, time.time()
+        if r.get("applied"):                             # zamanlayıcının 60 sn'lik turunu bekleme: yeniden başlatma denetimi hemen (aynı korumalarla)
+            threading.Thread(target=_restart_if_updated, daemon=True, name="upd-restart").start()
         return r
     finally:
         UPD["busy"] = False
@@ -3380,16 +3296,6 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, v)
             except ValueError as e:
                 return self._send(404 if u.path == "/api/order_invoice" else 400, {"error": str(e)})
-        if u.path == "/api/amz":
-            from . import amazon
-            return self._send(200, {"items": _amz_view(cfg), "min_sim": _minsim(cfg)})
-        if u.path == "/api/amz_series":
-            from . import amazon
-            asin = urllib.parse.parse_qs(u.query).get("asin", [""])[0].strip().upper()
-            p_, ser = amazon.series(cfg.get("marketplace", "US"), asin)
-            if not p_:
-                return self._send(404, {"error": "Bu ürün arşivde yok."})
-            return self._send(200, {"product": p_, "series": ser, "now": time.time()})
         if u.path == "/api/bs_keepa":
             from .agents import keepa
             if not (cfg.get("keepa") or {}).get("api_key"):
@@ -3804,15 +3710,6 @@ class H(BaseHTTPRequestHandler):
                                     "with_price": sum(1 for x in its if x["price"]), "currency": cur})
         if u.path == "/api/capture":
             return self._send(410, {"error": "Amazon arşivi bölümü kaldırıldı."})
-            try:
-                return self._send(200, _capture(cfg, body().get("payload")))
-            except ValueError as e:
-                return self._send(400, {"error": str(e)})
-        if u.path == "/api/amz_del":
-            from . import amazon
-            b = body()
-            amazon.delete(_mk(cfg, b), str(b.get("asin") or "").strip().upper()[:10])
-            return self._send(200, {"ok": True})
         if u.path == "/api/bs_refresh":
             from . import bestsellers
             b = body()

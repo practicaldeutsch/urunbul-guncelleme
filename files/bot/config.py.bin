@@ -243,8 +243,7 @@ DEFAULTS = {
     "sources": {"csv_inbox": "inbox", "sites": []},
     "categories": {"selected": []},
     "profit": {"inbound_shipping_per_unit": 0.35, "prep_cost_per_unit": 0.20, "sales_tax_on_cost_pct": 0.0,
-               "min_profit": 3.0, "min_roi": 0.30, "min_margin": 0.15,
-               "amazon_fee_pct": 0.15, "amazon_fee_fixed": 4.0},   # hızlı kâr tahmini: komisyon oranı + ürün başına FBA/gönderim payı ($)
+               "min_profit": 3.0, "min_roi": 0.30, "min_margin": 0.15},   # 2026.12.06-26: okunmayan amazon_fee_pct/amazon_fee_fixed kaldırıldı (kayıtlı değer silinmez)
     "risk": {"max_sales_rank": 150000, "max_offers": 20, "min_match_confidence": 0.80,
              "avoid_if_amazon_on_listing": True, "avoid_restricted": True,
              "blocked_brands": [], "blocked_keywords": []},

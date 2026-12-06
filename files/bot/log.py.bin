@@ -58,3 +58,15 @@ def log(*a):
 def tail(n=60):
     with _lock:
         return list(_lines[-n:])
+
+
+NET_PLAIN = "İnternete ulaşılamadı; bağlantı gelince yeniden denenecek."
+_NETRAW = ("urlopen error", "errno", "connection refused", "connection reset", "timed out", "name or service not known", "getaddrinfo",
+           "network is unreachable", "no route to host", "remotedisconnected", "remote end closed", "eof occurred", "ssl:", "temporary failure in name resolution",
+           "nodename nor servname", "max retries", "connectionerror", "winerror 100")
+
+
+def plain(text):
+    """Kullanıcıya gösterilen hata metni: ham ağ hatası ("<urlopen error [Errno 111] Connection refused>") yerine düz Türkçe. Ham metin yalnızca günlükte kalır."""
+    t = str(text or "")
+    return NET_PLAIN if t and any(k in t.lower() for k in _NETRAW) else t

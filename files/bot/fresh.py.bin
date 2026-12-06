@@ -14,6 +14,7 @@ import os
 import random
 import threading
 import time
+from .log import plain
 
 PATH = os.path.join("output", "fresh.json")
 LIGHT, HEAVY = "light", "heavy"
@@ -561,8 +562,8 @@ class Coordinator:
             items.append({"id": t.name, "label": t.label, "what": t.what, "cost": t.cost, "state": st, "text": txt, "last_ok": last or None,
                           "age_s": round(age) if age is not None else None, "age_text": ago(age) if age is not None else "henüz alınmadı",
                           "max_age_s": round(t.max_age()), "next_due": nxt, "next_text": until(nxt - now) if nxt else "",
-                          "last_try": s["try_at"] or None, "last_error": s["err"] if s["fails"] else "", "fails": s["fails"], "note": s.get("skip") or "",
-                          "msg": s["msg"]})
+                          "last_try": s["try_at"] or None, "last_error": plain(s["err"]) if s["fails"] else "", "fails": s["fails"], "note": s.get("skip") or "",
+                          "msg": plain(s["msg"])})
         if known is False:
             state = "offline"
         elif plan["running"] or catching or queued:

@@ -1,6 +1,182 @@
 # Kullanım kılavuzu
 
-## İlk kâr rakamını görmek: 5 adım
+Bu kısa kılavuz işlere göre yazıldı. Her bölüm: ne zaman kullanılır, adımlar, sık sorulanlar. Uzun açıklamalar en sonda **Ayrıntılı başvuru**'da, sürüm geçmişi **Sürüm notları**'nda.
+
+## İlk kâr rakamını görmek
+
+**Ne zaman kullanılır:** botu ilk açtığında ya da hiç Amazon fiyatı okunmamışsa.
+
+**Adımlar:**
+1. **Bugün** sayfasındaki **Sıradaki adım** kartında **Amazon penceresini aç**'a bas. Bot bu bilgisayarda ayrı bir Chrome penceresi açar.
+2. Açılan pencerede Amazon'a **alıcı hesabınla** giriş yap (satıcı hesabınla değil). Panelde **Giriş yaptım, yeniden bak**'a bas.
+3. Kartta **Fiyatları okumaya başla**'ya bas. Bot saatte en çok 40 ürün okur; başka sayfaya geçebilirsin.
+4. Okuma bitince kartta **N kârlı ürüne bak**'a bas. **Kâr kontrolü** sayfası açılır.
+5. Her satırdaki karara bak: **Al**, **Kontrol et**, **Bekle** ya da **Alma**.
+
+**Sık sorulanlar:**
+- *Neden ayrı alıcı hesabı?* Amazon otomatik okumayı sevmez; satıcı hesabını riske atmamak için.
+- *Okuma kendiliğinden başlar mı?* Hayır. Her okuma senin tıklamanla başlar; bot hiçbir şeyi zamanlayıp okumaz.
+- *Teslimat adresi uymuyor diyor.* Kartta **47279'u Amazon'a uygula**'ya bas (Almanya pazarı).
+
+## Bugün ne yapmalıyım?
+
+**Ne zaman kullanılır:** her gün botu açınca.
+
+**Adımlar:**
+1. **Bugün** sayfasını aç. En üstteki **Sıradaki adım** kartı tek bir iş söyler.
+2. Kartın sarı düğmesine bas. Sayfadaki tek sarı düğme odur.
+3. Altındaki üç karta bak: **Sipariş tarihi yaklaşanlar** (Almanya), **Amazon kârı**, **Durum**.
+
+**Sık sorulanlar:**
+- *Arama kutusu nerede?* Kartların hemen altında. Katalog özeti ve indirimler kapalı bölümlerdedir.
+- *Kart hep aynı adımda kalıyor.* Kart botun gerçek durumuna bakar; adımı bitirince kendiliğinden ilerler.
+- *Telefonda menü nerede?* Telefonda sol üstteki **Menü** düğmesine bas; pazar seçici de oradadır.
+
+## Ürün bulmak
+
+**Ne zaman kullanılır:** satacak yeni ürün ararken.
+
+**Adımlar:**
+1. **Ürün ara**'yı aç. Ürün adını pazarın dilinde yaz: Amerika'da İngilizce, Almanya'da Almanca. Barkod ya da ASIN da olur.
+2. **Ara**'ya bas. Fiyat, marka, kategori ve site için **Süzgeçler**'i aç.
+3. Satırdaki **N çeşit** düğmesi beden, renk ve paket çeşitlerini açar.
+4. Beğendiğin üründe **Alım listeme ekle**'ye bas.
+
+**Sık sorulanlar:**
+- *Türkçe yazınca sonuç çıkmıyor.* Siteler Almanca ya da İngilizcedir; ürün adını o dilde yaz.
+- *Başka nereden fikir bulurum?* **Almanya trendleri** ve **Amazon çok satanlar** sayfalarından.
+
+## Bu ürünü alayım mı? (Kâr kontrolü)
+
+**Ne zaman kullanılır:** Amazon fiyatları okunduktan sonra.
+
+**Adımlar:**
+1. **Kâr kontrolü**'nü aç. Üstteki çiplerden **Al**'ı seç.
+2. Satırda üç sayıya bak: Alış, Amazon, Kâr.
+3. **Kontrol et** diyen satırda **Ayrıntı**'yı aç ve soruyu tek tıkla cevapla (ör. **Evet, aynı ürün**).
+4. **Al** diyen satırda **Alım listeme ekle**'ye bas.
+
+**Sık sorulanlar:**
+- *Kâr neden görünmüyor?* Eşleşme barkodla ya da senin onayınla doğrulanmadıysa bot kâr yazmaz.
+- *Hedef nereden geliyor?* **Ayarlar › Kâr hedefi ve maliyetler**'deki kâr oranı (hazır değer %40).
+- *Sıralama ve Excel nerede?* **Süzgeçler**'in içinde.
+
+## Amazon fiyatlarını okumak
+
+**Ne zaman kullanılır:** fiyatlar hiç okunmadıysa ya da 7 günden eskiyse.
+
+**Adımlar:**
+1. Amazon penceresi kapalıysa **Amazon penceresini aç**'a bas.
+2. **Fiyatları okumaya başla**'ya bas.
+3. Saat sınırı dolunca kart devam saatini yazar. O saatte yeniden bas.
+
+**Sık sorulanlar:**
+- *Neden saatte 40?* Amazon hesabını korumak için. Sayfalar arasında 5–9 saniye beklenir.
+- *"Robot musun" sorusu çıktı.* Doğrulamayı Amazon penceresinde kendin yap. Bot o sırada sayfa açmaz.
+
+## Alım listem ve sipariş
+
+**Ne zaman kullanılır:** almaya karar verdiğin ürünleri toplarken.
+
+**Adımlar:**
+1. **Alım listem**'i aç. Yeni ürün için **Ürün ekle** menüsünü kullan (Ürün ara, fiyat listesi, elle).
+2. Almak istediğin satırları kutuyla işaretle.
+3. İşaretli ve **Al** diyen satırda **Sipariş ver**'e bas.
+
+**Sık sorulanlar:**
+- *Tedarikçinin Excel listesini nasıl yüklerim?* **Ürün ekle › Fiyat listesi yükle**.
+- *İşaretlediklerimi nasıl indiririm?* **Süzgeçler › İşaretlediklerimi indir (Excel)**.
+
+## Siparişler ve stok
+
+**Ne zaman kullanılır:** sipariş verdikten sonra.
+
+**Adımlar:**
+1. **Siparişlerim**'de satırdaki düğmeyle durumu ilerlet: Yolda, Teslim alındı, Amazon deposuna gönderildi.
+2. Faturayı **Ayrıntı › Fatura ekle** ile yükle.
+3. Depoya giden ürün **Stoğum**'a gelir. Satış olunca **Satıldı**'ya bas.
+
+**Sık sorulanlar:**
+- *Bot Amazon'da bir şey değiştirir mi?* Hayır. Kayıtlar yalnızca bu bilgisayardadır.
+
+## Almanya trendleri
+
+**Ne zaman kullanılır:** Almanya pazarında ne zaman ne sipariş edeceğini planlarken.
+
+**Adımlar:**
+1. **Yaklaşan tarihler**: hangi etkinlik için siparişin son günü yaklaşıyor.
+2. **Şimdi sipariş ver**: sipariş zamanı gelen ürünler.
+3. **Trend ürünler**: her gün yenilenen ürün listesi.
+
+**Sık sorulanlar:**
+- *Takvim, eyaletler, aylık rapor ve terim takibi nerede?* **Gelişmiş** sekmesinde.
+
+## Ayarlar
+
+**Ne zaman kullanılır:** kâr hedefini, parolanı ya da güncellemeyi değiştirirken.
+
+**Adımlar:**
+1. Menünün **Genel** bölümünden **Ayarlar**'ı aç.
+2. **Giriş bilgileri**: panel kullanıcı adı ve parolası.
+3. **Kâr hedefi ve maliyetler**: hedef kâr oranı, nakliye, hazırlık, kurlar.
+4. **Güncelleme**: kurulu sürüm ve yeni sürümü kurma.
+5. **Gelişmiş ayarlar**: eşleştirme, ücret tablosu, Telegram, Keepa, satıcı hesabı, kendi markan ölçütleri.
+
+**Sık sorulanlar:**
+- *Giriş parolam hâlâ 1234.* İlk iş **Giriş bilgileri**'nden değiştir.
+
+## Bot durumu ve sorun çözme
+
+**Ne zaman kullanılır:** veri eski görünüyorsa ya da bir şey çalışmıyorsa.
+
+**Adımlar:**
+1. **Bot durumu**'nu aç. En üstteki **Şu an** bölümü botun ne yaptığını söyler.
+2. Kırmızı ya da sarı bir kaynak varsa **Hepsini şimdi yenile**'ye bas.
+3. Düzelmezse siyah bot penceresini kapat, `00_BASLAT_BOT.bat` ile yeniden başlat.
+
+**Sık sorulanlar:**
+- *"Bot eski sürümle çalışıyor" yazıyor.* Botu yeniden başlat, sonra sayfayı yenile.
+- *Eski bir sayfa nerede?* Menünün altındaki **Gelişmiş** sayfasında.
+
+## Kopya verme ve güncelleme (yalnızca sahibi)
+
+**Ne zaman kullanılır:** botu başka birine verirken ya da yeni sürüm gönderirken.
+
+**Adımlar:**
+1. Kopya için bot klasöründe `01_KOPYA_HAZIRLA.bat`'a çift tıkla.
+2. Yeni sürümü göndermek için `02_GUNCELLEME_YAYINLA.bat`'a çift tıkla.
+3. Kopyalar saatte bir bakar; **Ayarlar › Güncelleme**'den elle de kurulur.
+
+**Sık sorulanlar:**
+- *Güncellemede veriler silinir mi?* Hayır. Ayarlar ve veriler kalır; yeni sürüm açılmazsa bot eski sürüme döner.
+
+## Bu sürümde sadeleşenler
+
+2026.12.06-26 sürümünde hiçbir özellik ve veri silinmedi; bazıları yer değiştirdi. Eski adreslerin hepsi açılır.
+
+| Ne | Ne oldu | Şimdi nerede |
+|---|---|---|
+| Fiyat takibi | Gelişmiş'e taşındı | Menü › Gelişmiş › Fiyat takibi (uyarı sayısı Gelişmiş'in yanında) |
+| Tedarikçi siteleri | Gelişmiş'e taşındı | Menü › Gelişmiş › Tedarikçi siteleri |
+| Amazon'da ürün ara, Kâr analizi, Satışa hazırla | Gelişmiş'e taşındı | Menü › Gelişmiş (Amazon hesabı ya da Keepa bağlıysa) |
+| Karşılaştırma listem, Amazon'dan ürün keşfi, Kategoriler, Tedarikçi rehberi, Araştırma siteleri, Denetim, Genel bakış | Gelişmiş'e taşındı | Menü › Gelişmiş › Eski araçlar |
+| Fırsatlar (eski, menüsüz sayfa) | Kaldırıldı | Aynı satırlar Kâr analizi'nde; `#us/firsatlar` oraya açılır |
+| Ayarlar | Menüde Genel bölümüne geçti | Menü › Genel › Ayarlar |
+| Alım listem › Hesap ayarları | Ayarlar'la birleşti | Ayarlar › Kâr hedefi ve maliyetler |
+| Telegram uyarıları, Kendi markan ölçütleri | Gelişmiş ayarlara taşındı | Ayarlar › Gelişmiş ayarlar |
+| Almanya trendleri: 7 sekme | 3 sekme + Gelişmiş | Yaklaşan tarihler, Şimdi sipariş ver, Trend ürünler; Takvim, Eyaletler, Aylık rapor, Terim takibi › Gelişmiş |
+| Alım listem: üstteki 3 ekleme düğmesi | Tek menüde | Ürün ekle |
+| Alım listem ve Kâr kontrolü: sıralama, Excel, liste seçimi | Süzgeçler'e taşındı | Süzgeçler |
+| Ürün ara: alış fiyatı kutuları, Süzgeçleri temizle | Süzgeçler'e taşındı | Süzgeçler |
+| Bugün: katalog özeti ve otomatik tarama sıklığı | Kapalı bölüme taşındı | Bugün › Katalog ve tarama |
+| Amazon arşivi kodu (sayfası daha önce kaldırılmıştı) | Kaldırıldı | Yok; kayıtlı arşiv dosyaları silinmedi |
+| Okunmayan ayarlar `profit.amazon_fee_pct`, `profit.amazon_fee_fixed` | Kaldırıldı | Hiçbir hesap kullanmıyordu; config.json'daki değer silinmez |
+
+## Ayrıntılı başvuru
+
+Önceki sürümlerin uzun anlatımı. Bazı yerlerde eski sayfa adları geçer (bkz. **Bu sürümde sadeleşenler**).
+
+### İlk kâr rakamını görmek: 5 adım
 
 Botun asıl döngüsü: **eşleşme → Amazon fiyatı → kâr → karar**. **Bugün** sayfasının en üstündeki **Sıradaki adım** kartı hangi adımda olduğunu her zaman söyler; sayfanın tek sarı düğmesi o kartın düğmesidir. Kart botun gerçek durumuna bakar (pencere açık mı, giriş yapılmış mı, kaç fiyat okunmuş, kaç ürün "Al" diyor, sipariş var mı); sayfadan çıkıp dönünce ya da bot yeniden başlayınca aynı yerden devam eder. Kart hiçbir zaman kendi kendine Amazon okumaz: her okuma senin tıklamanla başlar.
 
@@ -10,37 +186,37 @@ Botun asıl döngüsü: **eşleşme → Amazon fiyatı → kâr → karar**. **B
 4. **Saat sınırında okunanlara bak.** Tur bitince kart "40 ürünün fiyatı okundu. Kalan 47 ürün için 14:25'te devam edebilirsin." der; sarı düğme **N kârlı ürüne bak** olur. İstersen **14:25'te bana hatırlat**'a bas: o saatte panel bildirim gösterir, tarayıcı izin verdiysen masaüstü bildirimi gelir, Ayarlar'da açtıysan Telegram mesajı gelir. Hatırlatma okumayı başlatmaz; saat gelince kart **Kalan 40'ı oku** der, sen basarsın.
 5. **Kâr kontrolü'nde karar ver.** Kâr yalnızca barkodla ya da senin onayınla doğrulanmış eşleşmelerde görünür (bkz. **Rakamlara ne kadar güvenebilirim?**). Her satırda tek karar vardır: **Al**, **Kontrol et**, **Bekle** ya da **Alma**, yanında tek cümlelik nedeni ve üç sayı (Alış, Amazon, Kâr). "Kontrol et" satırında tek tıkla onayla (ör. **Evet, aynı ürün**, **Evet, 8'li koli**); karar kendiliğinden değişir. "Al" diyen satırda **Alım listeme ekle**'ye bas; Alım listem'de işaretle ve **Sipariş ver**.
 
-## 5 adımda ürün bul
+### 5 adımda ürün bul
 1. **Başlat ve gir.** `00_BASLAT_BOT.bat` dosyasına çift tıkla, açılan sayfada kullanıcı adı ve parolanı yaz (ilk giriş: 1234 / 1234, Ayarlar'dan değiştir). Siyah pencereyi kapatma.
 2. **Pazarını seç.** Uygulamada iki pazar vardır; soldaki menüde **Amerika pazarı** (amazon.com, dolar) ve **Almanya ve Avrupa pazarı** (amazon.de, euro) başlıklarından birine tıkla. Her pazarın **kendi sayfaları, tedarikçi siteleri, kataloğu, aday listeleri ve ayarları** vardır: Amerika'da ABD siteleri, Almanya ve Avrupa pazarında Almanya'daki toptancılar, markalar ve büyük satış siteleri. Sağ üstteki etiket hangi pazarda olduğunu gösterir (dar ekranda etiket yerine üstteki iki sekme gösterir).
 3. **Ürün bul.** **Bugün** sayfasında indirimdeki ürünlere bak ya da **Ürün ara** sayfasında ara. Amerika'da ürün adları İngilizce (örn: brush, candle), Almanya'da Almanca (örn: kerze, bürste, hund). Barkodu (EAN / UPC) arama kutusuna yazarsan o ürün doğrudan bulunur. Her satırda sitedeki fiyat, fiyatın **toptan mı perakende mi** olduğu, tedarikçinin sipariş koşulu notu, **Siteye git** linki ve **"Amazon'da en az … etmeli"** satırı var.
-4. **Alım listene ekle.** Beğendiğin satırda **Alım listeme ekle** düğmesine bas (eski adı "Aday yap"): ürün adı, alış fiyatı, barkodu, tedarikçisi ve bağlantısıyla **Alım listem** sayfasına eklenir (eski adı Almanya'da "Avrupa'dan tedarik", Amerika'da "ABD'den tedarik"). Yeniden yazmak gerekmez. Fiyat perakendeyse satırda **Perakende fiyat** etiketi durur: tedarikçiden toptan fiyat iste ve alış fiyatını düzelt.
+4. **Alım listene ekle.** Beğendiğin satırda **Alım listeme ekle** düğmesine bas: ürün adı, alış fiyatı, barkodu, tedarikçisi ve bağlantısıyla **Alım listem** sayfasına eklenir. Yeniden yazmak gerekmez. Fiyat perakendeyse satırda **Perakende fiyat** etiketi durur: tedarikçiden toptan fiyat iste ve alış fiyatını düzelt.
 5. **Kârı gör, işaretle, sipariş listesini indir.** Alım listem'de Amazon fiyatını yaz ya da **Fiyatını oku** düğmesine bas; kâr ve kâr oranı (ROI) çıkar, satırın kararı (Al / Kontrol et / Bekle / Alma) görünür. Alacaklarını kutuyla işaretle. **İşaretlediklerimi indir (Excel)** dosyası tedarikçiye göre sıralıdır; her tedarikçinin ve tüm siparişin sermaye toplamını gösterir (adet yazdığın satırlar için).
 
-**Tek kâr hesabı, tek karar:** Arama satırları, Bugün kartları, Kâr kontrolü ve Alım listem aynı Amazon ücret tablosunu ve Alım listem › Hesap ayarları'ndaki **Hedef kâr (ROI %)** ayarını kullanır; satırların kararı da sunucuda tek yerde verilir, Bugün'deki "Al" sayısı ile Kâr kontrolü'ndeki "Al" çipi hep aynıdır. **Karşılaştırma listem** artık menüde yok: eski ve kaba hesabı kullanıyordu. Adresi (`#de/karsilastir`) açılır; başındaki **Hepsini alım listeme taşı** ürünleri Alım listem'e taşır. Alım listem'de liste doluysa küçük bir **Eski karşılaştırma listen (N)** bağlantısı durur.
+**Tek kâr hesabı, tek karar:** Arama satırları, Bugün kartları, Kâr kontrolü ve Alım listem aynı Amazon ücret tablosunu ve Ayarlar › Kâr hedefi ve maliyetler'deki **Hedef kâr (ROI %)** ayarını kullanır; satırların kararı da sunucuda tek yerde verilir, Bugün'deki "Al" sayısı ile Kâr kontrolü'ndeki "Al" çipi hep aynıdır. **Karşılaştırma listem** artık menüde yok: eski ve kaba hesabı kullanıyordu. Adresi (`#de/karsilastir`) açılır; başındaki **Hepsini alım listeme taşı** ürünleri Alım listem'e taşır. Alım listem'de liste doluysa küçük bir **Eski karşılaştırma listen (N)** bağlantısı durur.
 
-## İki pazar: Amerika pazarı ile Almanya ve Avrupa pazarı
+### İki pazar: Amerika pazarı ile Almanya ve Avrupa pazarı
 - Soldaki menüde iki başlık vardır. Tıkladığın pazar açılır ve altında o pazarın sayfaları listelenir; öbür pazar tek satır olarak kapalı durur. Telefonda ve dar ekranda sol üstteki **Menü** düğmesine bas: pazar seçici ve sayfalar soldan açılan menüdedir (dışına basınca ya da Esc ile kapanır).
-- **Menü iş sırasıyla gruplanır (2026.12.05-25):** **Bugün** · **Bul** (Ürün ara, Almanya trendleri (yalnızca Almanya), Amazon çok satanlar, Fiyat takibi) · **Karar ver** (Kâr kontrolü (yanında "Al" sayısı), Alım listem) · **Sat** (Siparişlerim, Stoğum) · **Kurulum** (Tedarikçi siteleri, Ayarlar) · **Genel** (Bot durumu, Güvenlik, Yönetici, Kılavuz). Amazon hesabı ya da Keepa bağlıysa Amazon araçları (Amazon'da ürün ara; Amerika'da Kâr analizi ve Satışa hazırla) "Bul" altında görünür.
-- **Eski adlar (bir sürüm boyunca):** Bugün (eski adı Ana sayfa), Kâr kontrolü (eski adı Amazon karşılıkları), Alım listem (eski adı Avrupa'dan tedarik / ABD'den tedarik), Fiyat takibi (eski adı Fiyat takibi), Bot durumu (eski adı Bağlantılar). Adresler değişmedi: `#de/karsiliklar`, `#de/avrupa`, `#de/takip`, `#baglanti` eskisi gibi açılır; yeni adlar da çalışır (`#de/kar-kontrolu`, `#de/alim-listem`, `#de/fiyat-takibi`, `#bot-durumu`, `#bugun`).
+- **Menü iş sırasıyla gruplanır (2026.12.05-25):** **Bugün** · **Bul** (Ürün ara, Almanya trendleri (yalnızca Almanya), Amazon çok satanlar, Fiyat takibi) · **Karar ver** (Kâr kontrolü (yanında "Al" sayısı), Alım listem) · **Sat** (Siparişlerim, Stoğum) · **Gelişmiş** (Tedarikçi siteleri, Fiyat takibi, eski araçlar) · **Genel** (Bot durumu, Güvenlik, Yönetici, Kılavuz). Amazon hesabı ya da Keepa bağlıysa Amazon araçları (Amazon'da ürün ara; Amerika'da Kâr analizi ve Satışa hazırla) "Bul" altında görünür.
+- Eski sayfa adları ve adreslerin nereye gittiği: **Bu sürümde sadeleşenler** ve **Sürüm notları**. Eski adreslerin hepsi açılır.
 - **Amerika pazarı:** her şey dolar ve amazon.com ücretleriyle hesaplanır. **Almanya ve Avrupa pazarı:** her şey euro, KDV ve amazon.de ücretleriyle hesaplanır; ek olarak **Almanya trendleri**.
 - **Genel:** Bot durumu, Güvenlik ve Kılavuz iki pazar için ortaktır.
 - Sayfa adresleri pazarı gösterir (`#us/ara`, `#de/ara`). İki pazarı iki ayrı sekmede yan yana açabilirsin; birbirini bozmaz.
 - Bir pazarda eklediğin aday, liste, takip ve ayar öbür pazarda görünmez.
 
-## Sayfalar
-- **Bugün (eski adı Ana sayfa):** en üstte **Sıradaki adım** kartı (sayfanın tek sarı düğmesi), sonra sipariş tarihi yaklaşanlar, **Amazon kârı** kartı (Amazon'da eşi bulunan / Fiyatı okunan / Al; altında "Alım listende N ürün"), durum, arama kutusu (sonuçlar Ürün ara sayfasında açılır), katalog özeti, kapalı gelen **İndirimdeki ürünler (N)** bölümü (açınca kayan şerit), kategorilere göre ucuz ürünler.
-- **Ürün ara:** tedarikçi sitelerindeki ürünlerde arama. Üstte ürün adı ve alış fiyatı kutuları ile **Ara** düğmesi durur; marka, kategori, site, fiyat geçmişi ve kayıtlı süzgeçler **Gelişmiş süzgeçler** başlığının altındadır. Sonuçların üstünde ürün sayısı, **Sırala** kutusu (aramaya en uygun, en ucuz, en pahalı, en büyük indirim, en yeni eklenen, Amazon kâr oranı en yüksek …; seçince hemen sıralar), **Sık satırlar** ve **Excel indir** durur. Altında tek dokunuşla açılıp kapanan **hızlı süzgeçler** var: **Barkodlu**, **Amazon karşılığı olan**, **Toptan fiyatlı siteler**, **İndirimli (%20+)**, **Çeşitleri topla**. Bot son süzgeçlerini her pazar için ayrı hatırlar (sayfayı yeniden açınca kutular dolu gelir, arama kendiliğinden yapılmaz); **Süzgeçleri temizle** hepsini sıfırlar. Çeşitler için aşağıdaki "Çeşitler" bölümüne bak.
-- **Kâr kontrolü (eski adı Amazon karşılıkları):** Amazon eşi bulunan tedarikçi ürünlerinin tek listesi; her satırda tek karar (Al / Kontrol et / Bekle / Alma), üç sayı ve tek düğme. Ayrıntı aşağıda "Kâr kontrolü" bölümünde.
-- **Alım listem (eski adı Avrupa'dan tedarik / ABD'den tedarik):** almayı düşündüğün ürünler; kâr ve kaç adet alınacağı burada hesaplanır, işaretli ve "Al" diyen satırda **Sipariş ver** görünür.
+### Sayfalar
+- **Bugün:** en üstte **Sıradaki adım** kartı (sayfanın tek sarı düğmesi), sonra sipariş tarihi yaklaşanlar, **Amazon kârı** kartı (Amazon'da eşi bulunan / Fiyatı okunan / Al; altında "Alım listende N ürün"), durum, arama kutusu (sonuçlar Ürün ara sayfasında açılır), katalog özeti, kapalı gelen **İndirimdeki ürünler (N)** bölümü (açınca kayan şerit), kategorilere göre ucuz ürünler.
+- **Ürün ara:** tedarikçi sitelerindeki ürünlerde arama. Üstte ürün adı ve alış fiyatı kutuları ile **Ara** düğmesi durur; marka, kategori, site, fiyat geçmişi ve kayıtlı süzgeçler **Süzgeçler** başlığının altındadır. Sonuçların üstünde ürün sayısı, **Sırala** kutusu (aramaya en uygun, en ucuz, en pahalı, en büyük indirim, en yeni eklenen, Amazon kâr oranı en yüksek …; seçince hemen sıralar), **Sık satırlar** ve **Excel indir** durur. Altında tek dokunuşla açılıp kapanan **hızlı süzgeçler** var: **Barkodlu**, **Amazon karşılığı olan**, **Toptan fiyatlı siteler**, **İndirimli (%20+)**, **Çeşitleri topla**. Bot son süzgeçlerini her pazar için ayrı hatırlar (sayfayı yeniden açınca kutular dolu gelir, arama kendiliğinden yapılmaz); **Süzgeçleri temizle** hepsini sıfırlar. Çeşitler için aşağıdaki "Çeşitler" bölümüne bak.
+- **Kâr kontrolü:** Amazon eşi bulunan tedarikçi ürünlerinin tek listesi; her satırda tek karar (Al / Kontrol et / Bekle / Alma), üç sayı ve tek düğme. Ayrıntı aşağıda "Kâr kontrolü" bölümünde.
+- **Alım listem:** almayı düşündüğün ürünler; kâr ve kaç adet alınacağı burada hesaplanır, işaretli ve "Al" diyen satırda **Sipariş ver** görünür.
 - **Siparişlerim:** almaya karar verdiğin ürünlerin siparişleri, faturaları ve durumları (Sipariş verildi → Yolda → Teslim alındı → Amazon deposuna gönderildi → Satışta → Bitti). Ayrıntı aşağıda "Siparişlerim" bölümünde.
 - **Stoğum:** Amazon deposundaki ve satıştaki ürünlerin: kalan adet, stok yaşı, son Amazon okuması, kâr ve uyarılar. Ayrıntı aşağıda "Stoğum" bölümünde.
 - **Karşılaştırma listem (menüde yok):** eski, bu tarayıcıda saklanan liste. Adresi açılır; **Hepsini alım listeme taşı** ile ürünler Alım listem'e geçer.
-- **Fiyat takibi (eski adı Fiyat takibi):** hedef fiyat yazdığın ürünler; fiyat oraya inince burada görünür.
-- **Tedarikçi siteleri:** tedarikçi siteleri ve durumları. İlk açılışta ürünü olan siteler görünür. Buradan kendi siteni ekleyebilir, **Tüm siteleri tara** ile elle tarama başlatabilirsin. Siteler ayrıca kendiliğinden yenilenir (Ana sayfadaki **Siteleri kendiliğinden tara**, hazır ayar saatte bir). Bir tarama en çok 15 dakika sürer ve bir siteye en çok 3 dakika ayrılır. Sitelerin hepsi bu sürede yetişmezse kalanlar 5 dakika sonra başlayan sıradaki taramada, en uzun süredir yenilenmeyen siteden başlanarak taranır; düğmenin yanında son taramanın özeti yazar (örn: "Son tarama süre sınırında durdu: 212 / 572 site, 9 hata; kalan 360 site sıradaki taramada").
+- **Fiyat takibi:** hedef fiyat yazdığın ürünler; fiyat oraya inince burada görünür.
+- **Tedarikçi siteleri:** tedarikçi siteleri ve durumları. İlk açılışta ürünü olan siteler görünür. Buradan kendi siteni ekleyebilir, **Tüm siteleri tara** ile elle tarama başlatabilirsin. Siteler ayrıca kendiliğinden yenilenir (Bugün sayfasındaki **Siteleri kendiliğinden tara**, hazır ayar saatte bir). Bir tarama en çok 15 dakika sürer ve bir siteye en çok 3 dakika ayrılır. Sitelerin hepsi bu sürede yetişmezse kalanlar 5 dakika sonra başlayan sıradaki taramada, en uzun süredir yenilenmeyen siteden başlanarak taranır; düğmenin yanında son taramanın özeti yazar (örn: "Son tarama süre sınırında durdu: 212 / 572 site, 9 hata; kalan 360 site sıradaki taramada").
 - **Ayarlar:** sırasıyla giriş bilgileri, kendi markan için ölçütler (nakliye ve hazırlık payı, Amazon komisyonu, FBA ücreti), Telegram uyarıları ve güncelleme. Daha seyrek gerekenler en alttaki **Gelişmiş** başlığının altındadır: ürün eşleştirme, Amazon ücret tablosu, Keepa, Amazon satıcı hesabı bağlantısı.
 
-## Arama nasıl çalışır
+### Arama nasıl çalışır
 **Kural: ürünü seçili pazarın dilinde yaz.** Amerika pazarında İngilizce (candle, dog toy), Almanya pazarında Almanca (Kerze, Hundespielzeug). Bot çeviri yapmaz; yazdığın kelime neyse o aranır. Türkçe kelime ve Türkçe harf (ç, ğ, ı, ş; Amerika'da ö ve ü de) sonuç vermez. Bu kural arama kutularının altında da yazar.
 - **Türkçe yazarsan** bot bunu fark eder, "Bu pazarda arama İngilizce yapılır" diye uyarır ve bildiği kelimelerin karşılığını gösterir (köpek oyuncağı = dog toy). Karşılığıyla aramak için uyarıdaki düğmeye basarsın; kendiliğinden çevirip aramaz.
 - **Yanlış pazarın dilinde yazarsan** (Amerika'da "kerze", Almanya'da "toy") aynı şekilde uyarır ve doğru dildeki karşılığını önerir. Almanya'daki sitelerde gerçekten geçen İngilizce kelimeler (candle, case, dog) normal sonuç verir.
@@ -52,7 +228,7 @@ Botun asıl döngüsü: **eşleşme → Amazon fiyatı → kâr → karar**. **B
 - **Tedarikçi sitelerinde yoksa:** arama yalnızca tedarikçi sitelerinin ürünlerinde yapılır. Ürün bulunmazsa her kelimenin tek başına kaç üründe geçtiği ve aynı aramayı seçili Amazon pazarında, Google Alışveriş'te ve toptancı aramasında açan bağlantılar çıkar.
 - Anahtar kelime istenen diğer kutular (keşif, site süzgeci, "şu kelimeler geçmesin") için de aynı kural geçerlidir.
 
-## Çeşitler (beden, renk, paket)
+### Çeşitler (beden, renk, paket)
 Tedarikçi sitelerinin çoğu bir ürünü birkaç çeşitle satar: T-shirt'ün S, M, L bedenleri, kupanın renkleri, mamanın 1 kg ve 5 kg paketleri. Her çeşidin kendi fiyatı, stoğu, barkodu (EAN) ve çoğu zaman Amazon'da ayrı bir ilanı vardır.
 - **Bot her çeşidi ayrı kaydeder:** kendi SKU'su, barkodu, fiyatı, eski fiyatı, stoğu, görseli, ağırlığı ve adıyla (ör. "Größe: L · Farbe: Blau"). Shopify sitelerinde çeşitler ürün akışının içinden, WooCommerce sitelerinde sitenin çeşit listesinden (en çok 10 ek sayfa, sitenin süresi azalınca atlanır), sayfa verisi (schema.org) olan sitelerde aynı sayfadan okunur. Bir ürünün en çok 60 çeşidi kaydedilir; bir sitede en çok 2.500 ürün (çeşitler bir ürün sayılır) ve 10.000 satır.
 - **Arama sonucunda** bir ürünün çeşitleri tek satırdır. Satırın altındaki **N çeşit** düğmesi kaç çeşit olduğunu, fiyat aralığını (en ucuz – en pahalı) ve kaçının stokta olduğunu söyler; basınca çeşit listesi satırın altında açılır. Listede her çeşidin adı, barkodu, fiyatı, stok durumu, varsa Amazon karşılığı ve kendi düğmeleri (**Alım listeme ekle**, **Siteye git**, **⋯ Diğer**: Amazon'da ara, Karşılaştır, Fiyat geçmişi) vardır. Stokta olmayan çeşitlerde yalnızca Siteye git ve Amazon'da ara durur.
@@ -62,7 +238,7 @@ Tedarikçi sitelerinin çoğu bir ürünü birkaç çeşitle satar: T-shirt'ün 
 - **Ne zaman görünür:** mevcut katalog satırları güncellemeden sonra değişmez; bir sitenin çeşitleri o sitenin bir sonraki taramasında gelir. Çeşit bilgisi vermeyen siteler (yalnızca og etiketi olan sayfalar, CSV / Alibaba dosyaları) eskisi gibi tek satırdır.
 - **Klavye:** `/` arama kutusuna gider; arama kutusunda `↓` ilk sonuca iner; sonuçlarda `↓` `↑` gezinir, `→` ya da Enter çeşitleri açar, `←` kapatır.
 
-## Ürün benzerliği: "aynı ürün mü?"
+### Ürün benzerliği: "aynı ürün mü?"
 Amazon'da satacağın ürün, tedarikçiden aldığın ürünle **birebir aynı** olmalıdır: aynı marka, aynı model, aynı çeşit, aynı paket adedi. Bot bu yüzden tek bir benzerlik puanına bakmaz; sırayla dört şeye bakar ve kararının nedenini yazar.
 
 1. **Barkod.** İki tarafta da geçerli aynı barkod (EAN / UPC) varsa ürün aynıdır. Baştaki sıfırlar önemli değildir (12 haneli UPC ile 13 haneli EAN aynı koda çevrilir).
@@ -70,7 +246,7 @@ Amazon'da satacağın ürün, tedarikçiden aldığın ürünle **birebir aynı*
 3. **Özellikler.** Adlardan şu bilgiler çıkarılıp karşılaştırılır: paket adedi (2er Set, Pack of 6, 12x85 g), miktar ve birim (1 l = 1000 ml), ölçüler, renk, beden, model kodu, sürüm sayıları, aksesuar ya da yedek parça olması ("Ersatzfilter für …", "Case for …"), yenilenmiş ya da kullanılmış olması. **Biri çelişiyorsa ürün farklıdır**; adların geri kalanı ne kadar benzerse benzesin bu karar değişmez.
 4. **Ad benzerliği.** Yalnızca son adımdır: çelişki yoksa ve adlar aynı kelimelerden oluşuyorsa ürün aynı sayılır.
 
-### Barkod kuralları
+#### Barkod kuralları
 Bot barkodun kontrol basamağını denetler. Şu barkodlar eşleştirmede **kullanılmaz** ve ürünün yanında belirtilir:
 - kontrol basamağı tutmayan ya da uydurma görünen kodlar;
 - **mağaza içi kodlar** (20–29 ile başlayan 13 haneli, 0 ya da 2 ile başlayan 8 haneli kodlar): bunları mağaza kendisi verir, başka mağazada başka ürüne ait olabilir;
@@ -82,7 +258,7 @@ Barkod aynı olsa bile adlardaki paket adedi ya da ölçü çelişiyorsa ("6x400
 
 Kullanılamayan barkod ürünü listeden düşürmez: aynı sitede adı aynı, barkodu farklı ilanlar ayrı ürün olarak görünmeye devam eder.
 
-### Kararlar
+#### Kararlar
 
 | Puan | Karar | Ne olur |
 |---|---|---|
@@ -96,7 +272,7 @@ Kullanılamayan barkod ürünü listeden düşürmez: aynı sitede adı aynı, b
 
 Eşik Ayarlar > Gelişmiş > Ürün eşleştirme'deki "En az benzerlik" değeridir (varsayılan %90). Bunun altındaki hiçbir ilan kendiliğinden eşleşme sayılmaz; düşürmek yanlış eşleşme riskini artırır. Kural bilerek **tutucudur**: bot yanlış ürünü "aynı" saymaktansa emin olmadığı ürünü sana bırakır.
 
-### "Emin değil" çıkınca: elle onay
+#### "Emin değil" çıkınca: elle onay
 Bot hangi bilgilerin uyuşmadığını sarı etiketlerle gösterir ("Uyuşmayan: renk, paket adedi"). İlanı açıp bak, sonra düğmeyle karar ver:
 - **Kontrol ettim: aynı ürün**: eşleşme kabul edilir ve **"✔ Elle doğrulandı"** diye görünür; botun kendi kararı yanında yazmaya devam eder.
 - **Aynı ürün değil**: eşleşme reddedilir, kâr hesabı geçersiz sayılır.
@@ -104,12 +280,12 @@ Bot hangi bilgilerin uyuşmadığını sarı etiketlerle gösterir ("Uyuşmayan:
 
 Kararın saklanır (`output/match.db`); aynı iki ilan için bir daha sorulmaz. Bu düğmeler Karşılaştırma listemde, Amazon çok satanlar'da ve Fiyat geçmişi penceresindeki "Aynı ürün başka yerde var mı?" bölümünde bulunur. Botun "aynı ürün" dediği bir eşleşme yanlışsa **Yanlış eşleşme: aynı ürün değil** ile düzeltebilirsin.
 
-### Nerelerde kullanılır
+#### Nerelerde kullanılır
 Aynı kural her yerde geçerlidir: Karşılaştırma listemde Amazon başlığını yapıştırınca, Keepa ile Amazon fiyatı getirilirken, Amazon penceresinden (**Amazon fiyatını getir**) fiyat okunurken, Amazon çok satanlar'da katalog eşleşmesi aranırken ve "aynı ürün başka sitede" gösterilirken. Amazon fiyatı bir adaya **yalnızca karar "aynı" ya da "büyük olasılıkla aynı" ise** (ya da ASIN'i sen yazdıysan) kendiliğinden yazılır.
 
 Aynı sitedeki iki ayrı ilan, adları aynı görünse bile aynı ürün sayılmaz: site aynı ürünü iki kez listelemez, fark çeşittedir.
 
-### Botun adlardan karar veremeyeceği durumlar
+#### Botun adlardan karar veremeyeceği durumlar
 - Amazon başlığında tedarikçi adında olmayan kelimeler varsa ("Royal Canin Mini Adult" ile "Royal Canin Mini Adult Sterilised"): fazladan kelime tanıtım da olabilir, başka çeşit de. Bot "emin değil" der.
 - Renk, ağırlık ya da paket adedi yalnızca bir tarafta yazıyorsa.
 - Marka ve model kodu aynı ama ürün türü kelimesi farklıysa (makinenin kendisi mi, parçası mı).
@@ -119,16 +295,16 @@ Aynı sitedeki iki ayrı ilan, adları aynı görünse bile aynı ürün sayılm
 
 Bu durumlarda en güvenilir yol barkoddur: tedarikçiden EAN'lı fiyat listesi iste ya da ilanı açıp elle doğrula.
 
-## Almanya trendleri (yalnızca amazon.de)
+### Almanya trendleri (yalnızca amazon.de)
 
-**2026.12.02-23:** "Son sipariş" tarihlerine **FBA kabul süresi** eklenir (hazır 14 gün; mal Ekim–Aralık'ta depoya giriyorsa en az 21 gün; Avrupa'dan tedarik › Hesap ayarları). **Acil** yalnızca gerçek sipariş son günleri içindir. İndirim dönemleri (Kış sonu indirimleri, Yaz sonu indirimleri) sipariş uyarısı vermez: başlamadan 3 hafta önce ve sürerken "indirim dönemi: fiyat düşer" **Bilgi** uyarısı çıkar, "Sipariş zamanı gelenler" listesine girmez.
+**2026.12.02-23:** "Son sipariş" tarihlerine **FBA kabul süresi** eklenir (hazır 14 gün; mal Ekim–Aralık'ta depoya giriyorsa en az 21 gün; Ayarlar › Kâr hedefi ve maliyetler). **Acil** yalnızca gerçek sipariş son günleri içindir. İndirim dönemleri (Kış sonu indirimleri, Yaz sonu indirimleri) sipariş uyarısı vermez: başlamadan 3 hafta önce ve sürerken "indirim dönemi: fiyat düşer" **Bilgi** uyarısı çıkar, "Şimdi sipariş ver" listesine girmez.
 
-Almanya'da **neyin, nerede ve ne zaman** satılacağına dair fikir veren sayfa. Yalnızca Almanya ve Avrupa pazarında bulunur. Sayfa **Yaklaşan tarihler** sekmesiyle açılır; sekmeler kullanım sırasıyla dizilidir: Yaklaşan tarihler, Ürün fikirleri, Sipariş zamanı gelenler, Takvim, Eyaletler, Aylık rapor, Terim takibi.
+Almanya'da **neyin, nerede ve ne zaman** satılacağına dair fikir veren sayfa. Yalnızca Almanya ve Avrupa pazarında bulunur. Sayfa **Yaklaşan tarihler** sekmesiyle açılır; sekmeler kullanım sırasıyla dizilidir: Yaklaşan tarihler, Trend ürünler, Şimdi sipariş ver, Takvim, Eyaletler, Aylık rapor, Terim takibi.
 
-- **Yaklaşan tarihler (ilk sekme; eski adı Talep radarı):** "şu an ne yapmalıyım" sorusunun tek sayfalık yanıtı. Dört parçası vardır:
+- **Yaklaşan tarihler (ilk sekme):** "şu an ne yapmalıyım" sorusunun tek sayfalık yanıtı. Dört parçası vardır:
   - **Üst satır:** son yenilemenin saati, **Şimdi yenile** düğmesi (kaynakları yeniden çeker; birkaç dakika sürebilir, düğmede hangi adımda olduğu yazar), eyalet kutusu ve veri kaynaklarının durumu: yeşil "güncel", sarı "eski veri" ya da "henüz veri yok", gri "kaynak kapalı", kırmızı "alınamadı". Altında kaç üründe ölçülmüş talep verisi olduğu, kaçında az ya da kısmi veri olduğu, kaçında hiç olmadığı yazar.
   - **Yaklaşan tarihler:** her etkinlik için tek bir uyarı. Soldaki şerit ve etiket önemi gösterir: kırmızı **Acil** (açık kalan son tedarik yolunda sipariş gününe 0-3 gün kaldı ya da o yol "son şans" döneminde), sarı **Yakında** (son açık yolun sipariş gününe 4-14 gün; Avrupa yolu hâlâ açıkken Çin için sipariş ya da son şans gününe 0-7 gün ve etkinliğe en çok 120 gün; ürünün satışta olması gereken güne 0-3 gün), gri **Bilgi** (geri kalan her şey: 30 güne kadar olan sipariş tarihleri, "sipariş için geç, eldeki ve katalogdaki ürünle sat", etkinliğe ya da sezon bitişine az kaldı, Çin Yeni Yılı kapanışı). Aynı anda en çok beş "Yakında" gösterilir; fazlası Bilgi'ye iner. Nüfusun %10'undan azını ilgilendiren bölgesel etkinlikler, o eyalet seçilmedikçe Bilgi'de kalır. Başlıkta kalan süre açıkça yazar ("… için 2 gün kaldı", "etkinliğe 1 gün kaldı", "bugün son gün"); ilk üç uyarı açık gelir, ötekiler başlığa basınca açılır, acil olmayan notlar "İleri tarihli … hatırlatma" başlığı altında toplanır. Uyarı ne yapman gerektiğini söyler; altında **Çin'den** ve **Avrupa'dan** sipariş tarihleri ("zaman var", "yaklaşıyor", "şimdi sipariş ver", "son şans", "geç kaldın"), ürünün **satışta olması gereken gün** ve etkinliğin tarihi durur. Tarihi henüz açıklanmamış etkinliklerde (örn: Prime Day) "tarih henüz açıklanmadı, tahmini" yazar. Çin Yeni Yılı için ayrı bir bilgi notu çıkar ("Çin fabrikaları … arası yavaş"): tatilin tarihlerini ve Çin siparişlerini tatilden önce yetiştirmek için rahat tarihi gösterir. **Ürünlerini gör** o etkinliğin ürün listesine götürür; **3 gün sonra hatırlat** uyarıyı erteler (Ertelenenler başlığı altında durur); **Gizle** listeden çıkarır (yanlışlıkla bastıysan hemen çıkan **Geri al** ile dönersin). Ertelediğin ya da kapattığın bir uyarı, durum ağırlaşınca (ör. "yaklaşıyor"dan "son şans"a geçince) kendiliğinden yeniden görünür.
-  - **Etkinliklere göre ürünler (eski adı Sezon rafları):** yaklaşan her etkinlik için, bugünkü işaretlere göre sıralanmış ürünler. **Zamanlama puanı (2026.12.05-25'e kadar "Puan")** 100 üzerindendir ve "ne zaman bakmalıyım" sorusunu yanıtlar; **satış ya da talep miktarı değildir** (denetim: puanın yarısı sezondan, üçte biri tedarik yolundan geliyordu, Wikipedia ilgisi yalnızca %7). Ölçülen talep puanın altında **ayrı** yazar: ürünün kendi Wikipedia maddesinin günlük okunması ("talep: ölçüldü · 45/gün", "talep: az veri", "talep verisi yok: Wikipedia maddesi yok / okunamadı; yeniden denenecek / okunma çok az"). Okunamayan madde ertesi gün yeniden denenir (eskiden bir hafta). Google günlük trendler yalnızca ürünün kendi Almanca arama terimi başlıkta birebir geçiyorsa sayılır (benzer terim, madde adı ya da etkinlik adı haberleri sayılmaz). Zamanlama puanı ve iki parçadır: **talep işaretleri** (en çok 60: Wikipedia ilgisi, yüklediğin hacim raporları ve çok satanlar, hava tahmini, Google günlük trendler, dünün en çok okunanları) ve **uygunluk** (en çok 40: sezon zamanlaması, tedarik yolu, katalogda bulunma, kolaylık). Çubuğun koyu yeşil kısmı talebi, mavi kısmı uygunluğu gösterir. Her satırda ürünün neden o sırada olduğu sözle yazar (örn: "+38% Wikipedia görüntülenme, 7 gün", "Çin için geç; Avrupa'dan yetişir"); parantez içindeki sayı önceki yenilemeye göre puan değişimidir. ▲▼ önceki yenilemedeki sıraya göre değişimdir (dün; bot dün açılmadıysa en çok 3 gün önceki kayıt, hangi gün olduğu listelerin üstünde yazar) ve ikinci günden itibaren görünür. Sıra karşılaştırması yalnızca "Tüm Almanya" görünümünde yapılır.
+  - **Etkinliklere göre ürünler:** yaklaşan her etkinlik için, bugünkü işaretlere göre sıralanmış ürünler. **Zamanlama puanı (2026.12.05-25'e kadar "Puan")** 100 üzerindendir ve "ne zaman bakmalıyım" sorusunu yanıtlar; **satış ya da talep miktarı değildir** (denetim: puanın yarısı sezondan, üçte biri tedarik yolundan geliyordu, Wikipedia ilgisi yalnızca %7). Ölçülen talep puanın altında **ayrı** yazar: ürünün kendi Wikipedia maddesinin günlük okunması ("talep: ölçüldü · 45/gün", "talep: az veri", "talep verisi yok: Wikipedia maddesi yok / okunamadı; yeniden denenecek / okunma çok az"). Okunamayan madde ertesi gün yeniden denenir (eskiden bir hafta). Google günlük trendler yalnızca ürünün kendi Almanca arama terimi başlıkta birebir geçiyorsa sayılır (benzer terim, madde adı ya da etkinlik adı haberleri sayılmaz). Zamanlama puanı ve iki parçadır: **talep işaretleri** (en çok 60: Wikipedia ilgisi, yüklediğin hacim raporları ve çok satanlar, hava tahmini, Google günlük trendler, dünün en çok okunanları) ve **uygunluk** (en çok 40: sezon zamanlaması, tedarik yolu, katalogda bulunma, kolaylık). Çubuğun koyu yeşil kısmı talebi, mavi kısmı uygunluğu gösterir. Her satırda ürünün neden o sırada olduğu sözle yazar (örn: "+38% Wikipedia görüntülenme, 7 gün", "Çin için geç; Avrupa'dan yetişir"); parantez içindeki sayı önceki yenilemeye göre puan değişimidir. ▲▼ önceki yenilemedeki sıraya göre değişimdir (dün; bot dün açılmadıysa en çok 3 gün önceki kayıt, hangi gün olduğu listelerin üstünde yazar) ve ikinci günden itibaren görünür. Sıra karşılaştırması yalnızca "Tüm Almanya" görünümünde yapılır.
     - Etiketler: **ölçüldü** (ürünün kendi verisi var ve yeterince okunuyor), **az veri: yön gösterir** (kendi Wikipedia maddesi var ama az okunuyor; yarım ağırlıkla sayılır), **kısmi veri** (yalnızca dolaylı işaret var), **talep verisi yok** (hiç ölçüm yok). Ayrıntısı aşağıda "Talep radarı: veriler ne zaman, ne hızla gelir" başlığındadır. Bot ölçmediği talebi uydurmaz: "talep verisi yok" ürünlerin sırası yalnızca takvime ve tedariğe göre belirlenir; bir etkinliğin hiçbir ürününde ölçüm yoksa bu, listenin üstünde bir kez yazar ve puanı en çok 55 olabilir. Puan bir satış tahmini değildir: eldeki işaretlerin toplamıdır ve aynı etkinlikteki ürünleri birbirine göre sıralamaya yarar. "ölçüldü" etiketi ilginin yüksek olduğunu değil, ölçülebildiğini söyler; ilgi düz ya da düşüyorsa ölçülmüş bir ürün de alt sıralarda kalabilir.
     - Çin siparişinin son günü geçince yalnızca Çin'den gelebilecek ürünler aşağı iner, Avrupa'dan ya da katalogdan hemen bulunabilenler yukarı çıkar; nedeni satırda yazar.
     - **Ayrıntıyı aç:** günlük okunma grafiği (kesikli çizgi geçen yılın aynı günleri), puanın dokuz parçası tek tek ("veri yok" olanlar açıkça yazılır), etkinlik içindeki sıra geçmişi, ürün bilgisi ve arama düğmeleri.
@@ -138,16 +314,16 @@ Almanya'da **neyin, nerede ve ne zaman** satılacağına dair fikir veren sayfa.
   - Menüde "Almanya trendleri" yanındaki kırmızı sayı, bekleyen **acil ve yakın** uyarıların sayısıdır (ertelenen ve gizlenenler sayılmaz; erteleyince ya da gizleyince hemen düşer). Bu sayı ve ana sayfadaki liste her zaman **Tüm Almanya**'ya göredir; eyalet kutusu yalnızca o sekmedeki listeleri seçtiğin eyalete göre süzer.
   - Uyarı kuralları (kaç gün kala Acil ya da Yakında olacağı), sipariş süreleri ve puanın ağırlıkları **ilk ayardır**; birkaç haftalık kayıt biriktikçe gözden geçirilmelidir. Sayıların kaynağı `bot/data/de_radar.json` dosyasıdır.
   - İnternet yoksa son alınan veriler gösterilir ve üstte bunu söyler. İlk açılışta "İlk veriler alınıyor" yazar; yaklaşık yarım dakika içinde uyarılar ve ürünler görünür. Wikipedia serileri arka planda bilerek yavaş iner: ilk kurulumda hepsinin inmesi yaklaşık 1 saat 45 dakika sürer; önce ekranda gösterilen etkinliklerin ürünleri gelir, veri geldikçe hesap ve sayfa kendiliğinden yenilenir. Radar ayrıca en geç 3 saatte bir, gün değişince ve bilgisayar uykudan dönünce eldeki veriyle kendiliğinden yeniden hesaplanır.
-- **Ürün fikirleri (her gün yenilenir; eski adı Ürün listesi):** Almanya için derlenmiş ürün fikirleri; her biri Almanca arama terimi, benzer ve tamamlayıcı aramalar, talep ayları, katalogdaki örnek ürünler ve en ucuz fiyatla gelir. Ürünler **zamanlama** (40), **talep** (35), **tedarik** (15) ve **kolaylık** (10) puanlarıyla sıralanır; ▲▼ dünkü sıraya göre değişimdir. "Ayrıntı" örnek ürünleri, benzer aramaları, uyum kurallarını ve ilgi grafiğini açar.
+- **Trend ürünler (her gün yenilenir):** Almanya için derlenmiş ürün fikirleri; her biri Almanca arama terimi, benzer ve tamamlayıcı aramalar, talep ayları, katalogdaki örnek ürünler ve en ucuz fiyatla gelir. Ürünler **zamanlama** (40), **talep** (35), **tedarik** (15) ve **kolaylık** (10) puanlarıyla sıralanır; ▲▼ dünkü sıraya göre değişimdir. "Ayrıntı" örnek ürünleri, benzer aramaları, uyum kurallarını ve ilgi grafiğini açar.
   - **Arama hacmi raporu yükle (isteğe bağlı)** başlığı kapalı gelir; arama ve satış hacmi yalnızca senin yüklediğin rapor dosyalarından gelir: Google Keyword Planner (satıcı hesabı gerekmez; Google'daki aylık arama), Amazon Product Opportunity Explorer (Professional satıcı hesabı; Amazon.de arama hacmi ve satış adedi), Brand Analytics (tescilli marka). Dosya yoksa satırda "talep verisi yok" yazar; bot rakam uydurmaz. Amazon'un 360 ve 90 günlük toplamları aylık ortalamaya çevrilir.
   - Diğer talep işaretleri: "Amazon çok satanlar" sayfasına eklediğin listelerdeki karşılıklar ve Wikipedia ilgisi.
 - **Aylık rapor:** seçtiğin ay için "ne satmalıyız" sunumu: o ay talebi zirve yapan ürünler, hacme göre ilk sıradakiler, yeni başlayan için kolay ürünler, kategoriler, şimdi sipariş verilmesi gerekenler, eyaletlere göre ürünler, etkinlikler ve tatiller, ilgisi yükselenler, kaçınılacak zor ürünler. "Yazdır / PDF olarak kaydet" ile sunum olarak alınır; "Bu raporu sakla" ile arşivlenir. Her ayın 20'sinden sonra gelecek ayın raporu kendiliğinden hazırlanıp saklanır.
-- **Sipariş zamanı gelenler (eski adı Şimdi ne yapmalı):** sipariş zamanı gelmiş ya da yaklaşan sezon ve etkinlikler. Her biri için talebin başladığı tarih, **Çin'den** ve **Avrupa'dan** son sipariş günü ve Almanca arama terimleri gösterilir. Üstteki kutudan eyalet seçersen yalnızca o eyaleti ilgilendirenler ve o eyaletin 7 günlük hava durumu gelir; don, kar, sıcak dalgası gibi durumlarda hızlı talep görebilecek ürün terimleri önerilir.
+- **Şimdi sipariş ver:** sipariş zamanı gelmiş ya da yaklaşan sezon ve etkinlikler. Her biri için talebin başladığı tarih, **Çin'den** ve **Avrupa'dan** son sipariş günü ve Almanca arama terimleri gösterilir. Üstteki kutudan eyalet seçersen yalnızca o eyaleti ilgilendirenler ve o eyaletin 7 günlük hava durumu gelir; don, kar, sıcak dalgası gibi durumlarda hızlı talep görebilecek ürün terimleri önerilir.
 - **Eyaletler:** 16 eyaletin nüfusu, satın alma gücü (Almanya = 100), sıradaki resmi tatili, okul tatili, 7 günlük havası ve bölge profilinden çıkarılmış öne çıkan kategorileri. "Fikirleri gör" o eyaletin listesini açar.
 - **Takvim:** önümüzdeki 13 ayın bütün etkinlikleri; eyalete ve türe göre süzülür.
-- **Terim takibi (eski adı Terim trendleri):** takip ettiğin Almanca terimlerin **günlük, haftalık, aylık ve yıllık** değişimi. Günlük seri, Almanca Wikipedia'daki ilgili maddenin okunma sayısıdır (ilgi işaretidir, satış rakamı değildir). Günde 30'dan az okunan maddelerde yüzdeler güvenilmez; satırda "veri az" yazar. "Grafik" günlük, haftalık ve aylık görünümü ve eyaletlere göre ilgiyi gösterir. Altta günün gündemi vardır: Wikipedia'da dün en çok okunanlar ve Google'da şu an trend olan aramalar (Almanya geneli).
+- **Terim takibi:** takip ettiğin Almanca terimlerin **günlük, haftalık, aylık ve yıllık** değişimi. Günlük seri, Almanca Wikipedia'daki ilgili maddenin okunma sayısıdır (ilgi işaretidir, satış rakamı değildir). Günde 30'dan az okunan maddelerde yüzdeler güvenilmez; satırda "veri az" yazar. "Grafik" günlük, haftalık ve aylık görünümü ve eyaletlere göre ilgiyi gösterir. Altta günün gündemi vardır: Wikipedia'da dün en çok okunanlar ve Google'da şu an trend olan aramalar (Almanya geneli).
 
-**Bir terime basınca** üstte bir çubuk açılır: Amazon.de'de ara, tedarikçi sitelerinde ara, **Alibaba'da ara** (terimi Alibaba'da yeni sekmede arar), trendi takip et, Google Trends'te aç. Ürün fikirleri ve etkinlik listelerindeki her satırda ve ürün ayrıntısı penceresinde de aynı düğme vardır.
+**Bir terime basınca** üstte bir çubuk açılır: Amazon.de'de ara, tedarikçi sitelerinde ara, **Alibaba'da ara** (terimi Alibaba'da yeni sekmede arar), trendi takip et, Google Trends'te aç. Trend ürünler ve etkinlik listelerindeki her satırda ve ürün ayrıntısı penceresinde de aynı düğme vardır.
 
 **Eyalet bazında arama ilgisi (Google Trends dosyası):** terimin satırında "Trends ↗" ile Google Trends'i aç. "Zaman içinde ilgi" grafiğinin ve "Alt bölgeye göre ilgi" haritasının sağ üstündeki indirme düğmesiyle CSV dosyalarını al, satırdaki **CSV yükle** ile ekle. Bot Google Trends'e kendisi bağlanmaz; yalnızca senin indirdiğin dosyayı okur.
 
@@ -156,12 +332,12 @@ Almanya'da **neyin, nerede ve ne zaman** satılacağına dair fikir veren sayfa.
 - Resmi ve okul tatilleri: OpenHolidays (haftada bir yenilenir).
 - Hava: Alman Meteoroloji Servisi (DWD) verisi, Bright Sky üzerinden; eyalet başkenti için.
 - Günlük ilgi: Wikimedia okunma sayıları (günde bir yenilenir).
-- Talep radarı yeni bir dış kaynak eklemez: yukarıdaki kaynakları, Google'ın herkese açık günlük trend listesini, Eurostat perakende endeksini ve senin yüklediğin raporları birleştirir. Amazon'dan, idealo'dan ya da Google Trends'in grafik sayfalarından kendiliğinden veri çekmez. Wikipedia okunma sayısı ilgiyi gösterir, satış rakamı değildir. Radarın kaynakları Bağlantılar sayfasında "Radar: ürün ve etkinlik ilgisi", "Radar: kategori perakende endeksleri" ve "Talep radarı" adlarıyla görünür. Wikipedia istekleri sırayla ve aralıklı gider (toplu indirmede 20 saniyede bir, saatte en çok 150, günde en çok 600); eskiyen seriler günde bir yenilenir ve arka planda indirildiği için öteki bağlantıları bekletmez.
+- Talep radarı yeni bir dış kaynak eklemez: yukarıdaki kaynakları, Google'ın herkese açık günlük trend listesini, Eurostat perakende endeksini ve senin yüklediğin raporları birleştirir. Amazon'dan, idealo'dan ya da Google Trends'in grafik sayfalarından kendiliğinden veri çekmez. Wikipedia okunma sayısı ilgiyi gösterir, satış rakamı değildir. Radarın kaynakları Bot durumu sayfasında "Radar: ürün ve etkinlik ilgisi", "Radar: kategori perakende endeksleri" ve "Talep radarı" adlarıyla görünür. Wikipedia istekleri sırayla ve aralıklı gider (toplu indirmede 20 saniyede bir, saatte en çok 150, günde en çok 600); eskiyen seriler günde bir yenilenir ve arka planda indirildiği için öteki bağlantıları bekletmez.
 - İnternet yoksa son kaydedilen veri gösterilir.
 
 **Sınırlar:** eyalet × ürün × gün düzeyinde ücretsiz ve kurallara uygun otomatik bir kaynak yoktur; eyalet boyutu takvim, hava ve profillerden, ürün boyutu ülke geneli seriden gelir. Bu bölüm fikir verir; karar vermeden önce talebi Amazon.de'de ve kârı tedarik bölümlerinde doğrula.
 
-### Talep radarı: veriler ne zaman, ne hızla gelir
+#### Talep radarı: veriler ne zaman, ne hızla gelir
 
 **Wikipedia verisi neden yavaş yavaş doluyor:** Radar, ürünlerin ve etkinliklerin Almanca Wikipedia maddelerinin günlük okunma sayılarını kullanır (yaklaşık 285 madde). Wikimedia 2026'da kimliği belirsiz istemcilere saatlik istek sınırı getirdi; sınır aşılırsa "çok istek" (HTTP 429) yanıtı verir. Bot bu yüzden Wikimedia'ya bilerek yavaş ve sırayla gider:
 
@@ -202,9 +378,9 @@ Günün sıra kaydı o günün **son** hesabıdır. "Dün N. sıradaydı" karş�
 
 "Bugün değişenler" listesine yalnız nedeni olan sıra değişimleri girer. Bir ürünün verisi o gün ilk kez indiyse nedenin yanında "yeni veri: önceki hesapta bu ölçüm yoktu" yazar ve ürün bu listeye girmez (talep değişmedi, veri geldi).
 
-**Madde eşlemeleri:** Bot, bilgi dosyasındaki Wikipedia başlıklarını kullanmadan önce Wikipedia'ya toplu sorar (50 başlık tek istek). Başlık bir yönlendirmeyse Wikipedia'nın gösterdiği asıl madde okunur; madde yoksa ya da anlam ayrımı sayfasıysa o başlık kullanılmaz ve bir hafta sonra yeniden sorulur. Bağlantılar sayfasındaki satırda "N maddenin başlığı ya da verisi yok" görürsen bu, o ürünlerin "talep verisi yok" ile gösterildiği anlamına gelir; bir şey bozulmaz.
+**Madde eşlemeleri:** Bot, bilgi dosyasındaki Wikipedia başlıklarını kullanmadan önce Wikipedia'ya toplu sorar (50 başlık tek istek). Başlık bir yönlendirmeyse Wikipedia'nın gösterdiği asıl madde okunur; madde yoksa ya da anlam ayrımı sayfasıysa o başlık kullanılmaz ve bir hafta sonra yeniden sorulur. Bot durumu sayfasındaki satırda "N maddenin başlığı ya da verisi yok" görürsen bu, o ürünlerin "talep verisi yok" ile gösterildiği anlamına gelir; bir şey bozulmaz.
 
-## Bot durumu (eski adı Bağlantılar)
+### Bot durumu
 
 Soldaki **Bot durumu** sayfasının en üstündeki **Şu an** bölümü botun o an ne yaptığını iş başına tek satırla söyler: "Amazon fiyatı: okunuyor, bu tur 23 / 40" ya da "14:25'te devam (sen başlatınca)", "Site taraması: 212 / 572 site", yenilenen veri kaynakları ve kurulu hatırlatma. Her sayfanın üst şeridindeki **Bot şu an: …** satırı da aynı bilgiyi kısaca verir; tıklayınca ilgili sayfa açılır. Altında botun internetten aldığı her veri tek yerde durur. Sağ üstteki küçük gösterge her sayfada görünür: yeşil "Çevrimiçi · veriler güncel", sarı "N kaynak alınamıyor", kırmızı "Çevrimdışı". Göstergeye tıklayınca bu sayfa açılır.
 
@@ -214,14 +390,14 @@ Soldaki **Bot durumu** sayfasının en üstündeki **Şu an** bölümü botun o 
 - **Hata olursa:** bot kaynağı 5 dakika, 15 dakika, sonra saatte bir yeniden dener; o sırada son alınan veriyi göstermeye devam eder. Satırda "Son deneme başarısız" ve nedeni yazar.
 - **İnternet kesilirse:** bot bunu fark eder, kaynakları boşuna denemez, sayfalar takılmadan eldeki son veriyle açılır. Bağlantı gelince eksik kalan her şey kendiliğinden yenilenir. Kesinti ve dönüş "Bağlantı günlüğü"ne yazılır.
 - **Bot kapanırsa:** sayfanın üstünde kırmızı "Bota ulaşılamıyor" şeridi çıkar. `00_BASLAT_BOT.bat` ile botu açınca sayfa kendiliğinden devam eder.
-- **Döviz kurları:** Avrupa'dan / ABD'den tedarik sayfasındaki "Hesap ayarları"nda "Kurları her gün resmî kurdan al" işaretliyken kurlar elle değiştirilemez; kendi bankanın kurunu yazmak için kutuyu kaldır. Hafta sonu ve banka tatillerinde son iş gününün kuru geçerlidir.
+- **Döviz kurları:** Ayarlar › Kâr hedefi ve maliyetler'de "Kurları her gün resmî kurdan al" işaretliyken kurlar elle değiştirilemez; kendi bankanın kurunu yazmak için kutuyu kaldır. Hafta sonu ve banka tatillerinde son iş gününün kuru geçerlidir.
 - **Canlı kur şeridi:** her sayfanın sağ üstünde gram altın, dolar ve euronun lira karşılığı görünür. Bir bot sayfası açıkken bot kaynağı 8 saniyede bir yoklar, şerit 4 saniyede bir yenilenir; değer değişince rakam kısa süre yeşil ya da kırmızı yanar, yanındaki yüzde günlük değişimdir. Kaynak Türkiye serbest piyasa akışıdır (Truncgil Finans). Piyasa kapalıyken (hafta sonu, gece) değer değişmez; bot o zaman kaynağı daha seyrek yoklar. Akışa ulaşılamazsa şeritte "günlük kur" yazar ve Avrupa Merkez Bankası'nın günlük kuru ile ons altından hesaplanan değer gösterilir. Fareyi şeridin üstüne getirince kaynağı ve kaynağın son güncelleme saatini görürsün.
 - **Kurulum gerekli yazanlar:** "Bot güncellemesi" bir güncelleme adresi ister (Ayarlar). Adres girilmeden bot kendi kodunu ve Amazon ücret tablosunu internetten yenileyemez; öbür bütün veriler adres olmadan da güncel kalır. Keepa isteğe bağlıdır ve ücretlidir.
 - **Otomatik alınamayanlar:** AB gümrük vergisi oranları ve konteyner navlun fiyatları için ücretsiz, yasal ve otomatik bir kaynak yok; bot bunları hesaba katmaz. Çin'den getireceğin üründe navlun ve gümrüğü kendin eklemelisin. Amazon arama hacmi de yalnızca senin yüklediğin raporlardan gelir.
 
-**Güncellik.** Bot açıldığında, internet bağlantısı geri geldiğinde ve bilgisayar uykudan uyandığında eskiyen verileri kendisi ve sırayla yeniler: önce bağlantıyı denetler, sonra (dağıtım kopyasında) kullanım iznini, program güncellemesini, kurları, ücret tablosunu, Almanya trend verilerini, tedarikçi sitelerini ve aday linklerini. Siteleri yormamak için her işin iki deneme arasında en kısa bir bekleme süresi vardır; bağlantı gidip gelirse aynı işler tekrar tekrar yapılmaz. Üstteki bağlantı göstergesi "güncel", "güncelleniyor" ya da "çevrimdışı: son veriler gösteriliyor" yazar. Bağlantılar sayfasındaki "Güncellik" bölümünde her verinin ne kadar eski olduğu ve sıradaki yenileme görünür; "Şimdi güncelle" düğmesi bu denetimi hemen başlatır. Amazon fiyat sırası çalışırken program güncellemesi kurulmaz ve bot yeniden başlamaz (yalnızca denetlenir; sıra bitince ya da en çok 5 dakika sonra kurulur).
+**Güncellik.** Bot açıldığında, internet bağlantısı geri geldiğinde ve bilgisayar uykudan uyandığında eskiyen verileri kendisi ve sırayla yeniler: önce bağlantıyı denetler, sonra (dağıtım kopyasında) kullanım iznini, program güncellemesini, kurları, ücret tablosunu, Almanya trend verilerini, tedarikçi sitelerini ve aday linklerini. Siteleri yormamak için her işin iki deneme arasında en kısa bir bekleme süresi vardır; bağlantı gidip gelirse aynı işler tekrar tekrar yapılmaz. Üstteki bağlantı göstergesi "güncel", "güncelleniyor" ya da "çevrimdışı: son veriler gösteriliyor" yazar. Bot durumu sayfasındaki "Güncellik" bölümünde her verinin ne kadar eski olduğu ve sıradaki yenileme görünür; "Şimdi güncelle" düğmesi bu denetimi hemen başlatır. Amazon fiyat sırası çalışırken program güncellemesi kurulmaz ve bot yeniden başlamaz (yalnızca denetlenir; sıra bitince ya da en çok 5 dakika sonra kurulur).
 
-## Amazon penceresi: Amazon fiyatını getirme (eski adı Chrome köprüsü)
+### Amazon penceresi: Amazon fiyatını getirme
 
 Bot, bilgisayarındaki Chrome'u (yoksa Edge'i) **kendi ayrı profiliyle** açıp bir ürünün Amazon sayfasını okuyabilir. Eklenti gerekmez; günlük kullandığın Chrome'a, çerezlerine ve parolalarına dokunmaz.
 
@@ -235,7 +411,7 @@ Bot, bilgisayarındaki Chrome'u (yoksa Edge'i) **kendi ayrı profiliyle** açıp
 - **Bot yeniden başlarsa:** açık kalan kendi Amazon penceresine yeniden bağlanır (yalnızca botun kendi profilindeki, kimliği doğrulanan pencereye; günlük kullandığın Chrome'a asla). Güncellemeden önce (2026.12.02-23 ya da öncesi) açılmış pencere bir kez elle kapatılmalı; panel bunu kırmızı uyarıyla söyler.
 - **Bilmen gereken:** Amazon'un kullanım koşulları otomatik erişimi yasaklar. Bot bu yüzden yavaş ve yalnızca sen istediğinde çalışır; yine de risk sana aittir. Satıcı hesabınla aynı Amazon hesabını bu pencerede kullanmamanı öneririm. Kalıcı ve risksiz yol resmi kaynaklardır: Keepa anahtarı (ayda yaklaşık 49 €; EAN ile arama, fiyat geçmişi, sıralama, paket ölçüleri) ya da Professional satıcı hesabıyla Amazon bağlantısı (SP-API: canlı teklifler, kesin ücretler, "bu ürünü satabilir miyim" denetimi).
 
-## Kâr kontrolü (eski adı Amazon karşılıkları): "Bu ürünü alayım mı?"
+### Kâr kontrolü: "Bu ürünü alayım mı?"
 
 Menüde **Karar ver** grubunda; yanındaki sayı "Al" diyen ürün sayısıdır. İki pazar ayrıdır: Almanya bölümünde yalnızca amazon.de eşleri, Amerika bölümünde yalnızca amazon.com eşleri görünür.
 
@@ -266,25 +442,25 @@ Ek: fiyat 7 günden eskiyse cümleye "· fiyat 9 gün önce okundu" eklenir ve d
 **"Aynı ürün mü?" (Ayrıntı):** tedarikçi adı / Amazon adı, barkod / Amazon kodu, marka, paket ve ölçü yan yana; uyuşmayanlar sarı. **Evet, aynı ürün** ya da **Hayır, farklı** kararın kalıcıdır (bir daha sorulmaz; **Kararımı geri al** ile değişir).
 
 **Adım adım:**
-1. **Amazon penceresini aç** (bir kez): pencere kapalıyken bu sayfadaki (ve tedarik sayfasındaki) tek sarı düğme **Amazon penceresini aç**'tır; bas, açılan pencerede Amazon'a alıcı hesabınla giriş yap, teslimat adresini Almanya (ABD) yap. Pencere kapalıyken fiyat getirme düğmeleri soluk ve basılmaz (üzerine gelince nedenini yazar). Bot pencereyi kendi kendine açmaz. Bot yeniden başlarsa (ör. güncellemeden sonra) hâlâ açık olan kendi Amazon penceresine kendiliğinden yeniden bağlanır; ikinci pencere açmaz. Tek istisna 2026.12.03-24'e güncellemeden sonraki ilk açılıştır: eski sürümün açtığı pencereyi bot tanıyamaz ve kullanmaz. O zaman sayfada kırmızı **Güncellemeden önce açılmış Amazon penceresi hâlâ açık; bot onu kullanamıyor.** uyarısı çıkar: açık olan Amazon penceresini kapat, sonra **Amazon penceresini aç**'a yeniden bas. Bu bir kez olur.
+1. **Amazon penceresini aç** (bir kez): pencere kapalıyken bu sayfadaki (ve Alım listem'deki) tek sarı düğme **Amazon penceresini aç**'tır; bas, açılan pencerede Amazon'a alıcı hesabınla giriş yap, teslimat adresini Almanya (ABD) yap. Pencere kapalıyken fiyat getirme düğmeleri soluk ve basılmaz (üzerine gelince nedenini yazar). Bot pencereyi kendi kendine açmaz. Bot yeniden başlarsa (ör. güncellemeden sonra) hâlâ açık olan kendi Amazon penceresine kendiliğinden yeniden bağlanır; ikinci pencere açmaz. Tek istisna 2026.12.03-24'e güncellemeden sonraki ilk açılıştır: eski sürümün açtığı pencereyi bot tanıyamaz ve kullanmaz. O zaman sayfada kırmızı **Güncellemeden önce açılmış Amazon penceresi hâlâ açık; bot onu kullanamıyor.** uyarısı çıkar: açık olan Amazon penceresini kapat, sonra **Amazon penceresini aç**'a yeniden bas. Bu bir kez olur.
 2. **Paket adedini kontrol et:** Amazon ilanı çoklu paketse (ör. "12 x 1 Litre") satırın **Ayrıntı**'sındaki **Amazon paketi** kutusuna adedi yaz (1–999). Alış fiyatı, nakliye payı ve ağırlık bu adetle çarpılır; hazırlık / etiket payı ilan başına bir kez sayılır.
 3. **Fiyatları okumaya başla (40)**'a bas (Bugün'deki kartta ya da bu sayfanın başındaki kartta). Okunacaklar fiyatı hiç okunmamış ya da son okuması 7 günden eski olan eşlerdir. **Sıra (2026.12.05-25):** barkodla ya da senin onayınla doğrulanmış eşleşmeler her zaman önce gelir; kendi aralarında KDV hariç fiyatı doğrulanmış toptancı, tedarikçi fiyatı taze (3 gün içinde görülmüş) ve zarar etmeme fiyatı düşük olanlar öne alınır. Sıraya alınmayanlar sayılarıyla yazar: "farklı" eşleşmeler (Alma çipinde), tedarikçi fiyatı 7 günden eski olanlar (site yeniden taranınca girer), fiyatı tek ürün için olmayanlar; aynı Amazon ilanına bağlı iki satır bir kez okunur. Bot bunları **tek tek ve yavaşça** açar: sayfalar arasında birkaç saniye bekler ve **saatte en çok 40 sayfa** açar. Başlamadan önce kart turları saatleriyle yazar ("87 ürün 3 turda okunur: şimdi 40, 14:25'te 40, 15:25'te 7. Her turu sen başlatırsın."). Çalışırken "Bu tur 23 / 40 · yaklaşık 2 dk kaldı · toplam 63 / 87" yazar; kalan süre bu turun süresidir ve azalır. Tur bitince "40 ürünün fiyatı okundu. Kalan 47 ürün için 14:25'te devam edebilirsin." der; o saatte kart **Kalan 40'ı oku** olur (okunanlar tekrar okunmaz). Saat sınırı bot yeniden başlasa da sürer.
 4. **Durdur** düğmesi o an açılan sayfa bitince sırayı durdurur.
 5. Tek bir ürün için satırdaki **Fiyatını oku**'ya bas (tek sayfa açılır).
-6. Satırda **Alış**, **Amazon** ve **Kâr** görünür; Ayrıntı'da hesap dökümü, **kâr oranı (ROI)** = kâr ÷ tanesinin toplam maliyeti ve **satıştan kalan pay (marj)** = kâr ÷ satış fiyatı (KDV hariç). Karar (Al / Kontrol et / Bekle / Alma) Alım listem'deki hedefe (**Hedef kâr (ROI %)**, Hesap ayarları; hazır değer %40) göre verilir; iki sayfa aynı hedefi kullanır. Ayarlar sayfasındaki "Kendi markan" ölçütleri (en az ROI, en az net marj) yalnızca Ürün ara / Çok satanlar / kâr analizi araçlarındaki "kendi markana uygunluk" içindir, bu sayfayı etkilemez. Hesap Avrupa'dan / ABD'den tedarik sayfasıyla aynıdır: Amazon fiyatından KDV, komisyon, FBA ücreti, reklam ve iade payı ile toplam maliyet düşülür; hesap ayarları (hedef kâr, nakliye, hazırlık payı) o sayfadadır. Almanya'da marka ve perakende sitelerinin fiyatı KDV hariç hesaba alınır. Ürünün ağırlığı ya da ölçüsü bilinmiyorsa FBA ücreti tahmin edilir ve sonuç **tahmini** diye işaretlenir.
+6. Satırda **Alış**, **Amazon** ve **Kâr** görünür; Ayrıntı'da hesap dökümü, **kâr oranı (ROI)** = kâr ÷ tanesinin toplam maliyeti ve **satıştan kalan pay (marj)** = kâr ÷ satış fiyatı (KDV hariç). Karar (Al / Kontrol et / Bekle / Alma) Alım listem'deki hedefe (**Hedef kâr (ROI %)**, Ayarlar › Kâr hedefi ve maliyetler; hazır değer %40) göre verilir; iki sayfa aynı hedefi kullanır. Ayarlar sayfasındaki "Kendi markan" ölçütleri (en az ROI, en az net marj) yalnızca Ürün ara / Çok satanlar / kâr analizi araçlarındaki "kendi markana uygunluk" içindir, bu sayfayı etkilemez. Hesap Alım listem sayfasıyla aynıdır: Amazon fiyatından KDV, komisyon, FBA ücreti, reklam ve iade payı ile toplam maliyet düşülür; hesap ayarları (hedef kâr, nakliye, hazırlık payı) o sayfadadır. Almanya'da marka ve perakende sitelerinin fiyatı KDV hariç hesaba alınır. Ürünün ağırlığı ya da ölçüsü bilinmiyorsa FBA ücreti tahmin edilir ve sonuç **tahmini** diye işaretlenir.
 7. Çipler ve **Süzgeçler**: yukarıdaki "Çipler ve sıralama"ya bak; **Sırala** ile karara (varsayılan), kâr oranına, net kâra, satıştan kalan paya ya da fiyatı en eski olana göre diz. Liste 50 satır gösterir ("113 üründen 1–50 gösteriliyor"); **Daha fazla göster** 50 satır daha açar. **Excel indir** süzgece uyan bütün satırları indirir.
-8. "Al" diyen satırda görünen **Alım listeme ekle**'ye bas (eski adı "Adaylara ekle"; öbür satırlarda Diğer menüsünde; eşleşme doğrulanmamışsa bot bir kez "yine de eklensin mi?" diye sorar; eklenen satırda "alım listende" yazar): ürünün Amazon kodu, son Amazon fiyatı, alış fiyatı (birim × paket adedi), tedarikçi ve linkiyle Alım listem'e eklenir. İyi bir eşleşmeden sipariş penceresine: **Alım listeme ekle** → menüde Alım listem → kutuyu işaretle → **Sipariş ver** (4 tık). Zaten ekliyse yalnızca ASIN ve Amazon fiyatı güncellenir.
+8. "Al" diyen satırda görünen **Alım listeme ekle**'ye bas: ürünün Amazon kodu, son Amazon fiyatı, alış fiyatı (birim × paket adedi), tedarikçi ve linkiyle Alım listem'e eklenir. İyi bir eşleşmeden sipariş penceresine: **Alım listeme ekle** → menüde Alım listem → kutuyu işaretle → **Sipariş ver** (4 tık). Zaten ekliyse yalnızca ASIN ve Amazon fiyatı güncellenir.
 9. Karşılık yanlışsa **Karşılığı değiştir** ile doğru ASIN'i yaz (paket adedi korunur) ya da **Karşılığı kaldır** (onay sorar). **Karşılığı değiştir** kutusunda ASIN alanının altında **Amazon'da barkodla ara ↗** / **Amazon'da adla ara ↗** linkleri ve botun kayıtlı verisinden en çok 3 öneri durur (aynı barkodla kayıtlı eşleşme ya da adı çok benzeyen, okunmuş bir Amazon sayfası). **Bu ASIN'i yaz** yalnızca kutuyu doldurur; **Kaydet**'e sen basarsın. Bot öneri için Amazon'u açmaz.
 
-**"Kontrol et" işareti:** bot fiyatı okurken Amazon sayfasındaki ürün adına da bakar. Ad, eşleşme kaydedilirken görülen Amazon adıyla ya da tedarikçi ürünüyle açıkça çelişiyorsa (ör. başka marka; ilan başka ürüne dönmüş) fiyat yine yazılır ama satır **kontrol et** diye işaretlenir ve nedeni yazılır. Hiçbir şey silinmez. Satır **Kontrol et** olur ve "Aynı ürün mü? Amazon sayfasındaki ad değişmiş." diye sorar. Bakıp doğruysa **Evet, aynı ürün**'e (eski adı "Doğru, işareti kaldır"), yanlışsa **Hayır, farklı**'ya ya da **Karşılığı değiştir**'e bas. Toptancıların kısaltmalı adları ("ZC", "HS") ve çoklu paket ilanlarında adet farkı tek başına işaret sebebi değildir.
+**"Kontrol et" işareti:** bot fiyatı okurken Amazon sayfasındaki ürün adına da bakar. Ad, eşleşme kaydedilirken görülen Amazon adıyla ya da tedarikçi ürünüyle açıkça çelişiyorsa (ör. başka marka; ilan başka ürüne dönmüş) fiyat yine yazılır ama satır **kontrol et** diye işaretlenir ve nedeni yazılır. Hiçbir şey silinmez. Satır **Kontrol et** olur ve "Aynı ürün mü? Amazon sayfasındaki ad değişmiş." diye sorar. Bakıp doğruysa **Evet, aynı ürün**'e, yanlışsa **Hayır, farklı**'ya ya da **Karşılığı değiştir**'e bas. Toptancıların kısaltmalı adları ("ZC", "HS") ve çoklu paket ilanlarında adet farkı tek başına işaret sebebi değildir.
 
 **Bot ne zaman durur?** Amazon "robot musun" doğrulaması gösterirse sıra hemen durur, bot doğrulamayı çözmez ve 30 dakika yeni sayfa açmaz (doğrulamayı Amazon penceresinde kendin tamamlayabilirsin). Saatin 40 sayfası dolarsa, Amazon penceresi kapanırsa, açılan sayfada giriş yapılmamış ya da teslimat adresi pazara uymuyorsa (ilk sayfada) ya da art arda 3 ürün sayfası okunamazsa da durur; nedenini düz bir cümleyle yazar ("Amazon 3 üründe fiyat göstermedi; okuma durdu. Genellikle giriş yapılmadığında ya da teslimat adresi Almanya olmadığında olur." + **Girişi ve adresi kontrol et**). Sıra kendi kendine başlamaz (zamanlayıcıyla da, bot açılırken de); bot kapanıp açılırsa sıra kaldığı yerden sürmez, düğmeye yeniden basman gerekir. Saatlik sayfa sayacı ve 30 dakikalık robot duraklaması ise bot kapanıp açılsa da sürer (`output/bridge-limits.json`): yeniden başlatmak sınırı sıfırlamaz.
 
-**Aynı ASIN, tek fiyat:** Amazon penceresinden okunan her fiyat (bu sayfadaki sıra, tek ürün düğmesi ya da tedarik sayfasındaki satır düğmesi) aynı yere yazılır; aynı ASIN'li tedarik adayı ve karşılık aynı fiyatı ve okunma zamanını gösterir.
+**Aynı ASIN, tek fiyat:** Amazon penceresinden okunan her fiyat (bu sayfadaki sıra, tek ürün düğmesi ya da Alım listem'deki satır düğmesi) aynı yere yazılır; aynı ASIN'li tedarik adayı ve karşılık aynı fiyatı ve okunma zamanını gösterir.
 
 **Ürün ara'da:** fiyat hücresinde Amazon durumu yazar: eşi ve fiyatı varsa kısa karar ("Al · kâr 2,10 €", "Kontrol et", "Alma"), eşi var ama fiyatı okunmadıysa "Amazon'da eşi var, fiyatı okunmadı", eşi yoksa "Amazon'da en az 8,39 € etmeli". Barkod sütunu kalktı: barkod satırın Diğer menüsündedir (**Barkodu kopyala**; Amazon'da aranamayan kodlarda "Mağaza içi kod").
 
-### Satıcı bilgileri (2026.12.02-23): rekabet, gerçek FBA ücreti, riskler, kaç adet
+#### Satıcı bilgileri (2026.12.02-23): rekabet, gerçek FBA ücreti, riskler, kaç adet
 
 Bu bölümdeki her şey Kâr kontrolü ve Alım listem sayfalarında aynıdır (2026.12.05-25'ten beri bu bilgiler satırın **Ayrıntı**'sında; satırda yalnızca karar ve üç sayı görünür). Ücretli veri kullanılmaz; her sayı nereden geldiğini ve ne kadar eski olduğunu yazar ("ölçü: Amazon sayfası · 2 Ara", "Amazon sayfası 3 gün önce okundu").
 
@@ -297,10 +473,10 @@ Bu bölümdeki her şey Kâr kontrolü ve Alım listem sayfalarında aynıdır (
 - **Kaç adet alınır:** **Aylık satış (Amazon rozeti): en az 100** — rozet ilanın bütün çeşitlerini (renk, boy) birlikte sayar. **Payına düşen satış/ay** = rozet ÷ (satıcı sayısı + 1); Amazon ilanda satıyorsa 0. Satıcı sayısı ürün sayfasındaki teklif kutusundaki bütün yeni tekliflerdir; FBA olanların sayısı o sayfada yazmaz. Teklif kutusu okunamadıysa rakip yok sayılır ve Ayrıntı bunu "pay iyimser" diye yazar. **Önerilen ilk sipariş** = 1 aylık pay ile **Test bütçesi** ÷ birim maliyetin küçüğü, koli katına yuvarlanır; yanında **Satış süresi (gün)** ve **Bağlanan para**. Rozet yoksa "Satış verisi yok: test adedi 10". Satış hiçbir zaman BSR'den tahmin edilmez. Excel dosyasına da yazılır.
 - **Kâra eklenen maliyetler:** aylık **depolama** (hacim × ayın ücreti × stokta kalış süresi; Almanya standart 27,54 €/m³ Ocak–Eylül, 52,20 €/m³ Ekim–Aralık; tehlikeli madde 30,00 / 50,51; ABD yaklaşık $0,78 / $2,40 / ft³; yalnızca ölçü biliniyorsa, yoksa "depolama hesaba katılmadı" yazar), **depoya nakliye** ağırlığa göre (**Depoya nakliye (€/kg)** 0,35, birim başına en az 0,15; ağırlık bilinmiyorsa eski sabit pay, "tahmini"). **Almanya KDV kaydım var** (açık hazır gelir): kapatırsan alış fiyatı KDV dahil kalır ve Amazon ücretlerine %19 eklenir; stok Almanya'da durursa Almanya KDV kaydı gerekir. Ayrıntı bölümünde başa baş fiyatı, marj ve ROI yazar.
 - **Satış izni:** her ASIN'de **Satış iznini Seller Central'da kontrol et** bağlantısı (Seller Central'ın ürün ekleme araması) ve **İzin kontrol edildi** kutusu; işaretlenene dek satırda "izin kontrol edilmedi" yazar, işaretlenince tarihi saklanır. Amazon satıcı hesabı anahtarlarını girdiysen rozet Amazon'un kendi cevabını gösterir (**Satabilirsin**, **Onay gerekli**, **Satamazsın**, **ASIN bu pazarda yok**, **Bilinmiyor**); **Satamazsın** ve **ASIN bu pazarda yok** satırları hiçbir zaman "Hedefi tutuyor" olmaz. Ayrıntı aşağıdaki "Satış izni" bölümünde.
-- **Kısa rozetler:** tablo satırlarında rozetler kısa yazar ("Güvenlik belgesi gerekebilir", "Son kullanma tarihli", "Sezon bitiyor", "Toptan fatura", "koli içi 8: doğrula", "FBA ücreti tahmini", "izin kontrol edilmedi"); tam cümle rozetin üzerine gelince ve **Ayrıntı** › Riskler bölümünde görünür. Engellenen satırlarda Marj / ROI altında **Kontrol gerekli** yazar, nedenleri üzerine gelince görünür. Amazon karşılıklarında paket kutusu alış fiyatıyla aynı sütundadır (**Paket · alış**) ve satır düğmesi kısaca **Fiyatı getir** der.
+- **Kısa rozetler:** tablo satırlarında rozetler kısa yazar ("Güvenlik belgesi gerekebilir", "Son kullanma tarihli", "Sezon bitiyor", "Toptan fatura", "koli içi 8: doğrula", "FBA ücreti tahmini", "izin kontrol edilmedi"); tam cümle rozetin üzerine gelince ve **Ayrıntı** › Riskler bölümünde görünür. Engellenen satırlarda Marj / ROI altında **Kontrol gerekli** yazar, nedenleri üzerine gelince görünür. Kâr kontrolünda paket kutusu alış fiyatıyla aynı sütundadır (**Paket · alış**) ve satır düğmesi kısaca **Fiyatı getir** der.
 - **Ayrıntı düğmesi:** satırın altında hesap dökümünü (komisyon, FBA, depolama, reklam, maliyet, net kâr, başa baş), satış ve sipariş önerisini, koli kutusunu, riskleri ve satış iznini açar. Tabloya yeni sütun eklemek yerine ikincil sayılar buradadır.
 
-## Siparişlerim: sipariş, durum ve fatura (2026.12.03-24)
+### Siparişlerim: sipariş, durum ve fatura (2026.12.03-24)
 
 Menüde **Sat** grubunda. İki pazarın siparişleri ayrıdır (Almanya bölümünde yalnızca amazon.de siparişlerin). Kayıtlar yalnızca senin bilgisayarında, `output/orders.db` dosyasında durur; Amazon'a, tedarikçiye ya da kopya verdiğin kişilerin yayıncı sunucusuna hiçbir şey gönderilmez. Yedeklemek için bu dosyayı ve `output/invoices` klasörünü kopyalaman yeter.
 
@@ -321,19 +497,19 @@ Amazon satıcı hesabı bağlıysa satır, adayın satış izni rozetini taşır
 
 **Fatura:** Amazon satıcıdan alış faturası isteyebilir (marka onayı, hesap doğrulama, şikâyet). Faturası olmayan siparişte sarı **Fatura yok** yazar ve sayfanın üstünde kaç siparişin faturası eksik olduğu görünür (**Faturası eksikleri göster**). Diğer menüsündeki **Fatura ekle** ile PDF, JPG ya da PNG dosyası seç (en çok 10 MB). Bot dosyanın türünü içeriğinden anlar; adı .pdf olsa bile içi PDF değilse kabul etmez. Dosya `output/invoices` klasörüne botun verdiği bir adla kaydedilir; **Faturayı indir** her zaman dosyayı indirir (sayfada açmaz). Birlikte verilen siparişlerde fatura hepsine bağlanır.
 
-**Sayfanın üstü:** açık sipariş sayısı (henüz Amazon deposuna gönderilmemiş), yoldaki tutar (Sipariş verildi ve Yolda olanların tutarı), bu ayki alım toplamı, faturası eksik sipariş sayısı. Süzgeçler: duruma göre (Açık siparişler, Faturası eksik ya da tek bir durum), tedarikçiye göre, arama (ürün, ASIN, sipariş no, tedarikçi, not). Liste tedarikçiye göre gruplanır; grup başlığında tedarik sayfasındaki tedarikçi şartı satırı durur ("Bekleyen siparişler 312 € / en az 500 €: 188 € eksik"). Satırda: ürün ve ASIN bağlantısı, adet, toplam tutar ve birim toplam maliyet, durum (ikon ve kelime, altında 6 adımlık küçük çizgi ve "Sıradaki: …"), sipariş tarihinden bu yana geçen gün, fatura. Amazon satıcı hesabı bağlıysa ürünün altında satış izni rozeti (Satabilirsin / Onay gerekli / Satamazsın / ASIN bu pazarda yok; sorulmadıysa **İzin sorulmadı**) ve Ayrıntı'da **Satış izni** bölümü (**Amazon'a sor** / **Yeniden sor**) durur. Ayrıntı'daki Maliyet bölümü ücret hesabında kullanılan kategoriyi Türkçe adıyla yazar.
+**Sayfanın üstü:** açık sipariş sayısı (henüz Amazon deposuna gönderilmemiş), yoldaki tutar (Sipariş verildi ve Yolda olanların tutarı), bu ayki alım toplamı, faturası eksik sipariş sayısı. Süzgeçler: duruma göre (Açık siparişler, Faturası eksik ya da tek bir durum), tedarikçiye göre, arama (ürün, ASIN, sipariş no, tedarikçi, not). Liste tedarikçiye göre gruplanır; grup başlığında Alım listem'deki tedarikçi şartı satırı durur ("Bekleyen siparişler 312 € / en az 500 €: 188 € eksik"). Satırda: ürün ve ASIN bağlantısı, adet, toplam tutar ve birim toplam maliyet, durum (ikon ve kelime, altında 6 adımlık küçük çizgi ve "Sıradaki: …"), sipariş tarihinden bu yana geçen gün, fatura. Amazon satıcı hesabı bağlıysa ürünün altında satış izni rozeti (Satabilirsin / Onay gerekli / Satamazsın / ASIN bu pazarda yok; sorulmadıysa **İzin sorulmadı**) ve Ayrıntı'da **Satış izni** bölümü (**Amazon'a sor** / **Yeniden sor**) durur. Ayrıntı'daki Maliyet bölümü ücret hesabında kullanılan kategoriyi Türkçe adıyla yazar.
 
-**Excel indir:** süzgece uyan siparişleri tedarik sayfasındaki dosyayla aynı biçimde (Excel'de açılan, `;` ayraçlı, ondalık virgüllü dosya) indirir; son iki sütun Türkçe kategori adı ve satış izni (Amazon'un cevabı ve tarihi; hesap bağlı değilse boş). Sonda açık sipariş, yoldaki tutar ve bu ayki alım yazar.
+**Excel indir:** süzgece uyan siparişleri Alım listem'deki dosyayla aynı biçimde (Excel'de açılan, `;` ayraçlı, ondalık virgüllü dosya) indirir; son iki sütun Türkçe kategori adı ve satış izni (Amazon'un cevabı ve tarihi; hesap bağlı değilse boş). Sonda açık sipariş, yoldaki tutar ve bu ayki alım yazar.
 
 **Sil:** Diğer menüsündeki **Sil** iki kez basınca siler (ilk basışta "Silmek için bir daha bas" yazar). Siparişle birlikte satış kayıtları da silinir; tedarik adayına dokunulmaz.
 
-## Stoğum: Amazon'daki ürünlerin (2026.12.03-24)
+### Stoğum: Amazon'daki ürünlerin (2026.12.03-24)
 
 Menüde **Siparişlerim**'in altında. Satırlar, **Amazon deposuna gönderildi** ya da **Satışta** durumundaki siparişlerden gelir; bottan önce gönderdiğin ürünleri en alttaki **Elle stok ekle** ile ekleyebilirsin (ürün adı, ASIN, adet, birim toplam maliyet, depoya giriş tarihi).
 
 **Adım adım:**
 1. Siparişlerim'de siparişi **Depoya gönderildi** olarak işaretle: ürün Stoğum'a gelir, **kalan adet** teslim alınan adetle başlar.
-2. Satış olunca satırdaki **Satıldı**'ya bas, satılan adedi yaz; birim satış fiyatını (Amazon'daki KDV dahil fiyat) ve tarihi istersen yaz. Kalan adet düşer. Fiyatı yazdığın satışlar için **Gerçekleşen kâr (tahmini)** hesaplanır: tedarik sayfasıyla aynı ücret hesabı, bu siparişin gerçek maliyetiyle. Amazon'un ödeme raporuyla karşılaştır. Yanlış girdiğin satışı **Ayrıntı**'daki satış listesinden sil; adet stoğa geri eklenir.
+2. Satış olunca satırdaki **Satıldı**'ya bas, satılan adedi yaz; birim satış fiyatını (Amazon'daki KDV dahil fiyat) ve tarihi istersen yaz. Kalan adet düşer. Fiyatı yazdığın satışlar için **Gerçekleşen kâr (tahmini)** hesaplanır: Alım listem ile aynı ücret hesabı, bu siparişin gerçek maliyetiyle. Amazon'un ödeme raporuyla karşılaştır. Yanlış girdiğin satışı **Ayrıntı**'daki satış listesinden sil; adet stoğa geri eklenir.
 3. Kalan adet kutusuna doğrudan da yazabilirsin (sayım farkı, kayıp, iade). Kalan adet, teslim alınan adetten satılanlar düşülünce kalandan çok olamaz (10 geldi, 3 satıldıysa en çok 7); satış kaydı yanlışsa önce onu sil.
 4. Ürün satışa çıkınca Diğer menüsünden **Satışta olarak işaretle**, tükenince **Bitti olarak işaretle** (Bitti olan ürün listeden çıkar, Siparişlerim'de kalır).
 
@@ -341,7 +517,7 @@ Menüde **Siparişlerim**'in altında. Satırlar, **Amazon deposuna gönderildi*
 
 **Karar satırı (2026.12.05-25):** her satırın başında tek cümlelik karar durur ve uyarılı satırlar en üstte sıralanır: "Sorun yok: 18 adet, tanesi 3,10 € kâr" · "Dikkat: Amazon ilana girdi" · "Zarar: sepet kutusu fiyatı 6,20 €, zarar etmeme fiyatı 6,95 €" · "Fiyatı oku: 14 gündür okunmadı" · "Yaşlanıyor: 190. gün; 241. günden sonra ek depo ücreti". Başlığın altında Amazon penceresinin giriş ve teslimat adresi ön kontrolü durur (Kâr kontrolü ile aynı).
 
-**Amazon fiyatlarını okumak:** sayfa başındaki tek sarı düğme **Stok fiyatlarını oku (N ürün)** (eski adı "Stoktaki ürünlerin Amazon fiyatını getir"). N, stoktaki Amazon kodlarından son 24 saatte okunmamış olanların sayısıdır. Hepsi son 24 saatte okunduysa düğme yerine "Stok fiyatları son 24 saatte okundu." yazar. Düğme ürünleri **Kâr kontrolü'ndeki fiyat sırasına** koyar: aynı kurallar geçerlidir (Amazon penceresi açık olmalı; kapalıysa sarı düğme **Amazon penceresini aç** olur, sayfalar arasında birkaç saniye beklenir, saatte en çok 40 sayfa, robot doğrulamasında durur ve 30 dakika sayfa açmaz, ilerleme çubuğu ve **Durdur**). Bot stok fiyatlarını kendiliğinden okumaz: zamanlayıcı yoktur. Fiyatlar 7 günden eskiyse sayfanın ve ana sayfanın üstünde yalnızca bir hatırlatma çıkar ("Stok fiyatları 9 gündür okunmadı").
+**Amazon fiyatlarını okumak:** sayfa başındaki tek sarı düğme **Stok fiyatlarını oku (N ürün)**. N, stoktaki Amazon kodlarından son 24 saatte okunmamış olanların sayısıdır. Hepsi son 24 saatte okunduysa düğme yerine "Stok fiyatları son 24 saatte okundu." yazar. Düğme ürünleri **Kâr kontrolü'ndeki fiyat sırasına** koyar: aynı kurallar geçerlidir (Amazon penceresi açık olmalı; kapalıysa sarı düğme **Amazon penceresini aç** olur, sayfalar arasında birkaç saniye beklenir, saatte en çok 40 sayfa, robot doğrulamasında durur ve 30 dakika sayfa açmaz, ilerleme çubuğu ve **Durdur**). Bot stok fiyatlarını kendiliğinden okumaz: zamanlayıcı yoktur. Fiyatlar 7 günden eskiyse sayfanın ve ana sayfanın üstünde yalnızca bir hatırlatma çıkar ("Stok fiyatları 9 gündür okunmadı").
 
 **Uyarılar** (yalnızca saklanan okumalardan; bot Amazon'da fiyatını değiştirmez, hiçbir şey göndermez). Satırda kısa rozet, sayfanın üstündeki **Dikkat isteyenler** listesinde ne düşünmen gerektiğini söyleyen bir cümle, menüdeki **Stoğum** yazısının yanında sayı olarak görünür:
 - **Buy Box fiyatı başa başın altında:** son okunan Amazon fiyatı, bu satırın gerçek maliyetiyle hesaplanan başa baş fiyatının altında.
@@ -354,13 +530,13 @@ Menüde **Siparişlerim**'in altında. Satırlar, **Amazon deposuna gönderildi*
 
 **Bugün:** sayfada kısa bir **Siparişler ve stok** satırı açık siparişleri, faturası eksik siparişleri, stok uyarılarını ve fiyat hatırlatmasını gösterir; her biri ilgili sayfayı açar. Hiç sipariş yoksa bu satır görünmez.
 
-## Bugün (eski adı Ana sayfa): sıradaki adım ve günün işleri
+### Bugün: sıradaki adım ve günün işleri
 
 En üstte **Sıradaki adım** kartı durur (bkz. "İlk kâr rakamını görmek: 5 adım"): adım çubuğu (Amazon penceresi · Amazon girişi · Fiyatları oku N / M · Kârlıları incele · Sipariş), tek kalın cümle, bir "neden" cümlesi, tek sarı düğme ve en çok bir ikincil düğme, altında "Bot şu an: …". Kartın gösterebileceği durumlar: Chrome bulunamadı; eski pencereyi kapat; ilk ürününü bul; Amazon penceresini aç; giriş yap; teslimat adresi; fiyatları okumaya başla; okunuyor; saat sınırı (saat + hatırlatma); devam zamanı; robot doğrulaması; okuma durdu (giriş / adres); N ürün hedefini tutuyor; N ürün onayını bekliyor; hiçbiri hedefi tutmuyor (en yakın 3'ü); sipariş için işaretli ürünler (sepet ve en az sipariş tutarı); sipariş yolda / stok uyarısı; fiyatlar N gündür okunmadı.
 
-Kartın altında o günün fişi durur: solda tarih ve gün; ortada **sipariş tarihi yaklaşanlar** (Almanya pazarında Yaklaşan tarihler sekmesinin en önemli dört uyarısı: ne yapılacağı, son gün ve kaç gün kaldığı; kırmızı acil, sarı yakın, mavi bilgi; hep Tüm Almanya'ya göre. Altındaki "Tüm tarihleri gör" bağlantısı o sekmeyi açar ve acil uyarı sayısını gösterir. Uyarılar alınamazsa eski etkinlik takvimi listesi gösterilir); yanında **Amazon kârı** (eski adı "Adayların"): "Amazon'da eşi bulunan 113 · Fiyatı okunan 40 · Al 6", altında "Alım listende 3 ürün" ve **Kâr kontrolüne git**; bu sayılar Kâr kontrolü'ndeki kararla aynı kaynaktan gelir; sağda **durum** (bağlantı, Amazon penceresi, mühür, yoğun sezon ücreti, kur). Altında arama kutusu, katalog özeti, indirimler ve kategoriler gelir.
+Kartın altında o günün fişi durur: solda tarih ve gün; ortada **sipariş tarihi yaklaşanlar** (Almanya pazarında Yaklaşan tarihler sekmesinin en önemli dört uyarısı: ne yapılacağı, son gün ve kaç gün kaldığı; kırmızı acil, sarı yakın, mavi bilgi; hep Tüm Almanya'ya göre. Altındaki "Tüm tarihleri gör" bağlantısı o sekmeyi açar ve acil uyarı sayısını gösterir. Uyarılar alınamazsa eski etkinlik takvimi listesi gösterilir); yanında **Amazon kârı**: "Amazon'da eşi bulunan 113 · Fiyatı okunan 40 · Al 6", altında "Alım listende 3 ürün" ve **Kâr kontrolüne git**; bu sayılar Kâr kontrolü'ndeki kararla aynı kaynaktan gelir; sağda **durum** (bağlantı, Amazon penceresi, mühür, yoğun sezon ücreti, kur). Altında arama kutusu, katalog özeti, indirimler ve kategoriler gelir.
 
-## Güvenlik: dosya mührü ve giriş kayıtları
+### Güvenlik: dosya mührü ve giriş kayıtları
 
 Soldaki **Güvenlik** sayfasında iki şey vardır.
 
@@ -379,11 +555,11 @@ Soldaki **Güvenlik** sayfasında iki şey vardır.
 - Başka bilgisayardan giriş olursa menüdeki Güvenlik yazısının yanında sayı çıkar ve sayfanın üstünde ayrıca listelenir.
 - Bot şu an yalnızca bu bilgisayardan açılabilir (dışarıya kapalıdır); başka bilgisayardan giriş, uzaktan erişim açıldığında mümkün olur.
 
-## Tedarik
+### Tedarik
 
 Botun asıl işi **tedarik edilecek ürünü bulmak**tır: adayları hesaplar ve sıralar, hangisini alacağına sen karar verirsin ("Seç"). Türkiye kaynaklı tedarik kapsam dışıdır. Her pazarın (amazon.de, amazon.com) adayları ayrıdır.
 
-### Alibaba'da ara düğmesi (Çinli tedarikçi bulmak için)
+#### Alibaba'da ara düğmesi (Çinli tedarikçi bulmak için)
 
 Ürüne ya da ürün fikrine baktığın her yerde **Alibaba'da ara ↗** düğmesi vardır. Basınca Alibaba yeni sekmede açılır ve o ürün aranmış olarak gelir; tedarikçiyi, fiyatı ve en az sipariş adedini orada kendin görürsün. Bot Alibaba'dan veri çekmez ve teklif hesabı yapmaz.
 
@@ -392,7 +568,7 @@ Botun asıl işi **tedarik edilecek ürünü bulmak**tır: adayları hesaplar ve
 - **İpucu:** Alibaba İngilizce aramada daha çok sonuç verir. Almanca terimle az sonuç çıkarsa Alibaba'nın arama kutusuna ürünün İngilizce adını yaz.
 - Eski "Çin'den tedarik" sayfası kaldırıldı (2026.11.29-19). Eski bir yer imi ya da bağlantı tedarik listesini açar. O sayfaya daha önce girdiğin adaylar silinmedi; `output/sourcing.db` dosyasında durur ama panelde gösterilmez.
 
-### Alım listem (eski adı Avrupa'dan tedarik / ABD'den tedarik): "Sipariş edeyim mi, kaç adet?"
+#### Alım listem: "Sipariş edeyim mi, kaç adet?"
 
 İki pazarda da adı **Alım listem**'dir (Amerika'da dolar, UPC, gümrüksüz yurt içi alım). Fiyat listesi yükleme ve **Alım listeme ekle** her iki bölümde de vardır.
 
@@ -404,11 +580,11 @@ Botun asıl işi **tedarik edilecek ürünü bulmak**tır: adayları hesaplar ve
 4. Umut veren satırda Diğer › **Amazon'da ara** bağlantısına bas (EAN ile arar), gördüğün satış fiyatını Amazon kutusuna yaz: kâr ve kâr oranı çıkar. Keepa anahtarı varsa "Amazon fiyatlarını getir (Keepa)" düğmesi sayfadaki ilk 20 ürünü kendiliğinden doldurur.
 5. Süzgeçler: Al diyenler, fiyatı girilenler, fiyat bekleyenler, **Amazon satmıyor**, **Satıcı en çok N**, işaretlediklerim. Beğendiğini kutuyla işaretle.
 6. **Seçtiklerin tedarikçiye göre:** seçtiğin adaylar için her tedarikçinin sepet tutarı (alış × adet; adet yazmadıysan önerilen ilk sipariş) ve rehberdeki şartı yazar: "Sepet 312 € / en az 500 €: 188 € eksik", "Ücretsiz kargoya 1.187 € var". Şartlar `bot/data/suppliers_de.json` / `suppliers_il.json` notlarından okunur (notlar olduğu gibi kalır); tedarikçi önce adayın linkindeki siteden (alan adı), bulunamazsa yazılı adından tanınır; sipariş vermeden önce tedarikçiyle doğrula. **İşaretlediklerimi indir (Excel)** dosyasında da bu satırlar, önerilen ilk sipariş, rekabet, riskler ve satış izni durur.
-7. **Fatura türü:** satırlarda sitenin türünden gelen rozet: **Toptan fatura** (toptancı / distribütör), **Perakende fiş: al-sat için zayıf** (perakende ya da marka mağazası), **Stok fazlası: durum belirsiz** (restposten / iade). Ürün ara'daki **Yalnızca toptan faturalı kaynaklar** süzgeci yalnızca toptancı ve distribütör sitelerini gösterir; bu sitelerin fiyatı **Toptan (KDV hariç)** diye yazar (Ehgoo dahil). Ana sayfadaki "toptan fiyatlı" sayısı da buna göre sayılır.
+7. **Fatura türü:** satırlarda sitenin türünden gelen rozet: **Toptan fatura** (toptancı / distribütör), **Perakende fiş: al-sat için zayıf** (perakende ya da marka mağazası), **Stok fazlası: durum belirsiz** (restposten / iade). Ürün ara'daki **Yalnızca toptan faturalı kaynaklar** süzgeci yalnızca toptancı ve distribütör sitelerini gösterir; bu sitelerin fiyatı **Toptan (KDV hariç)** diye yazar (Ehgoo dahil). Bugün sayfasındaki "toptan fiyatlı" sayısı da buna göre sayılır.
 
-### Tedarikçi linkleri: ürün sayfası mı, çalışıyor mu?
+#### Tedarikçi linkleri: ürün sayfası mı, çalışıyor mu?
 
-Tedarik sayfasında her adayın altında linkin ne olduğu açıkça yazar.
+Alım listemnda her adayın altında linkin ne olduğu açıkça yazar.
 
 | Satırda yazan | Anlamı |
 |---|---|
@@ -423,18 +599,18 @@ Link yoksa ya da çalışmıyorsa satırda yedekler çıkar:
 - **Ürünü bulmak için: Sitede ara ↗ · Google'da bu sitede ara ↗**: bunlar *arama* linkleridir, ürün linki değildir. "Sitede ara" yalnızca altyapısı bilinen sitelerde (Shopify, WooCommerce) çıkar; diğerlerinde yalnızca Google araması verilir.
 - **Aynı ürün şu sitede de var: …**: aynı ürün başka bir tedarikçide de katalogdaysa fiyatıyla listelenir.
 
-**Ne zaman kontrol edilir?** Aday eklenince (Aday yap, Elle aday ekle, fiyat listesindeki ilk 25 linkli satır) kendiliğinden; istediğin zaman satırdaki **Linki kontrol et** ya da üstteki **Linkleri kontrol et** (Seç ile işaretlediklerin; işaretli yoksa sayfadakiler, en çok 25) ile. Bot her linki bir kez, nazikçe açar: sitenin robots.txt kuralına uyar, aynı siteye 2 saniyede birden sık istek atmaz, Amazon adreslerini hiç açmaz. Bot açık kaldıkça son kontrolü **3 günden eski** aday linklerini de kendiliğinden ve yavaşça (bir seferde en çok 6 link) yeniden kontrol eder; Bağlantılar › Güncellik'te **Aday linklerinin yeniden kontrolü** satırı olarak görünür.
+**Ne zaman kontrol edilir?** Aday eklenince (Alım listeme ekle, Elle aday ekle, fiyat listesindeki ilk 25 linkli satır) kendiliğinden; istediğin zaman satırdaki **Linki kontrol et** ya da üstteki **Linkleri kontrol et** (Seç ile işaretlediklerin; işaretli yoksa sayfadakiler, en çok 25) ile. Bot her linki bir kez, nazikçe açar: sitenin robots.txt kuralına uyar, aynı siteye 2 saniyede birden sık istek atmaz, Amazon adreslerini hiç açmaz. Bot açık kaldıkça son kontrolü **3 günden eski** aday linklerini de kendiliğinden ve yavaşça (bir seferde en çok 6 link) yeniden kontrol eder; Bot durumu › Güncellik'te **Aday linklerinin yeniden kontrolü** satırı olarak görünür.
 
-### Kaldırılmış olabilecek ürünler
+#### Kaldırılmış olabilecek ürünler
 
-Bir ürün, sitesinin art arda **2 başarılı taramasında** görülmezse "kaldırılmış olabilir" sayılır: silinmez ama Ana sayfa, Ürün ara ve indirimlerde gizlenir. **Ürün ara** sonuçlarının altında kaç ürünün gizli olduğu yazar; **Göster** ile listeyi (son fiyat, en son görülme, eski link) açabilirsin. Site ürünü yeniden gösterirse ürün kendiliğinden geri gelir; 45 gün boyunca geri gelmeyen satır silinir.
+Bir ürün, sitesinin art arda **2 başarılı taramasında** görülmezse "kaldırılmış olabilir" sayılır: silinmez ama Bugün, Ürün ara ve indirimlerde gizlenir. **Ürün ara** sonuçlarının altında kaç ürünün gizli olduğu yazar; **Göster** ile listeyi (son fiyat, en son görülme, eski link) açabilirsin. Site ürünü yeniden gösterirse ürün kendiliğinden geri gelir; 45 gün boyunca geri gelmeyen satır silinir.
 
 - Taranamayan (hata veren, süre sınırına takılan) bir sitenin ürünleri bu yüzden eskimiş sayılmaz.
 - **Alım listeme ekle**'a bastığın ürün son taramada görülmediyse ya da 7 günden eskiyse bot uyarır ve linki hemen kontrol eder.
 - Site haritasından sayfa sayfa okunan sitelerde (Fressnapf, Tchibo, Salzmann…) her taramada payın dörtte biri eski ürünleri yeniden doğrulamaya ayrılır; sayfası artık ürün olmayanlar hemen gizlenir.
 - Bu sürümle ilk taramada bir kerelik onarım yapılır: eski okuyucunun ürün sanıp kaydettiği kategori sayfaları (zooplus ve Salzmann'da yaklaşık 1.000 satır) katalogdan silinir; gerçek ürünler sonraki taramalarda yeniden okunur.
 
-### Hesap nasıl yapılır
+#### Hesap nasıl yapılır
 
 - Net kâr (birim) = Amazon fiyatı − KDV − Amazon komisyonu − FBA ücreti − depolama − reklam ve iade payı − iniş maliyeti.
 - **KDV (2026.12.05-25):** ürünün kendi oranıyla: **%7** gıda, kahve, çay, çikolata, şekerleme, hazır evcil hayvan maması, kitap (Anlage 2 UStG); meyve suyu, içme suyu, alkol ve geri kalan her şey **%19**. Oran ürün adından ve kategoriden tahmin edilir (**varsayım**); Ayrıntı › Alış fiyatı kutusundaki KDV seçimiyle satır başına değiştirirsin. Aynı oran hem satışta (KDV hariç satış fiyatı) hem alışta (KDV dahil fiyatı KDV hariçe çevirmek; KDV kaydın yoksa alışın KDV'si) kullanılır. Örnek: 24,99 €'luk 1 kg kahve, alış 8,00 €: KDV hariç satış 24,99 / 1,07 = 23,36 € (eskiden / 1,19 = 21,00 €).
@@ -446,11 +622,11 @@ Bir ürün, sitesinin art arda **2 başarılı taramasında** görülmezse "kald
 - **Ücret tablosu sütunları:** Almanya tablosunda Amazon ücret kartının "CEP (DE/PL/CZ)" sütunu saklanır; "Orta Avrupa programına katılmıyorum" (hazır açık) standart ve düşük fiyat tablolarına aynı +0,26 €'yu ekler ("Nur DE" sütunu). ABD tablosu 14 Ocak 2027'ye kadar geçerlidir; sonra hesap "ücret tablosu eski" uyarısıyla gösterilir.
 - Amazon komisyonu ve FBA ücreti `bot/data/amazon_fees.json` dosyasından okunur (Kasım 2026 tarifesi). Almanya değerleri Amazon'un resmi sayfa ve tarifesinden; ABD FBA ücretleri ikincil kaynaklardan. Ücretler kategoriye, ağırlığa, ölçüye ve fiyat eşiklerine göre değişir (ör. Almanya'da düşük fiyat tarifesi 20 €, bazı kategorilerde 12 € altı; ABD'de 10 $ altı).
 - Ağırlık ya da ölçü boşsa FBA ücreti **tahmini** hesaplanır ve öyle işaretlenir.
-- "Hesap ayarları": hedef ROI, reklam ve iade payı, hazırlık ücreti, depoya nakliye (kg başına, birim başına en az, ağırlık bilinmiyorsa sabit pay), test bütçesi, satış verisi yokken test adedi, satış süresi bilinmiyorsa stokta kalış (ay, hazır 2), **FBA kabul süresi (gün)** (hazır 14; Ekim–Aralık'ta en az 21; 0 yazarsan hesaba katılmaz), Almanya KDV kaydım var, kurlar. Varsayılanlar yaklaşık değerlerdir; kendi maliyetine göre güncelle.
+- "Ayarlar › Kâr hedefi ve maliyetler": hedef ROI, reklam ve iade payı, hazırlık ücreti, depoya nakliye (kg başına, birim başına en az, ağırlık bilinmiyorsa sabit pay), test bütçesi, satış verisi yokken test adedi, satış süresi bilinmiyorsa stokta kalış (ay, hazır 2), **FBA kabul süresi (gün)** (hazır 14; Ekim–Aralık'ta en az 21; 0 yazarsan hesaba katılmaz), Almanya KDV kaydım var, kurlar. Varsayılanlar yaklaşık değerlerdir; kendi maliyetine göre güncelle.
 - **Ücret tablosunu yenileme:** Ayarlar > Gelişmiş > "Amazon ücret tablosu ve hesaplayıcı". **Hesaplayıcıyı aç ve ücret tablosunu yenile** düğmesi Amazon'un kendi hesaplayıcısını yeni sekmede açar ve aynı anda botun ücret tablosunu yeniler. Güncelleme adresi kuruluysa güncel tablo kendiliğinden iner; kurulu değilse güncel `amazon_fees.json` dosyasını seçip **Seçtiğim tabloyu kur** dersin. Dosya kurulmadan önce kontrol edilir, eskisi `output/amazon_fees.yedek.json` olarak saklanır. Tablo 60 günden eskiyse panel uyarır. Bot Amazon sayfalarını kendisi okumaz.
 - Bilmen gerekenler: Almanya'da komisyonun KDV dahil fiyattan kesildiği varsayılır (resmi sayfada net değil). Tedarik listesi Avrupa ya da ABD içinden alım içindir, gümrük ve deniz navlunu hesaplanmaz; Alibaba'dan getireceğin üründe bunları kendin ekle. Giyim için FBA tablosu ayrıdır ve dosyada yoktur. Sipariş vermeden önce sonucu Amazon'un gelir hesaplayıcısıyla karşılaştır.
 
-## Amazon çok satanlar (Best Sellers)
+### Amazon çok satanlar (Best Sellers)
 Seçili pazarın (amazon.com ya da amazon.de) kategori kategori **çok satanlar listesini** saklar, sıra değişimini izler ve listedeki her ürünün **aynısını yüklü tedarikçi sitelerinde daha ucuza** arar. Her pazarın listeleri ayrıdır.
 
 **Liste nereden gelir?** Bot Amazon sayfalarını kendisi taramaz: Amazon'un kullanım koşulları otomatik taramaya izin vermez ve satıcı hesabını riske atar. İki yol vardır:
@@ -468,7 +644,7 @@ Seçili pazarın (amazon.com ya da amazon.de) kategori kategori **çok satanlar 
 
 Sınırlar: Amazon fiyatı listenin alındığı andaki fiyattır. Markalı bir ürünü Amazon'da satmak için marka izni (ungating) gerekebilir; bot bunu bilemez. Keepa bölümü yalnızca deneme sunucusuyla sınandı; gerçek anahtarla ilk kullanımda sonuçları kontrol et.
 
-## Amazon verisi için resmi yol: SP-API
+### Amazon verisi için resmi yol: SP-API
 
 Amazon'un satıcılara verdiği kendi arayüzü. Aracı yoktur, ücretsizdir, ama **Professional satıcı hesabı** ister. **Bu sürümde botun kullandığı tek SP-API işi satış iznidir** (aşağıdaki "Satış izni" bölümü). Fiyat ve ücretler henüz SP-API'den gelmez: Amazon fiyatı Amazon penceresinden ya da Keepa'dan gelir.
 
@@ -480,11 +656,11 @@ Amazon'un satıcılara verdiği kendi arayüzü. Aracı yoktur, ücretsizdir, am
 Botun yapmayacağı: Amazon sayfalarını kendi kendine taramak, CAPTCHA ya da bot engelini aşmak. Amazon bunu yasaklar ve risk, satış yaptığın hesaba biner.
 
 <!-- v24-satis-izni -->
-## Satış izni: Amazon'a otomatik sorma (SP-API anahtarları)
+### Satış izni: Amazon'a otomatik sorma (SP-API anahtarları)
 
 Bot, bir ürünü satıp satamayacağını Amazon'un kendi resmi arayüzüne (Selling Partner API, "Listings Restrictions") sorabilir. Profesyonel satıcı hesabıyla ücretsizdir. Anahtar girilmediyse hiçbir şey değişmez: satırlarda **Satış iznini Seller Central'da kontrol et** linki ve **İzin kontrol edildi** işareti kullanılır.
 
-Anahtarlar girilince Amazon karşılıkları, tedarik, Siparişlerim ve Stoğum satırlarındaki rozet kendiliğinden şunlardan birini gösterir:
+Anahtarlar girilince Kâr kontrolü, tedarik, Siparişlerim ve Stoğum satırlarındaki rozet kendiliğinden şunlardan birini gösterir:
 
 - **Satabilirsin**: Amazon yeni ürün için kısıt bildirmedi.
 - **Onay gerekli**: marka / kategori onayı lazım; satırdaki **Onay için başvur (Seller Central)** linkiyle başvurursun.
@@ -492,9 +668,9 @@ Anahtarlar girilince Amazon karşılıkları, tedarik, Siparişlerim ve Stoğum 
 - **ASIN bu pazarda yok**: bu ASIN seçili Amazon pazarında yok. Bu satır da "Hedefi tutuyor" olmaz.
 - **Bilinmiyor**: Amazon'a sorulamadı; nedeni yanında yazar (ör. "Amazon anahtarları kabul edilmedi", "Amazon'a ulaşılamadı").
 
-Sonuç 7 gün saklanır (output/spapi.db). Toplu sorma yalnızca sen **Bütün eşleşmelerin satış iznini sor**'a basınca çalışır: bir seferde en çok 300 ürün, saniyede en çok 2 istek (Amazon'un sınırı saniyede 5), **Durdur** ile hemen durur. Sorulanlar: Amazon karşılıkları, tedarik adayları ve iptal edilmemiş / bitmemiş sipariş ve stok satırları. Tek bir ürün için satırın Ayrıntı bölümündeki **Amazon'a sor** / **Yeniden sor** düğmesini kullan. **Satamazsın** ya da **Onay gerekli** olan ürünü sipariş etmeye çalışırsan bot önce sorar.
+Sonuç 7 gün saklanır (output/spapi.db). Toplu sorma yalnızca sen **Bütün eşleşmelerin satış iznini sor**'a basınca çalışır: bir seferde en çok 300 ürün, saniyede en çok 2 istek (Amazon'un sınırı saniyede 5), **Durdur** ile hemen durur. Sorulanlar: Kâr kontrolü, tedarik adayları ve iptal edilmemiş / bitmemiş sipariş ve stok satırları. Tek bir ürün için satırın Ayrıntı bölümündeki **Amazon'a sor** / **Yeniden sor** düğmesini kullan. **Satamazsın** ya da **Onay gerekli** olan ürünü sipariş etmeye çalışırsan bot önce sorar.
 
-### Anahtarları alma (bir kez, yaklaşık 15 dakika + Amazon'un onayı)
+#### Anahtarları alma (bir kez, yaklaşık 15 dakika + Amazon'un onayı)
 
 1. Seller Central'a hesabın **birincil kullanıcısı (Primary User)** olarak gir. Hesap **Profesyonel** olmalı.
 2. Menüden **Apps and Services → Develop Apps** (Uygulamalar ve Hizmetler → Uygulama geliştir) sayfasını aç.
@@ -511,7 +687,7 @@ Notlar:
 - Amazon 2 Ekim 2023'ten beri AWS hesabı / IAM rolü / imza istemiyor; yukarıdaki dört değer yeterli.
 - Kaynak: developer-docs.amazon.com/sp-api (self-authorization, registering-your-application, getlistingsrestrictions; 3 Aralık 2026'da okundu).
 
-## Fiyat geçmişi, grafikler ve takip (Keepa mantığı)
+### Fiyat geçmişi, grafikler ve takip (Keepa mantığı)
 Bot, Keepa'nın Amazon için yaptığını tedarikçi siteleri için yapar: her taramada her ürünün fiyatını ve stok durumunu kaydeder (yalnızca değişince).
 
 **Grafik (her üründeki Geçmiş / takip düğmesi):**
@@ -533,15 +709,15 @@ Bot, Keepa'nın Amazon için yaptığını tedarikçi siteleri için yapar: her 
 - %70'ten büyük ani düşüşler bir sonraki taramada doğrulanmadan fırsat sayılmaz.
 - Fiyat geçmişi botun çalıştığı günden başlar; geriye dönük veri yoktur. Bot ne kadar uzun açık kalırsa grafikler ve süzgeçler o kadar anlamlı olur.
 
-## Hedef kâr ve gereken Amazon fiyatı
+### Hedef kâr ve gereken Amazon fiyatı
 - **Hedef kâr (%)** kutusu Ürün ara'da ve Karşılaştırma listesinde durur. İki ölçü vardır: **ROI** = net kâr ÷ ürüne ödediğin (maliyet); **Marj** = net kâr ÷ KDV hariç satış fiyatı. Aynı ürün için ikisi çok farklı fiyat ister; hangisini kastettiğini seç.
 - Her üründe iki fiyat görünür: **başabaş** (sıfır kâr) ve **hedef için gereken Amazon fiyatı**. Amazon fiyatı yokken bot kâr gösteremez; bu iki fiyat "Amazon'da en az kaça satılmalı" sorusunun cevabıdır.
 - Alış fiyatı aralığı yazınca üstte o bandın başabaş ve hedef fiyat aralığı çıkar. Ürün başına sabit ücretler (FBA + nakliye) ucuz üründe belirleyicidir: 1 €'luk ürün bile yaklaşık 10–11 €'ya satılmadan başabaş olmaz.
-- **Karşılaştırma listem** kârı artık tedarik sayfasıyla aynı hesapla (ücret tablosu, FBA, depolama, KDV, Hesap ayarları'ndaki hedef ROI) sunucuda hesaplar; eski "satışın %28'i + 4 €" kuralı kaldırıldı.
+- **Karşılaştırma listem** kârı artık Alım listem ile aynı hesapla (ücret tablosu, FBA, depolama, KDV, Ayarlar › Kâr hedefi ve maliyetler'deki hedef ROI) sunucuda hesaplar; eski "satışın %28'i + 4 €" kuralı kaldırıldı.
 - **Karşılaştırma listesi sütunları:** Alış ve maliyet (sitedeki fiyat, KDV dahil/hariç etiketi, maliyetin dökümü) · Amazon ilanı (ASIN, başlık, benzerlik) · Amazon fiyatı · Gereken Amazon fiyatı · Sonuç (satış − KDV − Amazon/reklam/iade − maliyet = net kâr; ROI, marj, hedefi tutuyor mu).
 - Private label değerlendirmesindeki **Aday** etiketi "elenmedi" demektir, "kârlı" demek değildir.
 
-## Rakamlara ne kadar güvenebilirim?
+### Rakamlara ne kadar güvenebilirim?
 
 Bot her rakamın nereden geldiğini söyler ve emin olamadığı yerde kâr vermez. Kâr kontrolü ve Alım listem'de satırın **Ayrıntı**'sında **Rakamlar nereden geliyor?** bölümü her sayının yanına üç etiketten birini yazar:
 
@@ -563,13 +739,13 @@ Satırda yalnızca kısa bir çip görünür: **3 varsayım** (üzerine gelince 
 
 **Almanya trendleri'nde:** "Zamanlama puanı" talep değildir; ölçülen talep (Wikipedia okunması) ayrı yazar ve "ölçüldü / az veri / talep verisi yok" etiketini taşır. Bot takvime, tedarik yoluna ya da Google haber trendlerine bakarak "talep artıyor" demez.
 
-## Kategoriler
+### Kategoriler
 - Kategori adları panelde ve Excel dosyalarında **Türkçe** yazar (ör. "Gıda ve içecek", "Mutfak ve sofra"); Amazon'un İngilizce adı adın üzerine gelince görünür. Ücret tablosu ve kategori kuralları İngilizce adla çalışmaya devam eder.
 - Yeni **Kitchen & Dining** kategorisi yalnızca mutfak eşyasını (bıçak, tava, fincan, saklama kabı, mutfak tekstili…) içerir. Home & Kitchen ev eşyasının geri kalanıdır.
 - Almanya'da kategori başlıktan belirlenir: önce yiyecek/içecek, drogeri ve giyim ayrılır, sonra mutfak eşyası. Birden çok kategoride satan genel toptancıların ürünleri artık ilk kategoriye yığılmaz; başlıktan anlaşılmayanlar "Diğer"e düşer.
 - Almanya'ya 27 mutfak / ev markası mağazası eklendi (koziol, LEONARDO, TRANQUILLO, Lieblingsglas, alfi, BERNDES…). Bunlar marka mağazalarıdır: fiyatlar perakendedir. Fiyatı herkese açık Alman mutfak toptancısı bulunamadı; toptan fiyat için tedarikçiden teklif almak gerekir.
 
-## Güncel kalma ve kendini güncelleme
+### Güncel kalma ve kendini güncelleme
 **Veriler:** bot açık kaldıkça siteleri saatte bir yeniden tarar, fiyat geçmişini işler ve takip uyarılarına bakar (sıklık ana sayfadaki "Siteleri kendiliğinden tara"dan değişir). Taramalar kısa turlar hâlindedir: bir tur en çok 15 dakika sürer, yetişmeyen siteler 5 dakika sonra başlayan sıradaki turda taranır. Site sayısı çoksa bütün sitelerin bir kez yenilenmesi bir saatten uzun, yavaş sitelerde birkaç saat sürebilir.
 
 **Botun kendisi:** Ayarlar > Güncelleme. Bir güncelleme adresi tanımlıysa bot 6 saatte bir (ve "Şimdi kontrol et"e basınca) yeni sürüm var mı diye bakar; varsa indirir, doğrular, eski dosyaları yedekler, yenilerini yazar ve kendini yeniden başlatır. Pencereyi kapatıp açmak gerekmez.
@@ -579,7 +755,7 @@ Satırda yalnızca kısa bir çip görünür: **3 varsayım** (üzerine gelince 
 - Güncelleme geldiğinde site taraması sürüyorsa tarama birkaç saniye içinde durdurulur, güncelleme kurulur ve bot yeniden başlar; kalan siteler yeniden başladıktan sonra taranır (hiçbir veri kaybolmaz). Süren başka bir iş (ör. kâr analizi) için en çok 5 dakika beklenir.
 - Başkasına kopya verme ve güncelleme gönderme adımları aşağıdaki bölümdedir.
 
-## Yönetici: kopyaları kimler, hangi bilgisayarda kullanıyor (yalnızca botun sahibi)
+### Yönetici: kopyaları kimler, hangi bilgisayarda kullanıyor (yalnızca botun sahibi)
 
 Soldaki **Yönetici** sayfası yalnızca senin botunda görünür. Buradan verdiğin kopyalara girebilecek kullanıcıları kaydeder, kopyaların çalıştığı bilgisayarları ve giriş kayıtlarını görürsün.
 
@@ -601,7 +777,7 @@ Soldaki **Yönetici** sayfası yalnızca senin botunda görünür. Buradan verdi
 - Bu koruma dürüst kullanıcılar içindir. Kopya Python kaynak koduyla dağıtıldığı için programlamadan anlayan biri giriş denetimini dosyadan söküp atabilir; kesin koruma sağlamaz.
 - Sunucu adresini yazmak `bot/release.json` dosyasını değiştirir; dosya mührün kuruluysa panel bir kez onay ister.
 
-## Başkasına kopya verme ve güncelleme gönderme (yalnızca botun sahibi)
+### Başkasına kopya verme ve güncelleme gönderme (yalnızca botun sahibi)
 
 Botu başka birine verebilir, sonra istediğin zaman yeni sürüm gönderebilirsin; karşı taraftaki bot kendini günceller.
 
@@ -635,22 +811,22 @@ Kopyada yalnızca program dosyaları, kılavuz ve taranmış katalog ile fiyat g
 - Güncelleme adresini bilen herkes program dosyalarını indirebilir (adres her kopyanın içinde yazar). Dosyalar değiştirilemez ama okunabilir.
 - Bat dosyaları `bot/release.json` dosyasını ilk kez yazdığında, dosya mührün kuruluysa panel onay ister: kurucu parolanla onayla.
 
-## Kendi markanla satış (private label)
-**Ürün ara** sayfasında **Gelişmiş süzgeçler** altındaki **Kendi markana uygunluk** kutusunu aç ya da **Kendi markana uygun ürünler** hazır aramasına bas. Bot her ürünü yalnızca tedarikçi tarafındaki bilgiyle değerlendirir ve **Uygun / İncele / Uygun değil** der, nedenlerini yazar:
+### Kendi markanla satış (private label)
+**Ürün ara** sayfasında **Süzgeçler** altındaki **Kendi markana uygunluk** kutusunu aç ya da **Kendi markana uygun ürünler** hazır aramasına bas. Bot her ürünü yalnızca tedarikçi tarafındaki bilgiyle değerlendirir ve **Uygun / İncele / Uygun değil** der, nedenlerini yazar:
 - **Marka durumu:** başka firmanın markalı ya da lisanslı (Disney, NFL…) ürünü kendi markanla satılamaz. Satıcının kendi markasıysa "üreticiyse kendi markanla üretim sor" notu çıkar. Marka bilgisi yoksa sayfasından kontrol etmen istenir.
 - **Hedef satış fiyatı:** maliyetine göre hedef ROI ve marjı tutturmak için gereken en az Amazon fiyatı (üçte bir kuralı dahil: maliyet satış fiyatının en çok üçte biri). Bu fiyat hedef fiyat bandının üstündeyse ürün elenir.
 - **Uyarılar:** tehlikeli madde (pil, sprey, yanıcı), kırılabilir, elektronik, mevsimlik, beden çeşitli, düzenlemeye tabi kategori (gıda, kozmetik, oyuncak, bebek, takviye), ağırlık (site veriyorsa).
 - **Ölçütler iki pazarda aynıdır, değerleri pazar başına ayrıdır** (Ayarlar > Kendi markan için ölçütler): hedef fiyat bandı, en az marj ve ROI, Amazon komisyonu, FBA ücreti, reklam ve iade payı, nakliye, en çok ağırlık, elenecek risk türleri. Amerika'da dolar, Almanya'da euro olarak ayrı ayrı girilir.
 - **Botun bilemedikleri:** talep ve rekabet (satış sırası, aylık satış, yorum sayısı) Amazon verisi ister; en az sipariş adedi (MOQ) ve gerçek üretim fiyatı tedarikçiden teklifle öğrenilir. Sitedeki fiyat çoğu zaman perakende fiyattır; gerçek maliyetin bundan düşük olur.
 
-## Almanya pazarı
+### Almanya pazarı
 - Almanya seçiliyken bot yalnızca Almanya sitelerini gösterir ve arar; fiyatlar euro, kâr hesabı amazon.de KDV'siyle (%19) yapılır, kur ve gümrük uygulanmaz. Marka ve perakende sitelerinin fiyatı KDV dahil olduğundan maliyet KDV hariç tutarla hesaplanır.
 - Her üründe **idealo** linki de vardır: Almanya'nın fiyat karşılaştırma sitesinde aynı ürünün piyasa fiyatına bakarsın.
 - Almanya site listesi araştırmayla derlendi; her sitenin okunup okunmadığı ilk taramadan sonra **Tedarikçi siteleri** sayfasında görünür. Birçok toptancı fiyatı yalnızca giriş yapan işletmelere gösterir (Gewerbenachweis), bunlar "Ürün bulunamadı" çıkar.
 - Karşılaştırma listesi her pazar için ayrıdır.
 - Almanya'ya ilk geçişte siteler kendiliğinden taranmaya başlar; ürünler birkaç dakika içinde gelir.
 
-## Bilmen gerekenler
+### Bilmen gerekenler
 - **Fiyatlar çoğunlukla perakende fiyatıdır.** Bot sitelerin herkese açık fiyatını okur. Toptan fiyat için siteye toptancı hesabı açman gerekebilir.
 - **Amazon fiyatı otomatik gelmez.** Amazon fiyatını kendin bakıp yazarsın. Otomatik gelmesi için ücretli Keepa anahtarı ya da Amazon satıcı hesabı (SP-API) gerekir; girince **Amazon araçları** menüsü açılır (Amazon'da ara, Kâr analizi, Satışa hazırla).
 - **Kâr hesabı tahmindir.** Gider = satış fiyatı × (Amazon komisyonu + reklam payı + iade payı) + ürün başına FBA/gönderim ücreti + nakliye ve hazırlık. Değerler Ayarlar'da, her pazar için ayrıdır. Almanya'da satış fiyatından %19 KDV düşülür.
@@ -660,9 +836,9 @@ Kopyada yalnızca program dosyaları, kılavuz ve taranmış katalog ile fiyat g
 - **Görseller** ürünler yeniden tarandıkça gelir.
 - Bot sitelerin robots.txt kurallarına uyar; izin vermeyen ya da okunamayan siteleri taramaz. İnternet yoksa tarama durur, katalog ve site durumları korunur.
 
-## Açılış hızı: ne değişti, yavaşlarsa nereye bakılır
+### Açılış hızı: ne değişti, yavaşlarsa nereye bakılır
 
-### Ne değişti (2026.11.30-21)
+#### Ne değişti (2026.11.30-21)
 - **Tarayıcı, bot hazır olunca açılır.** `00_BASLAT_BOT.bat` artık 3 saniye bekleyip tarayıcıyı açmaz; tarayıcıyı bot kendisi, yanıt vermeye başladığı anda açar. Bot geç açılırsa "siteye ulaşılamıyor" sayfası çıkmaz, erken açılırsa boşuna beklenmez.
 - **Sayfa hemen çizilir.** Menü ve sayfa iskeleti ayar bilgisi gelir gelmez görünür; her bölüm kendi verisini beklerken "Yükleniyor…" yazar. Eskiden sayfa, en yavaş isteği (ürün listesinin kurulmasını) bekleyip boş duruyordu.
 - **Ürün listesi diske kaydedilir.** Bot, tedarikçi kataloğundan kurduğu ürün listesini `output/cache/` klasörüne yazar (`rows_DE.bin`, `rows_US.bin`, `de_products.bin`; toplam 8–15 MB). Yeniden açılışta 70 bin ürün baştan işlenmez, liste dosyadan yarım saniyeden kısa sürede okunur.
@@ -672,11 +848,11 @@ Kopyada yalnızca program dosyaları, kılavuz ve taranmış katalog ile fiyat g
 - **Ağır işler ilk sayfadan sonra başlar.** Site taraması, veri kaynaklarının yenilenmesi, Almanya radar hesabı ve liste yenilemeleri, panel sayfası açıldıktan 6 saniye sonra başlar ve bir sayfa isteği geldiğinde ona yol verir. Panele hiç girilmese de en geç 60 saniye sonra başlar; bot gözetimsiz çalışırken tarama ve radar beklemede kalmaz.
 - **Siyah pencere sakin.** Tarama sırasında her okuma uyarısı için bir satır yazılmaz: dakikada ilk 6 satır, sonra tek satırlık özet ("… benzer 37 satır daha"). Ayrıntı Tedarikçi siteleri sayfasında durur.
 
-### İlk açılış ve güncelleme sonrası
+#### İlk açılış ve güncelleme sonrası
 - Botun bu sürümle **ilk** açılışında kayıtlı liste yoktur: sayfa hemen açılır ama ana sayfadaki ürünler 5–15 saniye sonra gelir (bilgisayara göre daha uzun olabilir). Sonraki açılışlarda beklenmez.
 - Mühür kullanıyorsan: bu sürüm program dosyalarını değiştirdiği ve üç yeni dosya eklediği için (`bot/links.py`, `bot/matchdb.py`, `bot/perf.py`) panel bir kez kurucu parolasıyla onay ister.
 
-### Yavaşlık şikâyetinde ölçüm: `/api/perf`
+#### Yavaşlık şikâyetinde ölçüm: `/api/perf`
 1. Botu kapat, `00_BASLAT_BOT.bat` ile aç, panele gir, ana sayfa gelene kadar bekle.
 2. Aynı tarayıcıda adres çubuğuna `http://127.0.0.1:8765/api/perf` yaz. Çıkan metni kopyalayıp yayıncıya gönder. Bot ayrıca açılıştan 3–4 dakika sonra aynı bilgiyi `output/perf_report.json` dosyasına yazar; o dosya da gönderilebilir.
 
@@ -685,7 +861,7 @@ Kopyada yalnızca program dosyaları, kılavuz ve taranmış katalog ile fiyat g
 | `phases` | Açılış aşamaları, botun başlatıldığı andan itibaren saniye: `python başladı`, `modüller yüklendi`, `port dinleniyor`, `panel sayfası sunuldu`, `ürün listesi diskten (DE)`, `ilk içerik yanıtı (/api/home)`. |
 | `slow` | En uzun süren 40 istek (`ms`). |
 | `stalls` | Yarım saniyeyi aşan isteğin o anda beklediği program satırı (kilit mi, disk mi, hesap mı belli olur). |
-| `by_path` | Uç başına ortalama ve en uzun süre. Ana sayfa için `/api/home`, `/api/board`, `/api/sites`, `/api/config` önemlidir; ısınmış botta hepsi 0,5 saniyenin altında olmalıdır. |
+| `by_path` | Uç başına ortalama ve en uzun süre. Bugün sayfası için `/api/home`, `/api/board`, `/api/sites`, `/api/config` önemlidir; ısınmış botta hepsi 0,5 saniyenin altında olmalıdır. |
 | `cache` | Kayıtlı liste dosyaları ve yaşları. |
 | `notes` | Kayıtlı liste kullanılamadıysa nedeni. |
 | `rss_mb` | Botun kullandığı bellek. |
@@ -694,11 +870,11 @@ Kopyada yalnızca program dosyaları, kılavuz ve taranmış katalog ile fiyat g
 - Aynı belirti klasör **OneDrive**'da "yalnızca çevrimiçi" duruyorsa da görülür: klasöre sağ tıkla, "Bu cihazda her zaman tut"u seç.
 - `ürün listesi diskten` yerine `ürün listesi kuruldu` görünüyorsa kayıtlı liste kullanılamamış; nedeni `notes` altında yazar.
 
-### Bilinen sınırlar
+#### Bilinen sınırlar
 - Tarama sürerken (özellikle binlerce yeni ürün geldiğinde) liste arka planda yeniden kurulur; bu sırada tek tük istek 0,5–1 saniye sürebilir.
 - Bot klasörü OneDrive altındaysa veritabanları her taramada buluta yeniden yüklenir. Bot bununla çalışır; ama en hızlısı klasörü OneDrive dışında bir yere (ör. `C:\UrunBul`) taşımaktır.
 
-## Sözlük
+### Sözlük
 
 Panelde her terimin tek adı vardır; altı noktalı çizili terime tıklayınca (ya da klavyeyle üstüne gelince) tek cümlelik açıklaması açılır.
 
@@ -706,10 +882,10 @@ Panelde her terimin tek adı vardır; altı noktalı çizili terime tıklayınca
 |---|---|
 | Amazon kodu (ASIN) | Amazon'un her ilana verdiği 10 karakterlik kod (B0…). |
 | barkod | Ürünün paketindeki çizgili kodun numarası (EAN / UPC); iki sitede aynıysa ürün büyük olasılıkla aynıdır. |
-| Amazon eşi | Tedarikçi ürününün Amazon'daki aynısı olduğu düşünülen ilan (eski adı "karşılık" / "eşleşme"). |
-| alım listesi | Almayı düşündüğün ürünler; kâr ve adet orada hesaplanır (eski adı "aday"). |
-| işaretli | Bu siparişe girecek ürünleri işaretlersin (eski adı "Seç" / "seçili"). |
-| Al | Kâr oranı hedefinin üstünde ve kontrol edilecek bir şey kalmamış (eski adı "Hedefi tutuyor"). |
+| Amazon eşi | Tedarikçi ürününün Amazon'daki aynısı olduğu düşünülen ilan. |
+| alım listesi | Almayı düşündüğün ürünler; kâr ve adet orada hesaplanır. |
+| işaretli | Bu siparişe girecek ürünleri işaretlersin. |
+| Al | Kâr oranı hedefinin üstünde ve kontrol edilecek bir şey kalmamış. |
 | Kontrol et | Kâr iyi görünüyor ama senin onaylaman gereken bir şey var (aynı ürün mü, koli, belge). |
 | Bekle / Alma | Bekle: Amazon fiyatı okunmadı. Alma: zarar, hedefin altında, Amazon kendisi satıyor ya da ilan başka ürün. |
 | kâr oranı (ROI) | Net kâr ÷ tanesinin toplam maliyeti. Hedef tek ölçüdür. |
@@ -718,7 +894,7 @@ Panelde her terimin tek adı vardır; altı noktalı çizili terime tıklayınca
 | Amazon deposu (FBA) | Ürünü Amazon deposuna gönderirsin; paketleme ve kargoyu Amazon yapar, depo ve kargo ücreti alır. |
 | Amazon paketi | Amazon ilanındaki adet (ör. 12'li paket). |
 | koli | Tedarikçinin fiyatı kaç adetlik koli için. |
-| zarar etmeme fiyatı | Amazon'da bu fiyatın altına inersen zarar edersin (eski adı "başa baş"). |
+| zarar etmeme fiyatı | Amazon'da bu fiyatın altına inersen zarar edersin. |
 | tanesinin toplam maliyeti | Alış + nakliye + hazırlık + depoya gönderim. |
 | güvenlik belgesi | Sprey, parfüm, pil gibi ürünler için Amazon'un istediği belge (SDS). |
 | satış sırası | Ürünün Amazon kategorisindeki satış sırası (BSR). |
@@ -728,9 +904,9 @@ Panelde her terimin tek adı vardır; altı noktalı çizili terime tıklayınca
 | Amazon'un satış yazısı | Amazon sayfasındaki "geçen ay 200+ kez satın alındı" yazısı. |
 | faturalı (toptan) / fişli (perakende) / stok fazlası | Amazon alış faturası isteyebilir; perakende fiş çoğu zaman yetmez. |
 | Amazon penceresi | Botun bu bilgisayarda açtığı ayrı Chrome penceresi; günlük tarayıcına dokunmaz. |
-| Bot durumu | Botun internetten aldığı veriler ve şu an ne yaptığı (eski adı "Bağlantılar"). |
+| Bot durumu | Botun internetten aldığı veriler ve şu an ne yaptığı. |
 
-## Sorun çözme
+### Sorun çözme
 - **Fiyat okuma başlamıyor, "giriş yapılmamış" ya da "teslimat adresi … değil" diyor:** Amazon penceresinde alıcı hesabınla giriş yap ya da **47279'u Amazon'a uygula**'ya bas; sonra **Giriş yaptım, yeniden bak**. Bu durumda bot bilerek sayfa açmaz.
 
 - **Bot penceresinde "Bot durdu" yazıyor:** bir tuşa basıp pencereyi kapat, `00_BASLAT_BOT.bat` ile yeniden başlat. Bot beklenmedik şekilde kapanırsa artık kendiliğinden yeniden başlar. Botu ikinci kez başlatırsan sorun olmaz: ikinci pencere botun zaten çalıştığını anlar, paneli tarayıcıda açar ve kendiliğinden kapanır; çalışan bota dokunulmaz.
@@ -746,11 +922,14 @@ Panelde her terimin tek adı vardır; altı noktalı çizili terime tıklayınca
 - **Bir site ürün vermiyor:** Siteler bölümünde durum süzgecinden nedenine bak (okunamadı, ürün verisi yok, robots engelliyor).
 - Bot güncellenince kendiliğinden yeniden başlar, oturumun açık kalır.
 - **"Bir dosya şu an başka bir program tarafından kullanılıyor" uyarısı:** Windows'ta antivirüs ya da yedekleme programı ayar dosyasını bir an açık tutarsa bot kaydı birkaç saniye boyunca kendiliğinden yeniden dener. Uyarı yine de çıkarsa birkaç saniye sonra işlemi yinele; sürekli oluyorsa bot klasörünü antivirüsün gerçek zamanlı tarama dışı listesine ekle.
-- **Tarama "sürüyor" görünüyor ama ilerlemiyor:** Bağlantılar sayfasındaki "Tedarikçi siteleri" satırı kaç sitenin tarandığını ve kaç hata olduğunu gösterir. Bir tarama en çok 15 dakika sürer; sayı 15 dakikadan uzun süre değişmiyorsa botu yeniden başlat ve `output/server_error.log` dosyasına bak.
+- **Tarama "sürüyor" görünüyor ama ilerlemiyor:** Bot durumu sayfasındaki "Tedarikçi siteleri" satırı kaç sitenin tarandığını ve kaç hata olduğunu gösterir. Bir tarama en çok 15 dakika sürer; sayı 15 dakikadan uzun süre değişmiyorsa botu yeniden başlat ve `output/server_error.log` dosyasına bak.
 - **Talep radarında Wikipedia verisi eksik ya da "indiriliyor" yazıyor:** arıza değildir. Bot Wikipedia'ya bilerek yavaş gider; ilk kurulumda bütün maddelerin inmesi yaklaşık 1 saat 45 dakika sürer ve bot açık kaldıkça kendiliğinden tamamlanır.
 - **Hata günlükleri nerede:** `output/server_error.log` (botun beklenmedik hataları; 1 MB'ı geçince eskisi `server_error.log.1` olur) ve `output/supervisor.log` (bot ne zaman, hangi kodla kapandı: kod 3 = güncelleme sonrası yeniden başlama, kod 4 = port dolu, kod 1 = süreç dışarıdan kapatıldı ya da beklenmedik hata).
 
-## Son güncellemeler
+## Sürüm notları
+
+- **2026.12.06-26 (sadeleştirme):** Menü pazar başına 8 günlük sayfa + Gelişmiş; Ayarlar 4 bölüm; Almanya trendleri 3 görünüm; uzun açıklamalar kısaldı, ağır sayfalarda sayfa başında en çok 5 düğme; kılavuz işlere göre yeniden yazıldı. Ayrıntı: **Bu sürümde sadeleşenler**.
+- **2026.12.06-26 (güncelleme ve kopya):** Yeni sürüm kurulunca bot hemen yeniden başlar (eskiden zamanlayıcının 60 sn'lik turunu bekliyordu; süren tarama, kâr analizi ve Amazon fiyat okuması yine beklenir); sayfa sabit 25 sn yerine bot yeni sürümle yanıt verince kendiliğinden yenilenir ("Yeni sürüm kuruluyor…"). Amazon fiyat okuması sürerken güncelleme 5 dk değil, okuma bitene kadar (en çok 20 dk) bekler. İnternet yokken güncelleme ve bağlantı hataları ham hata metni yerine "İnternete ulaşılamadı; bağlantı gelince yeniden denenecek." der (ham metin günlükte). `01_KOPYA_HAZIRLA.bat`: kopyaya sahibinin Fiyat takibi listesi ve uyarıları girmez; ILK_OKU.txt Windows satır sonlarıyla yazılır, zip'i önce ayıklama adımı ve güncel menü adlarıyla.
 - **2026.12.05-25 (rakamlar doğru, analiz dürüst; veri denetiminden):** Barkodla ya da senin onayınla doğrulanmamış eşleşmede kâr ve "Al" yok ("Eşleşme doğrulanmadı: aynı ürün mü bak." + **Karşılaştır**); denetçinin 113 eşleşmesinde "aynı ürün" etiketinin kesinliği %100'e çıktı, kâr gösteren eşleşme 96'dan 39'a indi. Eski adla eşleşmeler (barkodsuz, benzerlik < 90) bir kez "doğrulanmadı" işaretlendi, hiçbiri silinmedi. Toptancı kısaltmaları; barkod aynıyken yalnız sayısal ölçü / paket çelişkisi kontrol ettirir; her bedene aynı EAN yazılan barkod kullanılmaz; katalogda kalmamış eşleşmeler ayrı bölümde; aynı Amazon ilanı iki farklı ürüne bağlıysa uyarı. KDV ürünün oranıyla (%7 / %19, satır başına değiştirilebilir); tedarikçi fiyatının KDV temeli doğrulanan sitelerde veri dosyasından, diğerlerinde "varsayım"; girişli fiyatlar "Fiyat herkese açık değil: tedarikçiden doğrula"; "ab" / kg / lot fiyatında kâr yok (nedeniyle); arama satırlarında "fiyat 5 gün önce görüldü", 7 günden eski tedarikçi fiyatı ve 72 saatten eski Amazon fiyatı "Al" vermez; yer tutucu fiyatlar (9.999.999 € gibi) ve bilet / kurs / atölye ürünleri kataloğa yazılmaz. Alım listem'de **Alış fiyatı değişti: 15,40 € → 9,90 €** + **Güncelle**. Ücretler: kategori düzeltmeleri (150 satırlık denetim örneğinde komisyonu değiştiren hata Almanya 18 → 0, ABD 10 → 0), ABD kategorileri ABD tablosuna, büyük boyda hacimsel ağırlık, ölçü yokken depolama varsayımı, giyim depolama oranı, reklam ve iade KDV hariç fiyattan, ABD tablosu 14 Ocak 2027 sonrası uyarı, CEP / Nur DE sütun kararı veri dosyasında. Her rakamın etiketi (ölçüldü / türetildi / varsayım), **N varsayım** çipi, nedenleriyle fırsat puanı, okuma sırası önceliği (barkodlular önce; sıraya alınmayanlar nedeniyle sayılır). Almanya trendleri: "Zamanlama puanı" adı ve ölçülen talep ayrı; Google trendleri yalnız ürünün kendi terimi; okunamayan Wikipedia maddesi ertesi gün yeniden; kış tatili yalnız tatili olan eyaletlerde. Shopify sitelerinde barkod ürün sayfasından (aday, takip, yeni ürün; sitede en çok 200 sayfa; önbellekli). Yeni bölüm: **Rakamlara ne kadar güvenebilirim?**
 - **2026.12.05-25 (kâr döngüsü kısaldı):** Bugün'ün en üstünde **Sıradaki adım** kartı (botun gerçek durumuna göre tek adım, sayfanın tek sarı düğmesi; adım çubuğu sunucu verisinden, sayfa değişse ya da bot yeniden başlasa da sürer). **Amazon kârı** kartı (eşi bulunan / fiyatı okunan / Al; fiyatlar okunduktan sonra 0'da kalma hatası giderildi). Amazon penceresini açarken "Açılıyor…", açılınca "Pencere açıldı. Şimdi Amazon'a giriş yap.", girişte "Giriş görüldü". Kâr kontrolü, Alım listem ve Stoğum'da giriş ve teslimat adresi ön kontrolü (giriş yoksa ya da adres uymazsa okuma başlamaz; bilinmiyorsa ilk sayfada denetlenir, eskiden 3 sayfa yanıyordu). Saat sınırı turlar ve saatlerle ("87 ürün 3 turda okunur: şimdi 40, 14:25'te 40, 15:25'te 7"), çalışırken bu turun azalan süresi, sınırda "N kârlı ürüne bak" ve **… bana hatırlat** (panel + tarayıcı bildirimi + isteğe bağlı Telegram; okuma başlatmaz). Her sayfanın üst şeridinde **Bot şu an** ve hangi sayfada olursan ol bitiş bildirimi. Satır başına tek karar (**Al / Kontrol et / Bekle / Alma**, sunucuda tek kural tablosuyla) Kâr kontrolü, Alım listem ve Stoğum'da; karar çipleri, karara göre sıralama, yeni satır düzeni (karar + ürün çifti + 3 sayı + 1 düğme + Ayrıntı + Diğer; geri kalan her şey Ayrıntı'da), **Kontrol edilecekler** listesi ve **Aynı ürün mü?** yan yana karşılaştırması. **Alım listeme ekle** ve **Sipariş ver** görünür düğme. Menü iş sırasıyla gruplandı (Bugün / Bul / Karar ver / Sat / Kurulum / Genel), sayfa adları sadeleşti (Kâr kontrolü, Alım listem, Fiyat takibi, Bot durumu); bütün eski adresler çalışır. Karşılaştırma listem menüden çıktı (**Hepsini alım listeme taşı**). Bot durumu'nda **Şu an** bölümü. Ürün ara'da fiyat hücresinde Amazon durumu, barkod Diğer menüsünde. Sözlük ve terim açıklamaları; erişilebilirlik düzeltmeleri (devre dışı düğmenin nedeni görünür metin, canlı bölge yalnızca sayı, dokunma hedefleri, satır başına daha az odak durağı, kâr rengi kararla çelişmez). Ayarlar › Telegram'da "Fiyat okuma turu bitince ve devam saati gelince haber ver".
 - **2026.12.03-24 (Siparişlerim ve Stoğum):** Yeni sayfa **Siparişlerim**: tedarik adayından (ya da aynı tedarikçinin seçili adaylarından) **Sipariş ver**; adet, birim alış, tarih, tedarikçi, sipariş / fatura no, kargo ve diğer masraf (adetlere bölünür), not ve fatura dosyası (PDF / JPG / PNG, en çok 10 MB, türü içeriğinden denetlenir). Durum zinciri tarihleriyle (Sipariş verildi → Yolda → Teslim alındı → Amazon deposuna gönderildi → Satışta → Bitti; İptal), tek tıkla ilerletme, son adımı geri alma, eksik teslim. Tedarikçiye göre gruplar, faturası eksik uyarısı, özet ve Excel. Aday satırında **Sipariş verildi: 12 adet, 3 Aralık** etiketi. Yeni sayfa **Stoğum**: kalan adet, **Satıldı**, stok yaşı, son Amazon okuması, gerçek maliyetle kâr, gerçekleşen kâr (tahmini), uyarılar (başa başın altında fiyat, Amazon ilana girdi, satıcı sayısı iki katı, 180 gün, 14 gündür okunmayan fiyat), menüde uyarı sayısı, **Stoktaki ürünlerin Amazon fiyatını getir** (mevcut fiyat sırası, aynı sınırlar, yalnızca tıklamayla). Ana sayfada kısa **Siparişler ve stok** satırı. Amazon penceresi her okumada bir önceki okumanın ana alanlarını da saklar.
