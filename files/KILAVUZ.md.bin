@@ -32,7 +32,7 @@ Bu kısa kılavuz işlere göre yazıldı. Her bölüm: ne zaman kullanılır, a
 - *Arama kutusu nerede?* Kartların hemen altında. Katalog özeti ve indirimler kapalı bölümlerdedir.
 - *Kart hep aynı adımda kalıyor.* Kart botun gerçek durumuna bakar; adımı bitirince kendiliğinden ilerler.
 - *Telefonda menü nerede?* Telefonda sol üstteki **Menü** düğmesine bas.
-- *Pazarı nasıl değiştiririm?* Üst şeritteki pazar düğmesine (**DE** / **US**) bas ve pazarı seç; menüdeki pazar seçici de aynı işi yapar.
+- *Pazarı nasıl değiştiririm?* Üst şeritteki pazar düğmesine (**US** / **DE** / **TR**) bas ve pazarı seç; menüdeki pazar seçici de aynı işi yapar.
 
 ## Ürün bulmak
 
@@ -45,10 +45,11 @@ Bu kısa kılavuz işlere göre yazıldı. Her bölüm: ne zaman kullanılır, a
 4. Beğendiğin üründe **Alım listeme ekle**'ye bas.
 
 **Sık sorulanlar:**
-- *Türkçe yazınca sonuç çıkmıyor.* Siteler Almanca ya da İngilizcedir; ürün adını o dilde yaz.
+- *Türkçe yazınca sonuç çıkmıyor.* Amerika ve Almanya bölümlerinde siteler İngilizce ya da Almancadır; ürün adını o dilde yaz. Türkiye bölümünde Türkçe yazarsın.
 - *Başka nereden fikir bulurum?* **Yeni fırsatlar** (Amazon'da yükselen ve yeni çıkan ürünler, yeni fikirler) ve **Almanya trendleri**. Çok satanlar listesini elle yapıştırmak (5 dk) için **Gelişmiş › Amazon çok satanlar**.
 - *Ürün ara satırında "Amazon 18,90 € · Net kâr 3,10 €" yazıyor.* Ürünün doğrulanmış Amazon eşi ve okunmuş fiyatı varsa Kâr kontrolü ile aynı hesap gösterilir.
 - *Aynı aramayı her gün yapıyorum.* Süzgeçleri ayarla ve **Aramayı kaydet**'e bas; kayıtlı aramanın yanında son açışından beri kaç yeni ürün geldiği yazar.
+- *Türkiye için fikir ve toptancı nereden?* Türkiye bölümünde **Türkiye trendleri** (Bu hafta, Takvim, Fikirler, Toptancılar). Türk toptancıları yalnız orada görünür.
 
 <!-- v28-firsatlar -->
 ## Güncel ve yükselen ürünleri bulmak
@@ -187,6 +188,52 @@ Bu kısa kılavuz işlere göre yazıldı. Her bölüm: ne zaman kullanılır, a
 **Sık sorulanlar:**
 - *Takvim, eyaletler, aylık rapor ve terim takibi nerede?* **Gelişmiş** sekmesinde.
 
+## Türkiye bölümü
+
+**Ne zaman kullanılır:** Türk toptancılarından alıp amazon.com.tr'de (ve Trendyol, Hepsiburada, N11'de) satmayı düşündüğünde.
+
+**Adımlar:**
+1. Sol menünün üstündeki pazar seçicide (ya da üst şeritteki pazar düğmesinde) **Türkiye**'yi seç. Amerika bölümü varsayılan kalır; kimse kendiliğinden Türkiye'ye geçirilmez. İlk açılışta **Bugün**'de **Türkiye bölümüne başla** kartı bu adımları sırayla gösterir.
+2. **Fikir bul:** **Bul › Türkiye trendleri › Bu hafta / Fikirler**; beğendiğin fikirde **Tedarikçide ara**.
+3. **Toptancı seç:** **Türkiye trendleri › Toptancılar**. Sitesi okunabilen toptancıda **Takibe al** (bot yalnız takibe aldıklarını tarar); bayi listesi veren toptancının Excel / CSV dosyasını **Alım listem › Fiyat listesi yükle** ile yükle (BARKOD, BAYİ FİYATI, KDV, KOLİ İÇİ, DESİ sütunları ve "1.299,90 TL" tanınır).
+4. **Ürünü seç:** **Ürün ara**'da Türkçe yaz; beğendiğinde **Alım listeme ekle**.
+5. **Amazon.com.tr fiyatını oku:** Amazon penceresinde amazon.com.tr'ye alıcı hesabınla giriş yap; **Alım listem**'de **Fiyatını oku**'ya bas ya da fiyatı kendin yaz. Bütün pazarlar aynı saatlik 40 sayfa sayacını kullanır; zamanlanmış okuma yok, robot doğrulamasını bot çözmez.
+6. **Kâr kontrolü**'nde karara bak (kâr "yaklaşık" yazar). **Ayrıntı › Başka nerede satılır?**'da Trendyol, Hepsiburada ve N11 satış fiyatını yaz; bot bu siteleri okumaz. Hangi yerlerin görüneceği ve kendi komisyon oranların: **Ayarlar › Satış yerleri**.
+
+**Sık sorulanlar:**
+- *Hesap nasıl yapılıyor?* KDV ürünün oranıyla (%1 temel gıda, %10 giyim / tekstil / mobilya, %20 diğer; oran varsayımdır, Kâr kontrolü'nde değiştirebilirsin). Kargo desiye göre: desi = en büyüğü(kg, en × boy × yükseklik ÷ 3000). **KDV mükellefiyim** kapalıysa alış KDV dahil kalır, komisyon ve kargoya %20 KDV eklenir.
+- *Stopaj kârdan düşülüyor mu?* Hayır. Pazaryerinin kestiği %1 stopaj gelir vergisinden düşülen peşin vergidir; ayrı satırda **Peşin vergi (stopaj)** olarak, “bağlanan para” diye yazar.
+- *Neler doğrulanmadı?* Amazon.com.tr, Trendyol, Hepsiburada ve N11 komisyonları ve Trendyol kargo tablosu ikincil kaynaktan (Aralık 2026 araştırması); bu yüzden sonuç “yaklaşık” yazar. Amazon Lojistik ücret tablosu yayımlanmadı: **Ayarlar › Satış yerleri**'nde kendin yazana kadar “Amazon Lojistik ücreti girilmedi” der ve hesap kendi kargonla yapılır. %1 yeni satıcı kampanyası yalnızca not olarak durur, varsayılan oran değildir. Türkçe Amazon sayfa yapısı gerçek sayfada denenmedi.
+- *Fiyatlar ne kadar taze olmalı?* Türkiye'de alış ve satış fiyatı 3 güne kadar taze sayılır, 7 günden sonra uyarı, 14 günden sonra **Al** çıkmaz (karar **Bekle: fiyatı yenile** olur). **Amazon Lojistik** seçili ve ücret tablosu boşsa da **Al** çıkmaz. Kur TCMB'den (olmazsa Avrupa Merkez Bankası), tarihiyle yazar; 1 iş gününden eskiyse uyarır.
+- *Vergi konularında kime sorayım?* Bot vergi ya da hukuk danışmanı değildir. KDV oranlarını, stopajı, e-fatura / e-arşiv ve şirket türünü mutlaka mali müşavirine doğrulat; ürün uyum notları ("satmadan önce kontrol et") hukuki görüş değildir.
+
+<!-- v29-turkiye -->
+## Türkiye'de ürün fikri ve toptancı bulmak
+
+**Ne zaman kullanılır:** Türkiye bölümünde (amazon.com.tr) ne zaman ne satacağını planlarken ve Türk toptancısı ararken. Bu sayfa yalnız Türkiye bölümünde açılır; Amerika ve Almanya bölümleri Türk toptancılarını görmez.
+
+**Adımlar:**
+1. Menüden **Bul › Türkiye trendleri**'ni aç. İlk açılışta **Kaynakları şimdi güncelle**'ye bas: bot 7 bölgenin hava tahminini ve Google gündemini alır (internet gerekir, 1-2 dakika).
+2. **Bu hafta**: şimdi önemli fikirler. Her kartta nedeni, etkinliğe kaç gün kaldığı, yerli toptancıdan ve Çin'den son sipariş günü, bölgedeki hava tetikleyicisi yazar. **Ayrıntı**'da her parçanın etiketi var: *ölçüldü* (bir kaynakta okundu), *türetildi* (bot takvimden hesapladı), *varsayım* (derlenmiş tahmin).
+3. **Takvim**: bayramlar, okul tatilleri, kampanyalar. "tarih doğrulanmadı" yazanı Diyanet / MEB takviminden kontrol et; yanlışsa **Ayrıntı: tarihi düzelt / onayla** ile kendi tarihini yaz.
+4. **Fikirler**: ~70 ürün fikri; kategori, ay, bölge, fiyat bandı, yalnız yerli tedarik, riskli olanları gizle süzgeçleri. **Tedarikçide ara** ürünü Türk toptancılarının ürünlerinde arar; **Listeme ekle** son sipariş günü yaklaşınca menüde sayı çıkarır.
+5. **Toptancılar**: Türk toptan kaynakları (şehir, kategori, tür). Fiyatı herkese açık ve okunabilir olanlarda **Takibe al** de (bot robots.txt'ye ve sitenin istediği bekleme süresine uyar, her taramada az sayfa okur). Bayi girişi isteyenlerde **Liste dosyası yükle**: bayinin Excel / CSV fiyat listesini Alım listem'e yükle (Türkçe başlıklar, "1.299,90 TL", "+KDV" tanınır). Toptan çarşılar "yerinde alım" listesinde.
+
+**Sık sorulanlar:**
+- *Neden bazı tarihler "doğrulanmadı"?* Dini bayramlar her yıl ~11 gün öne kayar; bazı yılların tarihi kaynakta doğrulanamadı. Takvim'den düzeltince "senin düzeltmen" olarak kullanılır.
+- *Fiyat bandı neden "yaklaşık" ya da "eski"?* Bantlar ölçülmedi, derlenmiş kaba tahmindir; enflasyon yüzünden 6 aydan eski bant "eski" yazar.
+- *Türkiye'yi hiç açmazsam bot Türkiye için internete çıkar mı?* Hayır. Hava, gündem ve Vikipedi kaynakları ancak Türkiye bölümünü bir kez açtıktan sonra güncellenir.
+- *Bot Trendyol / Hepsiburada / Akakçe'yi okuyor mu?* Hayır. Bu sitelere yalnız elle açılacak linkler var. Amazon.com.tr çok satanlar listesi yalnız **Yeni fırsatlar**'dan, Amazon penceresiyle ve senin tıklamanla okunur.
+- *Toptancı sitesine giriş yapıp fiyat okur mu?* Hayır, asla. Giriş isteyen kaynakların fiyat listesini sen indirip yüklersin.
+
+**Doğrulanmamış olanlar (bilerek açık yazıyoruz):**
+- "tarih doğrulanmadı" yazan bayram / karne / Ramazan tarihleri; okula dönüş 2027-28 tarihi henüz yok.
+- Bütün fiyat bantları (yaklaşık; ölçülmedi) ve uyum notları ("satmadan önce kontrol et"; hukuki görüş değildir).
+- Hava kaynağı (MET Norway) ticari kullanım şartları doğrulanmadı; bot kendini tanıtarak en sık 6 saatte bir sorar.
+- Toptancı listesi eksiksiz değildir (8 Aralık 2026 derlemesi); "doğrulanmadı" işaretli siteler neredeyse boş yanıt verdi.
+- Türk mağaza okuyucuları (Ticimax / İdeaSoft / T-Soft) yalnız örnek sayfalarla denendi; gerçek sitede okuyamazsa "site düzeni tanınmadı" der.
+- amazon.com.tr kategori yolları (Yeni fırsatlar) doğrulanmadı.
+
 ## Ayarlar
 
 **Ne zaman kullanılır:** kâr hedefini, parolanı ya da güncellemeyi değiştirirken.
@@ -247,19 +294,29 @@ Bu kısa kılavuz işlere göre yazıldı. Her bölüm: ne zaman kullanılır, a
 
 ## Bu sürümde değişenler
 
-2026.12.08-28 sürümünde menüye **Bul › Yeni fırsatlar** geldi; **Amazon çok satanlar** **Gelişmiş**'e taşındı (adresi aynı). Yeni olanlar:
+2026.12.09-29 sürümünde üçüncü bölüm **Türkiye** geldi (pazar seçicide **Türkiye**). Amerika ve Almanya bölümleri aynı kaldı; Amerika varsayılan bölümdür. Yeni olanlar:
 
 | Ne | Nerede |
 |---|---|
-| Amazon'da yükselen ve yeni çıkan ürünler, rozetler, yeni fikirler, kayıtlı aramalar | Bul › Yeni fırsatlar; Ürün ara › Aramayı kaydet |
-| Başka nerede satılır? (Amazon FR / IT / ES / NL / BE, eBay.de, Kaufland.de) | Kâr kontrolü › Ayrıntı; Ayarlar › Satış yerleri; Yeni fırsatlar › Ayrıntı |
-| AB güvenlik uyarısı (Safety Gate) notu | Kâr kontrolü, Alım listem, Stoğum, Yeni fırsatlar satırları |
-| Hızlı süzgeçler, Aynı ürün / Farklı satırda, barkodu aynı olanları toplu onay, fiyatın yaşı | Kâr kontrolü |
-| "Amazon 18,90 € · Net kâr 3,10 €" | Ürün ara |
-| Pazar seçici ve **Hepsini güncelle** | Üst şerit |
-| İnternet yokken fiyat okuma başlamaz; açılmayan sayfa başarı sayılmaz | Kâr kontrolü, Bot şu an |
+| Türkiye bölümü (amazon.com.tr, lira, KDV %1 / %10 / %20, desi kargo, stopaj satırı) | Pazar seçici › Türkiye |
+| İlk adımlar kartı (fikir › toptancı › ürün › fiyat › kâr) | Türkiye › Bugün |
+| Ne zaman ne satılır: bayramlar, okul, kampanyalar, hava, gündem; ~70 ürün fikri | Türkiye › Bul › Türkiye trendleri |
+| Türk toptancı rehberi, **Takibe al**, **Liste dosyası yükle** | Türkiye trendleri › Toptancılar |
+| Türkçe fiyat listesi (BARKOD, BAYİ FİYATI, KDV, KOLİ İÇİ, DESİ; "1.299,90 TL") | Türkiye › Alım listem › Fiyat listesi yükle |
+| Trendyol, Hepsiburada, N11 fiyatını yazıp karşılaştırma | Kâr kontrolü › Ayrıntı › Başka nerede satılır?; Ayarlar › Satış yerleri |
+| Kargo (desi) tablosu, kargo firması seçimi, Amazon Lojistik ücret tablosu | Ayarlar › Satış yerleri (Türkiye) |
 
-**Doğrulanmamış olanlar (bu sürümde canlı denenmedi):** EFN ücret tablosu boş gelir (sen doldurursun); amazon.fr / .it / .es / .nl / .com.be ürün sayfaları ve Amazon liste sayfalarının (Yükselenler, Yeni çıkanlar) yapısı yalnızca sahte sayfalarla denendi; kategori adresleri (Ayarlar'daki liste) doğrulanmadı; mydealz ve Safety Gate akışlarının biçimi varsayıldı. Bunlardan biri tutmazsa bot "okunamadı" der, boş sonucu başarı saymaz.
+**Doğrulanmamış olanlar (canlı denenmedi; ekranda "doğrulanmadı" / "yaklaşık" / "tarih doğrulanmadı" yazar):**
+- Amazon.com.tr, Trendyol, Hepsiburada, N11 komisyonları ve Trendyol kargo tablosu (ikincil kaynak, Aralık 2026); Amazon Lojistik ücreti yayımlanmadı (sen yazarsın).
+- Amazon.com.tr ürün sayfası ve liste sayfalarının Türkçe yapısı, kategori adresleri (yalnızca sahte sayfalarla denendi).
+- Bazı dini bayram, karne ve Ramazan tarihleri; okula dönüş 2027-28 tarihi yok.
+- Bütün fiyat bantları (yaklaşık, ölçülmedi); ürün uyum notları ("satmadan önce kontrol et"; hukuki görüş değildir).
+- Hava kaynağı MET Norway'in ticari kullanım şartları; Türkçe Wikipedia ve Google gündem uç noktaları canlı denenmedi.
+- Türk mağaza okuyucuları (Ticimax, İdeaSoft, T-Soft, WooCommerce) yalnızca örnek sayfalarla denendi; toptancı listesi eksiksiz değil.
+- Vergi kuralları (KDV oranı seçimi, stopaj, KDV mükellefiyeti): mali müşavirine doğrulat.
+- Önceki sürümden (2026.12.08-28) hâlâ doğrulanmamış: EFN ücret tablosu boş gelir (sen doldurursun); amazon.fr / .it / .es / .nl / .com.be ürün sayfaları ve Amazon liste sayfalarının yapısı yalnızca sahte sayfalarla denendi; kategori adresleri doğrulanmadı; mydealz ve Safety Gate akışlarının biçimi varsayıldı.
+
+Bir önceki sürümün (2026.12.08-28) yenilikleri: **Bul › Yeni fırsatlar**, **Başka nerede satılır?** (Amazon FR / IT / ES / NL / BE, eBay.de, Kaufland.de), AB güvenlik uyarısı notu, Kâr kontrolü hızlı süzgeçleri; ayrıntısı **Sürüm notları**'nda.
 
 ## Bu sürümde sadeleşenler
 
@@ -306,14 +363,14 @@ Botun asıl döngüsü: **eşleşme → Amazon fiyatı → kâr → karar**. **B
 
 **Tek kâr hesabı, tek karar:** Arama satırları, Bugün kartları, Kâr kontrolü ve Alım listem aynı Amazon ücret tablosunu ve Ayarlar › Kâr hedefi ve maliyetler'deki **Hedef kâr (ROI %)** ayarını kullanır; satırların kararı da sunucuda tek yerde verilir, Bugün'deki "Al" sayısı ile Kâr kontrolü'ndeki "Al" çipi hep aynıdır. **Karşılaştırma listem** artık menüde yok: eski ve kaba hesabı kullanıyordu. Adresi (`#de/karsilastir`) açılır; başındaki **Hepsini alım listeme taşı** ürünleri Alım listem'e taşır. Alım listem'de liste doluysa küçük bir **Eski karşılaştırma listen (N)** bağlantısı durur.
 
-### İki pazar: Amerika pazarı ile Almanya ve Avrupa pazarı
-- Soldaki menüde iki başlık vardır. Tıkladığın pazar açılır ve altında o pazarın sayfaları listelenir; öbür pazar tek satır olarak kapalı durur. Telefonda ve dar ekranda sol üstteki **Menü** düğmesine bas: pazar seçici ve sayfalar soldan açılan menüdedir (dışına basınca ya da Esc ile kapanır).
+### Üç pazar: Amerika, Almanya ve Avrupa, Türkiye
+- Pazar seçicide üç bölüm vardır: **Amerika** (varsayılan), **Almanya**, **Türkiye**. Tıkladığın pazar açılır ve altında o pazarın sayfaları listelenir; öbür pazar tek satır olarak kapalı durur. Telefonda ve dar ekranda sol üstteki **Menü** düğmesine bas: pazar seçici ve sayfalar soldan açılan menüdedir (dışına basınca ya da Esc ile kapanır).
 - **Menü iş sırasıyla gruplanır (2026.12.05-25):** **Bugün** · **Bul** (Ürün ara, Almanya trendleri (yalnızca Almanya), Amazon çok satanlar, Fiyat takibi) · **Karar ver** (Kâr kontrolü (yanında "Al" sayısı), Alım listem) · **Sat** (Siparişlerim, Stoğum) · **Gelişmiş** (Tedarikçi siteleri, Fiyat takibi, eski araçlar) · **Genel** (Bot durumu, Güvenlik, Yönetici, Kılavuz). Amazon hesabı ya da Keepa bağlıysa Amazon araçları (Amazon'da ürün ara; Amerika'da Kâr analizi ve Satışa hazırla) "Bul" altında görünür.
 - Eski sayfa adları ve adreslerin nereye gittiği: **Bu sürümde sadeleşenler** ve **Sürüm notları**. Eski adreslerin hepsi açılır.
-- **Amerika pazarı:** her şey dolar ve amazon.com ücretleriyle hesaplanır. **Almanya ve Avrupa pazarı:** her şey euro, KDV ve amazon.de ücretleriyle hesaplanır; ek olarak **Almanya trendleri**.
-- **Genel:** Bot durumu, Güvenlik ve Kılavuz iki pazar için ortaktır.
-- Sayfa adresleri pazarı gösterir (`#us/ara`, `#de/ara`). İki pazarı iki ayrı sekmede yan yana açabilirsin; birbirini bozmaz.
-- Bir pazarda eklediğin aday, liste, takip ve ayar öbür pazarda görünmez.
+- **Amerika pazarı:** her şey dolar ve amazon.com ücretleriyle hesaplanır. **Almanya ve Avrupa pazarı:** her şey euro, KDV ve amazon.de ücretleriyle hesaplanır; ek olarak **Almanya trendleri**. **Türkiye pazarı:** lira, KDV %1 / %10 / %20, amazon.com.tr ücretleri (doğrulanmadı, "yaklaşık"), desi kargo, stopaj satırı; ek olarak **Türkiye trendleri**. Türk toptancıları ve Türk ürünleri yalnız Türkiye bölümünde görünür; Amerika ve Almanya'nın satırları da Türkiye'de görünmez.
+- **Genel:** Bot durumu, Güvenlik ve Kılavuz bütün pazarlar için ortaktır.
+- Sayfa adresleri pazarı gösterir (`#us/ara`, `#de/ara`, `#tr/ara`). Pazarları ayrı sekmelerde yan yana açabilirsin; birbirini bozmaz.
+- Bir pazarda eklediğin aday, liste, takip ve ayar başka pazarda görünmez.
 
 ### Sayfalar
 - **Bugün:** en üstte **Sıradaki adım** kartı (sayfanın tek sarı düğmesi), sonra sipariş tarihi yaklaşanlar, **Amazon kârı** kartı (Amazon'da eşi bulunan / Fiyatı okunan / Al; altında "Alım listende N ürün"), durum, arama kutusu (sonuçlar Ürün ara sayfasında açılır), katalog özeti, kapalı gelen **İndirimdeki ürünler (N)** bölümü (açınca kayan şerit), kategorilere göre ucuz ürünler.
@@ -328,7 +385,7 @@ Botun asıl döngüsü: **eşleşme → Amazon fiyatı → kâr → karar**. **B
 - **Ayarlar:** sırasıyla giriş bilgileri, kendi markan için ölçütler (nakliye ve hazırlık payı, Amazon komisyonu, FBA ücreti), Telegram uyarıları ve güncelleme. Daha seyrek gerekenler en alttaki **Gelişmiş** başlığının altındadır: ürün eşleştirme, Amazon ücret tablosu, Keepa, Amazon satıcı hesabı bağlantısı.
 
 ### Arama nasıl çalışır
-**Kural: ürünü seçili pazarın dilinde yaz.** Amerika pazarında İngilizce (candle, dog toy), Almanya pazarında Almanca (Kerze, Hundespielzeug). Bot çeviri yapmaz; yazdığın kelime neyse o aranır. Türkçe kelime ve Türkçe harf (ç, ğ, ı, ş; Amerika'da ö ve ü de) sonuç vermez. Bu kural arama kutularının altında da yazar.
+**Kural: ürünü seçili pazarın dilinde yaz.** Amerika pazarında İngilizce (candle, dog toy), Almanya pazarında Almanca (Kerze, Hundespielzeug), Türkiye pazarında Türkçe (termos, köpek oyuncağı; Türkçe uyarısı bu bölümde çıkmaz). Bot çeviri yapmaz; yazdığın kelime neyse o aranır. Türkçe kelime ve Türkçe harf (ç, ğ, ı, ş; Amerika'da ö ve ü de) sonuç vermez. Bu kural arama kutularının altında da yazar.
 - **Türkçe yazarsan** bot bunu fark eder, "Bu pazarda arama İngilizce yapılır" diye uyarır ve bildiği kelimelerin karşılığını gösterir (köpek oyuncağı = dog toy). Karşılığıyla aramak için uyarıdaki düğmeye basarsın; kendiliğinden çevirip aramaz.
 - **Yanlış pazarın dilinde yazarsan** (Amerika'da "kerze", Almanya'da "toy") aynı şekilde uyarır ve doğru dildeki karşılığını önerir. Almanya'daki sitelerde gerçekten geçen İngilizce kelimeler (candle, case, dog) normal sonuç verir.
 - **Çoğul, tire ve bitişik yazım fark etmez:** candle = candles, battery = batteries, knife = knives, tshirt = t-shirt = t shirt, tooth brush = toothbrush, 500 ml = 500ml, Kerze = Kerzen, Müsli = Muesli.
@@ -668,7 +725,7 @@ Soldaki **Güvenlik** sayfasında iki şey vardır.
 
 ### Tedarik
 
-Botun asıl işi **tedarik edilecek ürünü bulmak**tır: adayları hesaplar ve sıralar, hangisini alacağına sen karar verirsin ("Seç"). Türkiye kaynaklı tedarik kapsam dışıdır. Her pazarın (amazon.de, amazon.com) adayları ayrıdır.
+Botun asıl işi **tedarik edilecek ürünü bulmak**tır: adayları hesaplar ve sıralar, hangisini alacağına sen karar verirsin ("Seç"). Amerika ve Almanya bölümlerinde Türkiye'den ürün gelmez; Türkiye bölümünde yalnız Türk tedarikçiler. Her pazarın (amazon.com, amazon.de, amazon.com.tr) adayları ayrıdır.
 
 #### Alibaba'da ara düğmesi (Çinli tedarikçi bulmak için)
 
@@ -1096,6 +1153,7 @@ Bot ayrıca, botun zaten bildiği veriden şu durumlarda bilgi çipi gösterir (
 
 ## Sürüm notları
 
+- **2026.12.09-29 (Türkiye bölümü):** üçüncü bölüm **Türkiye** (amazon.com.tr, lira); Amerika varsayılan kalır, kimse Türkiye'ye geçirilmez. Türk tedarikçileri ve Türk satırları yalnızca bu bölümde (Amerika ve Almanya'da Türkiye'den ürün gelmez; Amerika / Almanya satırları da Türkiye'de görünmez). Kâr aynı tek hesapla: KDV %1 / %10 / %20, **KDV mükellefiyim**, desi kargo tablosu (kargo firması seçilebilir), ayrı **Peşin vergi (stopaj)** satırı, kullanıcının doldurduğu Amazon Lojistik tablosu, TCMB kuru; kâr "yaklaşık" yazar; 14 günden eski fiyatla ya da Amazon Lojistik tablosu boşken **Al** çıkmaz. **Bul › Türkiye trendleri**: Bu hafta, Takvim (bayram, okul, kampanya; doğrulanmamış tarih işaretli, düzeltilebilir), ~70 ürün fikri (fiyat bandı "yaklaşık"), 7 bölgenin hava tahmini (MET Norway), Google gündemi, Türkçe Wikipedia; **Toptancılar** rehberi (70 kaynak; okunabilen sitelerde **Takibe al**, bayi listeleri için **Liste dosyası yükle**; robots.txt ve bekleme süresine uyulur, giriş yapılmaz, sayfa sayısı sınırlı). Türkçe fiyat listeleri (cp1254 CSV, "1.299,90 TL", "+KDV", KDV ve desi sütunu, geçersiz barkod kullanılmaz), Türkçe arama, **Satış yerleri**: Trendyol, Hepsiburada, N11 (fiyatı sen yazarsın). Bugün'de **Türkiye bölümüne başla** kartı; Bugün'ün ucuz ürün bandı ve Ürün ara hazır aramaları lirayla; amazon.com.tr okumaları aynı saatlik 40 sayfa sayacında. Yedek ve sağlık listesi yeni dosyaları kapsar (turkey.db, tr_radar.db, tr_suppliers.json, tr_cargo.json, tr_fba.json); kopya ve güncelleme paketine girmezler. Doğrulanmadı: komisyon, kargo ve Amazon.com.tr sayfa yapısı, dini bayram tarihlerinin bir kısmı, fiyat bantları, Türk mağaza düzenleri.
 - **2026.12.08-28 (yeni pazar yerleri, yeni fırsatlar, denetim düzeltmeleri):** **Başka nerede satılır?** (Kâr kontrolü › Ayrıntı; Amazon FR, IT, ES, NL, BE EFN ile, eBay.de, Kaufland.de; amazon.de ile aynı maliyet hesabı, alıcının ülkesinin KDV'si, senin yazdığın EFN ücreti; karar amazon.de'ye göre kalır, yalnızca not çipi; **Ayarlar › Satış yerleri**; Excel'e iki sütun; BigBuy ve Qogita "liste dosyasıyla"). **Bul › Yeni fırsatlar**: Amazon Yükselenler ve Yeni çıkanlar (yalnızca senin tıklamanla, kategori başına 1 sayfa), rozetler (Hızla yükseliyor, Yeni ve satıyor, Rakip az, Fiyatı oynak), yeni fikirler (mydealz, Google, Wikipedia doğrulaması), AB güvenlik uyarıları (Safety Gate), kayıtlı aramalar; satırlarda "Başka nerede satılır?" fiyatları. Bütün Amazon okumaları (fiyat sırası, diğer Avrupa siteleri, listeler) aynı saatlik 40 sayfa ve 5–9 sn aralıkla, aynı anda yalnızca biri; bedel hep aynı cümle. **Denetim düzeltmeleri:** internet yokken fiyat okuma başlamaz, açılmayan sayfa başarı sayılmaz ("Amazon sayfası açılmadı (internet yok)"); Amazon penceresinin giriş durumu her sayfada aynı; Almanya trendleri verinin kendi tarihlerini yazar; geçmiş sipariş tarihi "geçti" der, kalan gün son şans tarihine göre; "ab" fiyatlı satırda düz cümle; Bot durumu ücret tablosunun ve kurun kendi tarihini, eski işte "Yapılacak iş yok" yazar. Kâr kontrolü: fiyat yoksa önce "Kâr görmek için önce Amazon fiyatlarını oku", **Fiyat bekliyor**, yalnızca **Net kâr (€)** ve **Kâr oranı (%)**, hedef satırı, **Aynı ürün / Farklı** satırda, barkodu aynı olanları toplu onay, hızlı süzgeçler (Yeni, Net kâr, Aylık satış, Kategori, Stokta), fiyatın yaşı (Alım listem'de de). Ürün ara'da net kâr; "Giriş gerektiren toptan fiyat" çipi; üst şeritte pazar seçici ve Hepsini güncelle; dar ekranda kısa üst şerit ve kısa trend kartı; Bugün'de tek satır durum. Wikimedia isteklerinde iletişim yalnızca site adı ya da senin yazdığın "wikimedia_contact". Yedek, sağlık listesi ve kopya / güncelleme paketi dışlaması yeni dosyaları kapsar (sales_places.json, risers.db, ideas.db, feeds.db, saved_searches.json). Doğrulanmayanlar: EFN ücretleri boş, gerçek amazon.fr/.it/.es/.nl/.com.be ve liste sayfası yapısı, kategori adresleri, canlı mydealz / Safety Gate biçimi.
 - **2026.12.07-27 (bağımsız denetim düzeltmeleri ve yeni özellikler):** **Tek kâr hesabı**: Ürün ara, Kâr kontrolü, Alım listem, Siparişlerim, Stoğum, Excel dosyaları ve fırsat puanı aynı işlevi kullanır (aynı ürün, aynı fiyat → aynı kâr, kâr oranı, marj, zarar etmeme ve hedef fiyatı); Stoğum'un bilerek farklı girdileri (ödenen fiyat, sipariş masrafı payı, gerçek depolama süresi) Ayrıntı'da yazar. Paketli ilanda nakliye alt sınırı ilan başına bir kez (MARABOU 3'lü: kâr oranı %39,1 → %43,3). **KDV**: senin oranın > Amazon sayfasının kategorisi > tedarikçinin etiketi; drogeri / kozmetik ürünü %7 olmaz (Bartbalsam %7 → %19). **Kararlar ürünle taşınır** (aynı ürün / farklı, alış fiyatı, KDV, koli, belge, izin: Kâr kontrolü, Alım listem, Siparişlerim, Stoğum ortak; eski işaretler kayıpsız taşındı); "başka ürün" eşleşmesi Alım listem'de de Alma. "Ad değişmiş" işareti temiz okumada ve "Evet, aynı ürün"de kalkar. "N kârlı ürüne bak" yalnızca **Al** satırlarını sayar. **Onay gerekli** → Kontrol et + **Onaya başvur**; Stoğum'da Satamazsın uyarısı. Bozuk / kilitli veritabanı: hangi dosya ve ne yapmalı yazan bant, panel 5 sn / 30 sn / 2 dk arayla dener ve durur (eskiden saniyede ~180 istek), aynı hata günlüğe dakikada bir satır. **Son başarılı tarama** ile **son deneme** ayrı (çevrimdışı deneme "güncel" yapmaz). Almanya ücret tablosuna 14 Ocak 2027 sonu + 15 Ocak 2027 duyurusu (doğrulanmadı, uygulanmaz). Excel / CSV'de formül enjeksiyonu bütün dışa aktarımlarda engellendi. 20.000 satırlık listede Alım listem ilk açılış ~40 sn → ~5 sn (sonra 0,1–0,3 sn), Sıradaki adım < 0,3 sn; Almanca başlıkta ürün adı "Bezeichnung"dan. Kılavuzdaki hedef %30 (kodla aynı); devam saati tek kaynaktan; fırsat puanı Amazon kategorisinden gelen KDV'yi ölçülmüş sayar; "fiyat düşerse al" yerine iki eşik; saat geri alınınca saatlik sayaç sıfırlanmaz; yedek kur "güncel değil" diye yazar; eksi alış fiyatı reddedilir. Rakip karşılaştırmasından: rozet sayısı olduğu gibi (çeşit iddiası kaldırıldı), Ayrıntı'da reklam + iade karşılaştırma satırı, 3'ten az satıcılı ilanda özel marka uyarısı. **Yeni:** **Amazon geçmişi (bizim okumalarımız)** (her başarılı okuma bir nokta; Ayrıntı'da grafik ve okuma sayısıyla cümleler; "Fiyat oynak", "Amazon okumaların %N'inde" çipleri; ilk açılışta eski okumalar bir kez aktarılır; bot bunun için Amazon'u açmaz); **Yedekler** (günde bir kez, her güncellemeden önce ve elle; tek dosya geri yükleme iki adımlı onayla; bozuk dosya bandında **Yedekten geri yükle**; kilitli dosyanın adı dosya dosya denenerek bulunur); **Amazon satış raporu** (Seller Central işlem / sipariş raporu, Almanca ve İngilizce; önizleme, sütun ve SKU → ASIN eşlemesi; aynı dosya iki kez sayılmaz; Stoğum ve Siparişlerim'de gerçekleşen kâr, tahminle aynı birim maliyetle; Siparişlerim Excel'inde sütun); **Marka listem** ("kaçın" → her sayfada Alma / Dikkat; marka riski kuralları, özel marka uyarısıyla tek çip). Stoğum'da girilen satışların kârı ortak KDV kararını ve ürünün satış gününe dek depoda kaldığı süreyi kullanır; elle eklenen stokta ("birim toplam maliyet") nakliye ikinci kez eklenmez. Bozuk veritabanında Fiyat takibi sayfası artık donmaz; Ürün ara alım listesi okunamasa da çalışır. KDV: "Nuss-Nougat-Creme", "Schoko-Creme", "Erdnusscreme" gıda (%7), bakım kremleri %19. Kopya hazırlarken veritabanı kopyası süre sınırlı (kilitli dosyada beklemez); yedekler, Amazon geçmişi, satış raporları ve marka listesi kopyaya ve güncelleme paketine girmez.
 

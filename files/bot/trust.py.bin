@@ -16,6 +16,40 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUP_MAX_DAYS = 7                                         # tedarikçi fiyatı bundan eskiyse "Al" yok
+# v29: pazar başına tazelik (gün): fresh = taze sayılır, warn = uyarı, block = bundan eskiyse "Al" yok. Türkiye'de fiyatlar hızlı değişir
+# (enflasyon): taze ≤3 gün, 7 günden uyarı, 14 günden sonra "Al" yok (araştırma: /tmp/v29/tr_pazar.md, "Staleness for TRY").
+STALE = {"DE": {"fresh": SUP_MAX_DAYS, "warn": SUP_MAX_DAYS, "block": SUP_MAX_DAYS}, "US": {"fresh": SUP_MAX_DAYS, "warn": SUP_MAX_DAYS, "block": SUP_MAX_DAYS},
+         "TR": {"fresh": 3, "warn": 7, "block": 14}}
+FX_MAX_DAYS = {"TR": 1}                                  # TRY kuru: 1 iş gününden eskiyse uyarı
+
+
+def stale_limits(market):
+    """-> {"fresh", "warn", "block"} (gün). Bilinmeyen pazar DE/US kuralını alır."""
+    return dict(STALE.get(str(market or "").upper()) or STALE["US"])
+
+
+def sup_max_days(market):
+    return stale_limits(market)["block"]
+
+
+def sup_age_state(market, age_days):
+    """Tedarikçi fiyatının yaşı -> "fresh" | "old" (tazeliği geçti) | "warn" | "block" | "unknown"."""
+    if age_days is None:
+        return "unknown"
+    L = stale_limits(market)
+    if age_days > L["block"]:
+        return "block"
+    if age_days >= L["warn"] and L["warn"] < L["block"]:
+        return "warn"
+    return "fresh" if age_days <= L["fresh"] else "old"
+
+
+# v29: KDV oranları pazar başına (kullanıcının yazabileceği oranlar yalnız bu kümeden)
+RATES = {"DE": (0.07, 0.19), "TR": (0.01, 0.10, 0.20), "US": (0.0,)}
+
+
+def rates_for(market):
+    return RATES.get(str(market or "").upper(), (0.0,))
 AMZ_MAX_HOURS = 72                                       # Amazon okuması bundan eskiyse "Al" yok
 MEASURED, DERIVED, ASSUMED = "ölçüldü", "türetildi", "varsayım"
 
@@ -87,6 +121,8 @@ def vat_rate(title, cat="", market="DE", override=None, amz_cat=""):
       3. tedarikçinin kategori etiketi + ürün adı (eski kurallar)                -> kind "varsayım"
     %7 yalnızca indirimli oran grubunda (gıda, kitap, hazır evcil hayvan maması) VE ne Amazon kategorisi ne de drogeri sözcükleri buna karşı
     çıkmıyorsa verilir. -> {"rate", "kind", "why", "src": user | amazon | supplier}. ABD'de satış vergisi bu hesaba girmez (0)."""
+    if market == "TR":
+        return _vat_tr(title, cat, override, amz_cat)
     if market != "DE":
         return {"rate": 0.0, "kind": ASSUMED, "why": "ABD: satış vergisi fiyata eklenmez", "src": "supplier"}
     if override in (0.07, 0.19):
@@ -100,6 +136,33 @@ def vat_rate(title, cat="", market="DE", override=None, amz_cat=""):
         r = _vat_rules(title, sub)
         return dict(r, kind=AMZ_VAT, why=f"Amazon kategorisi {ac}: " + r["why"], src="amazon")
     return dict(_vat_rules(title, cat), src="supplier")
+
+
+# v29: Türkiye KDV'si — %20 genel; %10 giyim / tekstil / ayakkabı / mobilya ve bazı gıdalar; %1 temel gıda (un, ekmek, bakliyat, süt…).
+# Sadeleştirilmiş VARSAYIM: oranı mali müşavirine doğrulat; ürün için doğru oranı Kâr kontrolü'nde yazabilirsin (yalnız %1 / %10 / %20).
+_TR_BASIC_FOOD = re.compile(r"(?<![a-zçğıöşü])(un|ekmek|pirinç|bulgur|makarna|mercimek|nohut|fasulye|bakliyat|süt|yoğurt|peynir|yumurta|"
+                            r"flour|bread|rice|pasta|lentil|milk|eggs?)(?![a-zçğıöşü])", re.I)
+_TR_TEN = re.compile(r"(?<![a-zçğıöşü])(tişört|t-?shirt|gömlek|elbise|pantolon|etek|ceket|mont|kazak|hırka|çorap|iç çamaşırı|pijama|eşofman|ayakkabı|terlik|bot|"
+                     r"çizme|sneaker|nevresim|havlu|çarşaf|battaniye|yorgan|perde|halı|kilim|mobilya|sandalye|masa|dolap|koltuk|kanepe|yatak|"
+                     r"shirt|dress|trousers|jacket|socks|shoes?|towel|blanket|curtain|furniture|chair|sofa)(?![a-zçğıöşü])", re.I)
+_TR_TEN_CATS = ("Clothing, Shoes & Jewelry", "Clothing & Accessories", "Shoes", "Footwear", "Furniture")
+_TR_FOOD_CATS = ("Grocery & Gourmet Food", "Grocery", "Food")
+
+
+def _vat_tr(title, cat="", override=None, amz_cat=""):
+    if override in RATES["TR"]:
+        return {"rate": float(override), "kind": "sen girdin", "why": f"%{int(round(override * 100))} (sen girdin)", "src": "user"}
+    t = str(title or "")
+    c = str(amz_cat or cat or "")
+    src = "amazon" if amz_cat else "supplier"
+    kind = AMZ_VAT if amz_cat else ASSUMED
+    if c in _TR_FOOD_CATS or _TR_BASIC_FOOD.search(t):
+        if _TR_BASIC_FOOD.search(t):
+            return {"rate": 0.01, "kind": kind, "why": "temel gıda: %1 (varsayım; bazı gıdalar %10 — doğrula)", "src": src}
+        return {"rate": 0.10, "kind": kind, "why": "gıda: %10 (varsayım; temel gıda %1 — doğrula)", "src": src}
+    if c in _TR_TEN_CATS or _TR_TEN.search(t):
+        return {"rate": 0.10, "kind": kind, "why": "giyim / tekstil / ayakkabı / mobilya: %10 (varsayım)", "src": src}
+    return {"rate": 0.20, "kind": kind, "why": "%20 (genel oran, varsayım)", "src": src}
 
 
 def _vat_rules(title, cat=""):
@@ -154,6 +217,18 @@ def sites():
 
 def site_basis(site_key, kind, market="DE"):
     """-> (temel net | gross | unknown, etiket doğrulandı | varsayım, açıklama)."""
+    if market == "TR":                                   # v29: Türk tedarikçisi (B'nin tr_suppliers.basis'i; yoksa site türünden varsayım)
+        try:
+            from . import tr_suppliers
+            r = tr_suppliers.basis(site_key)
+            if r and r[0] in ("net", "gross", "unknown"):
+                return tuple(r[:3])
+        except ImportError:
+            pass
+        except Exception:
+            pass
+        b = "gross" if kind in ("brand", "retail", "marketplace") else "net"
+        return b, ASSUMED, ("KDV dahil sayıldı (site türü: perakende / marka)" if b == "gross" else "KDV hariç sayıldı (toptancı: fiyatlar çoğunlukla “+KDV”)")
     if market != "DE":
         return "net", ASSUMED, "ABD: fiyatlara satış vergisi dahil değil"
     s = sites().get(str(site_key or "")) or {}
@@ -225,13 +300,13 @@ def gates(x, now):
     out = []
     cc = x.get("cost_change")
     if cc:
-        out.append({"k": "cost_chg", "q": f"alış fiyatı değişti: {_m(cc[0])} → {_m(cc[1])}", "act": "cost_upd"})
+        out.append({"k": "cost_chg", "q": f"alış fiyatı değişti: {_m(cc[0], x.get('mk'))} → {_m(cc[1], x.get('mk'))}", "act": "cost_upd"})
     if not x.get("public", True) and not x.get("cost_ok"):
         out.append({"k": "public", "q": "fiyat herkese açık değil: tedarikçiden doğrula", "act": "cost_ok"})
     elif not x.get("basis_ok") and not x.get("cost_ok"):
         out.append({"k": "basis", "q": "tedarikçi fiyatının KDV dahil mi hariç mi olduğu doğrulanmadı", "act": "cost_ok"})
     sa = x.get("sup_at") or 0
-    if not sa or now - sa > SUP_MAX_DAYS * 86400:
+    if not sa or now - sa > sup_max_days(x.get("mk")) * 86400:
         out.append({"k": "sup_old", "q": ("tedarikçi fiyatı " + (f"{ago(sa, now)} " + ("doğrulandı" if x.get("cost_ok") else "görüldü") if sa else "ne zaman görüldüğü bilinmiyor")),
                     "act": "cost_ok"})
     aa = x.get("amz_at") or 0
@@ -242,8 +317,17 @@ def gates(x, now):
     return out
 
 
-def _m(v):
+def _fnum(v, d=0.0):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return d
+
+
+def _m(v, mk=None):
     from .verdict import money
+    if str(mk or "").upper() == "TR":                    # v29: Türkiye ₺ (ABD ve Almanya: eski davranış değişmedi)
+        return money(v, "₺")
     return money(v)
 
 
@@ -267,8 +351,18 @@ def labels(mk, x, P, now, fwarn=""):
                     + ("" if pub else " · fiyat herkese açık değil")})
         out.append({"k": "KDV hariç mi", "lab": M if x.get("bsrc") == "doğrulandı" else A,
                     "src": ("KDV dahil" if x.get("basis") == "gross" else "KDV hariç") + (" (sitede doğrulandı)" if x.get("bsrc") == "doğrulandı" else " (site türünden tahmin)")})
-    if mk == "DE":
-        out.append({"k": "KDV oranı", "lab": "sen girdin" if vv.get("kind") == "sen girdin" else D if vv.get("kind") == AMZ_VAT else A, "src": vv.get("why") or "%19"})
+    if mk in ("DE", "TR"):
+        out.append({"k": "KDV oranı", "lab": "sen girdin" if vv.get("kind") == "sen girdin" else D if vv.get("kind") == AMZ_VAT else A, "src": vv.get("why") or ("%20" if mk == "TR" else "%19")})
+    if mk == "TR":                                       # v29: Türkiye — komisyon tablosu ikincil kaynak, kargo desi tablosundan, stopaj ayrı satır
+        fc_page = bool(a.get("fee_cat"))
+        out.append({"k": "Komisyon", "lab": A, "src": ("kategori Amazon sayfasından" if fc_page else "kategori ürün adından tahmin") + (f" ({S.get('fee_cat')})" if S.get("fee_cat") else " (varsayılan %10)")
+                    + " · oranlar ikincil kaynak, doğrulanmadı"})
+        out.append({"k": "Kargo" if S.get("ship_kind") != "fba" else "Amazon Lojistik", "lab": A,
+                    "src": str(S.get("fba_tier") or "") + (" · " + S["fba_note"] if S.get("fba_note") else "") + (" · desi " + {"ölçü": "ölçüden", "ağırlık": "ağırlıktan"}.get(S.get("desi_src"), "") if S.get("desi_src") else " · ölçü / ağırlık yok")})
+        out.append({"k": "Peşin vergi (stopaj)", "lab": D, "src": f"KDV hariç satışın %{round(_fnum(S.get('stopaj_rate'), 0.01) * 100, 2):g}'i — bağlanan para, maliyet değil".replace(".", ",")})
+        out.append({"k": "Reklam + iade", "lab": A, "src": f"KDV hariç satışın %{round((P.get('ads_pct', 0.1)) * 100)} + %{round((P.get('return_pct', 0.05)) * 100)}'i (Ayarlar)"})
+        out.append({"k": "Nakliye + hazırlık", "lab": A, "src": ("ağırlık yok: sabit pay" if L.get("ship_est") else "ağırlık × kg ücreti") + f", hazırlık {str(P.get('prep_unit', 3)).replace('.', ',')} ₺ (Ayarlar)"})
+        return out
     fc_page = bool(a.get("fee_cat"))
     out.append({"k": "Komisyon", "lab": D if fc_page else A, "src": ("kategori Amazon sayfasından" if fc_page else "kategori ürün adından tahmin") + (f" ({c.get('category')})" if c.get("category") else " (varsayılan %15)")})
     dims_page = S.get("dims_kind") == "amazon"
@@ -297,7 +391,7 @@ def score(x):
         return ref("Amazon fiyatı okunmadı (varsayım puanlanmaz)", ["amazon_price"])
     if (x.get("amz_age_h") if x.get("amz_age_h") is not None else 1e9) > AMZ_MAX_HOURS:
         return ref(f"Amazon okuması {x.get('amz_age_h', 0):.0f} saat eski", ["amazon_price_fresh"])
-    if (x.get("sup_age_d") if x.get("sup_age_d") is not None else 1e9) > SUP_MAX_DAYS or not x.get("in_stock", True):
+    if (x.get("sup_age_d") if x.get("sup_age_d") is not None else 1e9) > sup_max_days(x.get("mk")) or not x.get("in_stock", True):
         return ref("tedarikçi fiyatı eski ya da stokta yok", ["supplier_price_fresh"])
     if x.get("amazon_on"):
         return ref("Amazon ilanda satıcı", [])
@@ -310,13 +404,13 @@ def score(x):
     prof, roi = x.get("profit"), x.get("roi")
     if prof is None or prof <= 0:
         p = prof if prof is not None else 0.0
-        return {"score": 0, "label": "NO", "reasons": [f"kâr {p:.2f} € (zarar)"], "missing": [], "text": f"Puan 0 (zarar): tanesinde {_m(p)}"}
+        return {"score": 0, "label": "NO", "reasons": [f"kâr {p:.2f} € (zarar)"], "missing": [], "text": f"Puan 0 (zarar): tanesinde {_m(p, x.get('mk'))}"}
     R, miss = [], []
     src = x.get("profit_src") or DERIVED
     s_roi = 35 * min(1, max(0, roi or 0) / 0.60)
     R.append(f"kâr oranı %{(roi or 0) * 100:.0f} ({src})")
     s_abs = 15 * min(1, prof / 5.0)
-    R.append(f"kâr {_m(prof)} ({src})")
+    R.append(f"kâr {_m(prof, x.get('mk'))} ({src})")
     b = x.get("bought")
     s_dem = 25 * (1.0 if b and b >= 1000 else .7 if b and b >= 200 else .5 if b and b >= 100 else .3 if b and b >= 50 else 0)
     R.append(f"{b}+/ay (rozet" + (f", {x['bought_age']}" if x.get("bought_age") else "") + ")" if b else "satış verisi yok")

@@ -53,7 +53,7 @@ def parse_price(v):
     if isinstance(v, (int, float)):
         return float(v) if 0 < v < 1e6 else None
     t = str(v or "")
-    if not re.search(r"[$€]|EUR|USD", t):
+    if not re.search(r"[$€₺]|EUR|USD|TRY|\bTL\b", t):          # v29: amazon.com.tr '1.299,90 TL' / '₺1.299,90'
         return None
     m = _NUM.search(t)
     if not m:
@@ -115,31 +115,38 @@ def _conn():
 
 def market_of_host(host):
     h = str(host or "").lower().strip(".")
-    for d, mk in (("amazon.de", "DE"), ("amazon.com", "US")):
+    for d, mk in (("amazon.com.tr", "TR"), ("amazon.de", "DE"), ("amazon.com", "US")):     # .com.tr önce: .com ile karışmasın
         if h == d or h.endswith("." + d):
             return mk
     return None
 
 
 # ---------- sayfadan gelen ham metinleri sayıya çevirme ----------
-_BSR = re.compile(r"^[\s:]*(?:#|Nr\.\s?)?\s?(\d{1,3}(?:[.,]\d{3})*|\d+)\s+in\s+(.+?)(?=\s*\(|\s+(?:#|Nr\.)\s?\d|\s+(?:Customer Reviews|Date First|Kundenrezensionen|Im Angebot|ASIN|Manufacturer|Hersteller|Item model|Is Discontinued|Auslaufartikel)|\s*$)", re.I)
+_BSR = re.compile(r"^[\s:]*(?:#|Nr\.\s?)?\s?(\d{1,3}(?:[.,]\d{3})*|\d+)\s+(?:in\s+)?(.+?)(?=\s*\(|\s+(?:#|Nr\.)\s?\d|\s+(?:Customer Reviews|Date First|Kundenrezensionen|Im Angebot|ASIN|Manufacturer|Hersteller|Item model|Is Discontinued|Auslaufartikel|Müşteri Yorumları|Üretici|Model numarası)|\s*$)", re.I)
+
+
+_BSR_TR = re.compile(r"^[\s:]*([^#\d(][^(]{1,80}?)\s+kategorisinde\s+#?(\d{1,3}(?:[.,]\d{3})*|\d+)\.?\s*(?:sırada)?", re.I)
 
 
 def parse_bsr(text):
     """'Best Sellers Rank: #1,234 in Kitchen & Dining (See Top 100…) #5 in Spatulas' -> (1234, 'Kitchen & Dining').
     Almanca: 'Amazon Bestseller-Rang: Nr. 1.234 in Küche, Haushalt & Wohnen (Siehe Top 100…)'. İlk (ana kategori) sıra alınır."""
     t = re.sub(r"\s+", " ", str(text or ""))
-    i = re.search(r"Best Sellers Rank|Bestseller-Rang", t, re.I)
+    i = re.search(r"Best Sellers Rank|Bestseller-Rang|Çok Satanlar Sıralaması|Çok Satanlar Sırası", t, re.I)
     if not i:
         return None, ""
-    m = _BSR.search(t[i.end():i.end() + 400])
+    seg = t[i.end():i.end() + 400]
+    tr = _BSR_TR.search(seg)                           # v29 (Türkçe, sayfa görülmedi — doğrulanmadı): '… Ev ve Mutfak kategorisinde 1.234. sırada'
+    if tr and (not _BSR.search(seg) or tr.start() <= _BSR.search(seg).start()):
+        return int(re.sub(r"[.,]", "", tr.group(2))), tr.group(1).strip(" :#")[:80]
+    m = _BSR.search(seg)
     if not m:
         return None, ""
     return int(re.sub(r"[.,]", "", m.group(1))), m.group(2).strip(" :")[:80]
 
 
 def parse_rating(text):
-    m = (re.search(r"(?<![\d.,])(\d(?:[.,]\d)?)\s*(?:out of 5|von 5)", str(text or ""), re.I) or re.search(r"5 üzerinden (\d(?:[.,]\d)?)", str(text or ""))
+    m = (re.search(r"(?<![\d.,])(\d(?:[.,]\d)?)\s*(?:out of 5|von 5)", str(text or ""), re.I) or re.search(r"5 (?:yıldız )?üzerinden (\d(?:[.,]\d)?)", str(text or ""))
          or re.search(r"^\s*(\d[.,]\d)(?!\d)", str(text or "")))
     v = float(m.group(1).replace(",", ".")) if m else None
     return v if v is not None and 1 <= v <= 5 else None
@@ -159,8 +166,8 @@ def parse_offers(text):
     """'New (5) from $12.99' / 'Neu (5) ab 12,99 €' / '5 new offers' -> 5"""
     t = str(text or "")
     t = str(text or "")[:300]
-    m = (re.search(r"(?:New|Neu|Used|Gebraucht)[^()]{0,30}\((\d{1,3}(?:[.,]\d{3})*|\d+)\)", t, re.I) or re.search(r"\((\d{1,4})\s*(?:Angebote|offers)\)", t, re.I)
-         or re.search(r"(?<![\d.,])(\d{1,4})\s+(?:new offers|neue Angebote|other sellers|weitere Verkäufer|Angebote|offers)", t, re.I))
+    m = (re.search(r"(?:New|Neu|Used|Gebraucht|Yeni|İkinci el|Kullanılmış)[^()]{0,30}\((\d{1,3}(?:[.,]\d{3})*|\d+)\)", t, re.I) or re.search(r"\((\d{1,4})\s*(?:Angebote|offers|teklif)\)", t, re.I)
+         or re.search(r"(?<![\d.,])(\d{1,4})\s+(?:new offers|neue Angebote|other sellers|weitere Verkäufer|Angebote|offers|yeni teklif|teklif|satıcı)", t, re.I))
     return int(re.sub(r"[.,]", "", m.group(1))) if m else None
 
 
@@ -168,12 +175,15 @@ _BOUGHT = re.compile(r"(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d{1,2})?)\s*(K|Tsd\.?|M
                      r"(?:bought in (?:the )?past month|im letzten Monat gekauft|gekauft im letzten Monat)", re.I)
 
 
+_BOUGHT_TR = re.compile(r"(?:Geçen ay|Son bir ayda)\s+(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d{1,2})?)\s*(B|K|Bin)?\s*\+?\s*(?:kez|adet)?\s*(?:satın alındı|satıldı)", re.I)   # v29: doğrulanmadı
+
+
 def parse_bought(text):
     """Amazon'un "geçen ay satın alındı" rozeti -> alt sınır (taban) sayı. Rozetteki sayı olduğu gibi alınır (çeşitli ilanlarda neyi saydığı ilandan ilana değişebilir; çeşit sayısına bölünmez ya da çarpılmaz).
     '1K+ bought in past month' -> 1000, '200+ bought in past month' -> 200, 'Mehr als 200 Mal im letzten Monat gekauft' -> 200,
     'Mehr als 1.000 Mal im letzten Monat gekauft' -> 1000, '1 Tsd.+ Mal im letzten Monat gekauft' -> 1000. Rozet yoksa None."""
     t = re.sub(r"\s+", " ", str(text or ""))
-    m = _BOUGHT.search(t)
+    m = _BOUGHT.search(t) or _BOUGHT_TR.search(t)
     if not m:
         return None
     num, u = m.group(1), (m.group(2) or "").lower().rstrip(".")
@@ -181,7 +191,7 @@ def parse_bought(text):
         v = float(re.sub(r"[.,]", "", num))                  # binlik ayırıcı: 1.000 / 10,000
     else:
         v = float(num.replace(",", "."))
-    v *= {"k": 1000, "tsd": 1000, "m": 1000000, "mio": 1000000}.get(u, 1)
+    v *= {"k": 1000, "tsd": 1000, "b": 1000, "bin": 1000, "m": 1000000, "mio": 1000000}.get(u, 1)
     return int(round(v)) if 0 < v < 1e8 else None
 
 
@@ -191,13 +201,17 @@ def parse_offers_full(text):
     t = re.sub(r"\s+", " ", str(text or ""))[:300]
     n = parse_offers(t)
     low = None
-    m = re.search(r"(?:\bab|\bfrom|\bstarting at)\s*:?\s*((?:€|\$|EUR|USD)?\s?\d[\d.,]*\s?(?:€|EUR|USD|\$)?)", t, re.I)
+    m = re.search(r"(?:\bab|\bfrom|\bstarting at|\ben düşük|\bitibaren)\s*:?\s*((?:€|\$|₺|EUR|USD|TRY)?\s?\d[\d.,]*\s?(?:€|EUR|USD|\$|TL|₺|TRY)?)", t, re.I)
     if m:
         low = parse_price(m.group(1))
+    else:                                              # Türkçe: 'Yeni (5) 129,90 TL başlangıç fiyatıyla' / '… 129,90 TL'den başlayan'
+        m = re.search(r"\)\s*:?\s*((?:₺\s?)?\d[\d.,]*\s?(?:TL|₺|TRY)?)\s*(?:'den|’den|başlangıç|den başlayan)", t, re.I)
+        if m:
+            low = parse_price(m.group(1) if re.search(r"TL|₺|TRY", m.group(1)) else m.group(1) + " TL")
     return n, low
 
 
-_AMZ_SELLER = re.compile(r"^\s*Amazon(?:\.de|\.com|\.co\.uk|\.fr|\.it|\.es)?(?:\s+(?:EU\b.*|Services\b.*|Export\b.*|Media\b.*|US\b.*))?\s*\.?\s*$", re.I)
+_AMZ_SELLER = re.compile(r"^\s*Amazon(?:\.com\.tr|\.de|\.com|\.co\.uk|\.fr|\.it|\.es)?(?:\s+(?:EU\b.*|Services\b.*|Export\b.*|Media\b.*|US\b.*))?\s*\.?\s*$", re.I)
 
 
 def amazon_sells(seller):
@@ -206,7 +220,8 @@ def amazon_sells(seller):
     s = re.sub(r"\s+", " ", str(seller or "")).strip()
     if not s or re.search(r"warehouse|resale|retourenkauf", s, re.I):
         return False
-    return bool(_AMZ_SELLER.match(s) or re.search(r"(?:Verkauf(?: und Versand)?|Verkäufer|Sold(?: and shipped)?|Ships from and sold)\s+(?:durch|by)\s+Amazon(?:\.de|\.com)?\b\s*\.?\s*$", s, re.I))
+    return bool(_AMZ_SELLER.match(s) or re.search(r"(?:Verkauf(?: und Versand)?|Verkäufer|Sold(?: and shipped)?|Ships from and sold)\s+(?:durch|by)\s+Amazon(?:\.de|\.com)?\b\s*\.?\s*$", s, re.I)
+                or re.search(r"(?:Satıcı|Satan|Gönderici ve satıcı)\s*:?\s*Amazon(?:\.com\.tr)?\s*\.?\s*$", s, re.I))
 
 
 def fba_ships(ships, seller=""):
@@ -215,15 +230,15 @@ def fba_ships(ships, seller=""):
     if sh:
         return bool(re.search(r"\bAmazon\b", sh, re.I))
     sl = str(seller or "")
-    if re.search(r"(?:Versand|versendet|shipped|fulfilled)\s+(?:durch|by)\s+Amazon", sl, re.I):
+    if re.search(r"(?:Versand|versendet|shipped|fulfilled)\s+(?:durch|by)\s+Amazon|Gönderici\s*:?\s*Amazon|Amazon tarafından gönderilir", sl, re.I):
         return True
     return None
 
 
 _NUMRX = r"\d+(?:[.,]\d+)?"
-_WUNIT = {"g": 1.0, "gr": 1.0, "gramm": 1.0, "gram": 1.0, "grams": 1.0, "gramos": 1.0, "kg": 1000.0, "kilogramm": 1000.0, "kilogram": 1000.0, "kilograms": 1000.0,
+_WUNIT = {"g": 1.0, "gr": 1.0, "gramm": 1.0, "gram": 1.0, "grams": 1.0, "gramos": 1.0, "kg": 1000.0, "kilogramm": 1000.0, "kilo": 1000.0, "kilogram": 1000.0, "kilograms": 1000.0,
           "oz": 28.3495, "ounce": 28.3495, "ounces": 28.3495, "unzen": 28.3495, "lb": 453.592, "lbs": 453.592, "pound": 453.592, "pounds": 453.592, "pfund": 453.592}
-_LUNIT = {"cm": 1.0, "zentimeter": 1.0, "centimeters": 1.0, "centimetres": 1.0, "mm": 0.1, "millimeter": 0.1, "millimeters": 0.1, "m": 100.0, "meter": 100.0,
+_LUNIT = {"cm": 1.0, "zentimeter": 1.0, "santimetre": 1.0, "milimetre": 0.1, "metre": 100.0, "centimeters": 1.0, "centimetres": 1.0, "mm": 0.1, "millimeter": 0.1, "millimeters": 0.1, "m": 100.0, "meter": 100.0,
           "in": 2.54, "inch": 2.54, "inches": 2.54, "zoll": 2.54}
 
 
@@ -498,8 +513,8 @@ def mark_set(market, key, **kw):
             c.execute("UPDATE marks SET cost_ok=?, cost_ok_at=? WHERE market=? AND key=?", (round(float(v), 4) if v is not None else None, now if v is not None else None, market, key))
         if "vat" in kw:
             v = kw["vat"]
-            if v is not None and v not in (0.07, 0.19):
-                raise ValueError("KDV oranı %7 ya da %19 olmalı.")
+            if v is not None and v not in ((0.01, 0.10, 0.20) if market == "TR" else (0.07, 0.19)):     # v29: Türkiye %1 / %10 / %20
+                raise ValueError("KDV oranı %1, %10 ya da %20 olmalı." if market == "TR" else "KDV oranı %7 ya da %19 olmalı.")
             c.execute("UPDATE marks SET vat=? WHERE market=? AND key=?", (v, market, key))
         if "match" in kw:
             v = kw["match"] or None

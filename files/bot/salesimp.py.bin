@@ -41,8 +41,8 @@ _L = threading.RLock()
 _PREV = {}
 ASIN_RE = re.compile(r"^(?:B0[A-Z0-9]{8}|[0-9]{9}[0-9X])$")
 ASIN_IN = re.compile(r"\b(B0[A-Z0-9]{8})\b")
-CUR_OF_MK = {"DE": "EUR", "US": "USD"}
-SYM = {"EUR": "€", "USD": "$", "GBP": "£"}
+CUR_OF_MK = {"DE": "EUR", "US": "USD", "TR": "TRY"}
+SYM = {"EUR": "€", "USD": "$", "GBP": "£", "TRY": "₺"}
 
 # ---------------------------------------------------------------- sütun takma adları (küçük harf, '-' '_' boşluğa çevrilmiş, fazla boşluk tek)
 # "doğrulandı": Amazon'un geliştirici belgesinde ya da Seller Central'dan indirilen dosyayı gösteren kaynakta görüldü; gerisi takma addır
@@ -721,9 +721,9 @@ def summary(market, asin=None, order_id=None, vat_rate=None, landed_unit=None, e
     if not a["lines"]:
         out["text"].append("Yüklenen raporlarda bu ürünün satışı yok." + (f" Başka para biriminde {sum(other.values())} satır var (ayrı tutuldu)." if other else ""))
         return out
-    r = vat_rate if vat_rate is not None else (0.19 if market == "DE" else 0.0)
+    r = vat_rate if vat_rate is not None else {"DE": 0.19, "TR": 0.20}.get(market, 0.0)
     taxable = a["gross"] + a["promo"] + a["refunds"]
-    vat_due = round(taxable * r / (1 + r), 2) if market == "DE" and r else 0.0
+    vat_due = round(taxable * r / (1 + r), 2) if market in ("DE", "TR") and r else 0.0
     out["vat_due"], out["vat_rate"] = vat_due, r
     left = a["net"] - vat_due
     out["left"] = round(left, 2)
@@ -850,7 +850,7 @@ class _OneCalc:
         return ev
 
     def vat(self, o):
-        if self.market != "DE":
+        if self.market not in ("DE", "TR"):
             return 0.0
         ev = self.ev(o)
         s = ev.get("sale") or {}

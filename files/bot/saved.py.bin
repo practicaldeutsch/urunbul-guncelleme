@@ -78,7 +78,7 @@ def save(name, kind, market, filters, now=None, path=None):
         raise ValueError("Aramaya bir ad ver.")
     if kind not in KINDS:
         raise ValueError("Arama türü tanınmadı.")
-    if market not in ("DE", "US"):
+    if market not in ("DE", "US", "TR"):
         raise ValueError("Pazar tanınmadı.")
     now = now or time.time()
     with _L:

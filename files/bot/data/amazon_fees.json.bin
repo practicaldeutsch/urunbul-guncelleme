@@ -1508,6 +1508,254 @@
    "source": "https://sell.amazon.com/pricing"
   }
  },
+ "TR": {
+  "currency": "TRY",
+  "vat": 0.2,
+  "approx": true,
+  "verified": false,
+  "effective_from": "2026-07-14",
+  "source": "ikincil kaynak (pazaryeri entegratör blogu, 14 Temmuz 2026); Amazon.com.tr satıcı sayfasında doğrulanmadı",
+  "referral": {
+   "default": {
+    "pct": 0.1,
+    "min": 0.0
+   },
+   "categories": {
+    "Computers": {
+     "tiers": [
+      {
+       "up_to": null,
+       "pct": 0.07
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Large Appliances": {
+     "tiers": [
+      {
+       "up_to": null,
+       "pct": 0.07
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Mobile Phones": {
+     "tiers": [
+      {
+       "up_to": null,
+       "pct": 0.08
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Consumer Electronics": {
+     "tiers": [
+      {
+       "up_to": null,
+       "pct": 0.095
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Sports & Outdoors": {
+     "tiers": [
+      {
+       "up_to": null,
+       "pct": 0.1
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Electronics Accessories": {
+     "tiers": [
+      {
+       "up_to": null,
+       "pct": 0.11
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Small Kitchen Appliances": {
+     "tiers": [
+      {
+       "up_to": null,
+       "pct": 0.11
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Baby": {
+     "tiers": [
+      {
+       "up_to": null,
+       "pct": 0.115
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Automotive": {
+     "tiers": [
+      {
+       "up_to": null,
+       "pct": 0.125
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Toys & Games": {
+     "tiers": [
+      {
+       "up_to": null,
+       "pct": 0.13
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Office Products": {
+     "tiers": [
+      {
+       "up_to": null,
+       "pct": 0.13
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Health & Personal Care": {
+     "tiers": [
+      {
+       "up_to": null,
+       "pct": 0.135
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Pet Supplies": {
+     "tiers": [
+      {
+       "up_to": null,
+       "pct": 0.135
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Furniture": {
+     "tiers": [
+      {
+       "up_to": null,
+       "pct": 0.145
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Home & Kitchen": {
+     "tiers": [
+      {
+       "up_to": null,
+       "pct": 0.15
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Clothing & Accessories": {
+     "tiers": [
+      {
+       "up_to": null,
+       "pct": 0.155
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Shoes & Bags": {
+     "tiers": [
+      {
+       "up_to": null,
+       "pct": 0.17
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Beauty": {
+     "tiers": [
+      {
+       "up_to": 500,
+       "pct": 0.09
+      },
+      {
+       "up_to": null,
+       "pct": 0.14
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Grocery & Gourmet Food": {
+     "tiers": [
+      {
+       "up_to": 500,
+       "pct": 0.09
+      },
+      {
+       "up_to": null,
+       "pct": 0.13
+      }
+     ],
+     "min": null,
+     "tier_mode": "whole"
+    },
+    "Jewelry": {
+     "tiers": [
+      {
+       "up_to": 900,
+       "pct": 0.2
+      },
+      {
+       "up_to": null,
+       "pct": 0.06
+      }
+     ],
+     "min": null,
+     "tier_mode": "marginal"
+    }
+   }
+  },
+  "fba": {
+   "tiers": [],
+   "user_table": true
+  },
+  "promo": {
+   "name": "Yeni satıcı kampanyası: %1 komisyon",
+   "rate": 0.01,
+   "from": "2026-09-30",
+   "until": "2026-12-31",
+   "note": "30 Eyl – 31 Ara 2026 arasında açılan hesaplara 90 gün / 2 milyon TL satışa kadar (ikincil kaynak). Varsayılan oran DEĞİLDİR.",
+   "verified": false
+  },
+  "monthly_fee": {
+   "try": 99.0,
+   "vat": true,
+   "note": "Aylık 99 TL + KDV; yeni hesaplarda şimdilik alınmıyor (satis.amazon.com.tr)",
+   "verified": true
+  },
+  "bsr_map": {},
+  "note": "v29 (2026.12.09-29): Amazon.com.tr komisyonları ikincil kaynaktan (14 Temmuz 2026 tarihli entegratör blogu) — DOĞRULANMADI. Oranlar KDV hariçtir; KDV mükellefi değilsen panel komisyona %20 KDV ekler. Satış başına en az ücret var ama tutarı yayımlanmadı (0 sayıldı). Amazon Lojistik (FBA) ücret tablosu yayımlanmadı: Ayarlar'dan kendin doldur; doldurulana kadar 'kendi kargom' (desi tablosu) ile hesaplanır."
+ },
  "sources": [
   {
    "what": "DE referral fees per category, minimum fee, tier wording, fuel surcharge date",

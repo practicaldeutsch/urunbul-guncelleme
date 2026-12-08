@@ -46,10 +46,13 @@ def _amazon_state(market):
     return a
 
 
+COUNTRY = {"DE": "Almanya", "US": "ABD", "TR": "Türkiye"}
+
+
 def precheck(market):
     """Okumaya başlamadan önce: pencere son sayfada giriş yapılmamış ya da teslimat adresi pazara uymuyor gördüyse sıra BAŞLAMAZ.
     -> ("", "") ya da (kod, ileti). Bilgi yoksa (pencere bu oturumda hiç sayfa okumadı) engel yok: ilk sayfa (kullanıcının tıklamasının açtığı) denetler."""
-    if market not in ("DE", "US"):                       # v28-A: ek Avrupa siteleri (fiyat okuma): posta kodu ayarı yok; giriş denetimi 3 hatada durmayla
+    if market not in ("DE", "US", "TR"):                 # v29: Türkiye de giriş / teslimat adresi denetiminden geçer. v28-A: ek Avrupa siteleri (fiyat okuma): posta kodu ayarı yok; giriş denetimi 3 hatada durmayla
         return "", ""
     a = _amazon_state(market)
     if not a:
@@ -57,7 +60,7 @@ def precheck(market):
     if a.get("signed") is False:
         return "signin", MSG_SIGNIN
     if a.get("zip") and a.get("zip_ok") is False:
-        return "zip", MSG_ZIP.format(country="Almanya" if market == "DE" else "ABD", loc=a.get("loc") or "okunamadı", zip=a["zip"])
+        return "zip", MSG_ZIP.format(country=COUNTRY.get(market, "ABD"), loc=a.get("loc") or "okunamadı", zip=a["zip"])
     return "", ""
 
 
@@ -361,7 +364,7 @@ def _run(market, items, minsim, log, on_read=None):
                     _Q["failed"] += 1
                     _Q["last_error"] = f"{it['asin']}: {err}"
                 if fails_in_row >= 3:
-                    return _finish("errors", "Amazon 3 üründe fiyat göstermedi; okuma durdu. Genellikle giriş yapılmadığında ya da teslimat adresi " + ("Almanya" if market == "DE" else "ABD") + " olmadığında olur.")
+                    return _finish("errors", "Amazon 3 üründe fiyat göstermedi; okuma durdu. Genellikle giriş yapılmadığında ya da teslimat adresi " + COUNTRY.get(market, "ABD") + " olmadığında olur.")
                 continue
             title = r.get("title") or ""
             if not title:

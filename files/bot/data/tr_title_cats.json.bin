@@ -1,0 +1,94 @@
+{
+ "_doc": "Türkiye başlık kuralları: [kategori, düzenli ifade] listesi. Kategori adları amazon_fees.json içindeki İngilizce anahtarlardır (DE bloğuyla aynı). Kurallar sırayla denenir; ilk tutan kazanır. Başlık küçük harfe çevrilip aranır.",
+ "updated": "2026-12-08",
+ "rules": [
+  [
+   "Pet Supplies",
+   "kedi|köpek|kopek|evcil|mama kab|tırmalama|tirmalama|kum kab"
+  ],
+  [
+   "Baby",
+   "bebek|biberon|emzik|alt değiştir|alt degistir|bez çanta"
+  ],
+  [
+   "Toys & Games",
+   "oyuncak|yapı seti|yapi seti|puzzle|yapboz|elmas mozaik|nakış seti|nakis seti|kostüm|kostum"
+  ],
+  [
+   "Health & Personal Care",
+   "şampuan|sampuan|krem|parfüm|parfum|ruj|maskara|diş fırçası|dis fircasi|tıraş|tiras|deodorant"
+  ],
+  [
+   "Grocery & Gourmet Food",
+   "\\bçay\\b(?! ?(bardağı|bardagi|kaşığı|kasigi|takımı|takimi))|\\bcay\\b(?! ?(bardagi|kasigi|takimi))|kahve(?! ?(makinesi|fincanı|fincani))|lokum|hurma\\b|baharat|zeytinyağı|zeytinyagi"
+  ],
+  [
+   "Small Kitchen Appliances",
+   "semaver|kahve makinesi|kıyma makinesi|kiyma makinesi|airfryer(?! ?(kağıdı|kagidi|kab))|tost makinesi|blender|buharlı temizle|buharli temizle|cam silme robotu|vantilatör|vantilator"
+  ],
+  [
+   "Home & Kitchen",
+   "çaydanlık|caydanlik|demlik|bardak|cezve|tencere|tava|bıçak|bicak|saklama kab|matara|termos|kupa|fincan|french press|hurmalık|hurmalik|zeytinlik|airfryer|pişirme kağıdı|pisirme kagidi|beslenme"
+  ],
+  [
+   "Home & Kitchen",
+   "nevresim|havlu|battaniye|pike|seccade|halı|hali\\b|kilim|perde|yastık|yastik|çeyiz|ceyiz"
+  ],
+  [
+   "Clothing & Accessories",
+   "içlik|iclik|tişört|tisort|elbise|pantolon|mont|ihram|eşofman|esofman|çorap\\b(?! ?kar)|corap\\b"
+  ],
+  [
+   "Shoes & Bags",
+   "ayakkabı|ayakkabi|terlik|bot\\b|çizme|cizme"
+  ],
+  [
+   "Shoes & Bags",
+   "okul çantası|okul cantasi|sırt çantası|sirt cantasi|el çantası|el cantasi"
+  ],
+  [
+   "Shoes & Bags",
+   "valiz|bavul|şemsiye|semsiye|cüzdan|cuzdan"
+  ],
+  [
+   "Automotive",
+   "kar çorabı|kar corabi|kar zinciri|oto |araç|arac\\b|bagaj|buz kazıyıcı|buz kaziyici|güneşlik|gunesik|gunesligi"
+  ],
+  [
+   "Sports & Outdoors",
+   "kamp|çadır|cadir|buzluk|yoga|dambıl|dambil|bisiklet|deprem çantası|deprem cantasi|fener"
+  ],
+  [
+   "Home & Kitchen",
+   "mangal|saksı|saksi|fide|bahçe|bahce|tohum"
+  ],
+  [
+   "Home & Kitchen",
+   "termostat|matkap|tornavida|izolasyon bandı|izolasyon bandi|fitil|rüzgar önleyici|ruzgar onleyici|vida\\b"
+  ],
+  [
+   "Office Products",
+   "kırtasiye|kirtasiye|kalem|defter|kitap kaplığı|kitap kapligi|zarf\\b|zarfı|zarfi|kablo düzenleyici|kablo duzenleyici"
+  ],
+  [
+   "Electronics Accessories",
+   "şarj aleti|sarj aleti|kablo\\b|telefon tutucu|kulaklık|kulaklik|powerbank|boyun fanı|boyun fani"
+  ],
+  [
+   "Consumer Electronics",
+   "televizyon|hoparlör|hoparlor|kamera"
+  ],
+  [
+   "Furniture",
+   "sandalye(?! ?kamp)|masa\\b(?! ?lamba)|dolap|raf\\b|sehpa"
+  ],
+  [
+   "Jewelry",
+   "kolye|bileklik|küpe|kupe\\b|yüzük|yuzuk"
+  ],
+  [
+   "Home & Kitchen",
+   "lamba|süs|sus\\b|led|çerçeve|cerceve|sineklik|dekorasyon|bayrak|mikrofiber|kutu"
+  ]
+ ]
+}

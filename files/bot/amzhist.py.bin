@@ -31,8 +31,8 @@ VOLATILE = 0.20                                          # (en yüksek - en dü�
 AMAZON_NOTE = 0.30                                       # Amazon okumaların en az bu payında ilandaysa karar notu
 BSR_STEP = 0.05                                          # BSR bu orandan az oynadıysa yeni nokta yazılmaz
 ASIN_RE = re.compile(r"^(?:B0[A-Z0-9]{8}|[0-9]{9}[0-9X])$")
-MARKETS = ("DE", "US")
-SYM = {"DE": "€", "US": "$"}
+MARKETS = ("DE", "US", "TR")
+SYM = {"DE": "€", "US": "$", "TR": "₺"}
 _L = threading.RLock()
 _READY = {}
 _NOTES = {}                                              # pazar -> ((mtime, boyut), {asin: notlar})
@@ -663,7 +663,7 @@ def api_get(path, q, cfg):
         if not s.get("ok"):
             return 200, {"ok": False, "error": s["error"], "points": [], "summary": s}
         pts = series(mk, asin)
-        return 200, {"ok": True, "market": mk, "asin": asin, "currency": {"DE": "EUR", "US": "USD"}[mk],
+        return 200, {"ok": True, "market": mk, "asin": asin, "currency": {"DE": "EUR", "US": "USD", "TR": "TRY"}[mk],
                      "points": [{k: p.get(k) for k in ("at", "last_at", "n", "price", "seller", "amazon_on", "offers_n", "offers_low", "bb_fba", "bought", "bsr", "bsr_cat")}
                                 for p in pts], "summary": s,
                      "note": "Yalnızca botun kendi Amazon okumaları (fiyat sırası ve tek okuma). Bot bunun için Amazon'u açmaz."}

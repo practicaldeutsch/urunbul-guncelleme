@@ -28,6 +28,11 @@ CODES = ("al", "kontrol", "bekle", "alma")
 WORD = {"al": "Al", "kontrol": "Kontrol et", "bekle": "Bekle", "alma": "Alma"}
 RANK = {"al": 0, "kontrol": 1, "bekle": 2, "alma": 3}           # varsayılan sıralama: Al › Kontrol et › Bekle › Alma
 STALE_DAYS = 7
+STALE_BY_MK = {"TR": 3}                                   # v29: Türkiye'de fiyat 3 günden eskiyse "yenile" (enflasyon; trust.STALE)
+
+
+def stale_days_for(mk):
+    return STALE_BY_MK.get(str(mk or "").upper(), STALE_DAYS)
 ACT_LABEL = {"add": "Alım listeme ekle", "read": "Fiyatını oku", "reread": "Yeniden oku", "refresh": "Fiyatı yenile", "fix_match": "Doğru ilanı bul",
              "same": "Evet, aynı ürün", "case": "Evet, koli", "sds": "Belgem var", "find": "Amazon'da bul", "order": "Sipariş ver", "link": "Linki kontrol et",
              "compare": "Karşılaştır", "cost_ok": "Alış fiyatını doğrula", "cost_upd": "Güncelle", "edit_match": "Doğru ilanı bul"}
@@ -182,6 +187,29 @@ def decide(row, target_roi=0.4, sym="€", now=0.0, queue_pos=None, stale_days=S
     return r
 
 
+TR_NO_AL_DAYS = 14                                        # v29-int: Türkiye'de 14 günden eski fiyatla "Al" denmez (araştırma: enflasyon; trust.STALE["TR"]["block"])
+
+
+def tr_adjust(r, c, now=0.0, price_at=0, sup_at=0, sym="₺"):
+    """v29-int (yalnız Türkiye): ücret tabloları doğrulanmadığı için kâr "yaklaşık" yazılır; Amazon Lojistik seçili ve ücret tablosu boşken ya da
+    Amazon / tedarikçi fiyatı 14 günden eskiyken "Al" denmez. Karar kuralının geri kalanı değişmez."""
+    if not r or r.get("code") != "al":
+        return r
+    s = (c or {}).get("sale") or {}
+    if s.get("fba_missing"):
+        return dict(r, code="kontrol", text=WORD["kontrol"], rule="tr_fba", action=None,
+                    reason=f"Yaklaşık kâr {money(c.get('profit'), sym)} kendi kargonla hesaplandı; Amazon Lojistik seçili ama ücret tablosu girilmedi (Ayarlar › Satış yerleri). Tablo girilene kadar Al denmez.")
+    for at, what, act in ((price_at, "Amazon fiyatı", _act("refresh")), (sup_at, "Tedarikçi fiyatı", None)):
+        if at and now and now - at > TR_NO_AL_DAYS * 86400:
+            d = int((now - at) // 86400)
+            return dict(r, code="bekle", text=WORD["bekle"], rule="tr_old", action=act, stale_days=d,
+                        reason=f"{what} {d} gün önce okundu; Türkiye'de {TR_NO_AL_DAYS} günden eski fiyatla Al denmez. Fiyatı yenile.")
+    rs = str(r.get("reason") or "").replace(" · depo ücreti tahmini (ölçü okunmadı)", "")     # Türkiye'de depo ücreti yok; "yaklaşık" ücret tablosundan
+    if rs.startswith("Kâr "):
+        rs = "Yaklaşık kâr " + rs[4:]
+    return dict(r, reason=rs)
+
+
 def _hazmat(flags):
     return any((f or {}).get("kind") == "hazmat" for f in (flags or []))
 
@@ -193,7 +221,7 @@ def same_question(kind, flag=""):
     return {"check": "Barkod aynı ama ölçü ya da ad farklı.", "similar": "Adlar benziyor, barkodla doğrulanmadı."}.get(kind or "", "")
 
 
-def for_match(x, target_roi, sym="€", now=0.0, queue_pos=None):
+def for_match(x, target_roi, sym="€", now=0.0, queue_pos=None, mk=None):
     """Kâr kontrolü (server._amz_items) satırı -> karar."""
     c = x.get("calc") or {}
     a = x.get("amz") or {}
@@ -207,7 +235,10 @@ def for_match(x, target_roi, sym="€", now=0.0, queue_pos=None):
            "sp_link": sp.get("link") or x.get("sc_url") or "", "perm": bool(x.get("perm")), "brand_mark": x.get("brand_mark")}
     if row["kind"] == "same":
         row["same_q"] = same_question("", x.get("flag"))
-    return decide(row, target_roi, sym, now, queue_pos)
+    r = decide(row, target_roi, sym, now, queue_pos, stale_days=stale_days_for(mk))
+    if str(mk or "").upper() == "TR":
+        r = tr_adjust(r, c, now, row["price_at"], 0 if x.get("cost_ok") else (x.get("seen") or 0), sym)
+    return r
 
 
 def row_kind_ok(mt):
@@ -215,7 +246,7 @@ def row_kind_ok(mt):
     return (mt or {}).get("kind") != "diff"
 
 
-def for_candidate(it, target_roi, sym="€", now=0.0):
+def for_candidate(it, target_roi, sym="€", now=0.0, mk=None):
     """Alım listem (sourcing.view) satırı -> karar (karar cümlesi adetle: "Al: kâr 4,20 € · ilk sipariş 24 adet (46 € bağlanır)")."""
     c = it.get("calc") or {}
     a = it.get("amz") or {}
@@ -239,7 +270,10 @@ def for_candidate(it, target_roi, sym="€", now=0.0):
         row["same_q"] = it.get("dec_q") or "Barkodla doğrulanmadı."
     if it.get("flag"):
         row["same_q"] = same_question("", it.get("flag"))
-    return decide(row, target_roi, sym, now)
+    r = decide(row, target_roi, sym, now, stale_days=stale_days_for(mk))
+    if str(mk or "").upper() == "TR":
+        r = tr_adjust(r, c, now, row["price_at"], 0, sym)
+    return r
 
 
 def for_stock(o, sym="€"):

@@ -1,0 +1,236 @@
+"""Türkiye toptancıları (v29-B): yalnız Türkiye bölümünde görünen kaynak rehberi, takip listesi ve taranacak siteler.
+
+- bot/data/suppliers_tr.json: araştırmayla derlenen kaynaklar (yalnız doğrulananlar verified: true). Yerinde alım çarşıları ayrı liste.
+- crawl_sites(): crawl.all_sites satırları — YALNIZCA fiyatı herkese açık ve okunabilir yapısı doğrulanmış kaynaklar ve yalnız kullanıcı "Takibe al" dediyse
+  (anahtar t<id>, pazar TR, para birimi TRY). Bayi girişi isteyenler feed:"file": kullanıcının indirdiği fiyat listesiyle çalışılır, asla taranmaz.
+- basis(site_key): fiyatlar KDV hariç mi dahil mi -> (net | gross | unknown, doğrulandı | varsayım, açıklama).
+Takip listesi: output/tr_suppliers.json."""
+import json
+import os
+import re
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STATE = os.path.join("output", "tr_suppliers.json")
+_L = threading.RLock()
+_KB = {}
+KIND_TR = {"wholesale": "toptancı", "marketplace": "B2B pazaryeri", "importer": "ithalatçı", "distributor": "distribütör", "manufacturer": "üretici",
+           "cashcarry": "toptan market", "xml": "XML / dropshipping", "directory": "rehber", "retail_dealer": "perakende + bayi programı", "guide": "çarşı / rehber"}
+PLAT_TR = {"ticimax": "Ticimax", "ideasoft": "İdeaSoft", "tsoft": "T-Soft", "woocommerce": "WooCommerce", "shopify": "Shopify", "opencart": "OpenCart",
+           "nopcommerce": "nopCommerce", "wix": "Wix", "unknown": ""}
+CAT_GROUPS = [
+    ("Ev ve mutfak", ("ev", "mutfak", "zuccaciye", "sunumluk", "tepsi", "cam", "porselen", "tencere", "plastik", "banyo", "kupa", "bambu")),
+    ("Hediyelik ve parti", ("hediyelik", "parti", "promosyon", "kar kuresi", "dekor", "tutsu", "bijuteri", "aksesuar")),
+    ("Oyuncak ve kırtasiye", ("oyuncak", "kirtasiye", "okul", "kalem", "defter", "boyama", "ofis", "kagit")),
+    ("Elektronik ve telefon aksesuarı", ("elektronik", "telefon", "sarj", "kablo", "powerbank", "kulaklik", "kilif", "bilisim", "kamera", "aydinlatma", "led")),
+    ("Kozmetik ve bakım", ("kozmetik", "sac", "tiras", "cilt", "parfum", "makyaj", "dermokozmetik", "temizlik")),
+    ("Giyim ve tekstil", ("giyim", "tekstil", "tesettur", "triko", "elbise", "ic giyim", "ayakkabi")),
+    ("Anne ve bebek", ("bebek", "anne", "cocuk")),
+    ("Evcil hayvan", ("evcil", "pet", "kedi", "kopek", "mama", "akvaryum")),
+    ("Hırdavat ve yapı", ("hirdavat", "yapi", "el aletleri", "tesisat", "elektrik", "bant", "kimyasal")),
+    ("Oto", ("oto", "paspas", "bagaj", "arac")),
+    ("Gıda", ("gida", "kuruyemis", "kuru meyve", "baharat", "bakliyat", "cekirdek", "badem", "supermarket")),
+    ("Bahçe ve spor", ("bahce", "spor", "outdoor")),
+]
+
+
+def _fold(s):
+    from .turkey import fold
+    return fold(s)
+
+
+def _data():
+    path = os.path.join(HERE, "data", "suppliers_tr.json")
+    try:
+        mt = os.stat(path).st_mtime
+    except OSError:
+        return {"suppliers": [], "districts": []}
+    hit = _KB.get("d")
+    if hit and hit[0] == mt:
+        return hit[1]
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+        d = d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        d = {}
+    d.setdefault("suppliers", [])
+    d.setdefault("districts", [])
+    d["suppliers"] = [s for s in d["suppliers"] if isinstance(s, dict) and isinstance(s.get("id"), int) and s.get("name") and str(s.get("url") or "").startswith("https://")]
+    _KB["d"] = (mt, d)
+    return d
+
+
+def suppliers():
+    return _data()["suppliers"]
+
+
+def crawlable(s):
+    """Taranabilir: dosyada feed 'crawl', fiyat açık sayılmayan (False) değil, doğrulanmış ve tarama yöntemi yazılı."""
+    return s.get("feed") == "crawl" and s.get("verified") is True and s.get("price_public") is not False and isinstance(s.get("crawl"), dict)
+
+
+def _state():
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save(d):
+    os.makedirs(os.path.dirname(STATE) or ".", exist_ok=True)
+    tmp = STATE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, STATE)
+
+
+def tracked():
+    return {int(k) for k, v in (_state().get("tracked") or {}).items() if v and str(k).isdigit()}
+
+
+def track(sid, on=True, cfg=None):
+    try:
+        i = int(str(sid).lstrip("t"))
+    except ValueError:
+        raise ValueError("Kaynak bulunamadı.")
+    s = next((x for x in suppliers() if x["id"] == i), None)
+    if not s:
+        raise ValueError("Kaynak bulunamadı.")
+    if on and not crawlable(s):
+        raise ValueError("Bu kaynak otomatik okunmaz" + (": bayi girişi gerekiyor, indirdiğin fiyat listesini yükle." if s.get("feed") == "file" else
+                                                         ": fiyatları herkese açık ve okunabilir yapısı doğrulanmış değil. Sitesini elle aç."))
+    with _L:
+        d = _state()
+        t = d.setdefault("tracked", {})
+        if on:
+            t[str(i)] = time.time()
+        else:
+            t.pop(str(i), None)
+        _save(d)
+    return {"ok": True, "on": bool(on), "key": f"t{i}",
+            "msg": (f"{s['name']} takibe alındı: sıradaki taramada okunur (robots.txt kurallarına ve bekleme süresine uyarak, her seferinde sınırlı sayfa)." if on
+                    else f"{s['name']} takipten çıkarıldı; daha önce okunan ürünleri katalogdan zamanla düşer.")}
+
+
+def crawl_sites():
+    """crawl.all_sites için satırlar (yalnız takibe alınmış ve taranabilir kaynaklar). Pazar TR, para birimi TRY, anahtar t<id>."""
+    tr = tracked()
+    out = []
+    for s in suppliers():
+        if s["id"] not in tr or not crawlable(s) or s.get("currency", "TRY") != "TRY":
+            continue
+        c = s["crawl"]
+        out.append({"key": f"t{s['id']}", "name": s["name"], "url": s["url"], "wholesale_url": "", "unreachable": False, "cats": "", "cookie": "", "builtin": True,
+                    "market": "TR", "currency": "TRY", "note": str(s.get("note") or "")[:200], "kind": s.get("kind") or "", "file_only": False,
+                    "platform": s.get("platform") or "unknown", "tr_how": c.get("how") or "sitemap", "max_pages": int(c.get("max_pages") or 20),
+                    "price_basis": s.get("price_basis") or "unknown"})
+    return out
+
+
+def basis(site_key):
+    """-> (net | gross | unknown, doğrulandı | varsayım, açıklama)"""
+    k = str(site_key or "")
+    if k[:1] == "y":
+        return ("unknown", "varsayım", "Kendi eklediğin Türk sitesi: fiyatların KDV dahil mi hariç mi bilinmiyor. Sitede “+KDV” yazıyorsa fiyat KDV hariçtir.")
+    if k[:1] != "t" or not k[1:].isdigit():
+        return ("unknown", "varsayım", "Türkiye kaynağı değil.")
+    s = next((x for x in suppliers() if x["id"] == int(k[1:])), None)
+    if not s:
+        return ("unknown", "varsayım", "Kaynak listede yok.")
+    b = s.get("price_basis") or "unknown"
+    if b == "net":
+        return ("net", "doğrulandı", f"{s['name']}: fiyatlar “+KDV” yazılı; bot KDV hariç (net) fiyatı okur.")
+    if b == "gross":
+        return ("gross", "doğrulandı", f"{s['name']}: fiyatlar KDV dahil yazılı.")
+    return ("unknown", "varsayım", f"{s['name']}: fiyatın KDV dahil mi hariç mi olduğu doğrulanmadı. Sayfada “+KDV” görülürse ürün satırında KDV hariç sayılır.")
+
+
+def groups_of(s):
+    t = " " + _fold(" ".join(s.get("cats") or [])) + " "
+    return [g for g, kws in CAT_GROUPS if any(" " + k in t for k in kws)]
+
+
+def _city(s):
+    return (s.get("city") or "").split("(")[0].split("+")[0].split("/")[0].strip()
+
+
+def directory(cfg=None, q=None):
+    """Rehber görünümü: süzgeçler (kategori grubu, şehir, tür, yalnız fiyatı açık, yalnız taranabilir) ve yerinde alım listesi."""
+    q = q or {}
+    d = _data()
+    tr = tracked()
+    cat, city, kind, text = str(q.get("cat") or ""), str(q.get("city") or ""), str(q.get("kind") or ""), _fold(q.get("q") or "")
+    open_only, crawl_only = str(q.get("open") or "") == "1", str(q.get("crawl") or "") == "1"
+    rows = []
+    for s in d["suppliers"]:
+        gs = groups_of(s)
+        row = {"id": s["id"], "key": f"t{s['id']}", "name": s["name"], "url": s["url"], "host": re.sub(r"^https://", "", s["url"]), "city": s.get("city") or "",
+               "city_key": _city(s), "cats": s.get("cats") or [], "groups": gs, "kind": s.get("kind") or "", "kind_tr": KIND_TR.get(s.get("kind"), s.get("kind") or ""),
+               "platform": s.get("platform") or "", "platform_tr": PLAT_TR.get(s.get("platform"), ""), "price_public": s.get("price_public"),
+               "currency": s.get("currency") or "TRY", "min_order": s.get("min_order") or "", "bayi": s.get("bayi") or "", "feed": s.get("feed") or "",
+               "crawlable": crawlable(s), "tracked": s["id"] in tr and crawlable(s), "verified": bool(s.get("verified")), "note": s.get("note") or "",
+               "basis": basis(f"t{s['id']}")}
+        if cat and cat not in gs:
+            continue
+        if city and row["city_key"] != city:
+            continue
+        if kind and row["kind"] != kind:
+            continue
+        if open_only and s.get("price_public") is not True:
+            continue
+        if crawl_only and not row["crawlable"]:
+            continue
+        if text and text not in _fold(" ".join([s["name"], s.get("city") or "", " ".join(s.get("cats") or []), row["host"]])):
+            continue
+        rows.append(row)
+    rows.sort(key=lambda r: (not r["tracked"], not r["crawlable"], r["kind"] == "guide", not r["verified"], r["name"]))
+    allr = d["suppliers"]
+    return {"items": rows, "total": len(allr), "shown": len(rows), "districts": d.get("districts") or [],
+            "groups": [g for g, _ in CAT_GROUPS], "cities": sorted({_city(s) for s in allr if _city(s)}),
+            "kinds": [{"k": k, "label": KIND_TR.get(k, k)} for k in sorted({s.get("kind") for s in allr if s.get("kind")})],
+            "counts": {"crawlable": sum(1 for s in allr if crawlable(s)), "file": sum(1 for s in allr if s.get("feed") == "file"),
+                       "open": sum(1 for s in allr if s.get("price_public") is True), "tracked": len([i for i in tr if any(s["id"] == i and crawlable(s) for s in allr)]),
+                       "verified": sum(1 for s in allr if s.get("verified"))},
+            "doc_tr": "Kaynaklar 8 Aralık 2026'da derlendi; liste eksiksiz değildir. Bot hiçbir sitede giriş yapmaz; bayi girişi isteyen kaynakların fiyat listesini sen indirip yüklersin.",
+            "updated": d.get("updated")}
+
+
+# ---------------------------------------------------------------- Türkçe sayı ve barkod
+def tr_price(v):
+    """'1.299,90 TL', '₺1.299,90', '1.299,90 + KDV', '249,90 TL KDV Dahil', '1299.90' -> (değer | None, 'net' | 'gross' | '')."""
+    t = str(v if v is not None else "").replace("\xa0", " ").strip()
+    if not t:
+        return None, ""
+    ft = _fold(t)
+    basis = "net" if re.search(r"\+\s*kdv", t, re.I) or re.search(r"kdv\s*(haric|hrc)|haric\s*kdv", ft) else "gross" if re.search(r"kdv\s*dahil|dahil\s*kdv", ft) else ""
+    m = re.search(r"-?\d[\d.,\s]*", t.replace("₺", " ").replace("TL", " ").replace("TRY", " "))
+    if not m:
+        return None, basis
+    s = re.sub(r"\s", "", m.group(0)).rstrip(".,")
+    if re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d{1,2})?", s):                 # 1.299 / 1.299,90 (Türk biçimi)
+        s = s.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"\d+,\d{1,2}", s):                                 # 249,90
+        s = s.replace(",", ".")
+    elif re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d{1,2})?", s):               # 1,299.90 (İngilizce biçim)
+        s = s.replace(",", "")
+    elif not re.fullmatch(r"\d+(\.\d+)?", s):
+        return None, basis
+    try:
+        x = float(s)
+    except ValueError:
+        return None, basis
+    return (x if 0 < x < 1e8 else None), basis
+
+
+def gtin_ok(code):
+    """GTIN-8/12/13/14 ve kontrol basamağı doğru mu? (Türk toptancılarda 'Barkod' alanı çoğu zaman iç koddur.)"""
+    s = re.sub(r"\D", "", str(code or ""))
+    if len(s) not in (8, 12, 13, 14) or not s.strip("0"):
+        return False
+    body, chk = s[:-1], int(s[-1])
+    tot = sum(int(c) * (3 if i % 2 == 0 else 1) for i, c in enumerate(reversed(body)))
+    return (10 - tot % 10) % 10 == chk

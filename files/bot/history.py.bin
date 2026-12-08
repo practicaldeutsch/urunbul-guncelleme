@@ -10,7 +10,7 @@ import sqlite3
 import threading
 import time
 
-from .catalog import market_of
+from .catalog import market_of, mkt_sql
 
 PATH = os.path.join("output", "history.db")
 _L = threading.RLock()
@@ -113,7 +113,7 @@ def stats(market, now=None):
     out, seqs = {}, {}
     with _L, _conn() as c:
         # hız: pazar süzgeci SQL'de (market_of ile aynı kural: d / x = Almanya); satırlar sütun adıyla değil sırayla okunur
-        q = {"DE": " WHERE substr(key,1,1) IN ('d','x')", "US": " WHERE substr(key,1,1) NOT IN ('d','x')"}.get(market, "")
+        q = mkt_sql(market, "key", where=True)
         c.row_factory = None
         for k, at, cost, stock in c.execute("SELECT key, at, cost, stock FROM hist" + q + " ORDER BY key, at"):
             if market_of(k) == market:

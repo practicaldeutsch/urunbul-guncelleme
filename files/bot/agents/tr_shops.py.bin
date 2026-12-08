@@ -1,0 +1,219 @@
+"""Türk toptancı siteleri okuyucusu (v29-B): Ticimax / İdeaSoft / T-Soft (site haritası + ürün sayfası) ve WooCommerce mağaza API'si.
+
+Kurallar (hukuki güvenli taraf): yalnız herkese açık sayfalar; asla giriş yapılmaz; robots.txt'ye ve Crawl-delay'e uyulur (en çok 30 sn; daha uzunsa site
+okunmaz); dürüst kimlik (SourcingBot, Python-urllib değil); her taramada sınırlı sayfa; yalnız ürün ve fiyat verisi.
+Fiyat: önce sayfanın schema.org verisi (TRY); yoksa görünen Türk fiyat biçimleri ("1.299,90 TL", "₺1.299,90 + KDV", "KDV Dahil"). "+KDV" görülen fiyat KDV
+hariçtir (net) ve o fiyat tercih edilir. 'Barkod' alanı yalnız kontrol basamağı doğru bir GTIN ise barkod sayılır (çoğu zaman iç koddur).
+Hiçbir şey okunamazsa boş başarı DEĞİL: "site düzeni tanınmadı" döner."""
+import html as _html
+import os
+import re
+import time
+from urllib.parse import urlparse
+
+from ..models import SourceItem
+from .source import SitemapSource, WooSource, _img
+
+MAX_DELAY = 30.0                                              # bundan uzun Crawl-delay isteyen site otomatik okunmaz
+MIN_DELAY = 2.0                                               # robots bir şey demese de iki istek arasında en az bu kadar
+if os.environ.get("BOT_ALLOW_LOCAL") == "1" and os.environ.get("BOT_TR_MIN_DELAY"):      # yalnız sahte sunucuya karşı testte
+    MIN_DELAY = max(0.0, float(os.environ["BOT_TR_MIN_DELAY"]))
+NOT_RECOGNISED = "site düzeni tanınmadı: ürün sayfası ya da fiyat okunamadı (yalnız herkese açık sayfalar okunur). Bu kaynakla fiyat listesi dosyası üzerinden çalışabilirsin."
+_PRICE = r"(?:₺\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+,\d{1,2}|\d+(?:\.\d{1,2})?)\s*(?:TL|₺|TRY)?"
+
+
+def _strip(s):
+    s = re.sub(r"<script\b.*?</script>|<style\b.*?</style>", " ", s, flags=re.S | re.I)
+    s = re.sub(r"<[^>]+>", " ", s)
+    return re.sub(r"\s+", " ", _html.unescape(s)).strip()
+
+
+def visible_price(html):
+    """Sayfanın görünen fiyatı -> (değer, 'net'|'gross'|'', ham metin) | (None, '', ''). Fiyat sınıflı (price / fiyat) öğeler ve itemprop önce."""
+    from ..tr_suppliers import tr_price
+    cands = []
+    for m in re.finditer(r'itemprop=["\']price["\'][^>]*content=["\']([^"\']+)', html, re.I):
+        v, b = tr_price(m.group(1))
+        if v:
+            cands.append((v, b, m.group(1), 1))
+    for m in re.finditer(r'<(?:span|div|p|strong|b|ins|del)\b[^>]*(?:class|id)=["\'][^"\']*(?:price|fiyat|Fiyat|Price)[^"\']*["\'][^>]*>(.*?)</(?:span|div|p|strong|b|ins|del)>', html, re.S | re.I):
+        tag = m.group(0)[:200].lower()
+        if re.search(r"old|eski|strike|regular|liste|list-price|indirimsiz|del\b", tag):
+            continue
+        txt = _strip(m.group(1))
+        tail = _strip(html[m.end():m.end() + 120])
+        if not re.search(r"\d", txt):
+            continue
+        v, b = tr_price(txt + " " + (tail[:30] if re.match(r"^\s*(\+\s*KDV|KDV)", tail, re.I) else ""))
+        if v:
+            cands.append((v, b, txt, 2))
+    if not cands:
+        text = _strip(html)
+        for m in re.finditer(_PRICE + r"\s*(\+\s*KDV|KDV\s*Dahil|KDV\s*Hariç)", text, re.I):
+            v, b = tr_price(m.group(0))
+            if v:
+                cands.append((v, b, m.group(0), 3))
+    if not cands:
+        return None, "", ""
+    vals = {round(c[0], 2) for c in cands}
+    if len(vals) > 6:                                         # çok farklı fiyat: liste / kategori sayfası
+        return None, "", "liste"
+    net = [c for c in cands if c[1] == "net"]
+    pick = (net or sorted(cands, key=lambda c: c[3]))[0]
+    return pick[0], pick[1], pick[2]
+
+
+def page_fields(html):
+    from ..tr_suppliers import gtin_ok
+    title = ""
+    for pat in (r'<meta[^>]+property=["\']og:title["\'][^>]*content=["\']([^"\']+)', r"<h1\b[^>]*>(.*?)</h1>", r"<title>(.*?)</title>"):
+        m = re.search(pat, html, re.S | re.I)
+        if m and _strip(m.group(1)):
+            title = _strip(m.group(1))[:300]
+            break
+    bar = ""
+    m = re.search(r"Barkod\s*(?:No|Numarası)?\s*:?\s*(?:</[^>]+>\s*)*(?:<[^>]+>\s*)*([0-9 ]{8,17})", html, re.I)
+    if m and gtin_ok(m.group(1)):
+        bar = re.sub(r"\D", "", m.group(1))
+    sku = ""
+    m = re.search(r"(?:Stok Kodu|Ürün Kodu|Model Kodu)\s*:?\s*(?:</[^>]+>\s*)*(?:<[^>]+>\s*)*([A-Za-z0-9._\-/]{2,40})", html, re.I)
+    if m:
+        sku = m.group(1)
+    text = _strip(html)
+    out_of = bool(re.search(r"\b(Tükendi|Stokta yok|Stok dışı|Gelince haber ver)\b", text, re.I))
+    stock = None
+    m = re.search(r"Stok (?:Miktarı|Adedi)\s*:?\s*(\d+)", text, re.I)
+    if m:
+        stock = int(m.group(1))
+        out_of = out_of or stock == 0
+    brand = ""
+    m = re.search(r"Marka\s*:?\s*(?:</[^>]+>\s*)*(?:<[^>]+>\s*)*([^<\n]{2,40})<", html, re.I)
+    if m:
+        brand = _strip(m.group(1))
+    return {"title": title, "barcode": bar, "sku": sku, "in_stock": not out_of, "stock": stock, "brand": brand}
+
+
+class TrShop(SitemapSource):
+    """Türk e-ticaret altyapıları: ürün adresleri /urun/, /urunler/, -p-123, ...-12345 (Ticimax), index.php?route=product/product (OpenCart)."""
+    PROD_RE = re.compile(SitemapSource.PROD_RE.pattern + r"|/urun/|/urunler/[^/]+|-\d{3,}/?$|route=product/product", re.I)
+    CAT_MAP = re.compile(SitemapSource.CAT_MAP.pattern + r"|kategori|marka(?!lar)|brand", re.I)
+    max_maps = 12
+
+    def urls(self, limit=5000, max_maps=None):
+        return SitemapSource.urls(self, limit=limit, max_maps=max_maps or self.max_maps)
+
+    def parse_all(self, html, url):
+        from ..tr_suppliers import gtin_ok
+        items = SitemapSource.parse_all(self, html, url)          # schema.org (TRY)
+        net = bool(re.search(r"\+\s*KDV|KDV\s*Hariç", _strip(html), re.I))
+        f = page_fields(html) if html else {}
+        if items:
+            for it in items:
+                if it.upc and not gtin_ok(it.upc):
+                    it.upc, it.kind = "", "alibaba"
+                if not it.upc and f.get("barcode"):
+                    it.upc, it.kind = f["barcode"], "wholesale"
+                if net:
+                    v, b, _ = visible_price(html)
+                    if v and b == "net":
+                        it.cost, it.price_kind = v, "wholesale"   # sayfada KDV hariç fiyat da yazıyor: onu al (net temel)
+            return items
+        if getattr(self, "listing", False) or not html:
+            return []
+        v, b, raw = visible_price(html)
+        if not v or not f.get("title"):
+            return []
+        import hashlib
+        sku = (f.get("sku") or hashlib.md5(url.encode()).hexdigest()[:16])[:80]
+        return [SourceItem(source=self.cfg["name"], sku=sku, title=f["title"], brand=f.get("brand") or "", upc=f.get("barcode") or "", cost=v, url=url,
+                           in_stock=f.get("in_stock", True), kind="wholesale" if f.get("barcode") else "alibaba", price_kind="wholesale" if b == "net" else "retail",
+                           image=_img(self._meta(html, "og:image")))]
+
+
+def crawl_delay(rp):
+    if rp is None:
+        return None
+    for agent in ("SourcingBot", "*"):
+        try:
+            d = rp.crawl_delay(agent)
+        except Exception:
+            d = None
+        if d is not None:
+            try:
+                return float(d)
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
+def plan_pages(delay, left, max_pages, overhead=3):
+    """Bekleme süresine göre bu taramada okunacak en çok sayfa: kalan süre / bekleme - harita istekleri; en az 1, en çok max_pages."""
+    if left is None:
+        left = 180.0
+    return max(1, min(int(max_pages), int(left // max(delay, 0.1)) - overhead))
+
+
+def read(site, mk, cut):
+    """crawl._crawl_one'dan çağrılır. -> (durum, [SourceItem], mesaj) | None (Türkiye sitesi değil).
+    mk(cls, cfg): süre / durdurma bağlı okuyucu üretir; cut(): süre doldu mu."""
+    if site.get("market") != "TR":
+        return None
+    base = site["url"] if str(site["url"]).startswith("http") else "https://" + str(site["url"])
+    u = urlparse(base)
+    root = f"{u.scheme}://{u.netloc}"
+    cfg = {"id": site["key"], "name": site["name"], "start_urls": [base], "delay_seconds": MIN_DELAY, "cookie": "", "currency": "TRY",
+           "max_pages": int(site.get("max_pages") or 20)}
+    src = mk(TrShop, cfg)
+    allowed = src._allowed(root + "/")
+    rp = src.rp.get(root)
+    if rp is None:
+        return cut() or ("robots_unreadable", [], "robots.txt okunamadı; güvenli tarafta kalınıp taranmadı.")
+    if not allowed:
+        return cut() or ("robots_blocked", [], "Site botlara izin vermiyor (robots.txt); fiyat listesi dosyasıyla çalış.")
+    d = crawl_delay(rp)
+    if d is not None and d > MAX_DELAY:
+        return "no_data", [], f"robots.txt iki istek arasında {int(d)} sn bekleme istiyor (en çok {int(MAX_DELAY)} sn): bu site otomatik okunmaz; fiyat listesi dosyasıyla çalış."
+    delay = max(MIN_DELAY, d or 0.0)
+    src.delay = delay
+    left = (src.deadline - time.time()) if src.deadline else None
+    pages = plan_pages(delay, left, cfg["max_pages"])
+    note = f" (robots.txt bekleme süresi {int(delay)} sn: bu taramada en çok {pages} sayfa)" if d else f" (en çok {pages} sayfa)"
+    how = site.get("tr_how") or "sitemap"
+    if how == "woo_store":
+        woo = mk(WooSource, dict(cfg, max_pages=max(1, min(pages, 4))))
+        woo.delay = delay
+        if not woo._allowed(woo.url(1)):
+            return cut() or ("robots_blocked", [], "Mağaza API'si robots.txt ile kapalı.")
+        from ..tr_suppliers import gtin_ok
+        items = []
+        for it in woo.fetch():
+            if it.upc and not gtin_ok(it.upc):
+                it.upc, it.kind = "", "alibaba"
+            if it.cost and it.cost > 0:
+                items.append(it)
+            if len(items) >= 2500:
+                break
+        if cut():
+            return cut()
+        if items:
+            return "ok", items, "WooCommerce mağaza API'si" + note
+        return "no_data", [], NOT_RECOGNISED
+    src.max_maps = 2 if delay >= 10 else 6
+    try:
+        from .. import catalog
+        known = catalog.site_url_ages(site["key"])
+    except Exception:
+        known = {}
+    items = list(src.fetch(known, max(1, pages - src.max_maps)))
+    try:
+        from .. import catalog
+        catalog.mark_gone(site["key"], getattr(src, "gone", ()))
+    except Exception:
+        pass
+    if cut() and not items:
+        return cut()
+    if items:
+        return "ok", items, f"Site haritası: bu taramada {len({i.url for i in items})} sayfa okundu, sitede {getattr(src, 'total_urls', 0)} ürün sayfası var{note}"
+    if not getattr(src, "total_urls", 0):
+        return "no_data", [], NOT_RECOGNISED.replace("ürün sayfası ya da fiyat okunamadı", "site haritasında ürün sayfası bulunamadı")
+    return "no_data", [], NOT_RECOGNISED

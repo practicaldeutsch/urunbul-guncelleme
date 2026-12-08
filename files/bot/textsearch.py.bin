@@ -340,7 +340,8 @@ oda kokusu | air freshener,room spray,diffuser | raumduft,diffuser
 _SUFFIXES = ("larinin", "lerinin", "larin", "lerin", "lari", "leri", "lar", "ler", "nin", "nun", "sini", "sunu", "si", "su", "yi", "yu", "ni", "nu", "i", "u")
 _KEEP = {"top", "cam"}                                  # Türkçe karşılığı olsa da İngilizce anlamıyla da aranacaklar (tank top, webcam)
 _FILL = {"US": {"for", "and", "the", "with", "of", "icin", "ile", "adet", "tane"},
-         "DE": {"fur", "und", "mit", "der", "die", "das", "icin", "ile", "adet", "tane"}}
+         "DE": {"fur", "und", "mit", "der", "die", "das", "icin", "ile", "adet", "tane"},
+         "TR": {"ve", "ile", "icin", "adet", "tane", "li", "lu"}}       # v29: Türkiye bölümünde Türkçe ana dildir (low ile sadeleşir: için -> icin, lü -> lu)
 
 
 def fold(t, market):
@@ -433,6 +434,8 @@ def expand(query, market, vocab=None, force_other=False):
     vocab: katalogdaki kelimeler {kelime: kaç üründe}; katalogda geçen kelime yabancı sayılmaz (set, top, sari, saat…).
     force_other: sonuç çıkmadıysa, katalogda geçse bile diğer dildeki kelimeler için karşılık önerilir (Almanya'da "water bottle")."""
     vocab = vocab or {}
+    if market == "TR":                                   # v29: Türkiye bölümü — Türkçe aranır, "Türkçe karakterle arama" uyarısı yok
+        return _expand_tr(query)
     fill = _FILL["DE" if market == "DE" else "US"]
     raws = [t for t in re.split(r"[\s,;/]+", str(query or "")[:300].strip()) if low(t)]
     raws = [t for t in raws if low(t) not in fill] or raws
@@ -498,6 +501,24 @@ def expand(query, market, vocab=None, force_other=False):
     tr = {"words": tr_words, "other": oth_words, "chars": chars,
           "suggest": " ".join(sugg) if (tr_words or oth_words) and not unknown else None}
     return groups, tr
+
+
+def _expand_tr(query):
+    fill = _FILL["TR"]
+    raws = [t for t in re.split(r"[\s,;/]+", str(query or "")[:300].strip()) if low(t)]
+    raws = [t for t in raws if low(t) not in fill] or raws
+    merged = []
+    for t in raws:
+        prev = low(merged[-1]) if merged else ""
+        if merged and prev.replace(".", "").replace(",", "").isdigit() and low(t) in _UNITS:
+            merged[-1] = merged[-1] + " " + t
+        else:
+            merged.append(t)
+    groups = []
+    for r in merged:
+        w = low(r)
+        groups.append({"word": r.lower(), "tok": w, "alts": [x for x in _tr_stems(w) if len(x) >= 3] or [w], "plain": " " not in w})
+    return groups, {"words": [], "other": [], "chars": False, "suggest": None}
 
 
 def split_compound(tok):

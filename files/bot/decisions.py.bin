@@ -82,7 +82,7 @@ def migrate(market, pairs, marks=None):
             old = marks.get(lk) or {}
             if old.get("cost_ok") and not cur.get("cost_ok") and "cost_ok" not in kw:
                 kw["cost_ok"] = float(old["cost_ok"])
-            if old.get("vat") in (0.07, 0.19) and cur.get("vat") is None and "vat" not in kw:
+            if old.get("vat") in (0.07, 0.19, 0.01, 0.10, 0.20) and cur.get("vat") is None and "vat" not in kw:
                 kw["vat"] = old["vat"]
             if old.get("case_n") and not cur.get("case_n") and "case_n" not in kw:
                 kw["case_n"], kw["case_ok"] = int(old["case_n"]), bool(old.get("case_ok"))

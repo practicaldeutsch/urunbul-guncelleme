@@ -1,0 +1,523 @@
+"""Türkiye radarı (v29-B): ürün fikirlerini takvim (hareketli dini günler dahil), bölgesel hava, gündem doğrulaması, tedarik ve kolaylığa göre sıralar.
+
+Puan (100): zamanlama 40 · hava 15 · talep işareti 25 · tedarik 10 · kolaylık 10. Verisi olmayan parça 0 sayılır ama "veri yok" diye yazılır.
+Her fikrin NEDEN'i düz Türkçe; her parçanın etiketi: ölçüldü (bir kaynakta okunan) / türetildi (botun takvimden hesapladığı) / varsayım (derlenmiş tahmin).
+Fiyat bantları ölçülmedi: her zaman "yaklaşık"; 6 aydan eskiyse "eski". Satış ya da kâr tahmini değildir.
+Kayıt: output/tr_radar.db (günlük sıra geçmişi, izleme listesi)."""
+import contextlib
+import datetime as dt
+import json
+import os
+import sqlite3
+import threading
+import time
+
+from . import turkey as T
+
+PATH = os.path.join("output", "tr_radar.db")
+_L = threading.RLock()
+MEASURED, DERIVED, ASSUMED = "ölçüldü", "türetildi", "varsayım"
+try:                                                          # aynı etiket sözlüğü (trust.py)
+    from .trust import MEASURED, DERIVED, ASSUMED            # noqa: F811
+except Exception:
+    pass
+_MEMO = {"at": 0.0, "key": None, "res": None}
+SRC_TR = {"tr_local": "yerli toptancı", "cn": "Çin", "eu": "Avrupa"}
+SIZE_TR = {"small": "küçük", "medium": "orta", "bulky": "hacimli"}
+DIFF_TR = {1: "kolay", 2: "orta", 3: "zor"}
+CF_TR = {"low": "düşük", "med": "orta", "high": "yüksek"}
+# Safety Gate kategori sözcükleri (İngilizce rapor) <- ücret kategorisi
+SG_CAT = {"Toys & Games": ("toys",), "Baby": ("childcare", "child care", "toys"), "Compact Appliances": ("electrical",), "Electronics Accessories": ("electrical",),
+          "Home products": ("electrical", "decorative", "lighting"), "Kitchen": ("kitchen", "food contact"), "Clothing & Accessories": ("clothing", "textiles"),
+          "Home textiles & rugs": ("textiles", "clothing"), "Automotive & Powersports": ("motor vehicles",), "Sports & Outdoors": ("sports",),
+          "Pet Supplies": ("pet",), "Tools & DIY": ("hand tools", "electrical")}
+
+
+@contextlib.contextmanager
+def _conn():
+    os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
+    c = sqlite3.connect(PATH, timeout=30)
+    c.row_factory = sqlite3.Row
+    c.executescript("""
+        CREATE TABLE IF NOT EXISTS ranks(day TEXT, pid TEXT, rank INTEGER, score REAL, PRIMARY KEY(day, pid));
+        CREATE TABLE IF NOT EXISTS watch(pid TEXT PRIMARY KEY, created REAL);
+        CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+    """)
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
+
+
+def _meta_set(k, v):
+    with _L, _conn() as c:
+        c.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (k, json.dumps(v, ensure_ascii=False)))
+
+
+def _meta_get(k, d=None):
+    try:
+        with _L, _conn() as c:
+            r = c.execute("SELECT v FROM meta WHERE k=?", (k,)).fetchone()
+        return json.loads(r["v"]) if r else d
+    except (sqlite3.Error, ValueError):
+        return d
+
+
+def _months_old(price_date, today):
+    try:
+        y, m = int(str(price_date)[:4]), int(str(price_date)[5:7])
+    except (TypeError, ValueError):
+        return 99
+    return (today.year - y) * 12 + today.month - m
+
+
+def _peak_occ(months, today):
+    """Talep aylarından sıradaki (ya da süren) sezon: (başlangıç, bitiş) — ay listesindeki ardışık ayların ilk koşusu."""
+    ms = sorted({int(m) for m in months if 1 <= int(m) <= 12})
+    if not ms or len(ms) == 12:
+        return None
+    runs, cur = [], [ms[0]]
+    for m in ms[1:]:
+        if m == cur[-1] + 1:
+            cur.append(m)
+        else:
+            runs.append(cur)
+            cur = [m]
+    runs.append(cur)
+    if len(runs) > 1 and runs[0][0] == 1 and runs[-1][-1] == 12:
+        runs[0] = runs[-1] + runs[0]
+        runs.pop()
+    best = None
+    for y in (today.year - 1, today.year, today.year + 1):
+        for r in runs:
+            a = dt.date(y, r[0], 1)
+            ey = y + (1 if r[-1] < r[0] else 0)
+            b = (dt.date(ey + (r[-1] == 12), r[-1] % 12 + 1, 1) - dt.timedelta(days=1))
+            if b >= today and (best is None or a < best[0]):
+                best = (a, b)
+    return best
+
+
+def _timing(p, cal_by, today, lead):
+    """En önemli zamanlama: ürünün etkinliklerinden ve talep aylarından şu an sipariş açısından en acil olan."""
+    cands = []
+    for eid in p.get("events") or []:
+        e = cal_by.get(eid)
+        if not e or e.get("start") is None:
+            continue
+        cands.append({"kind": "event", "id": eid, "name": e["name_tr"], "start": e["start"], "end": e["end"], "days": e["days"], "confirmed": e["confirmed"],
+                      "approx": e.get("approx"), "demand": e["demand"], "order_local": e["order_local"], "order_china": e["order_china"],
+                      "local": e["local"], "china": e["china"], "cny": e["cny"], "days_local": e["days_local"], "days_china": e["days_china"], "when_text": e["when_text"]})
+    pk = _peak_occ(p.get("peak_months") or [], today)
+    if pk:
+        a, b = pk
+        pseudo = {"demand_starts_weeks_before": 0}
+        m = T.milestones(a, pseudo, today, lead)
+        n = (a - today).days
+        cands.append({"kind": "season", "id": "", "name": f"talep ayları ({', '.join(T.MONTHS[x][:3] for x in sorted(set(p['peak_months'])))})", "start": a.isoformat(),
+                      "end": b.isoformat(), "days": n, "confirmed": False, "approx": True, "demand": m["demand"].isoformat(), "order_local": m["local_last"].isoformat(),
+                      "order_china": m["china_last"].isoformat(), "local": T.status_of(m["local_last"], m["demand"], today, b, a),
+                      "china": T.status_of(m["china_last"], m["demand"], today, b, a), "cny": m["cny"], "days_local": (m["local_last"] - today).days,
+                      "days_china": (m["china_last"] - today).days, "when_text": "sezon sürüyor" if a <= today <= b else f"sezona {T.days_text(n)}"})
+    if not cands:
+        return None
+    rank = {"now": 0, "running": 1, "late": 2, "soon": 3, "later": 4, "over": 9}
+    local_first = p.get("source_hint") == "tr_local"
+
+    def key(c):
+        ch = c["local"] if local_first else min(c["local"], c["china"], key=lambda s: rank[s])
+        return (rank[ch], c["days"] if c["days"] is not None else 999)
+    ev = [c for c in cands if c["kind"] == "event"]
+    if ev and min(rank[c["local"] if local_first else min(c["local"], c["china"], key=lambda s: rank[s])] for c in ev) <= rank["soon"]:
+        cands = ev                                            # adı konmuş bir gün (Sevgililer, bayram ...) kaba talep aylarından önce gelir
+    return sorted(cands, key=key)[0]
+
+
+def _score(p, tm, wx_hits, g_hits, wsig, vol, today):
+    """-> (parçalar, nedenler). nedenler: [{k, pts, text, lab}]"""
+    R, parts = [], {}
+    local = p.get("source_hint") == "tr_local"
+    # zamanlama
+    if tm:
+        st = tm["local"] if local else tm["china"] if tm["china"] in ("now", "soon") else tm["local"]
+        pts = {"now": 40, "running": 28 if local else 14, "soon": 24, "late": 12, "later": 6, "over": 0}[st]
+        if p.get("base") == "evergreen":
+            pts = max(18, min(32, pts))
+        lab = DERIVED if tm["confirmed"] else ASSUMED
+        last = tm["order_local"] if local or tm["local"] in ("now", "soon") else tm["order_china"]
+        txt = f"{tm['name']}: {tm['when_text']}. "
+        if st in ("now", "soon"):
+            txt += f"{'Yerli toptancıdan' if (local or tm['local'] in ('now', 'soon')) else 'Çin’den'} son sipariş {T.dtr(last, today)} ({T.days_text(max(0, (T._D(last) - today).days))} kaldı)."
+        elif st == "late":
+            txt += "Sipariş için son gün geçti; ancak elindeki stokla ya da hızlı yerli tedarikle yetişebilir."
+        elif st == "running":
+            txt += "Talep dönemi sürüyor."
+        else:
+            txt += "Henüz erken."
+        if not tm["confirmed"] and not tm.get("approx") and "doğrulanmadı" not in txt:
+            txt += " Tarih doğrulanmadı."
+        if tm.get("cny") and p.get("source_hint") == "cn":
+            txt += " Çin Yeni Yılı fabrika tatiline denk geliyor: Çin siparişi 3 hafta erken verilmeli."
+        parts["timing"] = pts
+        R.append({"k": "timing", "pts": pts, "text": txt, "lab": lab})
+    else:
+        parts["timing"] = 18 if p.get("base") == "evergreen" else 4
+        R.append({"k": "timing", "pts": parts["timing"], "text": "Yıl boyu satar; belirli bir dönem yok." if p.get("base") == "evergreen" else "Yakın bir dönemi yok.", "lab": ASSUMED})
+    # hava
+    if wx_hits:
+        h = min(wx_hits, key=lambda x: x["in_days"])
+        pts = 15 if h["in_days"] <= 3 else 10
+        parts["weather"] = pts
+        regs = ", ".join(sorted({f"{x['city']} ({x['region']})" for x in wx_hits}))[:120]
+        R.append({"k": "weather", "pts": pts, "text": f"Hava: {h['label']} — {regs}; {T.days_text(h['in_days'])} {'içinde' if h['in_days'] else ''}".strip() + ". (MET Norway tahmini)",
+                  "lab": MEASURED})
+    else:
+        parts["weather"] = 0
+    # talep işaretleri
+    d = 0.0
+    if g_hits:
+        d += 10
+        R.append({"k": "google", "pts": 10, "text": "Google'da şu an gündemde: " + "; ".join(g_hits[:2]), "lab": MEASURED})
+    if wsig and wsig.get("valid"):
+        try:
+            from .de_radar import wiki_points
+            wp, r = wiki_points(wsig)
+            wp = round(wp * 8 / 25, 1)                        # Türkçe Wikipedia küçük: düşük ağırlık (en çok 8)
+        except Exception:
+            wp, r = 0.0, 0.0
+        if wp > 0:
+            d += wp
+            R.append({"k": "wiki", "pts": wp, "text": f"Türkçe Wikipedia ilgisi artıyor (son 7 gün {'+' if wsig['m7'] >= 0 else ''}{round(wsig['m7'] * 100)} %).", "lab": MEASURED})
+    if vol and (vol.get("searches") or vol.get("units")):
+        try:
+            from .de_radar import volume_points
+            vp = min(10.0, volume_points({"searches": vol.get("searches") or 0}, None) or 0)
+        except Exception:
+            vp = 0.0
+        d += vp
+        R.append({"k": "volume", "pts": vp, "text": f"Yüklediğin rapora göre “{vol['keyword']}”: {int(vol.get('searches') or 0):,} arama/ay".replace(",", "."), "lab": MEASURED})
+    parts["demand"] = round(min(25.0, d), 1)
+    if not d:
+        R.append({"k": "demand", "pts": 0, "text": "Talep verisi yok (Google gündeminde değil, Wikipedia ilgisi ölçülemiyor, hacim raporu yüklenmedi).", "lab": ASSUMED})
+    # tedarik
+    parts["sourcing"] = {"tr_local": 10, "eu": 6, "cn": 5}.get(p.get("source_hint"), 4)
+    R.append({"k": "sourcing", "pts": parts["sourcing"], "text": f"Önerilen tedarik: {SRC_TR.get(p.get('source_hint'), 'bilinmiyor')}" +
+              (" (3-10 günde gelir)." if local else " (deniz yolu ~60 gün)." if p.get("source_hint") == "cn" else "."), "lab": ASSUMED})
+    # kolaylık
+    e = {1: 6, 2: 4, 3: 2}.get(int(p.get("difficulty") or 2), 3) + {"small": 2, "medium": 1, "bulky": 0}.get(p.get("size"), 1)
+    band = p.get("price_band_try") or [0, 0]
+    if p.get("installment_friendly") and (band[-1] or 0) >= 2000:
+        e += 2
+        R.append({"k": "taksit", "pts": 2, "text": "Pahalı ama taksitle satılır (taksit yaygın): yüksek fiyat daha az engel.", "lab": ASSUMED})
+    if p.get("counterfeit_risk") == "high":
+        e -= 3
+    if p.get("regulated"):
+        e -= 2
+    parts["ease"] = max(0, min(10, e))
+    return parts, R
+
+
+def _wiki_sig(pid, today):
+    pts = T.product_series(pid)
+    if not pts:
+        return None
+    try:
+        from .de_radar import wiki_signal
+        return wiki_signal(pts, today)
+    except Exception:
+        return None
+
+
+def compute(today=None, region=None):
+    today = today or T._clock()
+    cfg = T.radar_cfg()
+    lead = cfg["lead"]
+    cal = T.calendar(today)
+    cal_by = {e["id"]: e for e in cal}
+    wx = T.weather_peek(today)
+    g, gat = T._peek("gtrss")
+    gm = T.google_matches(g or [])
+    prods = T.products()
+    watch = set(_watch_ids())
+    sg = _sg_turkey_counts()
+    items = []
+    for p in prods:
+        regs = p.get("regions") or ["ALL"]
+        if region and region != "ALL" and "ALL" not in regs and region not in regs:
+            continue
+        tm = _timing(p, cal_by, today, lead)
+        hits = []
+        for w in wx:
+            if region and region != "ALL" and w["code"] != region:
+                continue
+            if "ALL" not in regs and w["code"] not in regs:
+                continue
+            for t in w["triggers"]:
+                if p["id"] in t["products"]:
+                    hits.append({"label": t["label_tr"], "in_days": t["in_days"], "region": w["name_tr"], "city": w["city"], "code": w["code"], "id": t["id"]})
+        wsig = _wiki_sig(p["id"], today)
+        vol = T.volume_for(p)
+        parts, reasons = _score(p, tm, hits, gm.get(p["id"]) or [], wsig, vol, today)
+        score = round(sum(v for v in parts.values() if v is not None), 1)
+        age = _months_old(p.get("price_date"), today)
+        mcat = p.get("marketplace_category") or ""
+        notes = []
+        if p.get("regulated") or p.get("compliance_key") not in (None, "gen"):
+            notes.append({"k": "uyum", "text": p.get("compliance_tr") or "", "lab": ASSUMED})
+        if p.get("counterfeit_risk") == "high":
+            notes.append({"k": "sahte", "text": "Sahte ürün / marka şikâyeti riski yüksek: lisanslı ya da tanınmış marka uyumlu ürünlerde dikkat.", "lab": ASSUMED})
+        n_sg = sum(sg.get(w, 0) for w in SG_CAT.get(mcat, ()))
+        if n_sg:
+            notes.append({"k": "safety_tr", "text": f"AB'de Türkiye çıkışlı uyarı: bu kategoride son 12 ayda {n_sg} Safety Gate uyarısı (yalnız not; ürünün kendisiyle ilgili olmayabilir).",
+                          "lab": MEASURED})
+        items.append({"id": p["id"], "keyword_tr": p["keyword_tr"], "name_tr": p["name_tr"], "category_tr": p["category_tr"], "marketplace_category": mcat,
+                      "similar_tr": p.get("similar_tr") or [], "peak_months": p.get("peak_months") or [], "regions": regs, "events": p.get("events") or [],
+                      "score": score, "parts": parts, "reasons": reasons, "timing": tm, "weather": hits, "google": gm.get(p["id"]) or [],
+                      "wiki": {"article": p.get("wiki_tr") or "", "m7": wsig.get("m7") if wsig else None, "valid": bool(wsig and wsig.get("valid"))},
+                      "volume": vol, "price_band_try": p.get("price_band_try"), "price_date": p.get("price_date"), "price_old": age > int(cfg.get("price_band_max_age_months") or 6),
+                      "price_label": "eski fiyat bandı (6 aydan eski)" if age > int(cfg.get("price_band_max_age_months") or 6) else "yaklaşık fiyat bandı (ölçülmedi)",
+                      "source_hint": p.get("source_hint"), "source_tr": SRC_TR.get(p.get("source_hint"), ""), "size": p.get("size"), "size_tr": SIZE_TR.get(p.get("size"), ""),
+                      "difficulty": p.get("difficulty"), "difficulty_tr": DIFF_TR.get(int(p.get("difficulty") or 2), ""), "installment_friendly": bool(p.get("installment_friendly")),
+                      "regulated": bool(p.get("regulated")), "counterfeit_risk": p.get("counterfeit_risk") or "low", "counterfeit_tr": CF_TR.get(p.get("counterfeit_risk"), ""),
+                      "risky": bool(p.get("regulated")) or p.get("counterfeit_risk") == "high", "compliance_tr": p.get("compliance_tr") or "", "notes": notes,
+                      "why_tr": p.get("why_tr") or "", "watched": p["id"] in watch, "weight_g_est": p.get("weight_g_est")})
+    items.sort(key=lambda x: (-x["score"], x["id"]))
+    for i, it in enumerate(items):
+        it["rank"] = i + 1
+        tm = it["timing"] or {}
+        it["now"] = bool(tm and (tm["local"] == "now" or (tm["local"] == "running" and it["source_hint"] == "tr_local") or (it["source_hint"] == "cn" and tm["china"] == "now"))) \
+            or bool(it["weather"]) or bool(it["google"])
+    return {"day": today.isoformat(), "items": items, "calendar": cal, "weather": wx, "google_at": gat, "region": region or "ALL"}
+
+
+def _watch_ids():
+    try:
+        with _L, _conn() as c:
+            return [r["pid"] for r in c.execute("SELECT pid FROM watch ORDER BY created DESC")]
+    except sqlite3.Error:
+        return []
+
+
+def _sg_turkey_counts():
+    """Safety Gate (feeds2) uyarılarından menşei Türkiye olanların kategori sayıları (son 365 gün). Hata olursa boş."""
+    try:
+        from . import feeds2
+        al = feeds2.alerts(2000)
+    except Exception:
+        return {}
+    out = {}
+    lim = (dt.date.today() - dt.timedelta(days=365)).isoformat()
+    for a in al or []:
+        if "turk" not in T.fold(a.get("origin") or ""):
+            continue
+        if str(a.get("date") or "9999")[:10] < lim and str(a.get("date") or "")[:4].isdigit():
+            continue
+        cat = T.fold(a.get("category") or "")
+        for ws in SG_CAT.values():
+            for w in ws:
+                if w in cat:
+                    out[w] = out.get(w, 0) + 1
+    return out
+
+
+def run(force=False, today=None):
+    """Radar hesabı + günlük sıra kaydı (zamanlayıcı 'tr_radar')."""
+    today = today or T._clock()
+    res = compute(today)
+    with _L, _conn() as c:
+        c.executemany("INSERT OR REPLACE INTO ranks VALUES(?,?,?,?)", [(res["day"], it["id"], it["rank"], it["score"]) for it in res["items"]])
+        c.execute("DELETE FROM ranks WHERE day < ?", ((today - dt.timedelta(days=30)).isoformat(),))
+    _MEMO.update(at=time.time(), key=(today.isoformat(), None, _data_stamp()), res=res)
+    _meta_set("badge", {"n": _badge_n(res), "day": res["day"], "at": time.time()})
+    n_now = sum(1 for x in res["items"] if x["now"])
+    return f"{len(res['items'])} fikir sıralandı; {n_now} tanesi şimdi önemli"
+
+
+def _badge_n(res):
+    """Rozet: izlediğin fikirlerden ve ilk 10'dan, son sipariş gününe 7 gün ya da daha az kalanlar + hava tetikleyicisi olanlar."""
+    n = 0
+    for it in res["items"]:
+        tm = it["timing"]
+        urgent = bool(tm and tm["local"] == "now" and 0 <= tm["days_local"] <= 7)
+        if (it["watched"] or it["rank"] <= 10) and (urgent or it["weather"]):
+            n += 1
+    return n
+
+
+def badge():
+    """Menüdeki #trn sayısı (ucuz: son hesabı okur)."""
+    m = _meta_get("badge") or {}
+    try:
+        return int(m.get("n") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _data_stamp():
+    """Önbelleğe yeni veri gelince (hava, gündem, Wikipedia) ezber geçersiz olur."""
+    try:
+        with T._L, T._conn() as c:
+            a = c.execute("SELECT MAX(at) FROM cache").fetchone()[0] or 0
+            b = c.execute("SELECT COUNT(*) FROM date_over").fetchone()[0]
+        return (round(a, 3), b, len(_watch_ids()))
+    except Exception:
+        return None
+
+
+def _get(region=None):
+    today = T._clock()
+    key = (today.isoformat(), region, _data_stamp())
+    if _MEMO["res"] is not None and _MEMO["key"] == key and time.time() - _MEMO["at"] < 60:
+        return _MEMO["res"]
+    res = compute(today, region)
+    _MEMO.update(at=time.time(), key=key, res=res)
+    if not region:
+        _meta_set("badge", {"n": _badge_n(res), "day": res["day"], "at": time.time()})
+    return res
+
+
+def _moves(res):
+    try:
+        with _L, _conn() as c:
+            days = [r["day"] for r in c.execute("SELECT DISTINCT day FROM ranks WHERE day < ? ORDER BY day DESC LIMIT 1", (res["day"],))]
+            prev = {r["pid"]: r["rank"] for r in c.execute("SELECT pid, rank FROM ranks WHERE day=?", (days[0],))} if days else {}
+    except sqlite3.Error:
+        prev = {}
+    for it in res["items"]:
+        p = prev.get(it["id"])
+        it["move"] = (p - it["rank"]) if p else None
+
+
+def _filters(items, q):
+    cat, month, reg = str(q.get("cat") or ""), str(q.get("month") or ""), str(q.get("region") or "")
+    band, local, safe, text = str(q.get("band") or ""), str(q.get("local") or "") == "1", str(q.get("safe") or "") == "1", T.fold(q.get("q") or "")
+    out = []
+    for it in items:
+        if cat and it["category_tr"] != cat:
+            continue
+        if month.isdigit() and int(month) not in (it["peak_months"] or []) and not (it["timing"] and it["timing"]["start"] and int(it["timing"]["start"][5:7]) == int(month)):
+            continue
+        if reg and reg != "ALL" and "ALL" not in it["regions"] and reg not in it["regions"]:
+            continue
+        hi = (it["price_band_try"] or [0, 0])[-1] or 0
+        if band == "low" and hi > 600 or band == "mid" and not 600 < hi <= 2000 or band == "high" and hi <= 2000:
+            continue
+        if local and it["source_hint"] != "tr_local":
+            continue
+        if safe and it["risky"]:
+            continue
+        if text and not (T.term_match(text, it["keyword_tr"] + " " + it["name_tr"] + " " + " ".join(it["similar_tr"])) or text in T.fold(it["name_tr"])):
+            continue
+        out.append(it)
+    return out
+
+
+def view(q):
+    q = q or {}
+    reg = str(q.get("region") or "") or None
+    res = _get(reg if reg and reg != "ALL" else None)
+    _moves(res)
+    items = res["items"] if str(q.get("all") or "") == "1" else [x for x in res["items"] if x["now"]][:40]
+    L = _filters(items, q)
+    cats = sorted({x["category_tr"] for x in res["items"]})
+    return {"day": res["day"], "items": L, "total": len(res["items"]), "shown": len(L), "categories": cats,
+            "regions": [{"code": r["code"], "name_tr": r["name_tr"]} for r in T.regions()],
+            "bands": [{"k": "low", "label": "600 ₺'ye kadar"}, {"k": "mid", "label": "600–2.000 ₺"}, {"k": "high", "label": "2.000 ₺ üstü"}],
+            "method_tr": "Puan (100): zamanlama 40 · hava 15 · talep işareti 25 · tedarik 10 · kolaylık 10. Satış ya da kâr tahmini değildir.",
+            "meta": {"updated": T._load("tr_products.json").get("updated"), "method_tr": T._load("tr_products.json").get("method_tr")}}
+
+
+def item(pid, detail=False):
+    res = _get()
+    it = next((x for x in res["items"] if x["id"] == pid), None)
+    if not it:
+        return None
+    it = dict(it)
+    if detail:
+        pts = T.product_series(pid)
+        if pts:
+            try:
+                wk, mo = T._de.weekly(pts)
+                it["series"] = {"weekly": wk[-26:]}
+            except Exception:
+                pass
+        it["search_terms"] = sorted({it["keyword_tr"], *it["similar_tr"]})
+    return it
+
+
+def overview(q=None):
+    """'Bu hafta' görünümü: şimdi önemli fikirler (nedenleriyle), yaklaşan günler, bölgelerin hava tetikleyicileri, gündem, kaynak durumu."""
+    q = q or {}
+    reg = str(q.get("region") or "") or None
+    res = _get(reg if reg and reg != "ALL" else None)
+    _moves(res)
+    top = _filters([x for x in res["items"] if x["now"]], q)[:12]
+    if len(top) < 8:                                          # az acil fikir varsa: son sipariş günü 30 gün içinde olanlarla tamamla
+        more = [x for x in _filters(res["items"], q) if not x["now"] and x["timing"] and x["timing"]["local"] == "soon" and x["timing"]["days_local"] <= 30]
+        top += sorted(more, key=lambda x: (x["timing"]["days_local"], -x["score"]))[:8 - len(top)]
+    upcoming = [e for e in res["calendar"] if e.get("start") and e["days"] is not None and -1 <= e["days"] <= 75][:10]
+    g = T._peek("gtrss")
+    gm = T.google_matches(g[0] or [])
+    srcs = T.sources_status()
+    first = not any(s["at"] for s in srcs)
+    have = {w["code"]: w for w in res["weather"]}
+    wx = [{"code": w["code"], "name_tr": w["name_tr"], "city": w["city"], "triggers": [{"label_tr": t["label_tr"], "in_days": t["in_days"]} for t in w["triggers"]],
+           "tmax": max((d["tmax"] for d in w["days"][:7]), default=None), "tmin": min((d["tmin"] for d in w["days"][:7]), default=None)} if w else
+          {"code": r["code"], "name_tr": r["name_tr"], "city": r.get("main_city"), "triggers": [], "tmax": None, "tmin": None}
+          for r in T.regions() for w in [have.get(r["code"])]] if res["weather"] else []
+    return {"day": res["day"], "top": top, "upcoming": upcoming, "weather": wx, "google": {"at": g[1], "matched": sum(1 for _ in gm), "items": (g[0] or [])[:8]},
+            "sources": srcs, "first_run": first, "badge": _badge_n(res), "watched": len(_watch_ids()), "total": len(res["items"]),
+            "deal_links": T.radar_cfg().get("deal_links") or [], "retail": T.retail_context(), "volumes": T.volume_info(),
+            "region": res["region"], "regions": [{"code": r["code"], "name_tr": r["name_tr"]} for r in T.regions()],
+            "unconfirmed": [{"id": e["id"], "name_tr": e["name_tr"], "date_text": e.get("date_text") or ""} for e in res["calendar"]
+                            if e.get("start") and not e["confirmed"] and not e.get("approx") and e["days"] is not None and e["days"] <= 400]}
+
+
+def alerts():
+    res = _get()
+    w = set(_watch_ids())
+    L = [x for x in res["items"] if x["id"] in w]
+    return {"items": L, "n": len(L)}
+
+
+def alert_set(pid, on=True):
+    if not any(p["id"] == pid for p in T.products()):
+        raise ValueError("Fikir bulunamadı.")
+    with _L, _conn() as c:
+        if on:
+            c.execute("INSERT OR IGNORE INTO watch VALUES(?,?)", (pid, time.time()))
+        else:
+            c.execute("DELETE FROM watch WHERE pid=?", (pid,))
+    _MEMO["res"] = None
+    return {"ok": True, "on": bool(on), "msg": "Listene eklendi: son sipariş günü yaklaşınca menüde sayı çıkar." if on else "Listenden çıkarıldı."}
+
+
+# ---------------------------------------------------------------- Safety Gate notu (TR satırları; yalnız not, karar değişmez)
+def safety_annotate(items, path=None):
+    """feeds2.annotate'in Türkiye karşılığı: eşleşen uyarı NOT olarak eklenir ("Al" kararı değiştirilmez). Uyarının menşei Türkiye ise ek not."""
+    try:
+        from . import feeds2
+        for x in items or []:
+            if not isinstance(x, dict):
+                continue
+            title = T.fold(x.get("title") or x.get("amazon_title") or "")
+            ms = feeds2.match(title, x.get("brand") or "", x.get("ean") or x.get("upc") or x.get("barcode") or "", path)
+            v = x.get("verdict")
+            if isinstance(v, dict) and v.get("notes"):
+                v["notes"] = [n for n in v["notes"] if n.get("k") not in ("safety", "safety_tr")]
+            if not ms:
+                continue
+            a = ms[0]["alert"]
+            tr = "turk" in T.fold(a.get("origin") or "")
+            tip = feeds2.note_text(a) + f" (Safety Gate {a.get('date') or a.get('report')}; eşleşme: {ms[0]['how']})." + \
+                (" AB'de Türkiye çıkışlı uyarı: menşei Türkiye." if tr else "") + " Aynı ürün mü, belgeleri tamam mı kontrol et."
+            n = {"k": "safety", "lvl": "warn", "short": "AB'de Türkiye çıkışlı uyarı" if tr else "AB güvenlik uyarısı", "tip": tip}
+            if isinstance(v, dict):
+                v.setdefault("notes", []).append(n)
+            else:
+                x.setdefault("notes", []).append(n)
+            x["safety"] = {"text": n["short"], "tip": tip, "how": ms[0]["how"], "turkey": tr}
+    except Exception:
+        pass
+    return items

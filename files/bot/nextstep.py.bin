@@ -12,6 +12,9 @@ HOURLY = 40
 PAGE_SEC = 7.5
 
 
+_LAND = {"DE": "Almanya", "US": "ABD", "TR": "Türkiye"}
+
+
 def rounds(n, hits=(), now=None, per=PAGE_SEC, hourly=HOURLY, limit=20):
     """n sayfanın kaç turda ve hangi saatlerde okunabileceği. hits: son bir saatte açılan sayfaların zamanları (bridge-limits.json).
     Kayan pencere (bridge._budget ile aynı): bir anda son 3600 sn içinde `hourly` sayfa açılmışsa sıra durur; bot beklemez.
@@ -174,14 +177,13 @@ def compute(inp):
             return res("S4", "Açılan Amazon penceresinde giriş yap.", "Satıcı hesabını değil, alıcı hesabını kullan. Giriş yapılmazsa Amazon fiyat göstermez.",
                        act("Giriş yaptım, yeniden bak", "brcheck", note="1 sayfa kullanır"))
         if b.get("signed") and b.get("zip_ok") is False:
-            z = b.get("zip") or "47279"
-            return res("S5", "Teslimat adresi Almanya değil; fiyatlar görünmez." if inp.get("market") == "DE" else "Teslimat adresi ABD değil; fiyatlar görünmez.",
-                       f"Şu an: {b.get('loc') or 'okunamadı'}.", act(f"{z}'u Amazon'a uygula" if z == "47279" else f"{z} posta kodunu Amazon'a uygula", "brzipapply", note="1 sayfa kullanır"),
+            z = b.get("zip") or ("47279" if inp.get("market") == "DE" else "")
+            return res("S5", f"Teslimat adresi {_LAND.get(inp.get('market'), 'ABD')} değil; fiyatlar görünmez.",
+                       f"Şu an: {b.get('loc') or 'okunamadı'}.", (act(f"{z}'u Amazon'a uygula" if z == "47279" else f"{z} posta kodunu Amazon'a uygula", "brzipapply", note="1 sayfa kullanır") if z else go("Posta kodunu yaz", "baglanti")),
                        go("Posta kodunu değiştir", "baglanti"))
         if q.get("stop_reason") == "errors" and my_q:
             return res("S10", f"Amazon {int(q.get('failed') or 3)} üründe fiyat göstermedi; okuma durdu.",
-                       "Genellikle giriş yapılmadığında ya da teslimat adresi Almanya olmadığında olur." if inp.get("market") == "DE" else
-                       "Genellikle giriş yapılmadığında ya da teslimat adresi ABD olmadığında olur.", act("Girişi ve adresi kontrol et", "brcheck", note="1 sayfa kullanır"))
+                       f"Genellikle giriş yapılmadığında ya da teslimat adresi {_LAND.get(inp.get('market'), 'ABD')} olmadığında olur.", act("Girişi ve adresi kontrol et", "brcheck", note="1 sayfa kullanır"))
         if q.get("stop_reason") == "noload" and my_q:          # 2026.12.08-28 (denetim B1): sayfa hiç açılmadı (internet yok); "ilan kaldırılmış" denmez
             return res("S10", f"{int(q.get('noload') or q.get('failed') or 0)} ürün okunamadı: Amazon sayfası açılmadı (internet yok).",
                        "Okunamayanlar başarı sayılmadı; açılan sayfalar saatlik sayaçtan düşmez. Bağlantı gelince yeniden başlat; bot kendisi başlatmaz.",

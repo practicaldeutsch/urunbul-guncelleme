@@ -12,7 +12,11 @@ Almanya ve Avrupa bölümünde eşleşmiş bir ürün (ASIN, amazon.de fiyatı, 
 - Para birimi EUR değilse botun kurları (sourcing.params("DE")["fx"]) kullanılır; kur yoksa "Kur yok" ve kâr YOK.
 - Her sayı güven etiketi taşır (trust.MEASURED / DERIVED / ASSUMED ya da "sen girdin"); doğrulanmamış ücrete dayanan sonuç bunu söyler.
 - Karar (verdict.py) amazon.de'ye göre kalır; buradan yalnızca not çipi çıkar (note_for), asla "Al".
-Kullanıcı ayarları ve elle yazılan fiyatlar: output/sales_places.json (yedeklere kendiliğinden girer)."""
+Kullanıcı ayarları ve elle yazılan fiyatlar: output/sales_places.json (yedeklere kendiliğinden girer).
+
+v29 (2026.12.09-29): home = bölüm. "DE" -> bot/data/markets_eu.json (değişmedi, Türkiye içermez); "TR" -> bot/data/markets_tr.json
+(Trendyol, Hepsiburada, N11: fiyatı kullanıcı yazar, bot bu siteleri okumaz). Türkiye'de maliyet sourcing.evaluate("TR", ...) ile (TEK maliyet),
+komisyon kategoriye göre (aralıksa üst sınır), sabit / yüzde hizmet bedelleri, komisyona KDV, desi kargo (bot/tr_cost.py) ve stopaj (ayrı satır)."""
 import json
 import os
 import re
@@ -21,12 +25,16 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data", "markets_eu.json")
+DATA_TR = os.path.join(HERE, "data", "markets_tr.json")
+HOMES = ("DE", "TR")
 USER = os.path.join("output", "sales_places.json")
 _L = threading.RLock()
 _D = {"mt": None, "d": None}
+_DT = {"mt": None, "d": None}
 ASIN_RX = re.compile(r"^[A-Z0-9]{10}$")
 STATES = {"ok": "Kârlı", "loss": "Zarar", "noprice": "Fiyat okunmadı", "noefn": "EFN ücreti girilmedi", "nofx": "Kur yok", "nocost": "Alış yok"}
 CLEAR_EUR = 0.50                                          # "daha kârlı" notu için en az fark (birim başına)
+CLEAR_HOME = {"DE": CLEAR_EUR, "TR": 20.0}                # v29: Türkiye'de en az 20 TL fark
 MAX_PRICE = 100000.0
 
 
@@ -39,8 +47,10 @@ def _f(v, d=None):
 
 
 # ------------------------------------------------------------------------------------------------ veri dosyası
-def data():
-    """bot/data/markets_eu.json (değişince yeniden okunur). Okunamazsa boş liste: hiçbir şey uydurulmaz."""
+def data(home="DE"):
+    """bot/data/markets_eu.json (değişince yeniden okunur). Okunamazsa boş liste: hiçbir şey uydurulmaz. home="TR": markets_tr.json."""
+    if home == "TR":
+        return _data_tr()
     try:
         mt = os.stat(DATA).st_mtime
     except OSError:
@@ -59,12 +69,64 @@ def data():
         return d
 
 
-def markets():
-    return [m for m in data().get("markets") or [] if isinstance(m, dict) and m.get("id")]
+def _data_tr():
+    try:
+        mt = os.stat(DATA_TR).st_mtime
+    except OSError:
+        mt = None
+    with _L:
+        if _DT["d"] is not None and _DT["mt"] == mt:
+            return _DT["d"]
+        d = {"markets": []}
+        if mt:
+            try:
+                with open(DATA_TR, encoding="utf-8") as f:
+                    d = json.load(f)
+            except (OSError, ValueError):
+                pass
+        _DT.update(mt=mt, d=d)
+        return d
 
 
-def market(mid):
-    return next((m for m in markets() if m["id"] == mid), None)
+def markets(home="DE"):
+    return [m for m in data(home).get("markets") or [] if isinstance(m, dict) and m.get("id")]
+
+
+def market(mid, home=None):
+    """Satış yeri; home verilmezse iki dosyada da aranır (kimlikler ayrı: AMAZON_FR… / TRENDYOL…)."""
+    for h in ((home,) if home else HOMES):
+        m = next((m for m in markets(h) if m["id"] == mid), None)
+        if m:
+            return m
+    return None
+
+
+def home_of(mid):
+    return next((h for h in HOMES if any(m["id"] == mid for m in markets(h))), None)
+
+
+def validate_tr(d):
+    """markets_tr.json biçim denetimi -> hata listesi."""
+    err, ids = [], set()
+    for m in d.get("markets") or []:
+        i = m.get("id")
+        if not i or i in ids:
+            err.append(f"kimlik boş ya da tekrar: {i}")
+        ids.add(i)
+        if m.get("kind") != "tr_typed" or m.get("currency") != "TRY":
+            err.append(f"{i}: tür / para birimi")
+        c = m.get("commission") or {}
+        if not isinstance(c.get("cats"), dict) or not isinstance(c.get("verified"), bool):
+            err.append(f"{i}: komisyon")
+        for k, v in (c.get("cats") or {}).items():
+            vs = v if isinstance(v, list) else [v]
+            if not vs or not all(isinstance(x, (int, float)) and 0 < x < 0.5 for x in vs):
+                err.append(f"{i}: {k} oranı")
+        if not isinstance(m.get("verified"), bool) or not isinstance(m.get("default_on"), bool):
+            err.append(f"{i}: işaretler")
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(m.get("effective_from") or "")):
+            err.append(f"{i}: yürürlük tarihi")
+    return err
 
 
 def validate(d):
@@ -119,8 +181,11 @@ def _save_user(d):
     config.atomic_write(USER, json.dumps(d, ensure_ascii=False, indent=1))
 
 
-def settings():
-    """-> {"show": [kimlik], "efn": {pazar: {basamak: ücret}}, "markets": [...], "tiers": [...], "tiers_tr": {...}, "oss": {...}}"""
+def settings(home="DE"):
+    """-> {"show": [kimlik], "efn": {pazar: {basamak: ücret}}, "markets": [...], "tiers": [...], "tiers_tr": {...}, "oss": {...}}
+    home="TR": {"home", "show", "comm" (senin oranların), "markets", "notes", "valid", "cargo"}."""
+    if home == "TR":
+        return _settings_tr()
     u = _load_user()
     ms = markets()
     ids = [m["id"] for m in ms]
@@ -137,10 +202,82 @@ def settings():
                         for m in ms]}
 
 
-def settings_set(new):
-    """Ayarlar › Satış yerleri: gösterilecek pazarlar (show) ve EFN tablosu (efn). Hatalı değerde ValueError (Türkçe)."""
+def _pct_of(v):
+    """Oran ya da aralık -> (hesapta kullanılan oran = üst sınır, metin)."""
+    if isinstance(v, list) and v:
+        lo, hi = min(v), max(v)
+        return hi, (f"%{round(lo * 100, 2):g}–{round(hi * 100, 2):g}".replace(".", ",") if lo != hi else f"%{round(hi * 100, 2):g}".replace(".", ","))
+    x = _f(v)
+    return x, (f"%{round(x * 100, 2):g}".replace(".", ",") if x is not None else "")
+
+
+def _settings_tr():
+    u = _load_user()
+    ms = markets("TR")
+    ids = [m["id"] for m in ms]
+    show = u.get("show_tr")
+    show = [x for x in show if x in ids] if isinstance(show, list) else [m["id"] for m in ms if m.get("default_on")]
+    comm = {}
+    for mid, row in (u.get("tr_comm") or {}).items():
+        if mid in ids and isinstance(row, dict):
+            comm[mid] = {c: round(_f(v), 4) for c, v in row.items() if _f(v) is not None and 0 < _f(v) < 0.5}
+    from . import tr_cost
+    ct = tr_cost.cargo_table()
+    d = data("TR")
+    return {"home": "TR", "show": show, "comm": comm, "notes": d.get("notes") or {}, "valid": d.get("valid") or "",
+            "cargo": {"carriers": ct.get("carriers") or {}, "default": ct.get("default_carrier") or "", "effective_from": ct.get("effective_from") or "",
+                      "verified": bool(ct.get("verified")), "user": bool(ct.get("user")), "source": ct.get("source") or "",
+                      "warn": tr_cost.table_warning(ct.get("effective_from"), "Kargo tablosu")},
+            "fba": tr_cost.fba_table(),
+            "markets": [dict({k: m.get(k) for k in ("id", "name", "kind", "currency", "default_on", "domain", "note", "verified", "effective_from", "source", "payout_days")},
+                             cats={c: _pct_of(v)[1] for c, v in ((m.get("commission") or {}).get("cats") or {}).items()},
+                             default=_pct_of((m.get("commission") or {}).get("default"))[1],
+                             fees=[f.get("name") + (f" {f['try']:g} TL".replace(".", ",") if f.get("try") else " (tutarı bilinmiyor)") + (" + KDV" if f.get("vat") else "")
+                                   for f in (m.get("fixed_fees") or [])] + [f.get("name") + f" %{round(f['pct'] * 100, 2):g}".replace(".", ",") + (" + KDV" if f.get("vat") else "")
+                                                                            for f in (m.get("percent_fees") or [])],
+                             warn=tr_cost.table_warning(m.get("effective_from"), f"{m.get('name')} ücretleri"))
+                        for m in ms]}
+
+
+def _settings_set_tr(new):
+    ms = markets("TR")
+    ids = [m["id"] for m in ms]
+    with _L:
+        u = _load_user()
+        if "show" in new:
+            s = new["show"]
+            if not isinstance(s, list) or any(x not in ids for x in s):
+                raise ValueError("Satış yeri tanınmadı.")
+            u["show_tr"] = [x for x in ids if x in s]
+        if "comm" in new:
+            c = new["comm"]
+            if not isinstance(c, dict):
+                raise ValueError("Komisyon tablosu okunamadı.")
+            out = {}
+            for mid, row in c.items():
+                if mid not in ids or not isinstance(row, dict) or len(row) > 60:
+                    raise ValueError("Komisyon tablosunda tanınmayan satış yeri.")
+                for cat, v in row.items():
+                    if v in (None, ""):
+                        continue
+                    x = _f(str(v).replace(",", ".").replace("%", "") if isinstance(v, str) else v)
+                    if x is not None and x >= 1:
+                        x = x / 100.0
+                    if x is None or not 0 < x < 0.5:
+                        raise ValueError("Komisyon %0 ile %50 arasında olmalı (örn: 18 ya da 0,18).")
+                    out.setdefault(mid, {})[str(cat)[:60]] = round(x, 4)
+            u["tr_comm"] = out
+        _save_user(u)
+    return _settings_tr()
+
+
+def settings_set(new, home="DE"):
+    """Ayarlar › Satış yerleri: gösterilecek pazarlar (show) ve EFN tablosu (efn). Hatalı değerde ValueError (Türkçe).
+    home="TR": show (Trendyol / Hepsiburada / N11) ve comm (kategori başına senin komisyon oranın)."""
     if not isinstance(new, dict):
         raise ValueError("Ayar okunamadı.")
+    if home == "TR":
+        return _settings_set_tr(new)
     ids = [m["id"] for m in markets()]
     efn_ids = [m["id"] for m in markets() if m["kind"] == "amazon_efn"]
     tiers = set((data().get("efn") or {}).get("tiers") or [])
@@ -173,6 +310,22 @@ def settings_set(new):
     return settings()
 
 
+def _num(v):
+    """v29-int: elle yazılan tutar: "2.799,90" / "2,799.90" / "19,90" / "₺549,90" / 549.9 -> float ya da None (binlik ayırıcı tanınır)."""
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return _f(v)
+    t = re.sub(r"(?i)\s|tl|try|₺|€|eur|\$|usd", "", str(v))
+    if "," in t and "." in t:
+        t = t.replace(".", "").replace(",", ".") if t.rfind(",") > t.rfind(".") else t.replace(",", "")
+    elif "," in t:
+        t = t.replace(".", "").replace(",", ".") if re.fullmatch(r"\d{1,3}(\.\d{3})+,\d+", t) else t.replace(",", ".")
+    elif re.fullmatch(r"\d{1,3}(\.\d{3})+", t):
+        t = t.replace(".", "")
+    return _f(t)
+
+
 def price_set(asin, mid, price=None, ship=None):
     """Kullanıcının yazdığı satış fiyatı (KDV dahil, o pazarın para birimi) ve eBay / Kaufland için kendi kargo ücreti (birim başına, €).
     price None / '' -> kayıt silinir."""
@@ -182,8 +335,12 @@ def price_set(asin, mid, price=None, ship=None):
     m = market(mid)
     if not m:
         raise ValueError("Satış yeri tanınmadı.")
-    p = None if price in (None, "") else _f(str(price).replace(",", ".") if isinstance(price, str) else price)
-    s = None if ship in (None, "") else _f(str(ship).replace(",", ".") if isinstance(ship, str) else ship)
+    if m.get("currency") == "TRY":                       # v29-int: Türkiye'de "2.799,90" gibi binlik ayırıcılı yazım (Almanya / Avrupa eskisi gibi)
+        p = None if price in (None, "") else _num(price)
+        s = None if ship in (None, "") else _num(ship)
+    else:
+        p = None if price in (None, "") else _f(str(price).replace(",", ".") if isinstance(price, str) else price)
+        s = None if ship in (None, "") else _f(str(ship).replace(",", ".") if isinstance(ship, str) else ship)
     if price not in (None, "") and (p is None or not 0 < p < MAX_PRICE):
         raise ValueError("Fiyat 0'dan büyük bir sayı olmalı (örn: 19,90).")
     if ship not in (None, "") and (s is None or not 0 <= s < 1000):
@@ -230,6 +387,21 @@ def dest_vat(m, vv):
     lab = trust.DERIVED if ver and (g == "standard" or base in ("sen girdin", trust.AMZ_VAT)) else trust.ASSUMED
     return {"rate": rate, "group": g, "lab": lab, "verified": ver,
             "why": f"%{round(rate * 100, 1):g} {gtr} ({m.get('name')})" + ("" if ver else ", doğrulanmadı")}
+
+
+def to_home(amount, cur, P, home="DE"):
+    """Pazar para biriminden bölümün parasına (DE: €, TR: TL; P["fx"][para] = 1 birim kaç ev parası)."""
+    h = {"DE": "EUR", "TR": "TRY"}.get(home, "EUR")
+    if str(cur or h).upper() == h:
+        a = _f(amount)
+        return (a, "") if a is not None else (None, "")
+    if h == "EUR":
+        return to_eur(amount, cur, P)
+    from . import trust
+    a, r = _f(amount), _f(((P or {}).get("fx") or {}).get(str(cur).upper()))
+    if a is None or not r or r <= 0:
+        return None, ""
+    return a * r, trust.DERIVED
 
 
 def to_eur(amount, cur, P):
@@ -307,9 +479,12 @@ def reads_for(asins, mids=None):
     return out
 
 
-def compute(it, P, asin="", reads=None, typed_=None, st=None, mids=None, now=None):
+def compute(it, P, asin="", reads=None, typed_=None, st=None, mids=None, now=None, home="DE"):
     """Bir ürünün ek pazarlardaki birim kârı. it: sourcing.evaluate girdisi (Kâr kontrolü: server._match_input; Alım listem: aday satırı).
-    -> {"base": {"profit", "roi", "price"} (amazon.de), "cost": landed (evaluate'ten, TEK maliyet), "rows": [...], "best": satır | None}"""
+    -> {"base": {"profit", "roi", "price"} (amazon.de), "cost": landed (evaluate'ten, TEK maliyet), "rows": [...], "best": satır | None}
+    home="TR": Türk pazaryerleri (compute_tr)."""
+    if home == "TR":
+        return compute_tr(it, P, asin, typed_, st, mids, now)
     from . import sourcing, trust, verdict
     st = st or settings()
     now = now or time.time()
@@ -402,6 +577,109 @@ def compute(it, P, asin="", reads=None, typed_=None, st=None, mids=None, now=Non
     return {"base": {"profit": ev.get("profit"), "roi": ev.get("roi"), "price": _f(it.get("amazon_price"))}, "cost": L, "rows": rows, "best": best}
 
 
+def compute_tr(it, P, asin="", typed_=None, st=None, mids=None, now=None):
+    """v29: Türk pazaryerlerinde birim kâr. Maliyet sourcing.evaluate("TR") (TEK hesap); satış tarafı:
+    KDV (ürünün oranı) · komisyon (kategori; aralıksa üst sınır; senin oranın varsa o) + komisyonun KDV'si · sabit / yüzde hizmet bedelleri (+KDV) ·
+    desi kargo (tr_cost; KDV hariç) ya da senin yazdığın kargo · reklam + iade payı. KDV mükellefiysen ücretlerin KDV'si maliyet sayılmaz.
+    Stopaj (%1, KDV hariç satış) ayrı satır: kârdan düşülmez, "eline geçen"den düşülür."""
+    from . import sourcing, trust, tr_cost, verdict
+    st = st or settings("TR")
+    now = now or time.time()
+    asin = str(asin or it.get("asin") or "").upper()
+    show = mids if mids is not None else st["show"]
+    ms = [m for m in markets("TR") if m["id"] in show]
+    typed_ = typed(asin) if typed_ is None and asin else (typed_ or {})
+    ev = sourcing.evaluate("TR", it, P)
+    L = ev.get("landed") or {}
+    total = _f(L.get("total"))
+    S0 = ev.get("sale") or {}
+    g = sourcing._vat_gross("TR", P)
+    vv = ev.get("vat") or {}
+    vat = _f(vv.get("rate"), 0.20)
+    cat = S0.get("fee_cat") or (it.get("amz") or {}).get("fee_cat") or it.get("category") or ""
+    if cat and cat not in sourcing._catnames("TR"):
+        cat = sourcing.fee_category("TR", cat, it.get("title") or "") or cat
+    if "desi" in S0:
+        ds = S0.get("desi")
+    else:
+        dims, w, *_ = sourcing._dims_of(it)
+        ds = tr_cost.desi(w, dims)[0]
+    rows = []
+    for m in ms:
+        t = (typed_ or {}).get(m["id"]) or {}
+        price, ship = _f(t.get("price")), _f(t.get("ship"))
+        if not price:
+            rows.append(_row(m, "noprice", currency="TRY", note="satış fiyatını sen yaz (bot bu siteyi okumaz)"))
+            continue
+        labels = [{"k": "Satış fiyatı", "lab": "sen girdin", "src": "sen yazdın" + (f", {trust.ago(t.get('at'), now)}" if t.get("at") else "")}]
+        if total is None or total <= 0:
+            rows.append(_row(m, "nocost", currency="TRY", price=price, price_eur=round(price, 2), price_src="user", labels=labels))
+            continue
+        unv = []
+        net = price / (1 + vat)
+        labels.append({"k": "KDV", "lab": trust.ASSUMED if vv.get("kind") == trust.ASSUMED else trust.DERIVED, "src": vv.get("why") or f"%{round(vat * 100):g}"})
+        c = m.get("commission") or {}
+        own = (st.get("comm") or {}).get(m["id"], {}).get(cat)
+        if own is not None:
+            pct, ptxt, clab = own, f"%{round(own * 100, 2):g} (senin oranın)".replace(".", ","), "sen girdin"
+        else:
+            pct, ptxt = _pct_of((c.get("cats") or {}).get(cat)) if cat in (c.get("cats") or {}) else _pct_of(c.get("default"))
+            clab = trust.ASSUMED
+            if cat not in (c.get("cats") or {}):
+                ptxt += " (kategori listede yok: varsayılan)"
+            if not c.get("verified"):
+                unv.append("komisyon")
+        pct = pct or 0.0
+        com = price * pct
+        if c.get("included_vat"):                              # oran KDV dahil: KDV mükellefi KDV'yi indirir
+            com_cost = com / 1.20 * g
+        else:
+            com_cost = com * g if c.get("vat_on_commission") else com
+        labels.append({"k": "Komisyon", "lab": clab, "src": ptxt + (" · KDV dahil oran" if c.get("included_vat") else " + %20 KDV") + ("" if g > 1 else " (KDV'si indirilir)")})
+        fixed, fixed_txt = 0.0, []
+        for f in m.get("fixed_fees") or []:
+            if f.get("unknown") or not _f(f.get("try")):
+                unv.append(f.get("name") or "hizmet bedeli")
+                fixed_txt.append(f"{f.get('name')}: tutarı bilinmiyor, 0 sayıldı")
+                continue
+            fixed += _f(f["try"]) * (g if f.get("vat") else 1.0)
+            fixed_txt.append(f"{f.get('name')} {verdict.money(_f(f['try']), '₺')}" + (" + KDV" if f.get("vat") else ""))
+            if not f.get("verified"):
+                unv.append(f.get("name") or "hizmet bedeli")
+        pf = 0.0
+        for f in m.get("percent_fees") or []:
+            pf += price * _f(f.get("pct"), 0.0) * (g if f.get("vat") else 1.0)
+            fixed_txt.append(f"{f.get('name')} %{round(_f(f.get('pct'), 0) * 100, 2):g}".replace(".", ","))
+            if not f.get("verified"):
+                unv.append(f.get("name") or "hizmet bedeli")
+        if fixed_txt:
+            labels.append({"k": "Hizmet bedelleri", "lab": trust.ASSUMED, "src": " · ".join(fixed_txt)})
+        if ship is not None:
+            cargo, ctxt, clab2 = ship, "sen yazdın", "sen girdin"
+        else:
+            cg, ctxt, _apx = tr_cost.cargo(ds, (m.get("cargo") or {}).get("carrier") or None)
+            cargo = _f(cg, 0.0) * g
+            clab2 = trust.ASSUMED
+            unv.append("kargo")
+        labels.append({"k": "Kargo", "lab": clab2, "src": ctxt})
+        ads = net * ((_f(P.get("ads_pct"), 0) or 0) + (_f(P.get("return_pct"), 0) or 0))
+        left = net - com_cost - fixed - pf - cargo - ads
+        srate = _f((m.get("stopaj") or {}).get("rate"), _f(P.get("stopaj_pct"), tr_cost.STOPAJ_DEFAULT))
+        stop = net * srate
+        labels.append({"k": "Maliyet", "lab": trust.DERIVED, "src": "Amazon.com.tr ile aynı hesap (alış + nakliye + hazırlık)"})
+        labels.append({"k": "Reklam + iade", "lab": trust.ASSUMED, "src": "Ayarlar'daki paylar"})
+        labels.append({"k": "Peşin vergi (stopaj)", "lab": trust.DERIVED, "src": f"KDV hariç satışın %{round(srate * 100, 2):g}'i — bağlanan para, maliyet değil".replace(".", ",")})
+        profit = round(left - total, 2)
+        parts = {"vat": round(price - net, 2), "referral": round(com_cost, 2), "fees": round(fixed + pf, 2), "ship": round(cargo, 2), "ads": round(ads, 2),
+                 "net": round(net, 2), "stopaj": round(stop, 2), "cash": round(left - stop - total, 2)}
+        rows.append(_row(m, "ok" if profit > 0 else "loss", currency="TRY", price=round(price, 2), price_eur=round(price, 2), price_src="user", price_at=t.get("at") or 0,
+                         profit=profit, roi=round(profit / total, 3), parts=parts, cat=cat, labels=labels, unverified=list(dict.fromkeys(unv)), desi=ds,
+                         stopaj=round(stop, 2), cash=round(left - stop - total, 2)))
+    good = [r for r in rows if r["profit"] is not None]
+    best = max(good, key=lambda r: r["profit"]) if good else None
+    return {"home": "TR", "base": {"profit": ev.get("profit"), "roi": ev.get("roi"), "price": _f(it.get("amazon_price"))}, "cost": L, "rows": rows, "best": best}
+
+
 def note_for(res):
     """Başka pazar açıkça daha kârlıysa not çipi metni ('İtalya'da daha kârlı: +2,10 €') ya da ''. Karar değişmez."""
     from . import verdict
@@ -410,9 +688,10 @@ def note_for(res):
     if not b or b.get("profit") is None or b["profit"] <= 0 or base is None:
         return ""
     d = b["profit"] - base
-    if d < CLEAR_EUR:
+    home = (res or {}).get("home") or "DE"
+    if d < CLEAR_HOME.get(home, CLEAR_EUR):
         return ""
-    return f"{b['loc']} daha kârlı: +{verdict.money(d)}" + (" (ücret doğrulanmadı)" if b.get("unverified") else "")
+    return f"{b['loc']} daha kârlı: +{verdict.money(d, '₺' if home == 'TR' else '€')}" + (" (ücret doğrulanmadı)" if b.get("unverified") else "")
 
 
 def brief(res):
@@ -422,7 +701,9 @@ def brief(res):
     keep = ("id", "name", "loc", "kind", "state", "word", "price", "price_eur", "currency", "price_src", "profit", "roi", "unverified", "labels", "note", "tier",
             "parts", "monthly_fee", "monthly_note")
     b = res.get("best")
-    return {"rows": [{k: r.get(k) for k in keep if k in r} for r in res["rows"]], "best": {"id": b["id"], "name": b["name"], "profit": b["profit"],
+    if res.get("home") == "TR":
+        keep = keep + ("stopaj", "cash", "desi")
+    return {**({"home": "TR"} if res.get("home") == "TR" else {}), "rows": [{k: r.get(k) for k in keep if k in r} for r in res["rows"]], "best": {"id": b["id"], "name": b["name"], "profit": b["profit"],
             "unverified": b.get("unverified") or []} if b else None, "note": note_for(res)}
 
 

@@ -23,7 +23,9 @@ WHAT = {"asins.db": "Amazon eşleşmeleri (tedarikçi ürünü ↔ ASIN)", "amaz
         "radar.db": "Almanya radar verisi", "spapi.db": "satış izni sonuçları", "security.db": "giriş kayıtları", "bestsellers.db": "çok satanlar listeleri",
         "bot.db": "eski fırsat kayıtları", "amzhist.db": "botun kendi Amazon okuma geçmişi", "sales.db": "içe aldığın Amazon satış raporları",
         "risers.db": "Yeni fırsatlar (yükselenler, yeni çıkanlar)", "ideas.db": "yeni ürün fikirlerin", "feeds.db": "mydealz ve AB güvenlik uyarıları",
-        "saved_searches.json": "kayıtlı aramaların", "sales_places.json": "satış yerleri (EFN ücretleri ve yazdığın fiyatlar)"}   # v28-B, v28-A
+        "saved_searches.json": "kayıtlı aramaların", "sales_places.json": "satış yerleri (EFN ücretleri ve yazdığın fiyatlar)",   # v28-B, v28-A
+        "turkey.db": "Türkiye trend verisi", "tr_radar.db": "Türkiye radar verisi", "tr_suppliers.json": "takip ettiğin Türk toptancıları", "tr_cargo.json": "Türkiye kargo (desi) tablon",
+        "tr_fba.json": "Amazon Lojistik ücret tablon"}                                                                        # v29
 KIND_TR = {"corrupt": "bozuk görünüyor", "notdb": "bozuk görünüyor (veritabanı dosyası değil)", "locked": "şu an başka bir program tarafından kilitli",
            "readonly": "salt okunur: yazılamıyor", "full": "yazılamadı: disk dolu", "open": "açılamadı"}
 

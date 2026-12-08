@@ -87,15 +87,15 @@ def cat_name(market, cid, path=None):
 
 
 def page_url(market, kind, cid, domain=None, scheme="https"):
-    dom = domain or {"DE": "www.amazon.de", "US": "www.amazon.com"}[market]
+    dom = domain or {"DE": "www.amazon.de", "US": "www.amazon.com", "TR": "www.amazon.com.tr"}[market]
     return f"{scheme}://{dom}{URLP[kind]}{cid}"
 
 
 # ---------------------------------------------------------------- ayrıştırıcı
 _PRICE = re.compile(r"(?:(?:US)?\$\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?))|(?:(\d{1,3}(?:\.\d{3})*(?:,\d{2})?)\s?€)|(?:€\s?(\d{1,3}(?:\.\d{3})*(?:,\d{2})?))|"
-                    r"(?:EUR\s?(\d{1,3}(?:\.\d{3})*(?:,\d{2})?))")
-_RATING = re.compile(r"(\d[.,]\d)\s*(?:out of 5 stars|von 5 Sternen|von 5)", re.I)
-_PREV = re.compile(r"(?:Verkaufsrang|Sales rank|Bestseller-Rang|Rang)\s*:?\s*([\d.,]+)\s*\(\s*(?:zuvor|vorher|previously|was|vorheriger(?: Rang)?)\s*:?\s*([\d.,]+)\s*\)", re.I)
+                    r"(?:EUR\s?(\d{1,3}(?:\.\d{3})*(?:,\d{2})?))|(?:(\d{1,3}(?:\.\d{3})*(?:,\d{2})?)\s?(?:TL|₺|TRY)(?![A-Za-z]))|(?:₺\s?(\d{1,3}(?:\.\d{3})*(?:,\d{2})?))")
+_RATING = re.compile(r"(\d[.,]\d)\s*(?:out of 5 stars|von 5 Sternen|von 5|üzerinden)|5 yıldız üzerinden\s*(\d[.,]\d)", re.I)
+_PREV = re.compile(r"(?:Verkaufsrang|Sales rank|Bestseller-Rang|Satış sıralaması|Sıralama|Rang)\s*:?\s*([\d.,]+)\s*\(\s*(?:zuvor|vorher|previously|was|önceki|vorheriger(?: Rang)?)\s*:?\s*([\d.,]+)\s*\)", re.I)
 _PREV2 = re.compile(r"\(\s*(?:zuvor|vorher|previously|was)\s*:?\s*(?:Rang\s*)?#?\s*([\d.,]+)\s*\)", re.I)
 _PCT = re.compile(r"(?<![\d.,])(\d{1,3}(?:[.,]\d{3})*|\d+)\s?%")
 _UNRANKED = re.compile(r"(?:zuvor|vorher|previously)\s*:?\s*(?:nicht\s+(?:platziert|gelistet)|unranked|not ranked)", re.I)
@@ -118,7 +118,7 @@ def price(s):
         return None
     if m.group(1):
         return float(m.group(1).replace(",", ""))
-    v = m.group(2) or m.group(3) or m.group(4)
+    v = m.group(2) or m.group(3) or m.group(4) or m.group(5) or m.group(6)
     return float(v.replace(".", "").replace(",", "."))
 
 
@@ -259,7 +259,7 @@ def parse_list(html_text, url=""):
             cur_rank = e["cur"]
         rows.append({"asin": a, "rank": int(rk.group(1)) if rk else e.get("rank"), "sales_rank": cur_rank, "prev_page": prev, "pct": pct,
                      "unranked_before": bool(_UNRANKED.search(text)), "title": re.sub(r"\s+", " ", title)[:300], "price": price(text),
-                     "rating": float(rt.group(1).replace(",", ".")) if rt else None, "reviews": rv, "image": img.group(1)[:400] if img else ""})
+                     "rating": float((rt.group(1) or rt.group(2)).replace(",", ".")) if rt else None, "reviews": rv, "image": img.group(1)[:400] if img else ""})
     how = "ızgara"
     if not rows and emb:                                     # ızgara okunamadı ama gömülü veri var: sıra ve artış (ad / fiyat yok)
         for a, e in sorted(emb.items(), key=lambda kv: kv[1].get("rank") or 999):
@@ -447,7 +447,7 @@ def start(market, kind, cats, log=None, on_rows=None):
     """Okumayı başlatır (kullanıcının tıklaması). cats: kategori kimlikleri. on_rows(market, kind, cat, rows): okunan satırlar (fikir kuyruğu).
     Hata: RiserError (Türkçe ileti, kod: busy | closed | paused | hourly | amzq | empty | bad)."""
     from . import bridge
-    if market not in ("DE", "US") or kind not in KINDS:
+    if market not in ("DE", "US", "TR") or kind not in KINDS:
         raise RiserError("Pazar ya da liste türü tanınmadı.", "bad")
     known = {c["id"] for c in categories(market)}
     cats = [c for c in dict.fromkeys(str(x) for x in (cats or [])) if c in known]

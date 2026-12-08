@@ -23,7 +23,7 @@ from .agents.audit import audit, apply_fix
 from .log import log, plain, tail
 from .orchestrator import Orchestrator
 
-VERSION = "2026.12.08-28"
+VERSION = "2026.12.09-29"
 TOKEN = secrets.token_urlsafe(24)
 SESS = auth.Sessions()
 HERE = os.path.dirname(__file__)
@@ -168,7 +168,8 @@ ROWS_MAX_AGE = 6 * 3600                                  # diskteki liste bundan
 _ROWS_DISK, _ROWS_SAVED, _CODE_SIG = set(), {}, [None]
 _ROWS_CODE = ("server.py", "config.py", "catalog.py", "history.py", "marketplaces.py", "similar.py", os.path.join("agents", "source.py"), os.path.join("agents", "crawl.py"),
               os.path.join("data", "suppliers_de.json"), os.path.join("data", "suppliers_il.json"), os.path.join("data", "suppliers_review.json"),
-              "trust.py", "sourcing.py", os.path.join("data", "amazon_fees.json"))
+              "trust.py", "sourcing.py", os.path.join("data", "amazon_fees.json"),
+              os.path.join("data", "suppliers_tr.json"), "tr_suppliers.py", "tr_cost.py", os.path.join("data", "tr_cargo.json"))     # v29 (yoksa atlanır)
 
 
 def _rows_name(cfg, mkt):
@@ -321,7 +322,7 @@ def _rows(cfg):
 def _rows_usable(cfg, mkt):
     """Bellekte kullanılabilir (eski de olsa) liste varsa onu verir, eskiyse yenilemeyi arka planda başlatır. Yoksa None."""
     hit = _ROWS_CACHE.get(mkt)
-    if hit and hit["rows"] and hit["key"]:
+    if hit and (hit["rows"] or (mkt == "TR" and hit.get("rows") is not None)) and hit["key"]:    # v29-int: boş Türkiye listesi de kurulmuş sayılır (her istekte kilit beklenmesin)
         from . import catalog, history as _h
         catalog.configure(cfg)
         try:
@@ -417,7 +418,7 @@ def _rows_build(cfg, _probe=None):
         if old and old[0] == sig:
             o = old[1]
             title, brand, own, aq, cat, gen, risk, akey = o["title"], o["brand"], o["own"], o["aq"], o["cat"], o["gen"], o["risk"], o["akey"]
-            fcat, vat, vatw, akt = o.get("fcat", ""), o.get("vat", 0.19 if mkt_ == "DE" else 0.0), o.get("vatw", ""), o.get("akt", "")
+            fcat, vat, vatw, akt = o.get("fcat", ""), o.get("vat", {"DE": 0.19, "TR": 0.20}.get(mkt_, 0.0)), o.get("vatw", ""), o.get("akt", "")
             bn = alnum(brand)
         else:
             title = clean_title(it.title, it.source)
@@ -445,7 +446,7 @@ def _rows_build(cfg, _probe=None):
         # Almanya'da marka ve perakende siteleri fiyatı KDV dahil gösterir; maliyet hesabı KDV hariç fiyatla yapılır.
         # 2026.12.05-25: KDV dahil mi hariç mi önce sitenin doğrulanmış bilgisinden (veri dosyası), yoksa site türünden (varsayım); ürünün kendi oranıyla (%7 / %19).
         basis, bsrc = basis_of.get(it.site_key) or trust.site_basis(it.site_key, kind, mkt_)[:2]
-        cost_net = trust.net_cost(it.cost, basis, vat) if mkt_ == "DE" else it.cost
+        cost_net = trust.net_cost(it.cost, basis, vat) if mkt_ in marketplaces.VAT_MARKETS else it.cost
         h = hs.get(hk) or {}
 
         def chg(ref):                                    # gözlenen değişim yüzdesi (eksi = düşüş); o kadar eski kayıt yoksa None
@@ -507,7 +508,7 @@ def _vstem(title):
 def _plp(cfg):
     """Seçili pazarın private label / kâr ölçütleri (eksik alanlar varsayılanla tamamlanır)."""
     mk = cfg.get("marketplace", "US")
-    return {**config.DEFAULTS["pl"]["US"], **((cfg.get("pl") or {}).get(mk) or {})}
+    return {**config.DEFAULTS["pl"].get(mk, config.DEFAULTS["pl"]["US"]), **((cfg.get("pl") or {}).get(mk) or {})}
 
 
 def _calc(cfg):
@@ -1185,7 +1186,7 @@ def _with_asin(cfg, rows):
             x.update({"amazon_" + k: v for k, v in _amz_profit(mk, r, pack, lr["price"], P, lr, _case_of(km_, r), km_, km_).items()})
             if x.get("amazon_profit") is not None:            # Kâr kontrolü ile aynı "Al" koşulları (tek karar): ilk tutmayan koşul
                 from . import trust
-                g_ = trust.gates({"amz_at": lr.get("at") or 0, "sup_at": (km_.get("cost_ok_at") if km_.get("cost_ok") else r.get("seen")) or 0,
+                g_ = trust.gates({"mk": mk, "amz_at": lr.get("at") or 0, "sup_at": (km_.get("cost_ok_at") if km_.get("cost_ok") else r.get("seen")) or 0,
                                   "basis_ok": r.get("bsrc") == "doğrulandı" and r.get("basis") in ("net", "gross"), "public": r.get("pub", True),
                                   "cost_ok": bool(km_.get("cost_ok"))}, time.time())
                 if g_:
@@ -1245,13 +1246,22 @@ def _wire_sourcing():
 _wire_sourcing()
 
 
+def _mt(p):
+    try:
+        return os.stat(p).st_mtime_ns
+    except OSError:
+        return 0
+
+
 def _amz_ctx(mk):
     from . import sourcing
     P = sourcing.params(mk)
     sig = (mk, json.dumps(P, sort_keys=True, default=str), sourcing.fees().get("updated"), time.strftime("%Y-%m"))
+    if mk == "TR":                                       # v29-int: kargo / Amazon Lojistik tablon değişince Türkiye hesapları yenilenir
+        sig += tuple(_mt(os.path.join("output", f)) for f in ("tr_cargo.json", "tr_fba.json"))
     if _AMZP["sig"] != sig or len(_AMZP["d"]) > 20000:
         _AMZP.update(sig=sig, d={})
-    return {"P": P, "names": set(sourcing.categories(mk)), "home": "EUR" if mk == "DE" else "USD"}
+    return {"P": P, "names": set(sourcing.categories(mk)), "home": marketplaces.cur(mk)}
 
 
 def _cat_of(mk, r, names):
@@ -1274,8 +1284,8 @@ def _match_input(mk, r, pack, unit, price, ctx, lr=None, case=(1, True, None), a
     inp = {"mode": "eu", "title": r.get("title") or "", "brand": r.get("brand") or "", "cost": unit * pack, "cur": ctx["home"], "category": _cat_of(mk, r, ctx["names"]),
            "_sup_cat": r.get("cat") or "", "weight_g": w * pack if w else None, "amazon_price": price,
            "amz": {k: lr.get(k) for k in sourcing._AMZ_KEYS} if lr.get("at") else None, "case_n": cn, "case_ok": cok, "sds": bool((amark or {}).get("sds")),
-           "perm": bool((amark or {}).get("perm")), "pack": pack, "vat": (km or {}).get("vat") if (km or {}).get("vat") in (0.07, 0.19) else None}
-    if mk == "DE" and r.get("basis") == "gross" and not (km or {}).get("cost_ok") and r.get("cost"):
+           "perm": bool((amark or {}).get("perm")), "pack": pack, "vat": (km or {}).get("vat") if (km or {}).get("vat") in (0.07, 0.19, 0.01, 0.10, 0.20) else None}
+    if mk in marketplaces.VAT_MARKETS and r.get("basis") == "gross" and not (km or {}).get("cost_ok") and r.get("cost"):
         inp["cost"] = round(float(r["cost"]) / (1 + sourcing.item_vat(mk, inp)), 4) * pack     # KDV dahil site fiyatı: ürünün SON KDV oranıyla ayrılır
     return inp
 
@@ -1299,7 +1309,7 @@ def _amz_profit(mk, r, pack, price, ctx, lr=None, case=(1, True, None), amark=No
     lr = lr or {}
     cn, cok, _sug = case
     sds = bool((amark or {}).get("sds"))
-    vov = km.get("vat") if km.get("vat") in (0.07, 0.19) else None
+    vov = km.get("vat") if km.get("vat") in (0.07, 0.19, 0.01, 0.10, 0.20) else None
     key = (round(unit, 4), pack, cat, w, round(price, 2), lr.get("at"), cn, cok, sds, r.get("title"), vov, r.get("cat"), bool((amark or {}).get("perm")))
     hit = _AMZP["d"].get(key)
     if hit is not None:
@@ -1312,8 +1322,10 @@ def _amz_profit(mk, r, pack, price, ctx, lr=None, case=(1, True, None), amark=No
            "fees": round((s.get("referral") or 0) + (s.get("fba") or 0) + (s.get("storage") or 0), 2) if s else None, "need_price": ev.get("need_price"),
            "need_above": ev.get("need_above"), "need_step": ev.get("need_step"), "break_even": ev.get("break_even"), "hit": ev.get("hit"), "hit_raw": ev.get("hit_raw"), "block": ev.get("block") or [],
            "est": bool(ev.get("approx")), "category": s.get("fee_cat") or cat, "flags": ev.get("flags") or [], "qty": ev.get("qty"),
-           "sale": {k: s.get(k) for k in ("referral", "fba", "fba_tier", "storage", "months", "dims_src", "dims_kind", "ads", "vat", "net", "low_price", "vat_fees",
-                                         "vat_rate", "sto_est", "sto_apparel", "fee_approx", "price")},
+           "sale": dict({k: s.get(k) for k in ("referral", "fba", "fba_tier", "storage", "months", "dims_src", "dims_kind", "ads", "vat", "net", "low_price", "vat_fees",
+                                              "vat_rate", "sto_est", "sto_apparel", "fee_approx", "price")},
+                        **({k: s.get(k) for k in ("desi", "ship_kind", "cargo", "cargo_approx", "fba_missing", "fba_note", "stopaj", "stopaj_rate", "cash", "fee_verified")}
+                           if "desi" in s else {})),             # v29-int: Türkiye satırları (desi kargo, stopaj, Amazon Lojistik tablosu boş mu) panele de gider
            "land": ev.get("landed"), "vat": vv, "unit_cost": round(inp["cost"] / max(1, pack), 4), "cost_ok": bool(km.get("cost_ok")), "cmp_no_ads": ev.get("cmp_no_ads"),
            "inputs": ev.get("inputs")}
     _AMZP["d"][key] = res
@@ -1485,13 +1497,13 @@ def _amz_items(cfg, with_orphans=False):
             x["calc"] = dict(x["calc"], hit=False, block=list(x["calc"].get("block") or []) + ["eşleşme farklı ürün gösteriyor"])
         if not x["calc"]:                                # fiyat yokken de riskler ve ilk sipariş satırı görünsün
             x["flags"] = seller.risks(x["title"], x["cat"], (x["amz"] or {}).get("fee_cat") or "", today)
-        if mk == "DE":                                   # v28-A: başka satış yerleri (okunmuş / yazılmış fiyat varsa)
+        if mk in ("DE", "TR"):                           # v28-A: başka satış yerleri (okunmuş / yazılmış fiyat varsa); v29: Türkiye'de Türk pazaryerleri
             _v28a_other(x, r, pack, lr, ctx, case, am, km, v28)
         out.append(x)
     _sp_decorate(cfg, mk, out)                              # satış izni (SP-API) bağlıysa rozet + 'Satamazsın' engeli
     _amz_trust(mk, out, now)
     _amz_verdicts(mk, out)
-    if mk == "DE":                                          # v28-A: yalnızca not çipi; karar amazon.de'ye göre kalır
+    if mk in ("DE", "TR"):                                  # v28-A: yalnızca not çipi; karar amazon.de'ye (TR: amazon.com.tr) göre kalır
         from . import verdict as _vd
         for x in out:
             if (x.get("other") or {}).get("note"):
@@ -1499,12 +1511,42 @@ def _amz_items(cfg, with_orphans=False):
     return (out, orphans) if with_orphans else out
 
 
+_TR_USED = [False]
+TR_USED_FILE = os.path.join("output", "tr_used")
+
+
+def _tr_mark_used():
+    """v29-int: Türkiye bölümü bir kez açılınca işaret (output/tr_used). Türkiye kaynakları (hava, gündem, Vikipedi) ancak bundan sonra güncellenir:
+    Türkiye'yi hiç açmayan kullanıcının botu Türkiye için internete çıkmaz."""
+    _TR_USED[0] = True
+    try:
+        if not os.path.exists(TR_USED_FILE):
+            os.makedirs("output", exist_ok=True)
+            with open(TR_USED_FILE, "w", encoding="utf-8") as f:
+                f.write(str(int(time.time())))
+    except OSError:
+        pass
+
+
+def tr_used():
+    return _TR_USED[0] or os.path.exists(TR_USED_FILE)
+
+
+def tr_guard(cfg):
+    """v29: yalnız Türkiye bölümünde açılan uçlar için. -> None (Türkiye bölümü) ya da (409, hata) — sunucu self._send(*r) ile döner."""
+    if str(cfg.get("marketplace") or "").upper() == "TR":
+        return None
+    return 409, {"error": "Türkiye bölümünde açılır.", "code": "tr_only"}
+
+
 def _v28a_ctx(mk):
-    """v28-A: ek pazarların son okumaları + elle yazılan fiyatlar + ayarlar (liste başına bir kez; ağ yok)."""
-    if mk != "DE":
+    """v28-A: ek pazarların son okumaları + elle yazılan fiyatlar + ayarlar (liste başına bir kez; ağ yok). v29: Türkiye'de Türk pazaryerleri (yalnız yazılan fiyat)."""
+    if mk not in ("DE", "TR"):
         return None
     try:
         from . import markets
+        if mk == "TR":
+            return {"reads": {}, "typed": markets.typed_all(), "st": markets.settings("TR"), "home": "TR"}
         return {"reads": markets.reads_for(None), "typed": markets.typed_all(), "st": markets.settings()}
     except Exception as e:
         log(f"[satış yerleri] okunamadı: {type(e).__name__}: {e}")
@@ -1523,8 +1565,9 @@ def _v28a_other(x, r, pack, lr, ctx, case, am, km, v28):
     if not unit or unit <= 0:
         return
     try:
-        inp = _match_input("DE", r, pack, unit, lr.get("price"), ctx, lr, case, am, km)
-        x["other"] = markets.brief(markets.compute(inp, ctx["P"], x["asin"], v28["reads"], v28["typed"].get(x["asin"]) or {}, v28["st"]))
+        home = v28.get("home") or "DE"
+        inp = _match_input(home, r, pack, unit, lr.get("price"), ctx, lr, case, am, km)
+        x["other"] = markets.brief(markets.compute(inp, ctx["P"], x["asin"], v28["reads"], v28["typed"].get(x["asin"]) or {}, v28["st"], home=home))
     except Exception as e:
         log(f"[satış yerleri] {x.get('asin')}: {type(e).__name__}: {e}")
 
@@ -1564,7 +1607,7 @@ def _amz_trust(mk, items, now):
         if c.get("profit") is None:
             x["gates"] = []
         else:
-            x["gates"] = trust.gates({"amz_at": x.get("price_at") or 0, "sup_at": (x.get("cost_ok_at") if x.get("cost_ok") else x.get("seen")) or 0,
+            x["gates"] = trust.gates({"mk": mk, "amz_at": x.get("price_at") or 0, "sup_at": (x.get("cost_ok_at") if x.get("cost_ok") else x.get("seen")) or 0,
                                       "basis_ok": x.get("bsrc") == "doğrulandı" and x.get("basis") in ("net", "gross"),
                                       "public": x.get("pub", True), "cost_ok": bool(x.get("cost_ok"))}, now)
             if x.get("shared"):
@@ -1575,7 +1618,7 @@ def _amz_trust(mk, items, now):
         risk = [f.get("short") or f.get("label") for f in (c.get("flags") or []) if f.get("kind") == "hazmat"]
         if x.get("shared"):
             risk.append("ilan başka ürüne de bağlı")
-        x["score"] = trust.score({"match": x.get("conf") or "title", "amz_price": x.get("price"), "amz_src": "measured" if x.get("price") and x.get("price_at") else "assumed",
+        x["score"] = trust.score({"mk": mk, "match": x.get("conf") or "title", "amz_price": x.get("price"), "amz_src": "measured" if x.get("price") and x.get("price_at") else "assumed",
                                   "amz_age_h": (now - x["price_at"]) / 3600 if x.get("price_at") else None,
                                   "sup_age_d": (now - sa) / 86400 if (sa := ((x.get("cost_ok_at") if x.get("cost_ok") else x.get("seen")) or 0)) else None, "in_stock": True,
                                   "amazon_on": bool(a.get("amazon_on")),
@@ -1598,7 +1641,7 @@ def _amz_verdicts(mk, items):
     except Exception:
         cands, casins = set(), set()
     tr = sourcing.params(mk).get("target_roi")
-    sym = "€" if mk == "DE" else "$"
+    sym = marketplaces.sym(mk)
     now = time.time()
     first = {}                                              # aynı ASIN bir kez okunur: sıradaki konum ASIN'in ilk satırından
     for x in items:
@@ -1607,15 +1650,16 @@ def _amz_verdicts(mk, items):
     for x in items:
         x["cand"] = (bool(x.get("url")) and (x.get("source") or "", x.get("url") or "") in cands) or x.get("asin") in casins
         x["brand_mark"] = seller.brand_mark(x.get("brand"), (x.get("amz") or {}).get("brand"))       # marka listem -> TEK karar (kural 3a)
-        x["verdict"] = verdict.for_match(x, tr, sym, now, amzq.position(x["akey"]) or amzq.position(first.get(x.get("asin")) or ""))
+        x["verdict"] = verdict.for_match(x, tr, sym, now, amzq.position(x["akey"]) or amzq.position(first.get(x.get("asin")) or ""), mk=mk)
     return items
 
 
-def _amz_summary(items, days=7):
-    """Kâr kontrolü özeti (ana sayfa "Amazon kârı" kartı, "Sıradaki adım" ve menü rozeti aynı alandan)."""
+def _amz_summary(items, days=7, mk=None):
+    """Kâr kontrolü özeti (ana sayfa "Amazon kârı" kartı, "Sıradaki adım" ve menü rozeti aynı alandan).
+    v29-int: mk verilir -> okuma sırasıyla AYNI tedarikçi fiyatı yaş sınırı (trust.sup_max_days; TR 14 gün)."""
     from . import verdict
     c = verdict.counts(items)
-    need = _amz_need(items, days)
+    need = _amz_need(items, days, mk)
     lim = time.time() - days * 86400
     priced = [x for x in items if x.get("price")]
     old = [x for x in priced if (x.get("price_at") or 0) < lim]
@@ -1650,7 +1694,7 @@ def _sp_decorate(cfg, mk, items):
     return items
 
 
-def _amz_plan(items, days, now=None):
+def _amz_plan(items, days, now=None, mk=None):
     """Amazon okuma sırası (saatte 40 sayfa): fiyatı hiç okunmamış ya da `days` günden eski karşılıklar, ÖNCELİK sırasıyla (bot/trust.py queue_priority):
     barkodla doğrulanmış eşleşmeler önce (P(aynı) 0,97 / 0,90 / elle 1 / adla 0,15), KDV hariç fiyatı doğrulanmış toptancı önce, tedarikçi fiyatı taze olan önce,
     zarar etmeme fiyatı düşük olan önce. Sıraya ALINMAYANLAR (nedeniyle sayılır): "farklı" eşleşme, tedarikçi fiyatı 7 günden eski, fiyatı bir adet için değil
@@ -1674,7 +1718,7 @@ def _amz_plan(items, days, now=None):
         sd = (now - sa) / 86400 if sa else None
         pr = trust.queue_priority("manual" if x.get("conf") == "manual" else (x.get("match") or {}).get("kind"), x.get("conf") == "barcode",
                                   x.get("basis") == "net" and x.get("bsrc") == "doğrulandı", sd, x.get("break_even") or x.get("cost_net") or x.get("cost"))
-        if sd is not None and sd > trust.SUP_MAX_DAYS and not x.get("cost_ok") and x.get("in_catalog", True) and x.get("seen"):
+        if sd is not None and sd > trust.sup_max_days(mk) and not x.get("cost_ok") and x.get("in_catalog", True) and x.get("seen"):
             skip["stale"] += 1
             continue
         if x.get("flags") and any(f.get("kind") == "hazmat" for f in x["flags"]):
@@ -1691,10 +1735,10 @@ def _amz_plan(items, days, now=None):
     return out, skip
 
 
-def _amz_need(items, days):
+def _amz_need(items, days, mk=None):
     """Fiyatı olmayan ya da son okunan fiyatı `days` günden eski karşılıklar (sıraya girecekler), öncelik sırasıyla. Eşleştiricinin "farklı" dediği
     eşleşmeler sıraya alınmaz (Amazon sayfası boşuna açılmasın); kullanıcı satırdan tek tek getirebilir. Ayrıntı: _amz_plan."""
-    return _amz_plan(items, days)[0]
+    return _amz_plan(items, days, mk=mk)[0]
 
 
 def _amz_diff_skipped(items, days):
@@ -1851,7 +1895,7 @@ def _search(cfg, qs, per_default=50):
             return cnt
         foreign = {w_ for a_, _b in trinfo["words"] + trinfo["other"] for w_ in a_.split()}
         dym, any_fix = [], False
-        stems_ = textsearch._de_stems if mkt == "DE" else textsearch._en_stems
+        stems_ = textsearch._de_stems if mkt == "DE" else textsearch._tr_stems if mkt == "TR" else textsearch._en_stems
         for g in groups:                                 # yazım hatası: kelime (ve kökleri) katalogda hiç yoksa en yakın katalog kelimesi ÖNERİLİR
             raw, sg = g["word"], None
             if g["plain"] and raw not in foreign and not any(vocab.get(st_) for st_ in stems_(g["tok"])) and not any(ch in raw for ch in "çğışıöü"):
@@ -2172,7 +2216,7 @@ def _fee_need(cfg, items):
         mk = cfg.get("marketplace", "US")
         P = sourcing.params(mk)
         names = set(sourcing.categories(mk))
-        home = "EUR" if mk == "DE" else "USD"
+        home = marketplaces.cur(mk)
         # hız: aynı (maliyet, kategori, ağırlık) için sonuç 5 dakika saklanır; ana sayfa her istekte 100+ ürün için aynı hesabı yineliyordu.
         # Hesap ölçütleri (hedef ROI, kur, ücretler) değişince anahtar değiştiği için bellek boşalır.
         sig = (mk, json.dumps(P, sort_keys=True, default=str))
@@ -2193,7 +2237,7 @@ def _fee_need(cfg, items):
                     r["vat"] = ((r.get("amazon_vat") or {}).get("rate")) if isinstance(r.get("amazon_vat"), dict) else r.get("vat")
                     continue
                 inp = {"mode": "eu", "title": r.get("title") or "", "cost": c, "cur": home, "category": cat, "_sup_cat": r.get("cat") or "", "weight_g": r.get("weight_g") or None}
-                if mk == "DE" and r.get("basis") == "gross" and r.get("cost"):
+                if mk in marketplaces.VAT_MARKETS and r.get("basis") == "gross" and r.get("cost"):
                     inp["cost"] = round(float(r["cost"]) / (1 + sourcing.item_vat(mk, inp)), 4)
                 mkey = (inp["cost"], cat, inp["weight_g"], sourcing.item_vat(mk, inp), any((f or {}).get("kind") == "hazmat" for f in (r.get("flags") or [])))
                 ev = memo.get(mkey)
@@ -2243,7 +2287,7 @@ def _board(cfg):
     mk = cfg.get("marketplace", "US")
     today = datetime.date.today()
     P = sourcing.params(mk)
-    home = {"DE": "EUR", "US": "USD"}.get(mk, "USD")
+    home = marketplaces.cur(mk)
     out = {"market": mk, "today": today.isoformat(), "weekday": today.weekday(), "peak": sourcing.peak_now(mk), "target_roi": P.get("target_roi"),
            "fx": {k: v for k, v in (P.get("fx") or {}).items() if k != home}, "fx_at": P.get("fx_at") or "", "fx_auto": bool(P.get("fx_auto")), "tasks": [], "cands": {}}
     for mode in sourcing.MODES:                              # yalnız "eu": Çin adayları bölümü kaldırıldı, eski satırlar fişe girmez
@@ -2449,7 +2493,7 @@ def _next_inputs(cfg):
         feeds2.annotate(mk, items)
     except Exception as e:
         log(f"[akışlar] güvenlik notu (Bugün): {type(e).__name__}: {e}")
-    summ = _amz_summary(items)
+    summ = _amz_summary(items, mk=mk)
     try:                                                     # 2026.12.07-27 (denetim §11): yalnızca sayılar + seçilenlerin sepeti (20 000 satır hesaplanmaz)
         cand = dict(sourcing.brief(mk, "eu"), need=len(_cand_queue_items(cfg)))
     except Exception as e:
@@ -2462,7 +2506,7 @@ def _next_inputs(cfg):
     need = summ["need"] if summ["n"] else cand.get("need", 0)
     return {"market": mk, "now": time.time(), "target_roi": P.get("target_roi"), "hourly": bridge.HOURLY, "bridge": br, "matches": summ, "cands": cand,
             "queue": dict(q, last_round_ok=q.get("ok")), "rounds": amzq.plan(need) if need else [], "reminder": _remind_get(mk), "orders": ob,
-            "reviewed": bool(summ.get("al_listed")) or bool(cand.get("picked")), "sym": "€" if mk == "DE" else "$", "firsat": _v28_firsat(mk)}
+            "reviewed": bool(summ.get("al_listed")) or bool(cand.get("picked")), "sym": marketplaces.sym(mk), "firsat": _v28_firsat(mk)}
 
 
 def _next(cfg):
@@ -2630,7 +2674,7 @@ def _scheduler():
         """Açılışta ürün listelerini hazırlar: önce seçili pazar. Diskte kayıtlı liste varsa okunur (0,3 sn); yoksa seçili pazarın listesi hemen,
         diğer pazarınki ilk sayfa sunulduktan sonra kurulur (açılışta işlemciyi sayfa istekleriyle paylaşmasın)."""
         cur = config.load().get("marketplace", "US")
-        for i, m in enumerate(sorted(marketplaces.ENABLED, key=lambda x: x != cur)):
+        for i, m in enumerate(sorted(marketplaces.ENABLED, key=lambda x: (x != cur, x != "TR"))):    # v29-int: seçili pazar, sonra küçük Türkiye listesi (TR sayfası büyük listeyi beklemesin)
             try:
                 c = marketplaces.sync(json.loads(json.dumps(dict(config.load(), marketplace=m))))
                 if i:
@@ -2941,6 +2985,11 @@ def _fresh_brief():
 def _fresh_setup():
     from . import fresh, net, updater, perf, sourcing, ticker, links, catalog, amzq
     from . import license as lic
+    try:
+        if config.load().get("marketplace") == "TR":     # v29-int: kayıtlı bölüm Türkiye ise Türkiye kaynakları açılışta da güncellenir
+            _tr_mark_used()
+    except Exception:
+        pass
 
     def crawl_mins():
         try:
@@ -3076,7 +3125,17 @@ def _fresh_setup():
     except Exception as e:
         log(f"[akışlar] görev kurulamadı: {e}")
         _v28t = []
-    c = fresh.Coordinator(fresh.default_tasks(h) + _v27t + _v28t, online=net.online_state, probe=net.online, subscribe=net.subscribe, errtext=net.errtext, log=log,
+    _v29t = []
+    try:                                                 # v29: Türkiye trendleri (bot/turkey.py, Geliştirici B): tatiller, hava, Google RSS, Vikipedi, radar
+        from . import turkey as _tk29
+        _v29t = _tk29.fresh_tasks(fresh, {"net": net, "enabled": lambda: None if "TR" in marketplaces.ENABLED and tr_used()
+                                            else ("Türkiye bölümü henüz açılmadı." if "TR" in marketplaces.ENABLED else "Türkiye pazarı kapalı.")}) or []
+    except ImportError:
+        _v29t = []
+    except Exception as e:
+        log(f"[Türkiye] görev kurulamadı: {e}")
+        _v29t = []
+    c = fresh.Coordinator(fresh.default_tasks(h) + _v27t + _v28t + _v29t, online=net.online_state, probe=net.online, subscribe=net.subscribe, errtext=net.errtext, log=log,
                           start_gate=perf.bg_wait, on_plan=lambda on: net.hold_tick(600 if on else 0))
     FRESH[0] = c
     c.start()
@@ -3250,6 +3309,8 @@ class H(BaseHTTPRequestHandler):
     def _mcfg(self, cfg):
         """Sekmenin gönderdiği pazar (X-Market) ayardakinden farklıysa bu istek o pazarla yanıtlanır: iki sekme birbirini bozmaz."""
         m = (self.headers.get("X-Market") or "").upper()
+        if (m == "TR" or (not m and cfg.get("marketplace") == "TR")) and not _TR_USED[0]:
+            _tr_mark_used()
         if m in marketplaces.ENABLED and m != cfg.get("marketplace"):
             stored = cfg.get("marketplace")
             cfg = marketplaces.sync(json.loads(json.dumps(dict(cfg, marketplace=m))))
@@ -3380,8 +3441,17 @@ class H(BaseHTTPRequestHandler):
             code_, body_ = salesimp.api_get(u.path, {k: v[0][:200] for k, v in urllib.parse.parse_qs(u.query).items()}, cfg)
             return self._send(code_, body_)
         if u.path == "/api/mk_settings":                            # v28-A: Ayarlar › Satış yerleri (gösterilecek pazarlar, EFN tablosu, OSS notu)
-            from . import markets
-            return self._send(200, markets.settings())
+            from . import markets                                   # v29: Türkiye bölümünde Trendyol / Hepsiburada / N11 (Almanya'nınki değişmedi: 7 pazar)
+            return self._send(200, markets.settings("TR" if cfg.get("marketplace") == "TR" else "DE"))
+        # v29-B: TR routes
+        if u.path.startswith("/api/tr"):                    # v29-B: Türkiye trendleri + toptancı rehberi (yalnız Türkiye bölümünde; başka bölümde 409)
+            from . import turkey as _tk29b
+            if u.path in _tk29b.GET_PATHS:
+                g_ = tr_guard(cfg)                          # v29-int: tek bekçi (A) — Türkiye dışı bölümde 409
+                if g_:
+                    return self._send(*g_)
+                code_, body_ = _tk29b.api_get(u.path, {k: v[0][:400] for k, v in urllib.parse.parse_qs(u.query).items()}, cfg)
+                return self._send(code_, body_)
         if u.path == "/api/brand_list":                             # v27: marka listem + paketle gelen kurallar
             from . import seller
             return self._send(200, {"brands": seller.brand_list(), "rules": [{k: r_.get(k) for k in ("id", "short", "label", "tip")}
@@ -3684,7 +3754,7 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 log(f"[akışlar] güvenlik notu: {type(e).__name__}: {e}")
             items.sort(key=verdict.sort_key)                 # varsayılan sıra: Al › Kontrol et › Bekle › Alma (kâra göre)
-            plan, skip = _amz_plan(items, days)
+            plan, skip = _amz_plan(items, days, mk=mk_)
             need = len(plan)
             return self._send(200, {"items": items, "orphans": orphans, "skip": skip, "fees_warn": sourcing.fee_table_warning(mk_),
                                     "need": need, "diff_skipped": _amz_diff_skipped(items, days), "days": days, "queue": amzq.status(),
@@ -4182,7 +4252,7 @@ class H(BaseHTTPRequestHandler):
             else:
                 d = b.get("days", 7)
                 d = d if isinstance(d, (int, float)) and not isinstance(d, bool) and 0 <= d <= 365 else 7
-                items = _amz_need(items, d)
+                items = _amz_need(items, d, cfg.get("marketplace", "US"))
             try:
                 return self._send(200, amzq.start(cfg.get("marketplace", "US"), _amz_queue_items(items), _minsim(cfg), log, _amz_on_read))
             except amzq.QueueError as e:
@@ -4234,7 +4304,7 @@ class H(BaseHTTPRequestHandler):
                            ("Perakende fiyat: toptan fiyat için tedarikçiden teklif iste. " if x.get("cost") and x.get("cost_net") and x["cost"] != x["cost_net"] else "") + \
                            "Amazon karşılıklarından eklendi " + time.strftime("%d.%m.%Y")
                     iid = sourcing.add({"pkey": akey, "title": x["title"], "brand": x["brand"], "ean": x["upc"], "cost": round(unit * pack, 4) if unit else None,
-                                        "cur": "EUR" if mk == "DE" else "USD", "supplier": x["source"], "url": x["url"],
+                                        "cur": marketplaces.cur(mk), "supplier": x["source"], "url": x["url"],
                                         "weight_g": (x["weight_g"] / cn * pack) if x.get("weight_g") else None, "category": cat, "asin": x["asin"],
                                         "amazon_price": x.get("price"), "note": note + (f" Koli içi {cn} adet: birim fiyat {cn}'e bölündü." if cn > 1 else "")}, mk, "eu")
                     existed = False                      # doğrulanan alış fiyatı / KDV oranı / aynı ürün kararı ortak karar kaydından okunur (bot/decisions.py)
@@ -4318,8 +4388,8 @@ class H(BaseHTTPRequestHandler):
                     return self._send(400, {"error": "Alış fiyatı için 0'dan büyük bir sayı yaz (örn: 4,90)."})
                 kw["cost_ok"] = v
             if "vat" in b:
-                if b.get("vat") not in (None, 0.07, 0.19):
-                    return self._send(400, {"error": "KDV oranı %7 ya da %19 olmalı."})
+                if b.get("vat") not in ((None, 0.01, 0.1, 0.2) if mk == "TR" else (None, 0.07, 0.19)):       # v29: Türkiye %1 / %10 / %20
+                    return self._send(400, {"error": "KDV oranı %1, %10 ya da %20 olmalı." if mk == "TR" else "KDV oranı %7 ya da %19 olmalı."})
                 kw["vat"] = b.get("vat")
             if not kw:
                 return self._send(400, {"error": "Değişecek bir şey yok."})
@@ -4458,12 +4528,12 @@ class H(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "Bu bir site adresi değil. Örnek: https://www.ornek-toptanci.de"})
             if any(urllib.parse.urlparse(x["start_urls"][0]).netloc.lower() == host for x in cfg["sources"]["sites"] if x.get("start_urls")):
                 return self._send(409, {"error": "Bu site zaten ekli."})
-            de = cfg.get("marketplace") == "DE"
-            cfg["sources"]["sites"].append({"id": "", "name": host.removeprefix("www."), "enabled": True, "start_urls": [url], "market": "DE" if de else "US",
+            sm_ = _mk(cfg, None) if _mk(cfg, None) in marketplaces.ENABLED else "US"       # v29: sitenin pazarı isteğin geldiği bölümden (x = DE, y = TR, u = US)
+            cfg["sources"]["sites"].append({"id": "", "name": host.removeprefix("www."), "enabled": True, "start_urls": [url], "market": sm_,
                                             "product_link_regex": "/products?/", "max_pages": 12, "delay_seconds": 2, "cookie": "", "test": None})
             config._fix_sites(cfg["sources"]["sites"])
             config.save(cfg)
-            key = ("x" if de else "u") + cfg["sources"]["sites"][-1]["id"]
+            key = {"DE": "x", "TR": "y"}.get(sm_, "u") + cfg["sources"]["sites"][-1]["id"]
             return self._send(200, {"ok": True, "key": key, "queued": _start_crawl(key)})   # tarama sürüyorsa yeni site sıradaki taramada ilk sıradadır (hiç taranmamış)
         if u.path == "/api/listing_build":
             from .agents import listing
@@ -4827,13 +4897,18 @@ class H(BaseHTTPRequestHandler):
         if u.path in ("/api/mk_settings", "/api/mk_price", "/api/mk_read"):     # v28-A: başka satış yerleri (yalnızca Almanya ve Avrupa bölümü)
             from . import markets
             b_ = body()
-            if cfg.get("marketplace") != "DE":
-                return self._send(400, {"error": "Başka satış yerleri yalnızca Almanya ve Avrupa bölümünde var."})
+            hm_ = cfg.get("marketplace")
+            if hm_ not in ("DE", "TR"):
+                return self._send(400, {"error": "Başka satış yerleri yalnızca Almanya ve Türkiye bölümlerinde var."})
             try:
                 if u.path == "/api/mk_settings":
-                    return self._send(200, markets.settings_set(b_))
+                    return self._send(200, markets.settings_set(b_, home=hm_))
                 if u.path == "/api/mk_price":
+                    if markets.home_of(str(b_.get("market") or "")) != hm_:
+                        return self._send(400, {"error": "Satış yeri bu bölümde yok."})
                     return self._send(200, {"ok": True, "prices": markets.price_set(b_.get("asin"), str(b_.get("market") or ""), b_.get("price"), b_.get("ship"))})
+                if hm_ == "TR":
+                    return self._send(400, {"error": "Trendyol, Hepsiburada ve N11 fiyatlarını bot okumaz: fiyatı sen yaz."})
                 # mk_read: "diğer Avrupa Amazon sitelerinde fiyatına bak". go yoksa yalnızca kaç sayfa tutacağı söylenir (sayfa AÇILMAZ);
                 # go:true -> var olan sıra (amzq), aynı pencere, aynı saatlik sayaç (bridge.HOURLY) — yalnızca bu tıklamayla.
                 from . import amzq, bridge
@@ -4863,6 +4938,31 @@ class H(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
             return self._send(200, {"ok": True, "brands": L_})
+        if u.path in ("/api/tr_cargo", "/api/tr_fba"):          # v29: Türkiye kargo (desi) tablosu ve Amazon Lojistik ücret tablosu (kullanıcının)
+            g_ = tr_guard(cfg)
+            if g_:
+                return self._send(*g_)
+            from . import tr_cost
+            b_ = body()
+            try:
+                if u.path == "/api/tr_cargo":
+                    tr_cost.cargo_set(b_.get("carriers"), str(b_.get("default") or ""))
+                else:
+                    tr_cost.fba_set(b_.get("rows") if isinstance(b_.get("rows"), list) else [])
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            from . import markets, sourcing as _src29
+            _src29._VIEW.clear()
+            return self._send(200, dict(markets.settings("TR"), ok=True))
+        # v29-B: TR routes
+        if u.path.startswith("/api/tr"):                    # v29-B: Türkiye trendleri + toptancı rehberi (yalnız Türkiye bölümünde; başka bölümde 409)
+            from . import turkey as _tk29b
+            if u.path in _tk29b.POST_PATHS:
+                g_ = tr_guard(cfg)                          # v29-int: tek bekçi (A) — Türkiye dışı bölümde 409
+                if g_:
+                    return self._send(*g_)
+                code_, body_ = _tk29b.api_post(u.path, {k: v[0][:200] for k, v in urllib.parse.parse_qs(u.query).items()}, raw, body, cfg, log)
+                return self._send(code_, body_)
         if u.path in ("/api/firsat_read", "/api/firsat_stop", "/api/firsat_import", "/api/firsat_idea", "/api/firsat_src", "/api/firsat_visit", "/api/saved"):   # v28-B
             from . import firsat
             code_, body_ = firsat.api_post(u.path, {k: v[0][:200] for k, v in urllib.parse.parse_qs(u.query).items()}, raw, body, cfg, log)
@@ -4891,7 +4991,7 @@ class H(BaseHTTPRequestHandler):
                     iid, existed = old["id"], True
                 else:
                     iid = sourcing.add({"title": ctitle, "brand": row.get("brand"), "ean": row.get("upc"), "cost": row.get("cost_net") or row.get("cost"),
-                                        "cur": cfg.get("currency") or ("EUR" if mk == "DE" else "USD"), "supplier": row.get("source"), "url": url,
+                                        "cur": cfg.get("currency") or marketplaces.cur(mk), "supplier": row.get("source"), "url": url,
                                         "weight_g": row.get("weight_g") or None, "category": cat,
                                         "note": ("Perakende fiyat: toptan fiyat için tedarikçiden teklif iste. " if retail else "") + "Katalogdan eklendi " + time.strftime("%d.%m.%Y")}, mk, "eu")
                     existed = False
@@ -4934,8 +5034,8 @@ class H(BaseHTTPRequestHandler):
                     if not isinstance(mp, dict):
                         raise ValueError("İstek okunamadı. Sayfayı yenileyip yeniden dene.")
                     mp = {k: int(v) for k, v in mp.items() if k in sourcing.SYN and isinstance(v, int) and not isinstance(v, bool) and 0 <= v < len(headers)}
-                    cur = g("cur", "EUR" if mk == "DE" else "USD").upper()
-                    if cur not in ("EUR", "USD", "GBP", "CNY"):
+                    cur = g("cur", marketplaces.cur(mk)).upper()
+                    if cur not in ("EUR", "USD", "GBP", "CNY", "TRY"):              # v29-int: Türk fiyat listesi lira
                         raise ValueError("Para birimi bulunamadı. Sayfayı yenile.")
                     r = sourcing.import_rows(mk, headers, data, mp, g("list") or name.rpartition(".")[0], g("supplier")[:120], cur, g("category")[:80])
                     r["cut"] = cut

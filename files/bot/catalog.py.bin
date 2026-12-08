@@ -208,7 +208,7 @@ def variants(keys):
 
 def group_stats(market=None):
     """Çeşitli ürünlerin özeti: {(site_key, grp): (çeşit sayısı, stokta olan)} (kaldırılmış görünenler hariç)."""
-    q = {"DE": " AND substr(site_key,1,1) IN ('d','x')", "US": " AND substr(site_key,1,1) NOT IN ('d','x')"}.get(market, "")
+    q = mkt_sql(market)
     with _L, _conn() as c:
         return {(r[0], r[1]): (r[2], r[3] or 0) for r in c.execute(
             "SELECT site_key, grp, COUNT(*), SUM(in_stock) FROM products WHERE grp<>'' AND cost>0 AND COALESCE(miss,0)<?" + q + " GROUP BY site_key, grp", (GONE_AFTER,))}
@@ -333,14 +333,37 @@ def sites():
     return {k: dict(v) for k, v in data.items()}
 
 
+# v29: TEK kural — site anahtarının ilk harfi pazarı söyler: d/x = Almanya, t/y = Türkiye (gömülü / kullanıcının eklediği),
+# diğer her harf = ABD. Türk tedarikçileri yalnız Türkiye bölümünde görünür; ABD ve Almanya onları hiç görmez.
+MKT_PREFIX = {"DE": "dx", "TR": "ty"}
+
+
 def market_of(site_key):
-    """Sitenin pazarı anahtarın ilk harfinden: d/x = Almanya (gömülü / kullanıcının eklediği), diğerleri = ABD."""
-    return "DE" if str(site_key)[:1] in ("d", "x") else "US"
+    """Sitenin pazarı anahtarın ilk harfinden (MKT_PREFIX): d/x = Almanya, t/y = Türkiye, diğerleri = ABD."""
+    c = str(site_key)[:1]
+    for mk, pre in MKT_PREFIX.items():
+        if c and c in pre:
+            return mk
+    return "US"
+
+
+def mkt_sql(market, col="site_key", where=False):
+    """market_of ile aynı kural SQL olarak (' AND …' ya da where=True ile ' WHERE …'). market boşsa süzgeç yok;
+    bilinmeyen pazar hiçbir satır vermez (sessizce ABD'ye düşmez)."""
+    if not market:
+        return ""
+    if market in MKT_PREFIX:
+        cond = f"substr({col},1,1) IN (" + ",".join(f"'{ch}'" for ch in MKT_PREFIX[market]) + ")"
+    elif market == "US":
+        cond = f"substr({col},1,1) NOT IN (" + ",".join(f"'{ch}'" for p in MKT_PREFIX.values() for ch in p) + ")"
+    else:
+        cond = "0"
+    return (" WHERE " if where else " AND ") + cond
 
 
 def products(market=None):
     # hız: pazar süzgeci SQL'de (market_of ile aynı kural: d / x = Almanya); diğer pazarın on binlerce satırı Python'a hiç taşınmaz
-    q = {"DE": " AND substr(site_key,1,1) IN ('d','x')", "US": " AND substr(site_key,1,1) NOT IN ('d','x')"}.get(market, "")
+    q = mkt_sql(market)
     with _L, _conn() as c:
         rows = [dict(r) for r in c.execute("SELECT * FROM products WHERE in_stock=1 AND cost>0 AND COALESCE(miss,0)<?" + q, (GONE_AFTER,))]     # kaldırılmış olabilecekler gizli (gone_rows ile görülür)
     return [r for r in rows if market_of(r["site_key"]) == market] if market else rows

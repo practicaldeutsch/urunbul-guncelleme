@@ -214,7 +214,7 @@ def storage_rate(market, month, hazmat=False, apparel=False):
     v = blk.get("oct_dec" if peak else "jan_sep")
     if not v:
         return None
-    return float(v), st.get("unit") or ("m3" if market == "DE" else "ft3"), ("Ekim–Aralık" if peak else "Ocak–Eylül")
+    return float(v), st.get("unit") or ("m3" if market in ("DE", "TR") else "ft3"), ("Ekim–Aralık" if peak else "Ocak–Eylül")
 
 
 def storage(market, dims, months, month=None, hazmat=False, apparel=False):
@@ -303,7 +303,7 @@ def price_is_wholesale(kind, price_kind=""):
 
 
 # ---------------------------------------------------------------- S10: satış izni
-SC_HOST = {"DE": "sellercentral.amazon.de", "US": "sellercentral.amazon.com"}
+SC_HOST = {"DE": "sellercentral.amazon.de", "US": "sellercentral.amazon.com", "TR": "sellercentral.amazon.com.tr"}
 
 
 def seller_central_url(market, asin):
@@ -389,11 +389,11 @@ def supplier_index():
     """Tedarikçi rehberleri (suppliers_de.json notları, suppliers_il.json açıklamaları) -> ad anahtarı -> şartlar; ayrıca site alan adı -> şartlar.
     Notlar olduğu gibi kalır."""
     key = tuple(os.path.getmtime(os.path.join(HERE, "data", n)) if os.path.exists(os.path.join(HERE, "data", n)) else 0
-                for n in ("suppliers_de.json", "suppliers_il.json"))
+                for n in ("suppliers_de.json", "suppliers_il.json", "suppliers_tr.json"))
     if _TERMS["key"] == key:
         return _TERMS["by"]
     by, hosts, names = {}, {}, {}
-    for n, field in (("suppliers_de.json", "note"), ("suppliers_il.json", "description")):
+    for n, field in (("suppliers_de.json", "note"), ("suppliers_il.json", "description"), ("suppliers_tr.json", "note")):
         try:
             with open(os.path.join(HERE, "data", n), encoding="utf-8") as f:
                 rows = json.load(f)
@@ -455,7 +455,7 @@ def terms_for(name, url=""):
 
 
 # ---------------------------------------------------------------- "Karşılığı değiştir": öneriler (Amazon OTOMATİK AÇILMAZ)
-AMZ_DOMAIN = {"DE": "www.amazon.de", "US": "www.amazon.com"}
+AMZ_DOMAIN = {"DE": "www.amazon.de", "US": "www.amazon.com", "TR": "www.amazon.com.tr"}
 _STOP_W = {"und", "mit", "für", "fuer", "the", "and", "with", "for", "von", "der", "die", "das", "set", "stück", "stk", "pack", "neu", "new"}
 
 

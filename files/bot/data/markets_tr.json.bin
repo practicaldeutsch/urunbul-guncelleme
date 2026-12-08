@@ -1,0 +1,57 @@
+{
+  "about": "v29 (2026.12.09-29): Türkiye bölümü için ek satış yerleri (Trendyol, Hepsiburada, N11). Bot bu siteleri OKUMAZ: satış fiyatını sen yazarsın. Rakamlar /tmp/v29/tr_pazar.md araştırmasından (8 Aralık 2026); hepsi İKİNCİL kaynak (entegratör / muhasebe blogları) — resmî sayfada doğrulanmadı (verified: false). Komisyon aralık olarak verildiyse hesapta üst sınır kullanılır (ihtiyatlı). Oranları Ayarlar › Satış yerleri'nden değiştirebilirsin. Vergi konularını mali müşavirine doğrulat.",
+  "valid": "2026-12-08",
+  "as_of": "2026-12-08",
+  "home": "TR",
+  "currency": "TRY",
+  "notes": {
+    "stopaj": "Pazaryerleri 1 Ocak 2025'ten beri KDV hariç satış tutarının %1'ini stopaj (peşin vergi) olarak keser; gelir vergisinden düşülür. Bot bunu maliyet saymaz, ayrı satırda “bağlanan para” olarak gösterir (ikincil kaynak).",
+    "cargo": "Kargo desi tablosundan (Ayarlar › Türkiye kargo tablosu; KDV hariç). Desi = en büyüğü(kg, en × boy × yükseklik / 3000).",
+    "kdv": "Komisyon ve hizmet bedellerine %20 KDV eklenir; KDV mükellefiysen bu KDV'yi indirirsin (bot o zaman KDV'siz tutarı maliyet sayar)."
+  },
+  "markets": [
+    {
+      "id": "TRENDYOL", "name": "Trendyol", "loc": "Trendyol'da", "kind": "tr_typed", "domain": "www.trendyol.com", "currency": "TRY", "default_on": true, "verified": false,
+      "effective_from": "2026-11-05", "source": "ikincil kaynak: muhasebe yazılımı blogu (5 Kasım 2026)",
+      "commission": {"base": "kdv_dahil_fiyat", "vat_on_commission": true, "included_vat": false, "default": 0.20, "default_assumed": true, "verified": false,
+                     "cats": {"Mobile Phones": [0.05, 0.06], "Computers": [0.07, 0.10], "Small Kitchen Appliances": [0.14, 0.18], "Sports & Outdoors": [0.14, 0.20],
+                              "Beauty": [0.17, 0.20], "Health & Personal Care": [0.17, 0.20], "Home & Kitchen": [0.20, 0.22], "Furniture": [0.20, 0.22],
+                              "Toys & Games": [0.20, 0.22], "Clothing & Accessories": [0.215, 0.225], "Shoes & Bags": [0.215, 0.225], "Jewelry": [0.22, 0.23]},
+                     "note": "komisyon satış fiyatı üzerinden + komisyona %20 KDV; matrahın KDV dahil mi hariç mi olduğu tartışmalı (burada KDV dahil fiyat sayıldı)"},
+      "fixed_fees": [{"name": "Platform hizmet bedeli", "try": 10.99, "vat": true, "per": "order", "verified": false, "from": "2026-06-15",
+                      "note": "gönderi başına 10,99 TL + KDV (aynı gün kargoda 4,99 TL + KDV)"}],
+      "percent_fees": [],
+      "cargo": {"carrier": "Trendyol Express", "by_desi": true},
+      "stopaj": {"rate": 0.01, "base": "kdv_haric_satis", "treat_as": "prepaid_tax"},
+      "payout_days": "", "return_rate_default": null, "promo": null
+    },
+    {
+      "id": "HEPSIBURADA", "name": "Hepsiburada", "loc": "Hepsiburada'da", "kind": "tr_typed", "domain": "www.hepsiburada.com", "currency": "TRY", "default_on": true, "verified": false,
+      "effective_from": "2026-06-29", "source": "ikincil kaynak: entegratör blogu (29 Haziran 2026)",
+      "commission": {"base": "kdv_dahil_fiyat", "vat_on_commission": true, "included_vat": true, "default": 0.18, "default_assumed": true, "verified": false,
+                     "cats": {"Mobile Phones": 0.07, "Computers": [0.07, 0.17], "Beauty": 0.17, "Health & Personal Care": 0.17, "Clothing & Accessories": 0.18,
+                              "Home & Kitchen": 0.18, "Furniture": 0.18, "Toys & Games": 0.18, "Shoes & Bags": 0.1949, "Electronics Accessories": [0.15, 0.25],
+                              "Baby": [0.11, 0.18]},
+                     "note": "oranlar KDV dahil (komisyonun KDV'si içinde)"},
+      "fixed_fees": [{"name": "Sipariş başına hizmet bedeli", "try": null, "vat": true, "per": "order", "verified": false, "unknown": true,
+                      "note": "var ama tutarı bulunamadı: 0 sayıldı — Hepsiburada satıcı panelinden bak ve kendi oranını yaz"}],
+      "percent_fees": [],
+      "cargo": {"carrier": "", "by_desi": true},
+      "stopaj": {"rate": 0.01, "base": "kdv_haric_satis", "treat_as": "prepaid_tax"},
+      "payout_days": "28–45 gün", "return_rate_default": null, "promo": null
+    },
+    {
+      "id": "N11", "name": "N11", "loc": "N11'de", "kind": "tr_typed", "domain": "www.n11.com", "currency": "TRY", "default_on": false, "verified": false,
+      "effective_from": "2026-12-08", "source": "ikincil kaynak (8 Aralık 2026 araştırması)",
+      "commission": {"base": "kdv_dahil_fiyat", "vat_on_commission": true, "included_vat": false, "default": 0.18, "default_assumed": true, "verified": false,
+                     "cats": {"Clothing & Accessories": [0.15, 0.20], "Shoes & Bags": [0.15, 0.20], "Beauty": [0.15, 0.20], "Health & Personal Care": [0.15, 0.20],
+                              "Computers": [0.055, 0.08]},
+                     "note": "moda ve kozmetik ~%15–20, bilgisayar %5,5–8"},
+      "fixed_fees": [],
+      "percent_fees": [{"name": "Pazarlama hizmet bedeli", "pct": 0.01, "vat": true, "verified": false}, {"name": "Pazaryeri hizmet bedeli", "pct": 0.0067, "vat": true, "verified": false}],
+      "cargo": {"carrier": "", "by_desi": true},
+      "stopaj": {"rate": 0.01, "base": "kdv_haric_satis", "treat_as": "prepaid_tax"},
+      "payout_days": "", "return_rate_default": null, "promo": null
+    }
+  ]
+}

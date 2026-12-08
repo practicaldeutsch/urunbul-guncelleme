@@ -23,6 +23,8 @@ import sqlite3
 import threading
 import time
 
+from . import marketplaces
+
 PATH = os.path.join("output", "orders.db")
 INV_DIR = os.path.join("output", "invoices")
 _L = threading.RLock()
@@ -165,9 +167,9 @@ def _clean_txt(k, v):
 
 
 def _cur(v, market):
-    c = str(v or "").upper().strip() or {"DE": "EUR", "US": "USD"}.get(market, "USD")
-    if c not in CURS:
-        raise ValueError("Para birimi EUR, USD, GBP ya da CNY olmalı.")
+    c = str(v or "").upper().strip() or marketplaces.cur(market)
+    if c not in CURS + (("TRY",) if market == "TR" else ()):     # v29-int: lira yalnız Türkiye bölümünde (Almanya / Amerika eskisi gibi)
+        raise ValueError("Para birimi EUR, USD, GBP, CNY ya da TRY olmalı." if market == "TR" else "Para birimi EUR, USD, GBP ya da CNY olmalı.")
     return c
 
 
@@ -247,9 +249,9 @@ def calc_input(market, o, lr=None, dec=None, age_days=None):
     u = units(o)
     it = {"title": o.get("title") or "", "asin": o.get("asin") or "", "category": o.get("category") or "", "weight_g": o.get("weight_g"),
           "len_cm": o.get("len_cm"), "wid_cm": o.get("wid_cm"), "hei_cm": o.get("hei_cm"), "case_n": 1, "case_ok": True,
-          "cost": _f(o.get("unit_cost")), "cur": o.get("cur") or ("EUR" if market == "DE" else "USD"), "_paid": True,
+          "cost": _f(o.get("unit_cost")), "cur": o.get("cur") or marketplaces.cur(market), "_paid": True,
           "_extra": (_f(o.get("extra_cost")) / u) if (u and o.get("kind") != "stock") else 0.0,
-          "vat": dec.get("vat") if dec.get("vat") in (0.07, 0.19) else None, "sds": bool(dec.get("sds")), "perm": bool(dec.get("perm"))}
+          "vat": dec.get("vat") if dec.get("vat") in (0.07, 0.19, 0.01, 0.10, 0.20) else None, "sds": bool(dec.get("sds")), "perm": bool(dec.get("perm"))}
     if o.get("kind") == "stock":
         it["_noship"] = True
     if age_days:
@@ -532,7 +534,7 @@ def sold(market, oid, n, price=None, date=None, today=None):
         if n > left:
             raise ValueError(f"Kalan adet {left}: daha çok satış yazılamaz. Kalan adet yanlışsa önce onu düzelt.")
         c.execute("INSERT INTO sales(order_id, market, qty, price, cur, d_sold, created) VALUES(?,?,?,?,?,?,?)",
-                  (int(oid), market, n, p, {"DE": "EUR", "US": "USD"}.get(market, "USD"), d, time.time()))
+                  (int(oid), market, n, p, marketplaces.cur(market), d, time.time()))
         c.execute("UPDATE orders SET qty_left=?, updated=? WHERE id=?", (left - n, time.time(), int(oid)))
         return _row(c, oid, market)
 
@@ -788,7 +790,7 @@ def view(market, status="", supplier="", q="", today=None):
                "noinv": sum(1 for o in allr if o["inv_missing"]), "month_name": _AY[t.month - 1]}
     sups = sorted({o.get("supplier") or "" for o in allr} - {""}, key=str.lower)
     return {"items": out, "groups": gl, "summary": summary, "suppliers": sups, "statuses": [{"k": k, "tr": STATUS_TR[k]} for k in CHAIN + ("cancel",)],
-            "currency": {"DE": "EUR", "US": "USD"}.get(market, "USD")}
+            "currency": marketplaces.cur(market)}
 
 
 def by_src(market):
@@ -869,7 +871,7 @@ def _read_days(lr, now):
 def alerts_for(market, o, lr, age, be, now=None):
     """Satırın uyarıları (yalnızca saklanan veriden; bot Amazon'u okumaz). Her uyarı: kısa ad + ne düşünülmeli (tek cümle)."""
     now = now or time.time()
-    sym = {"DE": "€", "US": "$"}.get(market, "")
+    sym = marketplaces.sym(market)
     fm = lambda v: (f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " " + sym)
     out = []
     if int(o.get("qty_left") or 0) <= 0:
@@ -955,7 +957,7 @@ def stock(market, today=None, now=None):
             o["profit"], o["fee_approx"] = ev0["profit"], bool(ev0.get("approx"))
         o["alerts"] = alerts_for(market, o, lr, o["age"], o["be"], now)
         from . import verdict as _vd                         # 2026.12.05-25: satır başına tek karar cümlesi
-        o["verdict"] = _vd.for_stock(dict(o, age_fee=AGE_FEE), {"DE": "€", "US": "$"}.get(market, ""))
+        o["verdict"] = _vd.for_stock(dict(o, age_fee=AGE_FEE), marketplaces.sym(market))
         for al in o["alerts"]:
             alerts.append(dict(al, id=o["id"], title_p=o["title"]))
         items.append(o)
@@ -983,7 +985,7 @@ def stock(market, today=None, now=None):
             unit = "m³" if (st.get("unit") or "m3") == "m3" else "ft³"
             peak = {"oct_dec": std["oct_dec"], "jan_sep": std["jan_sep"], "unit": unit}
     return {"items": items, "alerts": alerts, "summary": summary, "remind": remind, "remind_days": oldest, "never": never,
-            "queue_asins": sorted(asins), "peak_storage": peak, "currency": {"DE": "EUR", "US": "USD"}.get(market, "USD"),
+            "queue_asins": sorted(asins), "peak_storage": peak, "currency": marketplaces.cur(market),
             "age_warn": AGE_WARN, "age_fee": AGE_FEE, "stale_days": STALE_DAYS}
 
 

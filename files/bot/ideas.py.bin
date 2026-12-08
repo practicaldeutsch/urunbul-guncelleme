@@ -83,10 +83,16 @@ def normalize(title, brand="", lang=None):
     """Ürün adı -> {"term": kısa ürün terimi, "key": eşleştirme anahtarı (baş sözcük), "words": [..]} ya da None.
     Kural: ilk bölüm (virgül, '|', ' - ', '–', '(' öncesi); ilk sözcük marka sayılır (marka verildiyse o atılır); model kodu, ölçü, sayı,
     dolgu sözcükleri atılır; Almanca bileşik ad (en uzun, >= 7 harf) baş sözcüktür, İngilizcede kalan son 1-2 sözcük."""
+    if lang == "tr":                                         # v29-B: Türkçe ad: baş sözcük tamlamada sondadır (çay bardağı -> bardak); ı ş ğ İ harfleri korunur
+        try:
+            from . import turkey as _tk29i
+            return _tk29i.idea_normalize(title, brand)
+        except Exception:
+            pass
     t = str(title or "").replace(" ", " ")
     t = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", t)
     seg = re.split(r",|\||\s[-–—]\s|\s/\s|:|;|\bfür\b|\bfor\b|\bwith\b|\bmit\b", t, maxsplit=1)[0]
-    words = re.findall(r"[A-Za-zÄÖÜäöüßÀ-ÿ0-9][A-Za-zÄÖÜäöüßÀ-ÿ0-9&'\-.]*", seg)
+    words = re.findall(r"[A-Za-zÄÖÜäöüßÀ-ÿĞğŞşİı0-9][A-Za-zÄÖÜäöüßÀ-ÿĞğŞşİı0-9&'\-.]*", seg)
     if not words:
         return None
     b = _fold(brand).strip()
@@ -107,14 +113,14 @@ def _pick(words, lang):
         lw = _fold(w).strip(".-'")
         if not lw or lw in STOP or UNITS.match(lw) or len(lw) < 3:
             continue
-        if re.search(r"\d", lw) and not re.fullmatch(r"[a-zäöüß]+", lw):
+        if re.search(r"\d", lw) and not re.fullmatch(r"[a-zäöüßçğışöü]+", lw):
             continue                                         # model kodu: GSR, 12V-15, HD9200/90, H2.0
         if w.isupper() and len(w) <= 4:
             continue                                         # kısa büyük harf kod (GSR, LED değil: LED >= 3 harf ama ürün terimi değil)
         keep.append(lw)
     if not keep:
         return None
-    de = (lang == "de") if lang in ("de", "en") else (any(re.search(r"[äöüß]", w) for w in keep) or any(len(w) >= 9 for w in keep))
+    de = (lang == "de") if lang in ("de", "en", "tr") else (any(re.search(r"[äöüß]", w) for w in keep) or any(len(w) >= 9 for w in keep))
     comp = sorted([w for w in keep if len(w) >= 7], key=len, reverse=True)
     if de and comp:
         head = comp[0]
@@ -153,7 +159,7 @@ def add(market, src, title, ref="", asin="", price=None, brand="", at=None, path
     """Bir adayı işler. -> "new" | "seen" | "confirm" (yeni kaynakla doğrulandı) | "known" (sabit listede) | "dismissed" | None (terim çıkmadı / açamaz)."""
     if src not in SOURCES:
         return None
-    n = normalize(title, brand, lang or ("en" if market == "US" else None))
+    n = normalize(title, brand, lang or {"US": "en", "TR": "tr"}.get(market))
     if not n:
         return None
     at = float(at or time.time())

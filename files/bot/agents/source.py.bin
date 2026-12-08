@@ -776,6 +776,13 @@ def clean_title(title, source=""):
     return re.sub(r"\s{2,}", " ", t).strip(" -–|/")
 
 
+try:
+    from ..catalog import MKT_PREFIX as _MKP
+    _TR_PREFIX = tuple(_MKP.get("TR") or "ty")
+except Exception:                                        # catalog yüklenemezse (tek başına test) Türkiye önekleri
+    _TR_PREFIX = ("t", "y")
+
+
 def clean_rows(rows):
     """Satılamayan satırları ayıklar: hizmet/numune/üyelik/palet kalemleri, 0,50 doların altı, yer tutucu 1.00 fiyatlar
     ve sitenin ortanca fiyatının 20 katını aşan (koli/palet) fiyatlar."""
@@ -793,7 +800,8 @@ def clean_rows(rows):
         c = r["cost"]
         if c < 0.5 or _JUNK.search(r["title"] or "") or _NONPRODUCT.search(r["title"] or "") or (abs(c - 1.0) < 1e-9 and r["source"] in fake):
             continue
-        if c > 1000 or (tot[r["source"]] >= 10 and c > max(200, 20 * med[r["source"]])):
+        sc = 40.0 if str(r.get("site_key") or "")[:1] in _TR_PREFIX else 1.0     # v29-int: Türk satırları lira (1000 TL ≈ 24 $ sınırı ürünü atıyordu)
+        if c > 1000 * sc or (tot[r["source"]] >= 10 and c > max(200 * sc, 20 * med[r["source"]])):
             continue                                     # koli / palet / makine fiyatı
         out.append(r)
     return out
@@ -1173,7 +1181,10 @@ def _basis_of(cfg, mk):
 
 def _net(r, basis):
     """Aynı barkodlu ilanları sıralamak için KDV hariç fiyat (aynı ürün: KDV oranı iki sitede aynı, %19 ile sıralama yeter)."""
-    return r["cost"] / 1.19 if basis.get(r["site_key"], ("net", ""))[0] == "gross" else r["cost"]
+    if basis.get(r["site_key"], ("net", ""))[0] != "gross":
+        return r["cost"]
+    from ..catalog import market_of                         # v29: Türk sitesi %20 (genel oran), Almanya %19
+    return r["cost"] / (1.20 if market_of(r["site_key"]) == "TR" else 1.19)
 
 
 class SourceAgent:

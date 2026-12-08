@@ -1,0 +1,480 @@
+{
+ "updated": "2026-12-08",
+ "notes_tr": "7 coğrafi bölge (hava ve sezon için; her bölge için bir şehrin tahmini okunur) ve 81 il (plaka, ad, bölge). Bölge ataması yaygın coğrafi bölge listesine göredir; bazı iller iki bölgeye taşar. Nüfus gibi sayılar bilerek yazılmadı.",
+ "sources": [
+  "MET Norway Locationforecast (hava)",
+  "Coğrafi bölgeler: yaygın ders kitabı listesi"
+ ],
+ "regions": [
+  {
+   "code": "MAR",
+   "name_tr": "Marmara",
+   "main_city": "İstanbul",
+   "lat": 41.01,
+   "lon": 28.98,
+   "climate_tr": "Ilıman; nemli yaz, yağışlı kış",
+   "heat_threshold_c": 30
+  },
+  {
+   "code": "EGE",
+   "name_tr": "Ege",
+   "main_city": "İzmir",
+   "lat": 38.42,
+   "lon": 27.14,
+   "climate_tr": "Akdeniz iklimi kıyıda; sıcak yaz",
+   "heat_threshold_c": 30
+  },
+  {
+   "code": "AKD",
+   "name_tr": "Akdeniz",
+   "main_city": "Antalya",
+   "lat": 36.9,
+   "lon": 30.7,
+   "climate_tr": "Çok sıcak ve nemli yaz, ılık kış",
+   "heat_threshold_c": 35
+  },
+  {
+   "code": "IC",
+   "name_tr": "İç Anadolu",
+   "main_city": "Ankara",
+   "lat": 39.93,
+   "lon": 32.86,
+   "climate_tr": "Karasal; soğuk ve karlı kış, kurak yaz",
+   "heat_threshold_c": 30
+  },
+  {
+   "code": "KAR",
+   "name_tr": "Karadeniz",
+   "main_city": "Samsun",
+   "lat": 41.29,
+   "lon": 36.33,
+   "climate_tr": "Her mevsim yağışlı; ılık yaz",
+   "heat_threshold_c": 30
+  },
+  {
+   "code": "DOG",
+   "name_tr": "Doğu Anadolu",
+   "main_city": "Erzurum",
+   "lat": 39.9,
+   "lon": 41.27,
+   "climate_tr": "Sert karasal; uzun ve çok soğuk kış",
+   "heat_threshold_c": 30
+  },
+  {
+   "code": "GDA",
+   "name_tr": "Güneydoğu Anadolu",
+   "main_city": "Diyarbakır",
+   "lat": 37.91,
+   "lon": 40.24,
+   "climate_tr": "Çok sıcak ve kurak yaz",
+   "heat_threshold_c": 35
+  }
+ ],
+ "provinces": [
+  {
+   "plate": 1,
+   "name": "Adana",
+   "region": "AKD"
+  },
+  {
+   "plate": 2,
+   "name": "Adıyaman",
+   "region": "GDA"
+  },
+  {
+   "plate": 3,
+   "name": "Afyonkarahisar",
+   "region": "EGE"
+  },
+  {
+   "plate": 4,
+   "name": "Ağrı",
+   "region": "DOG"
+  },
+  {
+   "plate": 5,
+   "name": "Amasya",
+   "region": "KAR"
+  },
+  {
+   "plate": 6,
+   "name": "Ankara",
+   "region": "IC"
+  },
+  {
+   "plate": 7,
+   "name": "Antalya",
+   "region": "AKD"
+  },
+  {
+   "plate": 8,
+   "name": "Artvin",
+   "region": "KAR"
+  },
+  {
+   "plate": 9,
+   "name": "Aydın",
+   "region": "EGE"
+  },
+  {
+   "plate": 10,
+   "name": "Balıkesir",
+   "region": "MAR"
+  },
+  {
+   "plate": 11,
+   "name": "Bilecik",
+   "region": "MAR"
+  },
+  {
+   "plate": 12,
+   "name": "Bingöl",
+   "region": "DOG"
+  },
+  {
+   "plate": 13,
+   "name": "Bitlis",
+   "region": "DOG"
+  },
+  {
+   "plate": 14,
+   "name": "Bolu",
+   "region": "KAR"
+  },
+  {
+   "plate": 15,
+   "name": "Burdur",
+   "region": "AKD"
+  },
+  {
+   "plate": 16,
+   "name": "Bursa",
+   "region": "MAR"
+  },
+  {
+   "plate": 17,
+   "name": "Çanakkale",
+   "region": "MAR"
+  },
+  {
+   "plate": 18,
+   "name": "Çankırı",
+   "region": "IC"
+  },
+  {
+   "plate": 19,
+   "name": "Çorum",
+   "region": "KAR"
+  },
+  {
+   "plate": 20,
+   "name": "Denizli",
+   "region": "EGE"
+  },
+  {
+   "plate": 21,
+   "name": "Diyarbakır",
+   "region": "GDA"
+  },
+  {
+   "plate": 22,
+   "name": "Edirne",
+   "region": "MAR"
+  },
+  {
+   "plate": 23,
+   "name": "Elazığ",
+   "region": "DOG"
+  },
+  {
+   "plate": 24,
+   "name": "Erzincan",
+   "region": "DOG"
+  },
+  {
+   "plate": 25,
+   "name": "Erzurum",
+   "region": "DOG"
+  },
+  {
+   "plate": 26,
+   "name": "Eskişehir",
+   "region": "IC"
+  },
+  {
+   "plate": 27,
+   "name": "Gaziantep",
+   "region": "GDA"
+  },
+  {
+   "plate": 28,
+   "name": "Giresun",
+   "region": "KAR"
+  },
+  {
+   "plate": 29,
+   "name": "Gümüşhane",
+   "region": "KAR"
+  },
+  {
+   "plate": 30,
+   "name": "Hakkari",
+   "region": "DOG"
+  },
+  {
+   "plate": 31,
+   "name": "Hatay",
+   "region": "AKD"
+  },
+  {
+   "plate": 32,
+   "name": "Isparta",
+   "region": "AKD"
+  },
+  {
+   "plate": 33,
+   "name": "Mersin",
+   "region": "AKD"
+  },
+  {
+   "plate": 34,
+   "name": "İstanbul",
+   "region": "MAR"
+  },
+  {
+   "plate": 35,
+   "name": "İzmir",
+   "region": "EGE"
+  },
+  {
+   "plate": 36,
+   "name": "Kars",
+   "region": "DOG"
+  },
+  {
+   "plate": 37,
+   "name": "Kastamonu",
+   "region": "KAR"
+  },
+  {
+   "plate": 38,
+   "name": "Kayseri",
+   "region": "IC"
+  },
+  {
+   "plate": 39,
+   "name": "Kırklareli",
+   "region": "MAR"
+  },
+  {
+   "plate": 40,
+   "name": "Kırşehir",
+   "region": "IC"
+  },
+  {
+   "plate": 41,
+   "name": "Kocaeli",
+   "region": "MAR"
+  },
+  {
+   "plate": 42,
+   "name": "Konya",
+   "region": "IC"
+  },
+  {
+   "plate": 43,
+   "name": "Kütahya",
+   "region": "EGE"
+  },
+  {
+   "plate": 44,
+   "name": "Malatya",
+   "region": "DOG"
+  },
+  {
+   "plate": 45,
+   "name": "Manisa",
+   "region": "EGE"
+  },
+  {
+   "plate": 46,
+   "name": "Kahramanmaraş",
+   "region": "AKD"
+  },
+  {
+   "plate": 47,
+   "name": "Mardin",
+   "region": "GDA"
+  },
+  {
+   "plate": 48,
+   "name": "Muğla",
+   "region": "EGE"
+  },
+  {
+   "plate": 49,
+   "name": "Muş",
+   "region": "DOG"
+  },
+  {
+   "plate": 50,
+   "name": "Nevşehir",
+   "region": "IC"
+  },
+  {
+   "plate": 51,
+   "name": "Niğde",
+   "region": "IC"
+  },
+  {
+   "plate": 52,
+   "name": "Ordu",
+   "region": "KAR"
+  },
+  {
+   "plate": 53,
+   "name": "Rize",
+   "region": "KAR"
+  },
+  {
+   "plate": 54,
+   "name": "Sakarya",
+   "region": "MAR"
+  },
+  {
+   "plate": 55,
+   "name": "Samsun",
+   "region": "KAR"
+  },
+  {
+   "plate": 56,
+   "name": "Siirt",
+   "region": "GDA"
+  },
+  {
+   "plate": 57,
+   "name": "Sinop",
+   "region": "KAR"
+  },
+  {
+   "plate": 58,
+   "name": "Sivas",
+   "region": "IC"
+  },
+  {
+   "plate": 59,
+   "name": "Tekirdağ",
+   "region": "MAR"
+  },
+  {
+   "plate": 60,
+   "name": "Tokat",
+   "region": "KAR"
+  },
+  {
+   "plate": 61,
+   "name": "Trabzon",
+   "region": "KAR"
+  },
+  {
+   "plate": 62,
+   "name": "Tunceli",
+   "region": "DOG"
+  },
+  {
+   "plate": 63,
+   "name": "Şanlıurfa",
+   "region": "GDA"
+  },
+  {
+   "plate": 64,
+   "name": "Uşak",
+   "region": "EGE"
+  },
+  {
+   "plate": 65,
+   "name": "Van",
+   "region": "DOG"
+  },
+  {
+   "plate": 66,
+   "name": "Yozgat",
+   "region": "IC"
+  },
+  {
+   "plate": 67,
+   "name": "Zonguldak",
+   "region": "KAR"
+  },
+  {
+   "plate": 68,
+   "name": "Aksaray",
+   "region": "IC"
+  },
+  {
+   "plate": 69,
+   "name": "Bayburt",
+   "region": "KAR"
+  },
+  {
+   "plate": 70,
+   "name": "Karaman",
+   "region": "IC"
+  },
+  {
+   "plate": 71,
+   "name": "Kırıkkale",
+   "region": "IC"
+  },
+  {
+   "plate": 72,
+   "name": "Batman",
+   "region": "GDA"
+  },
+  {
+   "plate": 73,
+   "name": "Şırnak",
+   "region": "GDA"
+  },
+  {
+   "plate": 74,
+   "name": "Bartın",
+   "region": "KAR"
+  },
+  {
+   "plate": 75,
+   "name": "Ardahan",
+   "region": "DOG"
+  },
+  {
+   "plate": 76,
+   "name": "Iğdır",
+   "region": "DOG"
+  },
+  {
+   "plate": 77,
+   "name": "Yalova",
+   "region": "MAR"
+  },
+  {
+   "plate": 78,
+   "name": "Karabük",
+   "region": "KAR"
+  },
+  {
+   "plate": 79,
+   "name": "Kilis",
+   "region": "GDA"
+  },
+  {
+   "plate": 80,
+   "name": "Osmaniye",
+   "region": "AKD"
+  },
+  {
+   "plate": 81,
+   "name": "Düzce",
+   "region": "KAR"
+  }
+ ]
+}

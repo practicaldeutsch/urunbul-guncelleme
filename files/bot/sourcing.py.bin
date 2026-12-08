@@ -48,12 +48,22 @@ DEFAULTS = {
     "US": {"fx": {"USD": 1.0, "CNY": 0.14, "EUR": 1.11, "GBP": 1.30}, "agent_pct": 0.05, "sea_per_cbm": 90.0, "sea_fixed": 350.0, "air_per_kg": 6.0,
            "duty_pct": 0.40, "prep_unit": 0.30, "eu_ship_unit": 0.30, "ads_pct": 0.10, "return_pct": 0.03, "target_roi": 0.30, "no_cee": False, "peak": False,
            "inbound_kg": 0.35, "inbound_min": 0.15, "vat_reg": True, "test_budget": 300.0, "test_qty": 10.0, "months_default": 2.0, "fba_days": 14.0},
+    # v29: Türkiye (TL). Tedarik Türk toptancılarından (ithalat ayrı, elle "iniş maliyeti"); kurlar 1 birim kaç TL (TCMB, yedek AMB).
+    # vat_reg = "KDV mükellefiyim"; stopaj_pct = pazaryerinin kestiği peşin vergi (%1, maliyet değil); fulfil = own (kendi kargom) | fba (Amazon Lojistik).
+    "TR": {"fx": {"TRY": 1.0, "USD": 42.0, "EUR": 49.0, "CNY": 5.9, "GBP": 56.0}, "agent_pct": 0.0, "sea_per_cbm": 0.0, "sea_fixed": 0.0, "air_per_kg": 0.0,
+           "duty_pct": 0.0, "prep_unit": 3.0, "eu_ship_unit": 5.0, "ads_pct": 0.10, "return_pct": 0.05, "target_roi": 0.30, "no_cee": False, "peak": False,
+           "inbound_kg": 10.0, "inbound_min": 3.0, "vat_reg": True, "test_budget": 10000.0, "test_qty": 10.0, "months_default": 2.0, "fba_days": 14.0,
+           "stopaj_pct": 0.01, "fx_max_age_days": 1.0, "fulfil": "own", "carrier": ""},
 }
+VAT_MARKETS = ("DE", "TR")                                    # v29: satış fiyatı KDV dahil; KDV kaydı yoksa alış KDV dahil ve Amazon ücretlerine KDV eklenir
+REQUIRED_FEE_MARKETS = ("DE", "US")                           # ücret dosyasında bunlar yoksa dosya kullanılmaz (yerleşik değerler)
+OPTIONAL_FEE_MARKETS = ("TR",)                                # eski kopyalarda olmayabilir: yoksa _FALLBACK["TR"]
 # 2026.12.02-23: inbound_kg / inbound_min = depoya nakliye (kg başına, birim başına en az; ağırlık bilinmiyorsa eski sabit eu_ship_unit),
 # vat_reg = "Almanya KDV kaydım var" (kapalıysa alış KDV dahil kalır, Amazon ücretleri × 1,19), test_budget / test_qty = ilk sipariş önerisi,
 # months_default = satış süresi bilinmiyorsa stokta kalış (ay), fba_days = FBA kabul süresi (gün; Ekim-Aralık'ta en az 21) "son sipariş" hesabında.
 _NUMKEYS = ("agent_pct", "sea_per_cbm", "sea_fixed", "air_per_kg", "duty_pct", "prep_unit", "eu_ship_unit", "ads_pct", "return_pct", "target_roi",
-            "inbound_kg", "inbound_min", "test_budget", "test_qty", "months_default", "fba_days")
+            "inbound_kg", "inbound_min", "test_budget", "test_qty", "months_default", "fba_days", "stopaj_pct", "fx_max_age_days")
+_STRKEYS = {"fulfil": ("own", "fba"), "carrier": None}           # v29 (yalnız Türkiye): gönderim yolu ve kargo firması
 _BOOLKEYS = ("no_cee", "peak", "vat_reg")
 
 # Dosya yokken kullanılan yaklaşık ücretler (Kasım 2026 araştırmasındaki doğrulanmış küçük paket değerleri + kaba üst basamaklar).
@@ -75,8 +85,35 @@ _FALLBACK = {
                                                                                                         {"up_to_g": 1361, "fee": 6.30, "fee_low_price": 5.50, "fee_peak": None}, {"up_to_g": 9072, "fee": 8.50, "fee_low_price": None, "fee_peak": None}]}]},
            "approx": True},
 }
+# v29: Amazon.com.tr komisyonları (KDV hariç oran; ödenen toplam tutar üzerinden). İKİNCİL KAYNAK (entegratör blogu, 14 Tem 2026) — DOĞRULANMADI.
+# Satış başına en az ücret var ama tutarı yayımlanmadı (0 sayılır). Amazon Lojistik (FBA) ücret tablosu yayımlanmadı: kullanıcı doldurur (bot/tr_cost.py).
+_TR_REF = {"Computers": 0.07, "Large Appliances": 0.07, "Mobile Phones": 0.08, "Consumer Electronics": 0.095, "Sports & Outdoors": 0.10,
+           "Electronics Accessories": 0.11, "Small Kitchen Appliances": 0.11, "Baby": 0.115, "Automotive": 0.125, "Toys & Games": 0.13,
+           "Office Products": 0.13, "Health & Personal Care": 0.135, "Pet Supplies": 0.135, "Furniture": 0.145, "Home & Kitchen": 0.15,
+           "Clothing & Accessories": 0.155, "Shoes & Bags": 0.17}
+_FALLBACK["TR"] = {"currency": "TRY", "vat": 0.20, "approx": True, "verified": False, "effective_from": "2026-07-14",
+                   "source": "ikincil kaynak (pazaryeri entegratör blogu, 14 Temmuz 2026); Amazon.com.tr satıcı sayfasında doğrulanmadı",
+                   "referral": {"default": {"pct": 0.10, "min": 0.0}, "categories": dict(
+                       {k: {"tiers": [{"up_to": None, "pct": v}], "min": None, "tier_mode": "whole"} for k, v in _TR_REF.items()},
+                       **{"Beauty": {"tiers": [{"up_to": 500, "pct": 0.09}, {"up_to": None, "pct": 0.14}], "min": None, "tier_mode": "whole"},
+                          "Grocery & Gourmet Food": {"tiers": [{"up_to": 500, "pct": 0.09}, {"up_to": None, "pct": 0.13}], "min": None, "tier_mode": "whole"},
+                          "Jewelry": {"tiers": [{"up_to": 900, "pct": 0.20}, {"up_to": None, "pct": 0.06}], "min": None, "tier_mode": "marginal"}})},
+                   "fba": {"tiers": [], "user_table": True},
+                   "promo": {"name": "Yeni satıcı kampanyası: %1 komisyon", "rate": 0.01, "from": "2026-09-30", "until": "2026-12-31",
+                             "note": "30 Eyl – 31 Ara 2026 arasında açılan hesaplara 90 gün / 2 milyon TL satışa kadar (ikincil kaynak). Varsayılan oran DEĞİLDİR.", "verified": False},
+                   "monthly_fee": {"try": 99.0, "vat": True, "note": "Aylık 99 TL + KDV; yeni hesaplarda şimdilik alınmıyor (satis.amazon.com.tr)", "verified": True}}
 _FEES = {"at": 0, "data": None, "mtime": None}
 _VIEW = {}
+
+
+def _mcur(market):
+    from . import marketplaces
+    return marketplaces.cur(market)
+
+
+def _msym(market):
+    from . import marketplaces
+    return marketplaces.sym(market)
 
 
 def _today_iso():
@@ -139,12 +176,15 @@ def fees():
         try:
             with open(path, encoding="utf-8") as f:
                 d = json.load(f)
-            if all(isinstance(d.get(m), dict) and (d[m].get("fba") or {}).get("tiers") for m in ("DE", "US")):
+            if all(isinstance(d.get(m), dict) and (d[m].get("fba") or {}).get("tiers") for m in REQUIRED_FEE_MARKETS):
                 data = d
         except (OSError, ValueError):
             data = None
     if data is None:
         data = dict(_FALLBACK, updated="yerleşik yaklaşık değerler", sources=[])
+    for m in OPTIONAL_FEE_MARKETS:                           # v29: eski kopyalarda TR bölümü yok ya da bozuk -> yerleşik TR değerleri
+        if not (isinstance(data.get(m), dict) and isinstance(data[m].get("referral"), dict)):
+            data = dict(data, **{m: _FALLBACK[m]})
     data, nst = apply_next(data)
     _FEES.update(data=data, mtime=mt, day=_today_iso(), next=nst)
     return data
@@ -157,7 +197,7 @@ def validate_fees(d):
     """Yüklenen ücret tablosunu denetler; kurulmadan önce yapısı ve değer aralıkları doğrulanır. Hata varsa ValueError."""
     if not isinstance(d, dict):
         raise ValueError("Dosya bir ücret tablosu değil.")
-    for m in ("DE", "US"):
+    for m in REQUIRED_FEE_MARKETS + tuple(x for x in OPTIONAL_FEE_MARKETS if x in d):
         F = d.get(m)
         if not isinstance(F, dict):
             raise ValueError(f"{m} bölümü eksik.")
@@ -180,6 +220,8 @@ def validate_fees(d):
             if c.get("tier_mode") not in (None, "whole", "marginal"):
                 raise ValueError(f"{m}: '{str(name)[:40]}' kategorisinde geçersiz basamak türü.")
         tiers = fb.get("tiers")
+        if m in OPTIONAL_FEE_MARKETS and fb.get("user_table") and tiers == []:
+            continue                                         # v29: Türkiye: Amazon Lojistik tablosu yayımlanmadı (kullanıcı doldurur)
         if not isinstance(tiers, list) or not tiers:
             raise ValueError(f"{m}: FBA basamakları eksik.")
         for t in tiers:
@@ -286,6 +328,8 @@ def fee_category(market, cat, title="", hint=""):
     Hız: kurallar küçük harfle yazılıdır (re.I'sız ~2,5 kat hızlı) ve yalnızca kategoriyle ilgili olanlar denenir (katalog kurulurken 40 bin satır)."""
     names = _catnames(market)
     t = f"{title or ''} {hint or ''}".lower()
+    if market == "TR":                                   # v29: Amazon.com.tr komisyon kategorisi (tahmin)
+        return _fee_cat_tr(cat, t, names)
     if cat in names:
         base = cat
     elif market == "DE":
@@ -320,6 +364,28 @@ def fee_category(market, cat, title="", hint=""):
     return base if base in names else ""
 
 
+# katalog kategorisi (ABD adları) -> amazon.com.tr ücret tablosu adı (v29; tahmin)
+CAT_TR = {"Kitchen & Dining": "Home & Kitchen", "Home & Kitchen": "Home & Kitchen", "Health & Household": "Health & Personal Care",
+          "Beauty & Personal Care": "Beauty", "Tools & Home Improvement": "Home & Kitchen", "Grocery & Gourmet Food": "Grocery & Gourmet Food",
+          "Patio, Lawn & Garden": "Home & Kitchen", "Automotive": "Automotive", "Arts, Crafts & Sewing": "Office Products", "Electronics": "Consumer Electronics",
+          "Clothing, Shoes & Jewelry": "Clothing & Accessories", "Toys & Games": "Toys & Games", "Baby": "Baby", "Pet Supplies": "Pet Supplies",
+          "Sports & Outdoors": "Sports & Outdoors", "Office Products": "Office Products", "Cell Phones & Accessories": "Electronics Accessories"}
+
+
+def _fee_cat_tr(cat, t, names):
+    if cat in names:
+        base = cat
+    else:
+        base = CAT_TR.get(cat, "")
+    if base == "Consumer Electronics" or cat == "Electronics":
+        base = "Consumer Electronics" if (_DEVICE.search(t) and not _ACCESSORY.search(t)) else "Electronics Accessories"
+    if base == "Clothing & Accessories" and (_SHOE_FEE.search(t) or _BAG_FEE.search(t) or re.search(r"ayakkabı|terlik|çanta|sırt çantası|bot\b|çizme", t)):
+        base = "Shoes & Bags"
+    if re.search(r"(?<![a-zçğıöşü])(kolye|küpe|yüzük|bileklik|necklace|earrings?|bracelet)(?![a-zçğıöşü])", t):
+        base = "Jewelry"
+    return base if base in names else ""
+
+
 _CN = {}
 
 
@@ -338,6 +404,13 @@ def fee_table_warning(market, today=None):
     """FBA tablosunun geçerlilik sonu (valid_to) geçtiyse uyarı cümlesi, değilse ''. Almanya ve ABD: 15 Ocak 2027'de ücretler değişiyor
     (2026.12.07-27: DE'ye de valid_to 2027-01-14 eklendi). Doğrulanmış sonraki tablo tarihinde kendiliğinden geçerli olur (apply_next);
     doğrulanmamış duyuru uygulanmaz ve uyarı bunu söyler."""
+    if market == "TR":                                   # v29-int: Türkiye tablosu ikincil kaynaktan -> her zaman kaynağı, tarihi ve "doğrulanmadı" yazılır
+        F = fees().get("TR") or _FALLBACK.get("TR") or {}
+        if F.get("verified"):
+            return ""
+        ef = str(F.get("effective_from") or "")[:10]
+        return ("Amazon.com.tr komisyon tablosu doğrulanmadı (ikincil kaynak" + (f", geçerlilik {ef[8:10]}.{ef[5:7]}.{ef[:4]}" if len(ef) == 10 else "") +
+                "): kâr yaklaşık.")
     vt = str(((fees().get(market) or {}).get("fba") or {}).get("valid_to") or "")[:10]
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", vt):
         return ""
@@ -353,7 +426,7 @@ def fee_table_warning(market, today=None):
 
 
 def categories(market):
-    f = fees().get(market) or _FALLBACK[market]
+    f = fees().get(market) or _FALLBACK.get(market) or _FALLBACK["US"]
     return sorted((f.get("referral") or {}).get("categories") or {})
 
 
@@ -478,9 +551,9 @@ def _case(it):
 
 
 def _vat_gross(market, P, rate=None):
-    """KDV kaydı yoksa (yalnızca DE): alış fiyatı KDV dahil kalır ve Amazon ücretlerine KDV eklenir -> çarpan; kayıt varsa 1.
+    """KDV kaydı yoksa (DE ve TR: VAT_MARKETS): alış fiyatı KDV dahil kalır ve Amazon ücretlerine KDV eklenir -> çarpan; kayıt varsa 1.
     rate: ürünün KDV oranı (alış tarafı; %7 gıda); verilmezse genel oran (Amazon ücretleri hizmettir: her zaman %19)."""
-    if not (market == "DE" and not P.get("vat_reg", True)):
+    if not (market in VAT_MARKETS and not P.get("vat_reg", True)):
         return 1.0
     return 1 + (_f(rate) if rate is not None else _f((fees().get(market) or _FALLBACK.get(market, {})).get("vat")))
 
@@ -498,11 +571,11 @@ def vat_info(market, it):
     ov = it.get("vat")
     ov = _f(ov) if ov not in (None, "") else None
     return trust.vat_rate(it.get("title") or "", it.get("_sup_cat") or it.get("category") or it.get("cat") or "", market,
-                          ov if ov in (0.07, 0.19) else None, amz_cat(it))
+                          ov if ov in trust.rates_for(market) and market in VAT_MARKETS else None, amz_cat(it))
 
 
 def item_vat(market, it):
-    return vat_info(market, it)["rate"] if market == "DE" else 0.0
+    return vat_info(market, it)["rate"] if market in VAT_MARKETS else 0.0
 
 
 PACK_RULE = ("Paketli ilan (ör. 3'lü): Amazon'a TEK birim gider (3 tedarikçi biriminden oluşan bir paket). Alış = birim fiyat × paket adedi; "
@@ -590,6 +663,8 @@ def sale(market, it, price, P):
     (Amazon'un sana ödediği tutar KDV hariçtir; KDV devlete gider); ölçü bilinmiyorsa depolama 25×20×10 cm kutu sayılır (sto_est);
     giyim / ayakkabı / çanta için ayrı depolama oranı."""
     from . import seller
+    if market == "TR":
+        return _sale_tr(it, price, P)
     F = fees().get(market) or _FALLBACK[market]
     vat = _f(it.get("_vat")) if it.get("_vat") is not None else (item_vat(market, it) if market == "DE" else _f(F.get("vat")))
     net = price / (1 + vat)
@@ -611,6 +686,47 @@ def sale(market, it, price, P):
             "left": net - ref - fb - ads - (sto or 0)}
 
 
+def _sale_tr(it, price, P):
+    """v29: Amazon.com.tr satış tarafı (sale() ile aynı alanlar + desi, kargo, stopaj, eline geçen).
+    KDV ürünün oranıyla (%1 / %10 / %20); komisyon KDV dahil satış fiyatı üzerinden (KDV kaydı yoksa komisyon ve kargo × 1,20);
+    gönderim: kendi kargom (desi tablosu) ya da Amazon Lojistik (kullanıcının tablosu; boşsa "girilmedi" ve kendi kargomla hesaplanır);
+    stopaj = KDV hariç satış × %1: maliyet değildir (gelir vergisinden düşülür), ayrı satır "Peşin vergi (stopaj)" — kalan tutardan düşülmez,
+    "eline geçen" (cash) ondan sonraki tutardır. Bütün TR ücretleri ikincil kaynak: sonuç her zaman "yaklaşık"."""
+    from . import tr_cost
+    F = fees().get("TR") or _FALLBACK["TR"]
+    vat = _f(it.get("_vat")) if it.get("_vat") is not None else item_vat("TR", it)
+    net = price / (1 + vat)
+    dims, w, cat, src, kind = _dims_of(it)
+    if cat and cat not in _catnames("TR"):               # katalog / Amazon sayfası adı -> Amazon.com.tr ücret kategorisi (tahmin)
+        cat = fee_category("TR", cat, it.get("title") or "") or cat
+    g = _vat_gross("TR", P)
+    ref = referral("TR", cat, price) * g
+    ds, dsrc = tr_cost.desi(w, dims)
+    fulfil = P.get("fulfil") if P.get("fulfil") in ("own", "fba") else "own"
+    fba_missing, ship_kind, tier = False, "own", ""
+    fb = None
+    if fulfil == "fba":
+        fb = tr_cost.fba_fee(ds)
+        if fb is None:
+            fba_missing = True
+        else:
+            ship_kind, tier = "fba", f"Amazon Lojistik · {tr_cost._fmt(ds) if ds is not None else '?'} desi (senin tablon)"
+    cargo_approx = False
+    if fb is None:
+        fb, tier, cargo_approx = tr_cost.cargo(ds, P.get("carrier") or None)
+        fb = fb or 0.0
+        tier = "Kendi kargom · " + tier
+    fb = round(_f(fb) * (g if g > 1 else 1.0), 4)
+    ads = net * (_f(P.get("ads_pct")) + _f(P.get("return_pct")))
+    stop = net * _f(P.get("stopaj_pct"), tr_cost.STOPAJ_DEFAULT)
+    left = net - ref - fb - ads
+    return {"price": price, "net": net, "vat": price - net, "vat_rate": vat, "referral": ref, "fba": fb, "fba_tier": tier, "low_price": False,
+            "fee_approx": True, "ads": ads, "storage": None, "sto_est": False, "sto_apparel": False, "months": 0, "dims_src": src, "dims_kind": kind,
+            "fee_cat": cat, "vat_fees": g > 1, "left": left, "desi": ds, "desi_src": dsrc, "ship_kind": ship_kind, "cargo": fb if ship_kind == "own" else 0.0,
+            "cargo_approx": cargo_approx, "fba_missing": fba_missing, "fba_note": tr_cost.FBA_MISSING if fba_missing else "",
+            "stopaj": stop, "stopaj_rate": _f(P.get("stopaj_pct"), tr_cost.STOPAJ_DEFAULT), "cash": left - stop, "fee_verified": bool(F.get("verified"))}
+
+
 def evaluate(market, it, P):
     """TEK KÂR HESABI (2026.12.07-27). Ürün ara, Kâr kontrolü, Alım listem, Siparişlerim, Stoğum, dışa aktarımlar ve fırsat puanı bunu çağırır;
     sayfalar yalnızca girdileri toplar (server._match_input, sourcing.view, orders.calc_input). Girdiler (it):
@@ -624,7 +740,7 @@ def evaluate(market, it, P):
     satış izni yoksa ya da onay gerekiyorsa satır "Hedefi tutuyor" sayılmaz."""
     from . import seller, config
     vv = vat_info(market, it)
-    it = dict(it, _vat=vv["rate"] if market == "DE" else 0.0)          # ürünün KDV oranı bir kez: alış (KDV kaydı yoksa) ve satış tarafında aynı oran
+    it = dict(it, _vat=vv["rate"] if market in VAT_MARKETS else 0.0)          # ürünün KDV oranı bir kez: alış (KDV kaydı yoksa) ve satış tarafında aynı oran
     L = landed(it, P, market)
     tr = _f(P.get("target_roi"), 0.3)
     a = it.get("amz") or {}
@@ -772,9 +888,10 @@ def _need_price(market, it, P, total, tr, start=None):
 
 # ---------------------------------------------------------------- depo
 COLS = ("market", "mode", "title", "supplier", "url", "brand", "ean", "sku", "cost", "cur", "moq", "qty", "weight_g", "len_cm", "wid_cm", "hei_cm", "category",
-        "amazon_price", "asin", "rrp", "duty_pct", "freight", "fixed_costs", "note", "pick", "list_name", "created", "updated")
+        "amazon_price", "asin", "rrp", "duty_pct", "freight", "fixed_costs", "note", "pick", "list_name", "created", "updated", "desi", "vat")
+NEW_COLS29 = {"desi": "REAL", "vat": "REAL"}                 # v29: toptancı listesindeki desi ve KDV oranı (eski dosyalara bir kez ALTER TABLE ile eklenir)
 _TEXT = {"title": 300, "supplier": 120, "url": 500, "brand": 100, "ean": 14, "sku": 60, "cur": 3, "category": 80, "asin": 10, "freight": 3, "note": 500, "list_name": 120}
-_NUM = ("cost", "moq", "qty", "weight_g", "len_cm", "wid_cm", "hei_cm", "amazon_price", "rrp", "duty_pct", "fixed_costs")
+_NUM = ("cost", "moq", "qty", "weight_g", "len_cm", "wid_cm", "hei_cm", "amazon_price", "rrp", "duty_pct", "fixed_costs", "desi")
 
 
 @contextlib.contextmanager
@@ -787,8 +904,8 @@ def _conn():
         "CREATE INDEX IF NOT EXISTS items_k ON items(market, mode, list_name);"
         "CREATE TABLE IF NOT EXISTS params(market TEXT PRIMARY KEY, json TEXT);")
     have = {r[1] for r in c.execute("PRAGMA table_info(items)")}     # link kontrolü alanları (eski / yedekten dönen dosyalara eklenir)
-    if not set(LINK_COLS) <= have:
-        for k, t in LINK_COLS.items():
+    if not set(LINK_COLS) <= have or not set(NEW_COLS29) <= have:
+        for k, t in dict(LINK_COLS, **NEW_COLS29).items():
             if k not in have:
                 c.execute(f"ALTER TABLE items ADD COLUMN {k} {t}")
         c.commit()
@@ -839,7 +956,7 @@ def link_set(item_id, market, status, msg="", page="", alts=(), price=None, warn
                 it.update(vals)
                 try:
                     from . import verdict as _vd
-                    it["verdict"] = _vd.for_candidate(it, hit[2].get("target_roi"), "€" if market == "DE" else "$", time.time())
+                    it["verdict"] = _vd.for_candidate(it, hit[2].get("target_roi"), _msym(market), time.time(), mk=market)
                 except Exception:
                     pass
 
@@ -863,6 +980,11 @@ def params(market):
             for k in _BOOLKEYS:
                 if k in s:
                     P[k] = bool(s[k])
+            for k, allowed in _STRKEYS.items():
+                if k in s and k in P and isinstance(s[k], str) and (allowed is None or s[k] in allowed):
+                    P[k] = s[k][:40]
+            if "fx_src" in s:
+                P["fx_src"] = str(s.get("fx_src") or "")[:60]
             for k, v in (s.get("fx") or {}).items():
                 if k in P["fx"] and _f(v) > 0:
                     P["fx"][k] = _f(v)
@@ -897,7 +1019,9 @@ def params_set(market, new):
     for k in _NUMKEYS:
         if k in new:
             v = _f(new[k], -1)
-            lim = 0.9 if k in ("ads_pct", "return_pct", "agent_pct") else 5 if k.endswith("_pct") or k == "target_roi" else 100 if k in ("inbound_kg", "inbound_min") \
+            if k not in P:                                   # başka pazarın alanı (ör. stopaj yalnız Türkiye'de)
+                continue
+            lim = 0.2 if k == "stopaj_pct" else 30 if k == "fx_max_age_days" else 0.9 if k in ("ads_pct", "return_pct", "agent_pct") else 5 if k.endswith("_pct") or k == "target_roi" else 100 if k in ("inbound_kg", "inbound_min") \
                 else 1000 if k in ("test_qty", "fba_days") else 24 if k == "months_default" else 100000
             if not 0 <= v <= lim:
                 raise ValueError(f"{_PNAME.get(k, k)}: 0 ile {lim} arasında bir sayı olmalı.")
@@ -905,6 +1029,12 @@ def params_set(market, new):
     for k in _BOOLKEYS:
         if k in new:
             P[k] = bool(new[k])
+    for k, allowed in _STRKEYS.items():                      # v29: yalnız bu pazarın ayarında olan alanlar (Türkiye: gönderim yolu, kargo firması)
+        if k in new and k in P:
+            v = str(new[k] or "")[:40]
+            if allowed is not None and v not in allowed:
+                raise ValueError("Gönderim yolu tanınmadı.")
+            P[k] = v
     turned_on = False
     if "fx_auto" in new:
         turned_on = bool(new["fx_auto"]) and not P["fx_auto"]
@@ -914,7 +1044,9 @@ def params_set(market, new):
             if not 0 < _f(v) < 1000:
                 raise ValueError(f"Kur ({k}) sıfırdan büyük olmalı.")
             P["fx"][k] = _f(v)
-    P["fx"][{"DE": "EUR", "US": "USD"}.get(market, "USD")] = 1.0
+    P["fx"][_mcur(market)] = 1.0
+    if market == "TR" and not P["fx_auto"]:
+        P["fx_src"] = "elle"
     if turned_on:
         P["fx_at"] = ""                                      # elle yazılmış kur resmî kur gibi görünmesin
     with _L, _conn() as c:
@@ -962,23 +1094,29 @@ def fx_apply(day, rates):
     """Resmî kurları, otomatik kur açık olan pazarların hesap ayarlarına yazar. -> değişen pazar sayısı"""
     _FX.update(rates=dict(rates), day=day)
     n = 0
-    for market, home in (("DE", "EUR"), ("US", "USD")):
+    for market, home in (("DE", "EUR"), ("US", "USD"), ("TR", "TRY")):
+        if home not in rates and home != "EUR":              # v29: AMB dosyasında TRY yoksa Türkiye atlanır (TCMB ayrıca dener)
+            continue
         P = params(market)
         if not P["fx_auto"]:
             continue
+        if market == "TR" and P.get("fx_src") == "TCMB" and P.get("fx_at") and P["fx_at"] >= day:
+            continue                                         # aynı günün TCMB kuru AMB'ninkinden önceliklidir
         per_eur = dict(rates, EUR=1.0)                       # 1 EUR = kaç X
         new = {k: round(per_eur[home] / per_eur[k], 5) for k in P["fx"] if k in per_eur}
         new[home] = 1.0
         if any(abs(new[k] - P["fx"].get(k, 0)) > 1e-9 for k in new) or P["fx_at"] != day:
             P["fx"].update(new)
             P["fx_at"] = day
+            if market == "TR":
+                P["fx_src"] = "AMB"
             with _L, _conn() as c:
                 c.execute("INSERT OR REPLACE INTO params VALUES(?,?)", (market, json.dumps(P)))
             n += 1
     return n
 
 
-FX_ALT = os.environ.get("BOT_FX_ALT", "https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD,CNY,GBP")
+FX_ALT = os.environ.get("BOT_FX_ALT", "https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD,CNY,GBP,TRY")
 
 
 def _fx_fresh(day):
@@ -989,8 +1127,53 @@ def _fx_fresh(day):
         return False
 
 
+def fx_apply_tcmb(day, rates):
+    """v29: TCMB kurları (1 birim kaç TL) -> Türkiye hesap ayarları (otomatik kur açıksa). -> değişti mi"""
+    P = params("TR")
+    if not P["fx_auto"]:
+        return False
+    new = {k: round(rates[k], 5) for k in P["fx"] if k in rates}
+    new["TRY"] = 1.0
+    P["fx"].update(new)
+    P["fx_at"], P["fx_src"] = day, "TCMB"
+    with _L, _conn() as c:
+        c.execute("INSERT OR REPLACE INTO params VALUES(?,?)", ("TR", json.dumps(P)))
+    return True
+
+
+def fx_tcmb_pull():
+    """TCMB today.xml (Türk lirası kurları). -> metin; ulaşılamazsa hata (AMB'nin TRY kuru yedek kalır)."""
+    from . import net, tr_cost
+    day, rates = tr_cost.tcmb_parse(net.http(tr_cost.TCMB_URL, source="fx", timeout=10, max_bytes=500_000, retries=1))
+    if not _fx_fresh(day):
+        raise ValueError("TCMB kur dosyası eski tarihli.")
+    fx_apply_tcmb(day, rates)
+    return f"{day} (TCMB): 1 $ = {rates['USD']:.4f} ₺".replace(".", ",")
+
+
 def fx_pull():
-    """Avrupa Merkez Bankası'nın günlük referans kurları; ulaşılamazsa aynı kurları yayımlayan Frankfurter'dan."""
+    """Avrupa Merkez Bankası'nın günlük referans kurları; ulaşılamazsa aynı kurları yayımlayan Frankfurter'dan.
+    v29: Türk lirası için önce TCMB (today.xml); olmazsa AMB'nin TRY kuru kullanılır (tarihiyle gösterilir)."""
+    from . import net
+    tcmb = ""
+    if not (os.environ.get("BOT_FX_URL") and not os.environ.get("BOT_TCMB_URL")):     # testte sahte AMB sunucusu varken gerçek TCMB'ye çıkılmaz
+        try:
+            tcmb = fx_tcmb_pull()
+        except net.Offline:
+            raise
+        except Exception:
+            tcmb = ""
+    try:
+        return _fx_pull_ecb() + (f" · {tcmb}" if tcmb else "")
+    except net.Offline:
+        raise
+    except Exception:
+        if tcmb:
+            return tcmb
+        raise
+
+
+def _fx_pull_ecb():
     from . import net
     src = "AMB"
     try:
@@ -1078,6 +1261,7 @@ def num(v, decimal=None):
 
 def column_decimal(values):
     """Bir fiyat sütununun ondalık ayırıcısı: hücrelerin çoğu ',dd' ile bitiyorsa virgül, '.dd' ile bitiyorsa nokta."""
+    values = [_tr29_cell(v) for v in values]     # v29-B: Türk fiyat biçimleri (TL / ₺ / +KDV ekleri)
     c = sum(1 for v in values if re.search(r",\d{1,2}\s*(€|eur|\$|usd)?\s*$", str(v), re.I))
     p = sum(1 for v in values if re.search(r"\.\d{1,2}\s*(€|eur|\$|usd)?\s*$", str(v), re.I))
     both_c = sum(1 for v in values if re.search(r"\..*,", str(v)))
@@ -1105,12 +1289,29 @@ def clean(d, market, mode, check_cost=True):
     o["ean"] = norm_ean(d.get("ean"))
     o["asin"] = o["asin"].upper() if re.fullmatch(r"(?i)B0[A-Z0-9]{8}|[0-9]{9}[0-9X]", o["asin"]) else ""
     o["url"] = o["url"] if re.match(r"^https?://[^\s\"'<>]+$", o["url"]) else ""
-    if o["cur"] and o["cur"].upper() not in ("USD", "EUR", "CNY", "GBP"):
-        raise ValueError(f"Para birimi desteklenmiyor: {o['cur'][:6]}. USD, EUR, CNY ya da GBP seç; başka para birimindeki fiyatı önce bunlardan birine çevir.")
-    o["cur"] = o["cur"].upper() or {"DE": "EUR", "US": "USD"}.get(market, "USD")
+    if o["cur"] and o["cur"].upper() not in ("USD", "EUR", "CNY", "GBP") + (("TRY",) if market == "TR" else ()):
+        raise ValueError(f"Para birimi desteklenmiyor: {o['cur'][:6]}. " + ("TRY, " if market == "TR" else "") + "USD, EUR, CNY ya da GBP seç; başka para birimindeki fiyatı önce bunlardan birine çevir.")
+    o["cur"] = o["cur"].upper() or _mcur(market)
     o["freight"] = "air" if o["freight"] == "air" else "sea"
     o["pick"] = 1.0 if d.get("pick") in (True, 1, 1.0, "1", "true") else 0.0
+    o["vat"] = vat_norm(d.get("vat"), market)
+    if o.get("desi") is not None and not 0 < o["desi"] <= 1000:
+        o["desi"] = None
     return o
+
+
+def vat_norm(v, market):
+    """'%20' / '20' / '0,20' / 0.2 -> 0.2 ; yalnız pazarın KDV oranlarından biri (Türkiye %1 / %10 / %20, Almanya %7 / %19), değilse None."""
+    from . import trust
+    if v in (None, ""):
+        return None
+    x = num(str(v).replace("%", "").strip()) if not isinstance(v, (int, float)) else float(v)
+    if x is None:
+        return None
+    if x >= 1:
+        x = x / 100.0
+    x = round(x, 4)
+    return x if market in VAT_MARKETS and x in trust.rates_for(market) else None
 
 
 def add(d, market, mode):
@@ -1225,7 +1426,7 @@ def _sp_row(market, asin):
 
 def enrich(market, it, last=None, mk=None):
     """Satıra Amazon penceresinin son okumasını (aynı ASIN), satır işaretlerini (koli içi, SDS, satış izni) ve addan önerilen koli içi adedi ekler."""
-    from . import amazon, seller
+    from . import amazon, seller, trust
     if last is None:
         try:
             last = amazon.last_map(market)
@@ -1260,7 +1461,7 @@ def enrich(market, it, last=None, mk=None):
         v = round(float(dd["cost_ok"]) * pk / pdiv, 4)                              # ortak kayıt tedarikçi biriminde: aday birimine (paket, koli) çevrilir
         it["cost"], it["cost_ok"], it["cost_ok_at"] = v, v, dd.get("cost_ok_at")
     vv = dd.get("vat") if dd else m.get("vat")              # ortak kayıt varsa o (eski aday işareti migrate_src ile oraya taşındı)
-    if vv in (0.07, 0.19):
+    if vv in trust.rates_for(market) and market in VAT_MARKETS:
         it["vat"] = vv                                                               # kullanıcının yazdığı KDV oranı (ortak)
     it["dec_match"] = dd.get("match") or ""
     it["dec_by"] = dd.get("match_by") or ""
@@ -1315,7 +1516,7 @@ def _cand_trust(market, it, idx, now):
         pk = re.search(r"(\d+)'li paket: alış", note)
         cn = re.search(r"Koli içi (\d+) adet: birim fiyat", note)
         base = r.get("cost_net") or r.get("cost") or 0
-        if market == "DE" and r.get("basis") == "gross" and r.get("cost"):       # KDV dahil site fiyatı: adayın SON KDV oranıyla (Kâr kontrolü ile aynı)
+        if market in VAT_MARKETS and r.get("basis") == "gross" and r.get("cost"):       # KDV dahil site fiyatı: adayın SON KDV oranıyla (Kâr kontrolü ile aynı)
             base = round(float(r["cost"]) / (1 + item_vat(market, it)), 4)
         exp = base / (int(cn.group(1)) if cn else 1) * (int(pk.group(1)) if pk else 1)
         cur = _f(it.get("cost"))
@@ -1332,7 +1533,7 @@ def _cand_trust(market, it, idx, now):
     measured = bool(a.get("at")) and it.get("amazon_price") and a.get("price") and abs(_f(a.get("price")) - _f(it.get("amazon_price"))) < 0.005
     it["price_at"] = a.get("at") if measured else 0
     if c.get("profit") is not None:
-        it["gates"] = trust.gates({"amz_at": it["price_at"], "sup_at": (it.get("cost_ok_at") if it.get("cost_ok") else it.get("seen")) or 0,
+        it["gates"] = trust.gates({"mk": market, "amz_at": it["price_at"], "sup_at": (it.get("cost_ok_at") if it.get("cost_ok") else it.get("seen")) or 0,
                                    "basis_ok": it.get("bsrc") in ("doğrulandı", "sen girdin") and it.get("basis") in ("net", "gross"),
                                    "public": it.get("pub", True), "cost_ok": bool(it.get("cost_ok")), "cost_change": it.get("cost_chg")}, now)
     else:
@@ -1344,7 +1545,7 @@ def _cand_trust(market, it, idx, now):
     it["assumed_n"] = sum(1 for l in it["labels"] if l["lab"] == trust.ASSUMED)
     S = c.get("sale") or {}
     sa = (it.get("cost_ok_at") if it.get("cost_ok") else it.get("seen")) or 0
-    it["score"] = trust.score({"match": "manual" if it.get("asin") else "title", "amz_price": it.get("amazon_price"), "amz_src": "measured" if it["price_at"] else "assumed",
+    it["score"] = trust.score({"mk": market, "match": "manual" if it.get("asin") else "title", "amz_price": it.get("amazon_price"), "amz_src": "measured" if it["price_at"] else "assumed",
                                "amz_age_h": (now - it["price_at"]) / 3600 if it["price_at"] else None, "sup_age_d": (now - sa) / 86400 if sa else None, "in_stock": True,
                                "amazon_on": bool(a.get("amazon_on")),
                                "price_basis": it.get("basis") if (it.get("cost_ok") or it.get("bsrc") in ("doğrulandı", "sen girdin")) else "unknown",
@@ -1380,7 +1581,7 @@ def migrate_src(market, items, mk):
         pdiv = re.search(r"Koli içi (\d+) adet: birim fiyat", str(it.get("note") or ""))
         pdiv = int(pdiv.group(1)) if pdiv else 1
         kw = {}
-        if m.get("vat") in (0.07, 0.19) and d.get("vat") is None:
+        if m.get("vat") in (0.07, 0.19, 0.01, 0.10, 0.20) and d.get("vat") is None:
             kw["vat"] = m["vat"]
         if m.get("cost_ok") and not d.get("cost_ok"):
             kw["cost_ok"] = round(float(m["cost_ok"]) * pdiv / max(1, _pack_of(it)), 4)
@@ -1469,12 +1670,12 @@ def _view_rows(market, mode):
             it["calc"] = c[1]
             allr.append(it)
         _VIEW[(market, mode)] = (key, fresh)
-    _sym, _now = ("€" if market == "DE" else "$"), time.time()       # 2026.12.05-25: satır başına tek karar (Al / Kontrol et / Bekle / Alma)
+    _sym, _now = _msym(market), time.time()       # 2026.12.05-25: satır başına tek karar (Al / Kontrol et / Bekle / Alma)
     from . import seller as _sl
     for it in allr:
         _cand_trust(market, it, idx, _now)
         it["brand_mark"] = _sl.brand_mark(it.get("brand"), (it.get("amz") or {}).get("brand"))       # marka listem -> TEK karar (kural 3a)
-        it["verdict"] = _vd.for_candidate(it, P.get("target_roi"), _sym, _now)
+        it["verdict"] = _vd.for_candidate(it, P.get("target_roi"), _sym, _now, mk=market)
     P.pop("_sig", None)
     _VROWS[(market, mode)] = (vkey, allr, P)
     return allr, P
@@ -1569,7 +1770,7 @@ def one(market, item_id):
     _cand_trust(market, it, idx, time.time())
     from . import seller as _sl
     it["brand_mark"] = _sl.brand_mark(it.get("brand"), (it.get("amz") or {}).get("brand"))
-    it["verdict"] = _vd.for_candidate(it, P.get("target_roi"), "€" if market == "DE" else "$", time.time())
+    it["verdict"] = _vd.for_candidate(it, P.get("target_roi"), _msym(market), time.time(), mk=market)
     return it
 
 
@@ -1613,12 +1814,12 @@ def _xls27(market, asin):
 
 
 def _xls28_ctx(market):
-    """v28-A: başka satış yerleri için okumalar / elle yazılan fiyatlar (dosya başına bir kez)."""
-    if market != "DE":
+    """v28-A: başka satış yerleri için okumalar / elle yazılan fiyatlar (dosya başına bir kez). v29: Türkiye bölümünde Türk pazaryerleri."""
+    if market not in ("DE", "TR"):
         return None
     try:
         from . import markets
-        return {"reads": markets.reads_for(None), "typed": markets.typed_all(), "st": markets.settings()}
+        return {"reads": markets.reads_for(None) if market == "DE" else {}, "typed": markets.typed_all(), "st": markets.settings(home=market), "home": market}
     except Exception:
         return None
 
@@ -1630,7 +1831,7 @@ def _xls28(market, it, P, v28):
         a = str(it.get("asin") or "").upper()
         if not v28 or not a or not markets.has_data(a, v28["reads"], v28["typed"]):
             return ("", "")
-        return markets.export_cells(markets.compute(it, P, a, v28["reads"], v28["typed"].get(a) or {}, v28["st"]))
+        return markets.export_cells(markets.compute(it, P, a, v28["reads"], v28["typed"].get(a) or {}, v28["st"], home=v28.get("home", "DE")))
     except Exception:
         return ("", "")
 
@@ -1707,6 +1908,19 @@ SYN = {
     "url": ["url", "link", "produktlink", "product url"],
     "asin": ["asin"],
 }
+# v29-B: Türkçe fiyat listesi başlıkları (toptancı Excel / CSV). Başlıklar ve eş anlamlılar _norm_h ile (textsearch.low) katlanarak karşılaştırılır.
+for _k29, _v29 in {"ean": ["barkod no", "barkod numarası", "barkod numarasi", "barkodu"],
+                   "cost": ["bayi fiyatı", "toptan fiyat", "toptan fiyatı", "alış fiyatı", "net fiyat", "kdv hariç fiyat", "iskontolu fiyat", "fiyat (kdv hariç)",
+                            "bayi fiyatı (kdv hariç)"],
+                   "title": ["ürün ismi", "ürün açıklaması", "ürün adi"],
+                   "sku": ["ürün kodu", "model kodu", "üretici kodu"],
+                   "moq": ["koli içi", "koli içi adet", "koli adedi", "koli adet", "paket içi", "min. sipariş", "asgari sipariş", "minimum sipariş"],
+                   "rrp": ["satış fiyatı", "perakende fiyatı", "tavsiye satış fiyatı", "tavsiye edilen satış fiyatı"],
+                   "weight_g": ["ağırlık (kg)", "ağırlık kg", "ağırlık (gr)"],
+                   "vat": ["kdv", "kdv oranı", "kdv %", "%kdv", "kdv orani"],
+                   "desi": ["desi"]}.items():
+    SYN.setdefault(_k29, [])
+    SYN[_k29] += [x for x in _v29 if x not in SYN[_k29]]
 MAX_ROWS = 20000
 TITLE_STRONG = ("bezeichnung", "artikelbezeichnung", "produktname", "produktbezeichnung", "artikelname", "artikeltext", "name", "title", "titel", "product name",
                 "ürün adı", "description", "beschreibung")
@@ -1714,11 +1928,25 @@ TITLE_WEAK = ("artikel", "article", "item")                  # ürün kodu da ol
 
 
 def _norm_h(h):
-    return re.sub(r"\s+", " ", str(h or "").strip().lower().replace("_", " ").replace("﻿", ""))
+    """v29-B: başlık katlama — 'BAYİ FİYATI'.lower() birleşik nokta ve I -> i hatası verirdi; şimdi iki taraf da textsearch.low ile (ı/İ/I -> i, ç ş ğ ö ü -> c s g o u)."""
+    import unicodedata
+    from .textsearch import low
+    return re.sub(r"\s+", " ", low(unicodedata.normalize("NFC", str(h or "")).strip().replace("_", " ").replace("﻿", "")))
+
+
+TITLE_STRONG = tuple(_norm_h(x) for x in TITLE_STRONG) + ("urun ismi",)      # v29-B: katlanmış
+TITLE_WEAK = tuple(_norm_h(x) for x in TITLE_WEAK)
 
 
 _COST_BAD = r"incl|inkl|kdv dahil|uvp|\bvk\b|vk-|verkauf|retail|msrp|rrp|pvp|brutto|gross|list|liste|case|karton|rabatt|discount|street"
 _COST_GOOD = r"\bek\b|ek-|einkauf|netto|\bnet\b|cost|wholesale|händler|haendler|distributor|\bhek\b|dealer|your price|alış"
+_COST_BAD += r"|tavsiye|perakende|satis fiyat|\bpsf\b|liste fiyat"          # v29-B: Türkçe satış / liste fiyatı alış değildir
+_COST_GOOD += r"|handler|alis|bayi|toptan|net fiyat|iskontolu|kdv haric|\+ ?kdv"   # v29-B: katlanmış başlıklarla (händler -> handler, alış -> alis)
+
+
+def _tr29_cell(v):
+    """v29-B: '1.299,90 TL', '₺249,90', '1.299,90 + KDV', '249,90 TL KDV Dahil' -> ondalık ayırıcı tahmini için para / KDV eki atılmış hücre."""
+    return re.sub(r"(?i)\s*(\+\s*kdv|kdv\s*(dahil|hari[çc])|tl|try|₺)\s*$", "", re.sub(r"(?i)^\s*₺\s*", "", str(v if v is not None else ""))).strip() if v is not None else v
 
 
 def guess_mapping(headers):
@@ -1736,7 +1964,7 @@ def guess_mapping(headers):
             used.add(i)
 
     def syn_score(field, bad=None, word=False):
-        syn = SYN[field]
+        syn = [_norm_h(s) for s in SYN[field]]      # v29-B: katlanmış
 
         def f(h):
             if bad and re.search(bad, h):
@@ -1753,16 +1981,18 @@ def guess_mapping(headers):
     best("asin", syn_score("asin"))
     # 2026.12.07-27 (denetim §11): ürün adı Almanca başlıklarda Bezeichnung / Artikelbezeichnung / Produktname / Name ÖNCE; "Artikel",
     # "Artikelnummer", "Art.-Nr." çoğunlukla ürün KODUDUR (yalnızca başka ad sütunu yoksa ad sayılır).
-    t0 = syn_score("title", bad=r"lieferant|supplier|hersteller|manufacturer|marke|brand|nummer|number|\bnr\b|kategorie|category", word=True)
+    t0 = syn_score("title", bad=r"lieferant|supplier|hersteller|manufacturer|marke|brand|nummer|number|\bnr\b|kategorie|category|kodu|\bkod\b|barkod|stok", word=True)
     best("title", lambda h: 2 if h in TITLE_WEAK else (t0(h) + (3 if h in TITLE_STRONG or any(w in h for w in ("bezeichnung", "produktname")) else 0)) if t0(h) else 0)
     best("sku", lambda h: syn_score("sku")(h) or (3 if h in TITLE_WEAK else 0))
     best("rrp", syn_score("rrp", bad=r"\bek\b|einkauf|netto|cost|wholesale"))
-    best("cost", lambda h: 0 if re.search(_COST_BAD, h) else 12 if re.search(_COST_GOOD, h) else 6 if h in SYN["cost"]
+    best("cost", lambda h: 0 if re.search(_COST_BAD, h) else 12 if re.search(_COST_GOOD, h) else 6 if h in {_norm_h(s) for s in SYN["cost"]}
          else 4 if re.search(r"preis|price|prix|prezzo|prijs|cena|fiyat", h) else 0)
     best("brand", syn_score("brand"))
-    best("moq", syn_score("moq", bad=r"preis|price|gewicht|weight"))
+    best("moq", syn_score("moq", bad=r"preis|price|gewicht|weight|fiyat|tutar"))
     best("weight_g", syn_score("weight_g"))
     best("url", syn_score("url", word=True))
+    best("vat", syn_score("vat", bad=r"fiyat|price|tutar|dahil|haric|toplam", word=True))    # v29-B: KDV oranı sütunu (A: import_rows saklar)
+    best("desi", syn_score("desi", word=True))                                               # v29-B: kargo desisi
     return m
 
 
@@ -1776,7 +2006,7 @@ def _read_csv(raw):
         except UnicodeDecodeError:
             text = None
     if text is None:
-        for enc in ("utf-8-sig", "cp1252"):
+        for enc in ("utf-8-sig", "cp1254", "cp1252"):      # v29-B: Türkçe Excel CSV
             try:
                 text = raw.decode(enc)
                 break
@@ -1914,8 +2144,9 @@ def import_rows(market, headers, data, mapping, list_name, supplier, cur, catego
     for r in data:
         cur = cur0
         if cur_col is not None and cur_col < len(r) and str(r[cur_col]).strip():      # dosyanın kendi para birimi sütunu
-            cv = str(r[cur_col]).strip().upper().replace("€", "EUR").replace("$", "USD").replace("£", "GBP")
-            if cv not in ("USD", "EUR", "CNY", "GBP"):
+            cv = str(r[cur_col]).strip().upper().replace("€", "EUR").replace("$", "USD").replace("£", "GBP").replace("₺", "TRY")
+            cv = "TRY" if cv in ("TL", "YTL") else cv
+            if cv not in ("USD", "EUR", "CNY", "GBP") + (("TRY",) if market == "TR" else ()):
                 skipped += 1                                 # desteklenmeyen para birimi: yanlış fiyatla almak yerine atla
                 continue
             cur = cv
@@ -1930,7 +2161,7 @@ def import_rows(market, headers, data, mapping, list_name, supplier, cur, catego
             bad_ean += 1
         d = {"title": title or ("EAN " + ean), "ean": ean, "cost": cost, "cur": cur, "supplier": supplier, "brand": get(r, "brand"), "sku": get(r, "sku"),
              "moq": num(get(r, "moq")), "rrp": num(get(r, "rrp"), dec["rrp"]), "weight_g": _weight_g(get(r, "weight_g"), wh, col_kg, dec["weight_g"]),
-             "url": get(r, "url"), "asin": get(r, "asin"), "category": category}
+             "url": get(r, "url"), "asin": get(r, "asin"), "category": category, "vat": get(r, "vat"), "desi": num(get(r, "desi"))}
         o = clean(d, market, "eu")
         prev = old.get(("e", o["ean"])) if o["ean"] else None
         prev = prev or (old.get(("s", o["sku"])) if o["sku"] else None)

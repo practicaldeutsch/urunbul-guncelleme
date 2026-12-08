@@ -1,0 +1,999 @@
+{
+ "updated": "2026-12-08",
+ "notes_tr": "Resmî tatiller kanunla sabittir. Dini bayramlar her yıl yaklaşık 11 gün öne kayar; tarihleri yıl yıl yazılıdır ve doğrulanmamış olanlar “tarih doğrulanmadı” diye gösterilir — Diyanet takviminden kontrol edip panelden düzeltebilirsin. Okul tarihleri MEB 2026-27 takviminden.",
+ "lead_time_method_tr": "Son sipariş günü = talebin başladığı gün - listeleme payı (7 gün) - tedarik süresi. Yerli toptancı 3-10 gün (en geç 10 gün kala); Çin deniz yolu ~60 gün (Çin Yeni Yılı'na denk gelirse 21 gün daha erken).",
+ "sources": [
+  "https://www.mevzuat.gov.tr/ (2429 sayılı Ulusal Bayram ve Genel Tatiller Hakkında Kanun)",
+  "https://www.meb.gov.tr/",
+  "https://www.cnnturk.com/ (2027 dini bayram tarihleri haberi)",
+  "https://www.timeanddate.com/holidays/turkey/ (geçici)",
+  "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)"
+ ],
+ "events": [
+  {
+   "id": "yilbasi",
+   "name_tr": "Yılbaşı",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 1,
+    "day": 1
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "https://www.mevzuat.gov.tr/ (2429 sayılı Ulusal Bayram ve Genel Tatiller Hakkında Kanun)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 6,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Özel günler"
+   ],
+   "keywords_tr": [
+    "yılbaşı süsü",
+    "yılbaşı hediyesi"
+   ],
+   "notes_tr": "",
+   "date_confirmed": true,
+   "approx": false
+  },
+  {
+   "id": "sevgililer_gunu",
+   "name_tr": "Sevgililer Günü",
+   "type": "campaign",
+   "when": {
+    "kind": "fixed",
+    "month": 2,
+    "day": 14
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Özel günler"
+   ],
+   "keywords_tr": [
+    "sevgiliye hediye"
+   ],
+   "notes_tr": "",
+   "date_confirmed": true,
+   "approx": false
+  },
+  {
+   "id": "kadinlar_gunu",
+   "name_tr": "Dünya Kadınlar Günü",
+   "type": "campaign",
+   "when": {
+    "kind": "fixed",
+    "month": 3,
+    "day": 8
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 1,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Özel günler"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "",
+   "date_confirmed": true,
+   "approx": false
+  },
+  {
+   "id": "23_nisan",
+   "name_tr": "23 Nisan Ulusal Egemenlik ve Çocuk Bayramı",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 4,
+    "day": 23
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "https://www.mevzuat.gov.tr/ (2429 sayılı Ulusal Bayram ve Genel Tatiller Hakkında Kanun)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Özel günler"
+   ],
+   "keywords_tr": [
+    "23 nisan kostümü"
+   ],
+   "notes_tr": "",
+   "date_confirmed": true,
+   "approx": false
+  },
+  {
+   "id": "1_mayis",
+   "name_tr": "Emek ve Dayanışma Günü (1 Mayıs)",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 5,
+    "day": 1
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "https://www.mevzuat.gov.tr/ (2429 sayılı Ulusal Bayram ve Genel Tatiller Hakkında Kanun)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 1,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Piknik ve kamp"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "",
+   "date_confirmed": true,
+   "approx": false
+  },
+  {
+   "id": "hidirellez",
+   "name_tr": "Hıdırellez",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "05-05",
+    "to": "05-06"
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 1,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Piknik ve kamp"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "Resmî tatil değil; bahar şenliği.",
+   "date_confirmed": false,
+   "approx": true
+  },
+  {
+   "id": "19_mayis",
+   "name_tr": "19 Mayıs Atatürk'ü Anma, Gençlik ve Spor Bayramı",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 5,
+    "day": 19
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "https://www.mevzuat.gov.tr/ (2429 sayılı Ulusal Bayram ve Genel Tatiller Hakkında Kanun)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 1,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Piknik ve kamp"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "",
+   "date_confirmed": true,
+   "approx": false
+  },
+  {
+   "id": "15_temmuz",
+   "name_tr": "15 Temmuz Demokrasi ve Millî Birlik Günü",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 7,
+    "day": 15
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "https://www.mevzuat.gov.tr/ (2429 sayılı Ulusal Bayram ve Genel Tatiller Hakkında Kanun)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 0,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [],
+   "keywords_tr": [],
+   "notes_tr": "",
+   "date_confirmed": true,
+   "approx": false
+  },
+  {
+   "id": "30_agustos",
+   "name_tr": "30 Ağustos Zafer Bayramı",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 8,
+    "day": 30
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "https://www.mevzuat.gov.tr/ (2429 sayılı Ulusal Bayram ve Genel Tatiller Hakkında Kanun)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 0,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [],
+   "keywords_tr": [],
+   "notes_tr": "",
+   "date_confirmed": true,
+   "approx": false
+  },
+  {
+   "id": "29_ekim",
+   "name_tr": "29 Ekim Cumhuriyet Bayramı",
+   "type": "holiday",
+   "when": {
+    "kind": "fixed",
+    "month": 10,
+    "day": 29
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "https://www.mevzuat.gov.tr/ (2429 sayılı Ulusal Bayram ve Genel Tatiller Hakkında Kanun)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Özel günler"
+   ],
+   "keywords_tr": [
+    "ışıklı bayrak"
+   ],
+   "notes_tr": "28 Ekim öğleden sonra yarım gün tatil.",
+   "date_confirmed": true,
+   "approx": false
+  },
+  {
+   "id": "ogretmenler_gunu",
+   "name_tr": "Öğretmenler Günü",
+   "type": "campaign",
+   "when": {
+    "kind": "fixed",
+    "month": 11,
+    "day": 24
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Özel günler"
+   ],
+   "keywords_tr": [
+    "öğretmene hediye"
+   ],
+   "notes_tr": "",
+   "date_confirmed": true,
+   "approx": false
+  },
+  {
+   "id": "11_11",
+   "name_tr": "11.11 indirimleri",
+   "type": "campaign",
+   "when": {
+    "kind": "fixed",
+    "month": 11,
+    "day": 11
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 1,
+   "lead_china_weeks": 16,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Kampanya"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "Pazaryeri kampanya günü; tarih sabit ama kampanya süresi platforma göre değişir.",
+   "date_confirmed": true,
+   "approx": false
+  },
+  {
+   "id": "kasim_kampanyalari",
+   "name_tr": "Kasım kampanyaları (Efsane / Kara Cuma, Gülümseten Cuma, Kasım Fırsatları)",
+   "type": "campaign",
+   "when": {
+    "kind": "range",
+    "from": "11-01",
+    "to": "11-30"
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 0,
+   "lead_china_weeks": 16,
+   "lead_local_weeks": 3,
+   "categories_tr": [
+    "Kampanya"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "Adlar doğrulandı; her yılın kampanya günlerini platformlar ayrıca duyurur (tarih doğrulanmadı).",
+   "date_confirmed": false,
+   "approx": true
+  },
+  {
+   "id": "anneler_gunu",
+   "name_tr": "Anneler Günü",
+   "type": "campaign",
+   "when": {
+    "kind": "nth_weekday",
+    "month": 5,
+    "weekday": 6,
+    "n": 2
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Özel günler"
+   ],
+   "keywords_tr": [
+    "anneye hediye"
+   ],
+   "notes_tr": "",
+   "date_confirmed": true,
+   "approx": false
+  },
+  {
+   "id": "babalar_gunu",
+   "name_tr": "Babalar Günü",
+   "type": "campaign",
+   "when": {
+    "kind": "nth_weekday",
+    "month": 6,
+    "weekday": 6,
+    "n": 3
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Özel günler"
+   ],
+   "keywords_tr": [
+    "babaya hediye"
+   ],
+   "notes_tr": "",
+   "date_confirmed": true,
+   "approx": false
+  },
+  {
+   "id": "ramazan",
+   "name_tr": "Ramazan (başlangıç)",
+   "type": "religious",
+   "when": {
+    "kind": "dated"
+   },
+   "dates": {
+    "2027": [
+     "2027-02-08",
+     "2027-03-08"
+    ],
+    "2028": [
+     "2028-01-28",
+     "2028-02-26"
+    ]
+   },
+   "confirmed": {
+    "2027": false,
+    "2028": false
+   },
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 16,
+   "lead_local_weeks": 3,
+   "categories_tr": [
+    "Ramazan ve bayram"
+   ],
+   "keywords_tr": [
+    "ramazan süsü",
+    "ramazan takvimi"
+   ],
+   "notes_tr": "2027 başlangıcı yaklaşık (araştırmada doğrulanmadı); 2028 geçici takvime göre. Diyanet takvimiyle kontrol et.",
+   "date_confirmed": false,
+   "approx": false
+  },
+  {
+   "id": "ramazan_bayrami",
+   "name_tr": "Ramazan Bayramı",
+   "type": "religious",
+   "when": {
+    "kind": "dated"
+   },
+   "dates": {
+    "2026": [
+     "2026-03-20",
+     "2026-03-22"
+    ],
+    "2027": [
+     "2027-03-09",
+     "2027-03-11"
+    ],
+    "2028": [
+     "2028-02-27",
+     "2028-02-29"
+    ]
+   },
+   "confirmed": {
+    "2026": false,
+    "2027": true,
+    "2028": false
+   },
+   "source_url": "https://www.cnnturk.com/ (2027 dini bayram tarihleri haberi)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Ramazan ve bayram"
+   ],
+   "keywords_tr": [
+    "bayram harçlık zarfı"
+   ],
+   "notes_tr": "Arife bir gün önce. 2027 haberle doğrulandı; 2026 doğrulanmadı; 2028 geçici takvim.",
+   "date_confirmed": false,
+   "approx": false
+  },
+  {
+   "id": "kurban_bayrami",
+   "name_tr": "Kurban Bayramı",
+   "type": "religious",
+   "when": {
+    "kind": "dated"
+   },
+   "dates": {
+    "2026": [
+     "2026-05-27",
+     "2026-05-30"
+    ],
+    "2027": [
+     "2027-05-16",
+     "2027-05-19"
+    ],
+    "2028": [
+     "2028-05-05",
+     "2028-05-08"
+    ]
+   },
+   "confirmed": {
+    "2026": false,
+    "2027": true,
+    "2028": false
+   },
+   "source_url": "https://www.cnnturk.com/ (2027 dini bayram tarihleri haberi)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Kurban"
+   ],
+   "keywords_tr": [
+    "kurban bıçak seti",
+    "kıyma makinesi"
+   ],
+   "notes_tr": "Arife bir gün önce. 2027 haberle doğrulandı; 2026 doğrulanmadı; 2028 geçici takvim.",
+   "date_confirmed": false,
+   "approx": false
+  },
+  {
+   "id": "ramazan_kolisi",
+   "name_tr": "Ramazan kolisi dönemi",
+   "type": "season",
+   "when": {
+    "kind": "relative",
+    "to": "ramazan",
+    "days": -21,
+    "len": 21
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 0,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 1,
+   "categories_tr": [
+    "Ramazan ve bayram"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "Ramazan'dan 2-3 hafta önce; tarihi Ramazan'ın tarihine bağlıdır.",
+   "date_confirmed": false,
+   "approx": true
+  },
+  {
+   "id": "bayram_temizligi",
+   "name_tr": "Bayram temizliği",
+   "type": "season",
+   "when": {
+    "kind": "relative",
+    "to": "ramazan_bayrami",
+    "days": -14,
+    "len": 14
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 0,
+   "lead_china_weeks": 12,
+   "lead_local_weeks": 1,
+   "categories_tr": [
+    "Ev temizliği"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "Bayramdan önceki iki hafta (Kurban öncesi de benzer).",
+   "date_confirmed": false,
+   "approx": true
+  },
+  {
+   "id": "hac",
+   "name_tr": "Hac hazırlığı",
+   "type": "season",
+   "when": {
+    "kind": "relative",
+    "to": "kurban_bayrami",
+    "days": -42,
+    "len": 35
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 0,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Hac ve umre"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "Kurban'dan yaklaşık 6 hafta önce başlar.",
+   "date_confirmed": false,
+   "approx": true
+  },
+  {
+   "id": "umre_donemi",
+   "name_tr": "Umre dönemi (sömestir)",
+   "type": "season",
+   "when": {
+    "kind": "relative",
+    "to": "yariyil_tatili",
+    "days": -21,
+    "len": 35
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 0,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Hac ve umre"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "Sömestir tatili ve Ramazan'daki umre yoğunluğu.",
+   "date_confirmed": false,
+   "approx": true
+  },
+  {
+   "id": "yariyil_tatili",
+   "name_tr": "Yarıyıl (sömestir) tatili",
+   "type": "school",
+   "when": {
+    "kind": "dated"
+   },
+   "dates": {
+    "2027": [
+     "2027-01-25",
+     "2027-02-05"
+    ]
+   },
+   "confirmed": {
+    "2027": true
+   },
+   "source_url": "https://www.meb.gov.tr/",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 1,
+   "lead_china_weeks": 12,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Okul"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "",
+   "date_confirmed": true,
+   "approx": false
+  },
+  {
+   "id": "karne_ocak",
+   "name_tr": "Karne günü (1. dönem)",
+   "type": "school",
+   "when": {
+    "kind": "dated"
+   },
+   "dates": {
+    "2027": [
+     "2027-01-22",
+     "2027-01-22"
+    ]
+   },
+   "confirmed": {
+    "2027": false
+   },
+   "source_url": "https://www.meb.gov.tr/",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Okul"
+   ],
+   "keywords_tr": [
+    "karne hediyesi"
+   ],
+   "notes_tr": "",
+   "date_confirmed": false,
+   "approx": false
+  },
+  {
+   "id": "ara_tatil_2",
+   "name_tr": "2. ara tatil",
+   "type": "school",
+   "when": {
+    "kind": "dated"
+   },
+   "dates": {
+    "2027": [
+     "2027-03-08",
+     "2027-03-12"
+    ]
+   },
+   "confirmed": {
+    "2027": true
+   },
+   "source_url": "https://www.meb.gov.tr/",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 0,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Okul"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "",
+   "date_confirmed": true,
+   "approx": false
+  },
+  {
+   "id": "karne_haziran",
+   "name_tr": "Karne günü / okulların kapanışı",
+   "type": "school",
+   "when": {
+    "kind": "dated"
+   },
+   "dates": {
+    "2027": [
+     "2027-06-25",
+     "2027-06-25"
+    ]
+   },
+   "confirmed": {
+    "2027": false
+   },
+   "source_url": "https://www.meb.gov.tr/",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Okul"
+   ],
+   "keywords_tr": [
+    "karne hediyesi"
+   ],
+   "notes_tr": "Okulların kapanışı 25.06.2027 doğrulandı; karne günü olarak doğrulanmadı.",
+   "date_confirmed": false,
+   "approx": false
+  },
+  {
+   "id": "ara_tatil_1",
+   "name_tr": "1. ara tatil",
+   "type": "school",
+   "when": {
+    "kind": "dated"
+   },
+   "dates": {
+    "2026": [
+     "2026-11-16",
+     "2026-11-20"
+    ]
+   },
+   "confirmed": {
+    "2026": true
+   },
+   "source_url": "https://www.meb.gov.tr/",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 0,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Okul"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "",
+   "date_confirmed": true,
+   "approx": false
+  },
+  {
+   "id": "okula_donus",
+   "name_tr": "Okula dönüş",
+   "type": "campaign",
+   "when": {
+    "kind": "dated"
+   },
+   "dates": {
+    "2026": [
+     "2026-09-14",
+     "2026-09-14"
+    ]
+   },
+   "confirmed": {
+    "2026": true
+   },
+   "source_url": "https://www.meb.gov.tr/",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 6,
+   "lead_china_weeks": 16,
+   "lead_local_weeks": 3,
+   "categories_tr": [
+    "Okul"
+   ],
+   "keywords_tr": [
+    "okul çantası",
+    "kırtasiye seti"
+   ],
+   "notes_tr": "2027-28 açılış tarihi henüz yok: MEB açıklayınca buradan düzelt.",
+   "date_confirmed": true,
+   "approx": false
+  },
+  {
+   "id": "yaz_sezonu",
+   "name_tr": "Yaz sezonu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "06-01",
+    "to": "08-31"
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 16,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Yaz ve sıcak"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "",
+   "date_confirmed": false,
+   "approx": true
+  },
+  {
+   "id": "piknik_sezonu",
+   "name_tr": "Piknik sezonu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "04-15",
+    "to": "09-30"
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Piknik ve kamp"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "",
+   "date_confirmed": false,
+   "approx": true
+  },
+  {
+   "id": "bahar_sezonu",
+   "name_tr": "Bahar / balkon sezonu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "03-01",
+    "to": "06-15"
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 2,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Hobi ve bahçe"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "",
+   "date_confirmed": false,
+   "approx": true
+  },
+  {
+   "id": "kis_sezonu",
+   "name_tr": "Kış ve ısınma sezonu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "10-15",
+    "to": "02-28"
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 3,
+   "lead_china_weeks": 16,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Kış ve ısınma",
+    "Oto"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "Zorunlu kış lastiği dönemi (Aralık-Mart) kar çorabı / zincir talebini artırır.",
+   "date_confirmed": false,
+   "approx": true
+  },
+  {
+   "id": "dugun_sezonu",
+   "name_tr": "Düğün sezonu",
+   "type": "season",
+   "when": {
+    "kind": "range",
+    "from": "05-01",
+    "to": "09-30"
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 4,
+   "lead_china_weeks": 16,
+   "lead_local_weeks": 2,
+   "categories_tr": [
+    "Düğün ve çeyiz"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "",
+   "date_confirmed": false,
+   "approx": true
+  },
+  {
+   "id": "deprem_hazirlik",
+   "name_tr": "Deprem hazırlığı (haber tetikli)",
+   "type": "season",
+   "when": {
+    "kind": "always"
+   },
+   "dates": {},
+   "confirmed": {},
+   "source_url": "Araştırma notu 8 Ara 2026 (kaynak doğrulanmadı)",
+   "regions": [
+    "ALL"
+   ],
+   "demand_starts_weeks_before": 0,
+   "lead_china_weeks": 14,
+   "lead_local_weeks": 1,
+   "categories_tr": [
+    "Türkiye'ye özgü"
+   ],
+   "keywords_tr": [],
+   "notes_tr": "Takvimi yok: Google gündeminde 'deprem' görülünce öne çıkar.",
+   "date_confirmed": false,
+   "approx": true
+  }
+ ]
+}

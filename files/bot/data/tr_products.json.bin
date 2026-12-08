@@ -1,0 +1,3042 @@
+{
+ "updated": "2026-12-08",
+ "method_tr": "Araştırma dosyasındaki tohum fikirler (8 Ara 2026). Talep ayları ve fiyat bantları derlenmiş tahmindir; fiyat bantları ölçülmedi (verified: false, price_date ile) ve enflasyon nedeniyle 6 aydan eski bant “eski” sayılır. Uyum notları hukuki görüş değildir: satmadan önce kontrol et.",
+ "products": [
+  {
+   "id": "caydanlik_takimi",
+   "keyword_tr": "çaydanlık takımı",
+   "keyword_fold": "caydanlik takimi",
+   "name_tr": "Çaydanlık takımı",
+   "category_tr": "Çay ve kahve",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "çelik çaydanlık",
+    "demlik takımı",
+    "porselen çaydanlık",
+    "çaydanlık seti"
+   ],
+   "peak_months": [],
+   "base": "evergreen",
+   "events": [
+    "dugun_sezonu",
+    "anneler_gunu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Çaydanlık",
+   "size": "medium",
+   "weight_g_est": 1400,
+   "price_band_try": [
+    600,
+    2500
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": true,
+   "compliance_tr": "Gıdayla temas eden ürün: satmadan önce kontrol et — gıdayla temas uygunluk beyanı (Tarım ve Orman Bakanlığı kuralları) ve Türkçe etiket.",
+   "compliance_key": "food",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Her evde var; çeyiz ve düğün sezonunda (Mayıs-Eylül) ve Anneler Günü'nde artar. Yerli üretici çok, tedarik kolay."
+  },
+  {
+   "id": "ince_belli_cay_bardagi",
+   "keyword_tr": "ince belli çay bardağı",
+   "keyword_fold": "ince belli cay bardagi",
+   "name_tr": "İnce belli çay bardağı",
+   "category_tr": "Çay ve kahve",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "çay bardağı seti",
+    "çay bardağı tabağı",
+    "kulplu çay bardağı"
+   ],
+   "peak_months": [],
+   "base": "evergreen",
+   "events": [
+    "dugun_sezonu",
+    "ramazan_bayrami"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Çay bardağı",
+   "size": "small",
+   "weight_g_est": 900,
+   "price_band_try": [
+    200,
+    800
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Cam / porselen: kırılma riski — paketlemeyi ve gıdayla temas beyanını kontrol et.",
+   "compliance_key": "glass",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Türkiye'de her mutfakta; bayram ve misafir dönemlerinde yenilenir. Kırılma riski paketlemeyi zorlaştırır."
+  },
+  {
+   "id": "elektrikli_semaver",
+   "keyword_tr": "elektrikli semaver",
+   "keyword_fold": "elektrikli semaver",
+   "name_tr": "Elektrikli semaver",
+   "category_tr": "Çay ve kahve",
+   "marketplace_category": "Small Kitchen Appliances",
+   "similar_tr": [
+    "semaver",
+    "piknik semaveri",
+    "çay makinesi"
+   ],
+   "peak_months": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "base": "seasonal",
+   "events": [
+    "piknik_sezonu",
+    "19_mayis"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Semaver",
+   "size": "medium",
+   "weight_g_est": 2500,
+   "price_band_try": [
+    1500,
+    4000
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 2,
+   "installment_friendly": true,
+   "compliance_tr": "Elektrikli ürün: satmadan önce kontrol et — CE işareti, Türkçe kullanım kılavuzu ve garanti belgesi.",
+   "compliance_key": "elec",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [
+    "warm"
+   ],
+   "why_tr": "Piknik sezonunda (Nisan-Eylül) aranır; kalabalık aileler için yıl boyu da satar."
+  },
+  {
+   "id": "turk_kahvesi_makinesi",
+   "keyword_tr": "türk kahvesi makinesi",
+   "keyword_fold": "turk kahvesi makinesi",
+   "name_tr": "Türk kahvesi makinesi",
+   "category_tr": "Çay ve kahve",
+   "marketplace_category": "Small Kitchen Appliances",
+   "similar_tr": [
+    "köpüklü türk kahvesi makinesi",
+    "kahve makinesi",
+    "cezveli kahve makinesi"
+   ],
+   "peak_months": [
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "base": "evergreen",
+   "events": [
+    "anneler_gunu",
+    "yilbasi",
+    "kasim_kampanyalari"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Türk kahvesi",
+   "size": "medium",
+   "weight_g_est": 1800,
+   "price_band_try": [
+    1500,
+    5000
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 3,
+   "installment_friendly": true,
+   "compliance_tr": "Elektrikli ürün: satmadan önce kontrol et — CE işareti, Türkçe kullanım kılavuzu ve garanti belgesi.",
+   "compliance_key": "elec",
+   "regulated": true,
+   "counterfeit_risk": "med",
+   "weather": [],
+   "why_tr": "Kış aylarında ve hediye günlerinde (Anneler Günü, yılbaşı) öne çıkar; marka rekabeti yüksek."
+  },
+  {
+   "id": "bakir_cezve",
+   "keyword_tr": "bakır cezve",
+   "keyword_fold": "bakir cezve",
+   "name_tr": "Bakır cezve",
+   "category_tr": "Çay ve kahve",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "dövme bakır cezve",
+    "cezve seti",
+    "kahve cezvesi"
+   ],
+   "peak_months": [],
+   "base": "evergreen",
+   "events": [
+    "anneler_gunu",
+    "ogretmenler_gunu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Cezve",
+   "size": "small",
+   "weight_g_est": 300,
+   "price_band_try": [
+    200,
+    900
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Gıdayla temas eden ürün: satmadan önce kontrol et — gıdayla temas uygunluk beyanı (Tarım ve Orman Bakanlığı kuralları) ve Türkçe etiket.",
+   "compliance_key": "food",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Hediye olarak yıl boyu satar; el yapımı yerli ürün turistik değer de taşır."
+  },
+  {
+   "id": "french_press",
+   "keyword_tr": "french press",
+   "keyword_fold": "french press",
+   "name_tr": "French press",
+   "category_tr": "Çay ve kahve",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "kahve presi",
+    "bitki çayı demleme",
+    "french press 1 litre"
+   ],
+   "peak_months": [
+    10,
+    11,
+    12,
+    1,
+    2
+   ],
+   "base": "evergreen",
+   "events": [],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "French press",
+   "size": "small",
+   "weight_g_est": 500,
+   "price_band_try": [
+    300,
+    900
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Gıdayla temas eden ürün: satmadan önce kontrol et — gıdayla temas uygunluk beyanı (Tarım ve Orman Bakanlığı kuralları) ve Türkçe etiket.",
+   "compliance_key": "food",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Filtre kahve ilgisi artıyor; kışın biraz daha fazla satar."
+  },
+  {
+   "id": "ramazan_etkinlik_takvimi",
+   "keyword_tr": "ramazan etkinlik takvimi",
+   "keyword_fold": "ramazan etkinlik takvimi",
+   "name_tr": "Ramazan etkinlik takvimi (çocuk)",
+   "category_tr": "Ramazan ve bayram",
+   "marketplace_category": "Toys & Games",
+   "similar_tr": [
+    "ramazan takvimi çocuk",
+    "ramazan etkinlik kutusu",
+    "iftar sayacı"
+   ],
+   "peak_months": [],
+   "base": "seasonal",
+   "events": [
+    "ramazan"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Ramazan",
+   "size": "small",
+   "weight_g_est": 300,
+   "price_band_try": [
+    150,
+    500
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Oyuncak: satmadan önce kontrol et — oyuncak güvenliği (CE), yaş uyarısı ve Türkçe etiket.",
+   "compliance_key": "toy",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Ramazan'dan 3-4 hafta önce aranır; çocuklu aileler için yeni bir alışkanlık."
+  },
+  {
+   "id": "ramazan_susu_led",
+   "keyword_tr": "ramazan süsü led",
+   "keyword_fold": "ramazan susu led",
+   "name_tr": "Ramazan süsü (LED)",
+   "category_tr": "Ramazan ve bayram",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "ramazan led ışık",
+    "hilal yıldız led",
+    "ramazan dekorasyon"
+   ],
+   "peak_months": [],
+   "base": "seasonal",
+   "events": [
+    "ramazan"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Ramazan",
+   "size": "small",
+   "weight_g_est": 250,
+   "price_band_try": [
+    150,
+    600
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Elektrikli ürün: satmadan önce kontrol et — CE işareti, Türkçe kullanım kılavuzu ve garanti belgesi.",
+   "compliance_key": "elec",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Ramazan öncesi 2-4 haftada satar; pilli ya da USB'li küçük ışıklar kolay gönderilir."
+  },
+  {
+   "id": "hurmalik_zeytinlik",
+   "keyword_tr": "hurmalık",
+   "keyword_fold": "hurmalik",
+   "name_tr": "Hurmalık / zeytinlik",
+   "category_tr": "Ramazan ve bayram",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "zeytinlik",
+    "kapaklı hurmalık",
+    "iftar sunum tabağı"
+   ],
+   "peak_months": [],
+   "base": "seasonal",
+   "events": [
+    "ramazan",
+    "ramazan_bayrami"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Hurma",
+   "size": "small",
+   "weight_g_est": 500,
+   "price_band_try": [
+    150,
+    600
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Gıdayla temas eden ürün: satmadan önce kontrol et — gıdayla temas uygunluk beyanı (Tarım ve Orman Bakanlığı kuralları) ve Türkçe etiket.",
+   "compliance_key": "food",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "İftar sofraları için Ramazan öncesi ve bayram hediyesi olarak satar."
+  },
+  {
+   "id": "bayram_harclik_zarfi",
+   "keyword_tr": "bayram harçlık zarfı",
+   "keyword_fold": "bayram harclik zarfi",
+   "name_tr": "Bayram harçlık zarfı",
+   "category_tr": "Ramazan ve bayram",
+   "marketplace_category": "Office Products",
+   "similar_tr": [
+    "harçlık zarfı",
+    "bayram zarfı",
+    "para zarfı"
+   ],
+   "peak_months": [],
+   "base": "seasonal",
+   "events": [
+    "ramazan_bayrami",
+    "kurban_bayrami"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Bayram",
+   "size": "small",
+   "weight_g_est": 80,
+   "price_band_try": [
+    50,
+    200
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Bayramdan 2 hafta önce; ucuz, hafif, kolay gönderilir ama fiyat düşük."
+  },
+  {
+   "id": "seccade_tesbih_seti",
+   "keyword_tr": "seccade tesbih seti",
+   "keyword_fold": "seccade tesbih seti",
+   "name_tr": "Seccade ve tesbih hediye seti",
+   "category_tr": "Ramazan ve bayram",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "seccade seti",
+    "hediyelik seccade",
+    "tesbih seti",
+    "dua seti"
+   ],
+   "peak_months": [],
+   "base": "evergreen",
+   "events": [
+    "ramazan",
+    "ramazan_bayrami",
+    "hac"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Seccade",
+   "size": "small",
+   "weight_g_est": 700,
+   "price_band_try": [
+    300,
+    1200
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Dini ürün: kutsal yazı ya da isim taşıyan tasarımlarda pazaryeri kurallarını ve hassasiyeti kontrol et.",
+   "compliance_key": "religious",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Ramazan, bayram ve hac dönüşü hediyesi; yerli tekstil üreticisinden kolay bulunur."
+  },
+  {
+   "id": "umre_seti_ihram",
+   "keyword_tr": "umre seti",
+   "keyword_fold": "umre seti",
+   "name_tr": "Umre seti / ihram",
+   "category_tr": "Hac ve umre",
+   "marketplace_category": "Clothing & Accessories",
+   "similar_tr": [
+    "ihram",
+    "erkek ihram takımı",
+    "umre malzemeleri",
+    "hac seti"
+   ],
+   "peak_months": [
+    1,
+    2
+   ],
+   "base": "seasonal",
+   "events": [
+    "umre_donemi",
+    "hac"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "İhram",
+   "size": "small",
+   "weight_g_est": 900,
+   "price_band_try": [
+    400,
+    1500
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Tekstil: satmadan önce kontrol et — elyaf içeriği ve Türkçe bakım etiketi.",
+   "compliance_key": "textile",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Sömestir ve Ramazan'daki umre dönemi ile Kurban öncesi hac hazırlığında aranır."
+  },
+  {
+   "id": "boyun_askili_cuzdan",
+   "keyword_tr": "boyun askılı cüzdan",
+   "keyword_fold": "boyun askili cuzdan",
+   "name_tr": "Boyun askılı cüzdan",
+   "category_tr": "Hac ve umre",
+   "marketplace_category": "Shoes & Bags",
+   "similar_tr": [
+    "pasaport cüzdanı",
+    "boyun cüzdanı",
+    "seyahat cüzdanı"
+   ],
+   "peak_months": [
+    1,
+    2,
+    6,
+    7
+   ],
+   "base": "seasonal",
+   "events": [
+    "umre_donemi",
+    "hac"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "small",
+   "weight_g_est": 100,
+   "price_band_try": [
+    100,
+    400
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Seyahat ürünü: satmadan önce Türkçe etiket ve (tekstilse) elyaf bilgisini kontrol et.",
+   "compliance_key": "travel",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Umre, hac ve yaz seyahatlerinde; hafif ve ucuz, kolay gönderilir."
+  },
+  {
+   "id": "kurban_bicak_seti",
+   "keyword_tr": "kurban bıçak seti",
+   "keyword_fold": "kurban bicak seti",
+   "name_tr": "Kurban bıçak seti",
+   "category_tr": "Kurban",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "kasap bıçağı seti",
+    "et bıçağı",
+    "satır",
+    "kurban bıçağı"
+   ],
+   "peak_months": [],
+   "base": "seasonal",
+   "events": [
+    "kurban_bayrami"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Bıçak",
+   "size": "small",
+   "weight_g_est": 900,
+   "price_band_try": [
+    400,
+    1500
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Kesici alet: satmadan önce kontrol et — pazaryerinin kesici alet kuralları ve yaş sınırı.",
+   "compliance_key": "blade",
+   "regulated": false,
+   "counterfeit_risk": "med",
+   "weather": [],
+   "why_tr": "Kurban Bayramı'ndan 3 hafta önce aranır; kesici alet kuralları nedeniyle pazaryeri kurallarına dikkat."
+  },
+  {
+   "id": "kiyma_makinesi",
+   "keyword_tr": "kıyma makinesi",
+   "keyword_fold": "kiyma makinesi",
+   "name_tr": "Kıyma makinesi",
+   "category_tr": "Kurban",
+   "marketplace_category": "Small Kitchen Appliances",
+   "similar_tr": [
+    "elektrikli kıyma makinesi",
+    "et kıyma makinesi",
+    "kıyma çekme makinesi"
+   ],
+   "peak_months": [],
+   "base": "seasonal",
+   "events": [
+    "kurban_bayrami"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Kıyma makinesi",
+   "size": "medium",
+   "weight_g_est": 3500,
+   "price_band_try": [
+    1500,
+    4000
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 3,
+   "installment_friendly": true,
+   "compliance_tr": "Elektrikli ürün: satmadan önce kontrol et — CE işareti, Türkçe kullanım kılavuzu ve garanti belgesi.",
+   "compliance_key": "elec",
+   "regulated": true,
+   "counterfeit_risk": "med",
+   "weather": [],
+   "why_tr": "Kurban öncesi iki-üç haftada zirve yapar; pahalı olduğu için taksit önemli."
+  },
+  {
+   "id": "vakum_poseti",
+   "keyword_tr": "buzdolabı poşeti",
+   "keyword_fold": "buzdolabi poseti",
+   "name_tr": "Buzdolabı / vakum poşeti",
+   "category_tr": "Kurban",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "vakum poşeti",
+    "dondurucu poşeti",
+    "kilitli poşet"
+   ],
+   "peak_months": [],
+   "base": "evergreen",
+   "events": [
+    "kurban_bayrami"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "small",
+   "weight_g_est": 300,
+   "price_band_try": [
+    100,
+    400
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Gıdayla temas eden ürün: satmadan önce kontrol et — gıdayla temas uygunluk beyanı (Tarım ve Orman Bakanlığı kuralları) ve Türkçe etiket.",
+   "compliance_key": "food",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Kurban etini saklamak için bayram öncesi ve bayram haftası çok satar."
+  },
+  {
+   "id": "dondurucu_saklama_kabi",
+   "keyword_tr": "dondurucu saklama kabı",
+   "keyword_fold": "dondurucu saklama kabi",
+   "name_tr": "Dondurucu saklama kabı",
+   "category_tr": "Kurban",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "saklama kabı seti",
+    "derin dondurucu kabı",
+    "et saklama kabı"
+   ],
+   "peak_months": [],
+   "base": "evergreen",
+   "events": [
+    "kurban_bayrami"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "medium",
+   "weight_g_est": 800,
+   "price_band_try": [
+    200,
+    600
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Gıdayla temas eden ürün: satmadan önce kontrol et — gıdayla temas uygunluk beyanı (Tarım ve Orman Bakanlığı kuralları) ve Türkçe etiket.",
+   "compliance_key": "food",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Kurban sonrası et saklama; yıl boyu düşük, bayramda yüksek talep."
+  },
+  {
+   "id": "buharli_temizleyici",
+   "keyword_tr": "buharlı temizleyici",
+   "keyword_fold": "buharli temizleyici",
+   "name_tr": "Buharlı temizleyici",
+   "category_tr": "Ev temizliği",
+   "marketplace_category": "Small Kitchen Appliances",
+   "similar_tr": [
+    "buharlı temizlik makinesi",
+    "buharlı mop",
+    "el tipi buharlı temizleyici"
+   ],
+   "peak_months": [
+    3,
+    4,
+    5
+   ],
+   "base": "seasonal",
+   "events": [
+    "bayram_temizligi"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "medium",
+   "weight_g_est": 2500,
+   "price_band_try": [
+    1500,
+    5000
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 3,
+   "installment_friendly": true,
+   "compliance_tr": "Elektrikli ürün: satmadan önce kontrol et — CE işareti, Türkçe kullanım kılavuzu ve garanti belgesi.",
+   "compliance_key": "elec",
+   "regulated": true,
+   "counterfeit_risk": "med",
+   "weather": [],
+   "why_tr": "Bayram temizliği (bayramdan 2 hafta önce) ve bahar temizliğinde aranır."
+  },
+  {
+   "id": "mikrofiber_bez_seti",
+   "keyword_tr": "mikrofiber bez seti",
+   "keyword_fold": "mikrofiber bez seti",
+   "name_tr": "Mikrofiber bez seti",
+   "category_tr": "Ev temizliği",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "mikrofiber temizlik bezi",
+    "cam bezi",
+    "toz bezi seti"
+   ],
+   "peak_months": [
+    3,
+    4,
+    5
+   ],
+   "base": "evergreen",
+   "events": [
+    "bayram_temizligi"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Mikrofiber",
+   "size": "small",
+   "weight_g_est": 300,
+   "price_band_try": [
+    100,
+    400
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Tekstil: satmadan önce kontrol et — elyaf içeriği ve Türkçe bakım etiketi.",
+   "compliance_key": "textile",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Ucuz ve hafif; bayram temizliği öncesi artar, yıl boyu satar."
+  },
+  {
+   "id": "cam_silme_robotu",
+   "keyword_tr": "cam silme robotu",
+   "keyword_fold": "cam silme robotu",
+   "name_tr": "Cam silme robotu",
+   "category_tr": "Ev temizliği",
+   "marketplace_category": "Small Kitchen Appliances",
+   "similar_tr": [
+    "cam temizleme robotu",
+    "pencere robotu"
+   ],
+   "peak_months": [
+    3,
+    4,
+    5,
+    9,
+    10
+   ],
+   "base": "seasonal",
+   "events": [
+    "bayram_temizligi"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "medium",
+   "weight_g_est": 1500,
+   "price_band_try": [
+    3000,
+    8000
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 3,
+   "installment_friendly": true,
+   "compliance_tr": "Elektrikli ürün: satmadan önce kontrol et — CE işareti, Türkçe kullanım kılavuzu ve garanti belgesi.",
+   "compliance_key": "elec",
+   "regulated": true,
+   "counterfeit_risk": "med",
+   "weather": [],
+   "why_tr": "Bahar ve bayram temizliğinde ilgi görür; pahalı, taksitle satılır, iade riski var."
+  },
+  {
+   "id": "okul_cantasi",
+   "keyword_tr": "okul çantası",
+   "keyword_fold": "okul cantasi",
+   "name_tr": "Okul çantası",
+   "category_tr": "Okul",
+   "marketplace_category": "Shoes & Bags",
+   "similar_tr": [
+    "ilkokul çantası",
+    "ortopedik okul çantası",
+    "tekerlekli okul çantası",
+    "sırt çantası"
+   ],
+   "peak_months": [
+    7,
+    8,
+    9
+   ],
+   "base": "seasonal",
+   "events": [
+    "okula_donus"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Sırt çantası",
+   "size": "medium",
+   "weight_g_est": 800,
+   "price_band_try": [
+    500,
+    2500
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 2,
+   "installment_friendly": true,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "high",
+   "weather": [],
+   "why_tr": "Temmuz-Eylül arası okula dönüşte zirve; lisanslı karakterli çantalarda sahte ürün riski yüksek."
+  },
+  {
+   "id": "beslenme_cantasi_matara",
+   "keyword_tr": "beslenme çantası",
+   "keyword_fold": "beslenme cantasi",
+   "name_tr": "Beslenme çantası ve matara",
+   "category_tr": "Okul",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "beslenme kutusu",
+    "matara",
+    "termos beslenme çantası"
+   ],
+   "peak_months": [
+    8,
+    9
+   ],
+   "base": "seasonal",
+   "events": [
+    "okula_donus"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "small",
+   "weight_g_est": 500,
+   "price_band_try": [
+    200,
+    700
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Gıdayla temas eden ürün: satmadan önce kontrol et — gıdayla temas uygunluk beyanı (Tarım ve Orman Bakanlığı kuralları) ve Türkçe etiket.",
+   "compliance_key": "food",
+   "regulated": true,
+   "counterfeit_risk": "med",
+   "weather": [],
+   "why_tr": "Okula dönüşte; ikinci dönem başında (Şubat) da biraz artar."
+  },
+  {
+   "id": "kirtasiye_seti",
+   "keyword_tr": "kırtasiye seti",
+   "keyword_fold": "kirtasiye seti",
+   "name_tr": "Kırtasiye seti",
+   "category_tr": "Okul",
+   "marketplace_category": "Office Products",
+   "similar_tr": [
+    "okul kırtasiye seti",
+    "kalem seti",
+    "boyama seti"
+   ],
+   "peak_months": [
+    8,
+    9
+   ],
+   "base": "seasonal",
+   "events": [
+    "okula_donus",
+    "yariyil_tatili"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Kırtasiye",
+   "size": "small",
+   "weight_g_est": 600,
+   "price_band_try": [
+    150,
+    600
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Okula dönüş ve ikinci dönem başı; yerli toptancısı bol."
+  },
+  {
+   "id": "seffaf_kitap_kapligi",
+   "keyword_tr": "şeffaf kitap kaplığı",
+   "keyword_fold": "seffaf kitap kapligi",
+   "name_tr": "Şeffaf kitap kaplığı",
+   "category_tr": "Okul",
+   "marketplace_category": "Office Products",
+   "similar_tr": [
+    "kitap kabı",
+    "hazır kitap kaplığı",
+    "defter kaplığı"
+   ],
+   "peak_months": [
+    9
+   ],
+   "base": "seasonal",
+   "events": [
+    "okula_donus"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "small",
+   "weight_g_est": 200,
+   "price_band_try": [
+    50,
+    200
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Okulun ilk haftalarında çok aranır; ucuz, hafif."
+  },
+  {
+   "id": "led_masa_lambasi",
+   "keyword_tr": "led masa lambası",
+   "keyword_fold": "led masa lambasi",
+   "name_tr": "LED masa lambası",
+   "category_tr": "Okul",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "çalışma lambası",
+    "şarjlı masa lambası",
+    "göz yormayan lamba"
+   ],
+   "peak_months": [
+    8,
+    9,
+    10,
+    1
+   ],
+   "base": "seasonal",
+   "events": [
+    "okula_donus",
+    "yariyil_tatili"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Masa lambası",
+   "size": "medium",
+   "weight_g_est": 700,
+   "price_band_try": [
+    300,
+    1200
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Elektrikli ürün: satmadan önce kontrol et — CE işareti, Türkçe kullanım kılavuzu ve garanti belgesi.",
+   "compliance_key": "elec",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Okula dönüşte ve ikinci dönem öncesi (Ocak) artar."
+  },
+  {
+   "id": "karne_hediyesi_yapi_seti",
+   "keyword_tr": "yapı seti",
+   "keyword_fold": "yapi seti",
+   "name_tr": "Karne hediyesi yapı seti",
+   "category_tr": "Okul",
+   "marketplace_category": "Toys & Games",
+   "similar_tr": [
+    "lego uyumlu yapı seti",
+    "yapı blokları",
+    "karne hediyesi"
+   ],
+   "peak_months": [
+    1,
+    6
+   ],
+   "base": "seasonal",
+   "events": [
+    "karne_ocak",
+    "karne_haziran"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "medium",
+   "weight_g_est": 900,
+   "price_band_try": [
+    300,
+    1500
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Oyuncak: satmadan önce kontrol et — oyuncak güvenliği (CE), yaş uyarısı ve Türkçe etiket.",
+   "compliance_key": "toy",
+   "regulated": true,
+   "counterfeit_risk": "high",
+   "weather": [],
+   "why_tr": "Karne günlerinde (Ocak ve Haziran) hediye; tanınmış marka uyumlu setlerde sahte ürün riski."
+  },
+  {
+   "id": "ayakli_vantilator",
+   "keyword_tr": "ayaklı vantilatör",
+   "keyword_fold": "ayakli vantilator",
+   "name_tr": "Ayaklı vantilatör",
+   "category_tr": "Yaz ve sıcak",
+   "marketplace_category": "Small Kitchen Appliances",
+   "similar_tr": [
+    "vantilatör",
+    "sessiz vantilatör",
+    "kumandalı vantilatör",
+    "masa vantilatörü"
+   ],
+   "peak_months": [
+    5,
+    6,
+    7,
+    8
+   ],
+   "base": "seasonal",
+   "events": [
+    "yaz_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Vantilatör",
+   "size": "bulky",
+   "weight_g_est": 4500,
+   "price_band_try": [
+    800,
+    3000
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 2,
+   "installment_friendly": true,
+   "compliance_tr": "Elektrikli ürün: satmadan önce kontrol et — CE işareti, Türkçe kullanım kılavuzu ve garanti belgesi.",
+   "compliance_key": "elec",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [
+    "heat"
+   ],
+   "why_tr": "Sıcak dalgasında bir günde tükenir; hacimli, kargo desisi yüksek."
+  },
+  {
+   "id": "boyun_fani",
+   "keyword_tr": "boyun fanı",
+   "keyword_fold": "boyun fani",
+   "name_tr": "Boyun fanı",
+   "category_tr": "Yaz ve sıcak",
+   "marketplace_category": "Electronics Accessories",
+   "similar_tr": [
+    "taşınabilir fan",
+    "el fanı",
+    "şarjlı fan"
+   ],
+   "peak_months": [
+    6,
+    7,
+    8
+   ],
+   "base": "seasonal",
+   "events": [
+    "yaz_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "small",
+   "weight_g_est": 250,
+   "price_band_try": [
+    300,
+    900
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Elektrikli ürün: satmadan önce kontrol et — CE işareti, Türkçe kullanım kılavuzu ve garanti belgesi.",
+   "compliance_key": "elec",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [
+    "heat"
+   ],
+   "why_tr": "Sıcak günlerde ani artış; hafif, kolay gönderilir."
+  },
+  {
+   "id": "miknatisli_sineklik",
+   "keyword_tr": "mıknatıslı sineklik",
+   "keyword_fold": "miknatisli sineklik",
+   "name_tr": "Mıknatıslı sineklik",
+   "category_tr": "Yaz ve sıcak",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "kapı sinekliği",
+    "pencere sinekliği",
+    "tül sineklik"
+   ],
+   "peak_months": [
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "base": "seasonal",
+   "events": [
+    "yaz_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Sineklik",
+   "size": "small",
+   "weight_g_est": 400,
+   "price_band_try": [
+    150,
+    600
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [
+    "warm"
+   ],
+   "why_tr": "Nisan-Ağustos; ilk sıcak günlerde patlar. Mekanik ürün (ilaçsız)."
+  },
+  {
+   "id": "usb_sivrisinek_lambasi",
+   "keyword_tr": "sivrisinek lambası",
+   "keyword_fold": "sivrisinek lambasi",
+   "name_tr": "USB sivrisinek lambası",
+   "category_tr": "Yaz ve sıcak",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "sinek öldürücü lamba",
+    "elektrikli sinek kovucu",
+    "sivrisinek tuzağı"
+   ],
+   "peak_months": [
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "base": "seasonal",
+   "events": [
+    "yaz_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Sivrisinek",
+   "size": "small",
+   "weight_g_est": 400,
+   "price_band_try": [
+    200,
+    800
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Elektrikli ürün: satmadan önce kontrol et — CE işareti, Türkçe kullanım kılavuzu ve garanti belgesi.",
+   "compliance_key": "elec",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [
+    "warm"
+   ],
+   "why_tr": "Yaz akşamları; ilaçlı kovucular ruhsat isteyebilir, lamba tipi daha az sorunlu."
+  },
+  {
+   "id": "plaj_cadiri",
+   "keyword_tr": "plaj çadırı",
+   "keyword_fold": "plaj cadiri",
+   "name_tr": "Plaj çadırı",
+   "category_tr": "Yaz ve sıcak",
+   "marketplace_category": "Sports & Outdoors",
+   "similar_tr": [
+    "otomatik plaj çadırı",
+    "güneşlik çadır",
+    "plaj şemsiyesi"
+   ],
+   "peak_months": [
+    6,
+    7,
+    8
+   ],
+   "base": "seasonal",
+   "events": [
+    "yaz_sezonu"
+   ],
+   "regions": [
+    "AKD",
+    "EGE",
+    "MAR"
+   ],
+   "wiki_tr": "",
+   "size": "medium",
+   "weight_g_est": 1500,
+   "price_band_try": [
+    500,
+    2000
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [
+    "heat"
+   ],
+   "why_tr": "Haziran-Ağustos, sahil bölgelerinde (Akdeniz, Ege, Marmara)."
+  },
+  {
+   "id": "arac_gunesligi",
+   "keyword_tr": "araç güneşliği",
+   "keyword_fold": "arac gunesligi",
+   "name_tr": "Araç güneşliği",
+   "category_tr": "Yaz ve sıcak",
+   "marketplace_category": "Automotive",
+   "similar_tr": [
+    "ön cam güneşliği",
+    "oto güneşlik",
+    "şemsiye tipi güneşlik"
+   ],
+   "peak_months": [
+    5,
+    6,
+    7,
+    8
+   ],
+   "base": "seasonal",
+   "events": [
+    "yaz_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "small",
+   "weight_g_est": 400,
+   "price_band_try": [
+    150,
+    500
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Oto aksesuarı: satmadan önce kontrol et — araç uyumluluğu bilgisi ve (kar çorabı / zincir için) standart belgesi.",
+   "compliance_key": "auto",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [
+    "heat"
+   ],
+   "why_tr": "Sıcak günlerde artar; hafif, ucuz."
+  },
+  {
+   "id": "termos_matara",
+   "keyword_tr": "termos matara",
+   "keyword_fold": "termos matara",
+   "name_tr": "Termos matara",
+   "category_tr": "Yaz ve sıcak",
+   "marketplace_category": "Sports & Outdoors",
+   "similar_tr": [
+    "çelik termos",
+    "su şişesi",
+    "termos bardak"
+   ],
+   "peak_months": [],
+   "base": "evergreen",
+   "events": [
+    "okula_donus",
+    "piknik_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Termos",
+   "size": "small",
+   "weight_g_est": 400,
+   "price_band_try": [
+    300,
+    1200
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Gıdayla temas eden ürün: satmadan önce kontrol et — gıdayla temas uygunluk beyanı (Tarım ve Orman Bakanlığı kuralları) ve Türkçe etiket.",
+   "compliance_key": "food",
+   "regulated": true,
+   "counterfeit_risk": "med",
+   "weather": [],
+   "why_tr": "Yıl boyu; okula dönüş ve piknik sezonunda artar."
+  },
+  {
+   "id": "katlanir_mangal",
+   "keyword_tr": "katlanır mangal",
+   "keyword_fold": "katlanir mangal",
+   "name_tr": "Katlanır mangal",
+   "category_tr": "Piknik ve kamp",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "piknik mangalı",
+    "taşınabilir mangal",
+    "kamp mangalı"
+   ],
+   "peak_months": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "base": "seasonal",
+   "events": [
+    "piknik_sezonu",
+    "19_mayis",
+    "1_mayis"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Mangal",
+   "size": "medium",
+   "weight_g_est": 3000,
+   "price_band_try": [
+    500,
+    2500
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [
+    "warm"
+   ],
+   "why_tr": "Nisan-Eylül piknik sezonu; 1 Mayıs ve 19 Mayıs tatillerinde ani talep."
+  },
+  {
+   "id": "kamp_sandalyesi",
+   "keyword_tr": "kamp sandalyesi",
+   "keyword_fold": "kamp sandalyesi",
+   "name_tr": "Kamp sandalyesi",
+   "category_tr": "Piknik ve kamp",
+   "marketplace_category": "Sports & Outdoors",
+   "similar_tr": [
+    "katlanır sandalye",
+    "piknik sandalyesi",
+    "balkon sandalyesi"
+   ],
+   "peak_months": [
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "base": "seasonal",
+   "events": [
+    "piknik_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "bulky",
+   "weight_g_est": 2500,
+   "price_band_try": [
+    500,
+    2000
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [
+    "warm"
+   ],
+   "why_tr": "Piknik sezonunda; hacimli, desisi yüksek."
+  },
+  {
+   "id": "sarjli_kamp_lambasi",
+   "keyword_tr": "şarjlı kamp lambası",
+   "keyword_fold": "sarjli kamp lambasi",
+   "name_tr": "Şarjlı kamp lambası",
+   "category_tr": "Piknik ve kamp",
+   "marketplace_category": "Sports & Outdoors",
+   "similar_tr": [
+    "kamp feneri",
+    "led fener",
+    "şarjlı fener"
+   ],
+   "peak_months": [
+    5,
+    6,
+    7,
+    8
+   ],
+   "base": "evergreen",
+   "events": [
+    "piknik_sezonu",
+    "deprem_hazirlik"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Fener",
+   "size": "small",
+   "weight_g_est": 400,
+   "price_band_try": [
+    250,
+    1000
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Elektrikli ürün: satmadan önce kontrol et — CE işareti, Türkçe kullanım kılavuzu ve garanti belgesi.",
+   "compliance_key": "elec",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Kamp sezonunda ve deprem hazırlığı gündemindeyken aranır."
+  },
+  {
+   "id": "buzluk_canta",
+   "keyword_tr": "buzluk çanta",
+   "keyword_fold": "buzluk canta",
+   "name_tr": "Buzluk / soğutucu çanta",
+   "category_tr": "Piknik ve kamp",
+   "marketplace_category": "Sports & Outdoors",
+   "similar_tr": [
+    "termos çanta",
+    "soğutucu çanta",
+    "piknik çantası"
+   ],
+   "peak_months": [
+    5,
+    6,
+    7,
+    8
+   ],
+   "base": "seasonal",
+   "events": [
+    "piknik_sezonu",
+    "yaz_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "medium",
+   "weight_g_est": 700,
+   "price_band_try": [
+    300,
+    1200
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [
+    "heat"
+   ],
+   "why_tr": "Yaz ve piknik sezonu; sıcak dalgasında artar."
+  },
+  {
+   "id": "elektrikli_battaniye",
+   "keyword_tr": "elektrikli battaniye",
+   "keyword_fold": "elektrikli battaniye",
+   "name_tr": "Elektrikli battaniye",
+   "category_tr": "Kış ve ısınma",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "elektrikli yatak ısıtıcı",
+    "ısıtmalı battaniye"
+   ],
+   "peak_months": [
+    10,
+    11,
+    12,
+    1,
+    2
+   ],
+   "base": "seasonal",
+   "events": [
+    "kis_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Elektrikli battaniye",
+   "size": "medium",
+   "weight_g_est": 1500,
+   "price_band_try": [
+    1000,
+    3000
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 2,
+   "installment_friendly": true,
+   "compliance_tr": "Elektrikli ürün: satmadan önce kontrol et — CE işareti, Türkçe kullanım kılavuzu ve garanti belgesi.",
+   "compliance_key": "elec",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [
+    "cold"
+   ],
+   "why_tr": "Ekim-Şubat; soğuk dalgasında ve doğalgaz zamlarından sonra aranır."
+  },
+  {
+   "id": "kapi_alti_ruzgar_onleyici",
+   "keyword_tr": "kapı altı rüzgar önleyici",
+   "keyword_fold": "kapi alti ruzgar onleyici",
+   "name_tr": "Kapı altı rüzgâr önleyici",
+   "category_tr": "Kış ve ısınma",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "kapı altı fitili",
+    "kapı süngeri",
+    "rüzgar stoperi"
+   ],
+   "peak_months": [
+    10,
+    11,
+    12,
+    1
+   ],
+   "base": "seasonal",
+   "events": [
+    "kis_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "small",
+   "weight_g_est": 300,
+   "price_band_try": [
+    100,
+    400
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [
+    "cold"
+   ],
+   "why_tr": "Isınma dönemi başında; ucuz, hafif."
+  },
+  {
+   "id": "pencere_izolasyon_bandi",
+   "keyword_tr": "pencere izolasyon bandı",
+   "keyword_fold": "pencere izolasyon bandi",
+   "name_tr": "Pencere izolasyon bandı",
+   "category_tr": "Kış ve ısınma",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "sünger fitil",
+    "pencere fitili",
+    "yalıtım bandı"
+   ],
+   "peak_months": [
+    10,
+    11,
+    12
+   ],
+   "base": "seasonal",
+   "events": [
+    "kis_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "small",
+   "weight_g_est": 200,
+   "price_band_try": [
+    100,
+    300
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [
+    "cold"
+   ],
+   "why_tr": "Kış başında; soğuk dalgasında artar."
+  },
+  {
+   "id": "akilli_kombi_termostati",
+   "keyword_tr": "akıllı kombi termostatı",
+   "keyword_fold": "akilli kombi termostati",
+   "name_tr": "Akıllı kombi termostatı",
+   "category_tr": "Kış ve ısınma",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "kablosuz oda termostatı",
+    "wifi termostat",
+    "oda termostatı"
+   ],
+   "peak_months": [
+    10,
+    11,
+    12,
+    1
+   ],
+   "base": "seasonal",
+   "events": [
+    "kis_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Termostat",
+   "size": "small",
+   "weight_g_est": 400,
+   "price_band_try": [
+    1500,
+    4000
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 3,
+   "installment_friendly": true,
+   "compliance_tr": "Kablosuz (Wi-Fi / Bluetooth) cihaz: satmadan önce kontrol et — CE, Türkçe kılavuz, garanti belgesi ve BTK uygunluğu.",
+   "compliance_key": "radio",
+   "regulated": true,
+   "counterfeit_risk": "med",
+   "weather": [
+    "cold"
+   ],
+   "why_tr": "Isınma sezonunda ve doğalgaz faturası gündemdeyken; kablosuz cihaz (BTK)."
+  },
+  {
+   "id": "termal_iclik",
+   "keyword_tr": "termal içlik",
+   "keyword_fold": "termal iclik",
+   "name_tr": "Termal içlik",
+   "category_tr": "Kış ve ısınma",
+   "marketplace_category": "Clothing & Accessories",
+   "similar_tr": [
+    "termal içlik takımı",
+    "içlik erkek",
+    "termal tayt"
+   ],
+   "peak_months": [
+    11,
+    12,
+    1,
+    2
+   ],
+   "base": "seasonal",
+   "events": [
+    "kis_sezonu"
+   ],
+   "regions": [
+    "IC",
+    "DOG",
+    "KAR",
+    "MAR"
+   ],
+   "wiki_tr": "",
+   "size": "small",
+   "weight_g_est": 300,
+   "price_band_try": [
+    300,
+    1000
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Tekstil: satmadan önce kontrol et — elyaf içeriği ve Türkçe bakım etiketi.",
+   "compliance_key": "textile",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [
+    "cold"
+   ],
+   "why_tr": "Soğuk bölgelerde (İç Anadolu, Doğu) kış boyu; yerli tekstil kolay."
+  },
+  {
+   "id": "ruzgara_dayanikli_semsiye",
+   "keyword_tr": "rüzgara dayanıklı şemsiye",
+   "keyword_fold": "ruzgara dayanikli semsiye",
+   "name_tr": "Rüzgâra dayanıklı şemsiye",
+   "category_tr": "Kış ve ısınma",
+   "marketplace_category": "Shoes & Bags",
+   "similar_tr": [
+    "otomatik şemsiye",
+    "katlanır şemsiye",
+    "büyük şemsiye"
+   ],
+   "peak_months": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "base": "seasonal",
+   "events": [
+    "kis_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Şemsiye",
+   "size": "small",
+   "weight_g_est": 450,
+   "price_band_try": [
+    200,
+    700
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [
+    "rain"
+   ],
+   "why_tr": "Yağışlı haftalarda ani artış (özellikle Karadeniz ve Marmara)."
+  },
+  {
+   "id": "kar_corabi_zincir",
+   "keyword_tr": "kar çorabı",
+   "keyword_fold": "kar corabi",
+   "name_tr": "Kar çorabı / kar zinciri",
+   "category_tr": "Oto",
+   "marketplace_category": "Automotive",
+   "similar_tr": [
+    "kar zinciri",
+    "lastik çorabı",
+    "patinaj zinciri"
+   ],
+   "peak_months": [
+    11,
+    12,
+    1,
+    2
+   ],
+   "base": "seasonal",
+   "events": [
+    "kis_sezonu"
+   ],
+   "regions": [
+    "IC",
+    "DOG",
+    "KAR",
+    "MAR"
+   ],
+   "wiki_tr": "Kar zinciri",
+   "size": "small",
+   "weight_g_est": 1200,
+   "price_band_try": [
+    600,
+    2000
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Oto aksesuarı: satmadan önce kontrol et — araç uyumluluğu bilgisi ve (kar çorabı / zincir için) standart belgesi.",
+   "compliance_key": "auto",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [
+    "snow"
+   ],
+   "why_tr": "Kar yağışı beklenen haftada ani talep; zorunlu kış lastiği dönemi (Aralık-Mart) boyunca."
+  },
+  {
+   "id": "buz_kaziyici",
+   "keyword_tr": "buz kazıyıcı",
+   "keyword_fold": "buz kaziyici",
+   "name_tr": "Buz kazıyıcı",
+   "category_tr": "Oto",
+   "marketplace_category": "Automotive",
+   "similar_tr": [
+    "cam kazıyıcı",
+    "kar fırçası",
+    "oto kar küreği"
+   ],
+   "peak_months": [
+    12,
+    1,
+    2
+   ],
+   "base": "seasonal",
+   "events": [
+    "kis_sezonu"
+   ],
+   "regions": [
+    "IC",
+    "DOG",
+    "KAR"
+   ],
+   "wiki_tr": "",
+   "size": "small",
+   "weight_g_est": 150,
+   "price_band_try": [
+    50,
+    200
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Oto aksesuarı: satmadan önce kontrol et — araç uyumluluğu bilgisi ve (kar çorabı / zincir için) standart belgesi.",
+   "compliance_key": "auto",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [
+    "snow",
+    "cold"
+   ],
+   "why_tr": "Don ve kar günlerinde; çok ucuz, sepet tamamlayıcı."
+  },
+  {
+   "id": "oto_telefon_tutucu",
+   "keyword_tr": "oto telefon tutucu",
+   "keyword_fold": "oto telefon tutucu",
+   "name_tr": "Oto telefon tutucu",
+   "category_tr": "Oto",
+   "marketplace_category": "Electronics Accessories",
+   "similar_tr": [
+    "araç telefon tutucu",
+    "mıknatıslı telefon tutucu",
+    "havalandırma telefon tutucu"
+   ],
+   "peak_months": [],
+   "base": "evergreen",
+   "events": [
+    "kurban_bayrami",
+    "ramazan_bayrami",
+    "yaz_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "small",
+   "weight_g_est": 150,
+   "price_band_try": [
+    150,
+    600
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "med",
+   "weather": [],
+   "why_tr": "Yıl boyu; bayram yolculukları ve yaz tatili öncesi artar."
+  },
+  {
+   "id": "bagaj_duzenleyici",
+   "keyword_tr": "bagaj düzenleyici",
+   "keyword_fold": "bagaj duzenleyici",
+   "name_tr": "Bagaj düzenleyici",
+   "category_tr": "Oto",
+   "marketplace_category": "Automotive",
+   "similar_tr": [
+    "araç bagaj organizeri",
+    "bagaj çantası",
+    "katlanır bagaj kutusu"
+   ],
+   "peak_months": [
+    6,
+    7
+   ],
+   "base": "evergreen",
+   "events": [
+    "kurban_bayrami",
+    "yaz_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "medium",
+   "weight_g_est": 900,
+   "price_band_try": [
+    300,
+    1000
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Oto aksesuarı: satmadan önce kontrol et — araç uyumluluğu bilgisi ve (kar çorabı / zincir için) standart belgesi.",
+   "compliance_key": "auto",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Bayram ve yaz yolculukları öncesi."
+  },
+  {
+   "id": "kina_gecesi_seti",
+   "keyword_tr": "kına gecesi seti",
+   "keyword_fold": "kina gecesi seti",
+   "name_tr": "Kına gecesi seti",
+   "category_tr": "Düğün ve çeyiz",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "kına tepsisi",
+    "kına bindallı",
+    "kına süsleri"
+   ],
+   "peak_months": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "base": "seasonal",
+   "events": [
+    "dugun_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Kına gecesi",
+   "size": "medium",
+   "weight_g_est": 800,
+   "price_band_try": [
+    300,
+    1500
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Düğün sezonu (Nisan-Eylül); yerli üretici ve kişiye özel baskı fırsatı."
+  },
+  {
+   "id": "nikah_sekeri_kutusu",
+   "keyword_tr": "nikah şekeri kutusu",
+   "keyword_fold": "nikah sekeri kutusu",
+   "name_tr": "Nikâh şekeri kutusu",
+   "category_tr": "Düğün ve çeyiz",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "nikah şekeri",
+    "söz çikolatası kutusu",
+    "hediyelik kutu"
+   ],
+   "peak_months": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "base": "seasonal",
+   "events": [
+    "dugun_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Nikâh şekeri",
+   "size": "small",
+   "weight_g_est": 300,
+   "price_band_try": [
+    100,
+    500
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Düğün sezonu; çoklu adetle satılır, kişiye özel baskı."
+  },
+  {
+   "id": "ceyiz_nevresim_havlu",
+   "keyword_tr": "çeyiz nevresim takımı",
+   "keyword_fold": "ceyiz nevresim takimi",
+   "name_tr": "Çeyiz nevresim / havlu seti",
+   "category_tr": "Düğün ve çeyiz",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "çeyiz seti",
+    "nevresim takımı",
+    "havlu seti",
+    "pike takımı"
+   ],
+   "peak_months": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "base": "evergreen",
+   "events": [
+    "dugun_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Çeyiz",
+   "size": "medium",
+   "weight_g_est": 3000,
+   "price_band_try": [
+    1000,
+    5000
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 2,
+   "installment_friendly": true,
+   "compliance_tr": "Tekstil: satmadan önce kontrol et — elyaf içeriği ve Türkçe bakım etiketi.",
+   "compliance_key": "textile",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Bursa / Denizli tekstil merkezlerinden yerli tedarik; düğün sezonunda zirve, taksit önemli."
+  },
+  {
+   "id": "soz_nisan_susu",
+   "keyword_tr": "söz nişan süsü",
+   "keyword_fold": "soz nisan susu",
+   "name_tr": "Söz / nişan süsü",
+   "category_tr": "Düğün ve çeyiz",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "nişan süsleme",
+    "söz tepsisi",
+    "nişan balonu"
+   ],
+   "peak_months": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "base": "seasonal",
+   "events": [
+    "dugun_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Nişan",
+   "size": "small",
+   "weight_g_est": 400,
+   "price_band_try": [
+    150,
+    600
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Düğün sezonu; balon ve süslerde Çin tedariki ucuz."
+  },
+  {
+   "id": "anneler_gunu_hediye_kutusu",
+   "keyword_tr": "anneler günü hediye kutusu",
+   "keyword_fold": "anneler gunu hediye kutusu",
+   "name_tr": "Anneler Günü hediye kutusu",
+   "category_tr": "Özel günler",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "anneye hediye",
+    "hediye seti kadın",
+    "hediye kutusu"
+   ],
+   "peak_months": [
+    4,
+    5
+   ],
+   "base": "seasonal",
+   "events": [
+    "anneler_gunu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Anneler Günü",
+   "size": "small",
+   "weight_g_est": 700,
+   "price_band_try": [
+    300,
+    1500
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Nisan sonu - Mayıs'ın ikinci pazarı; son hafta kargoya yetişmesi önemli."
+  },
+  {
+   "id": "sevgililer_led_cerceve",
+   "keyword_tr": "led çerçeve",
+   "keyword_fold": "led cerceve",
+   "name_tr": "Sevgililer Günü LED çerçeve",
+   "category_tr": "Özel günler",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "kişiye özel led çerçeve",
+    "sevgiliye hediye",
+    "ışıklı çerçeve"
+   ],
+   "peak_months": [
+    1,
+    2
+   ],
+   "base": "seasonal",
+   "events": [
+    "sevgililer_gunu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Sevgililer Günü",
+   "size": "small",
+   "weight_g_est": 500,
+   "price_band_try": [
+    200,
+    800
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Elektrikli ürün: satmadan önce kontrol et — CE işareti, Türkçe kullanım kılavuzu ve garanti belgesi.",
+   "compliance_key": "elec",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Şubat'ın ilk iki haftası; kişiye özel baskı yerli yapılabilir."
+  },
+  {
+   "id": "yilbasi_led_sus",
+   "keyword_tr": "yılbaşı süsü",
+   "keyword_fold": "yilbasi susu",
+   "name_tr": "Yılbaşı LED / süs",
+   "category_tr": "Özel günler",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "yılbaşı ağacı süsü",
+    "led ışık zinciri",
+    "yılbaşı dekorasyon"
+   ],
+   "peak_months": [
+    11,
+    12
+   ],
+   "base": "seasonal",
+   "events": [
+    "yilbasi",
+    "kasim_kampanyalari"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Yılbaşı",
+   "size": "small",
+   "weight_g_est": 300,
+   "price_band_try": [
+    100,
+    800
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Elektrikli ürün: satmadan önce kontrol et — CE işareti, Türkçe kullanım kılavuzu ve garanti belgesi.",
+   "compliance_key": "elec",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Kasım ortası - Aralık sonu; Çin siparişi Ekim'den önce verilmeli."
+  },
+  {
+   "id": "ogretmene_hediye_kupa",
+   "keyword_tr": "öğretmene hediye kupa",
+   "keyword_fold": "ogretmene hediye kupa",
+   "name_tr": "Öğretmene hediye kupa",
+   "category_tr": "Özel günler",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "öğretmenler günü hediyesi",
+    "kişiye özel kupa",
+    "baskılı kupa"
+   ],
+   "peak_months": [
+    11,
+    6
+   ],
+   "base": "seasonal",
+   "events": [
+    "ogretmenler_gunu",
+    "karne_haziran"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Öğretmenler Günü",
+   "size": "small",
+   "weight_g_est": 400,
+   "price_band_try": [
+    150,
+    600
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Gıdayla temas eden ürün: satmadan önce kontrol et — gıdayla temas uygunluk beyanı (Tarım ve Orman Bakanlığı kuralları) ve Türkçe etiket.",
+   "compliance_key": "food",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "24 Kasım Öğretmenler Günü ve yıl sonu karnesinde (Haziran)."
+  },
+  {
+   "id": "23_nisan_cocuk_kostumu",
+   "keyword_tr": "23 nisan kostümü",
+   "keyword_fold": "23 nisan kostumu",
+   "name_tr": "23 Nisan çocuk kostümü",
+   "category_tr": "Özel günler",
+   "marketplace_category": "Clothing & Accessories",
+   "similar_tr": [
+    "çocuk kostüm",
+    "yöresel kıyafet çocuk",
+    "gösteri kıyafeti"
+   ],
+   "peak_months": [
+    4
+   ],
+   "base": "seasonal",
+   "events": [
+    "23_nisan"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "23 Nisan",
+   "size": "small",
+   "weight_g_est": 400,
+   "price_band_try": [
+    300,
+    1000
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Tekstil: satmadan önce kontrol et — elyaf içeriği ve Türkçe bakım etiketi.",
+   "compliance_key": "textile",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Nisan başından 23 Nisan'a kadar okul gösterileri için."
+  },
+  {
+   "id": "isikli_bayrak",
+   "keyword_tr": "ışıklı bayrak",
+   "keyword_fold": "isikli bayrak",
+   "name_tr": "Işıklı Türk bayrağı",
+   "category_tr": "Özel günler",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "led türk bayrağı",
+    "balkon bayrağı",
+    "bayrak seti"
+   ],
+   "peak_months": [
+    10
+   ],
+   "base": "seasonal",
+   "events": [
+    "29_ekim"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Türk bayrağı",
+   "size": "small",
+   "weight_g_est": 400,
+   "price_band_try": [
+    200,
+    600
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "29 Ekim öncesi; bayrak ölçü ve renk kurallarına uygun olmalı."
+  },
+  {
+   "id": "anne_bebek_bakim_cantasi",
+   "keyword_tr": "anne bebek bakım çantası",
+   "keyword_fold": "anne bebek bakim cantasi",
+   "name_tr": "Anne bebek bakım çantası",
+   "category_tr": "Bebek",
+   "marketplace_category": "Baby",
+   "similar_tr": [
+    "bebek çantası",
+    "sırt tipi bebek bakım çantası",
+    "alt değiştirme çantası"
+   ],
+   "peak_months": [],
+   "base": "evergreen",
+   "events": [
+    "anneler_gunu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "medium",
+   "weight_g_est": 800,
+   "price_band_try": [
+    500,
+    1800
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 2,
+   "installment_friendly": true,
+   "compliance_tr": "Bebek ürünü: satmadan önce kontrol et — ürün güvenliği belgeleri ve Türkçe etiket.",
+   "compliance_key": "baby",
+   "regulated": true,
+   "counterfeit_risk": "med",
+   "weather": [],
+   "why_tr": "Yıl boyu; doğum hediyesi ve Anneler Günü."
+  },
+  {
+   "id": "bebek_gece_lambasi",
+   "keyword_tr": "bebek gece lambası",
+   "keyword_fold": "bebek gece lambasi",
+   "name_tr": "Bebek gece lambası",
+   "category_tr": "Bebek",
+   "marketplace_category": "Baby",
+   "similar_tr": [
+    "gece lambası",
+    "projeksiyonlu gece lambası",
+    "ninni lambası"
+   ],
+   "peak_months": [],
+   "base": "evergreen",
+   "events": [],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Gece lambası",
+   "size": "small",
+   "weight_g_est": 300,
+   "price_band_try": [
+    200,
+    700
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Bebek ürünü: satmadan önce kontrol et — ürün güvenliği belgeleri ve Türkçe etiket.",
+   "compliance_key": "baby",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Yıl boyu; doğum hediyesi."
+  },
+  {
+   "id": "kedi_tirmalama_tahtasi",
+   "keyword_tr": "kedi tırmalama tahtası",
+   "keyword_fold": "kedi tirmalama tahtasi",
+   "name_tr": "Kedi tırmalama tahtası",
+   "category_tr": "Evcil hayvan",
+   "marketplace_category": "Pet Supplies",
+   "similar_tr": [
+    "kedi tırmalama",
+    "kedi ağacı",
+    "oluklu karton tırmalama"
+   ],
+   "peak_months": [],
+   "base": "evergreen",
+   "events": [],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "medium",
+   "weight_g_est": 1500,
+   "price_band_try": [
+    300,
+    1500
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Evcil hayvan ürünü: elektrikli olanlarda CE ve Türkçe kılavuz; satmadan önce kontrol et.",
+   "compliance_key": "pet",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Yıl boyu; kedi sahibi sayısı yüksek, yerli üretim yaygın."
+  },
+  {
+   "id": "kedi_su_pinari",
+   "keyword_tr": "kedi su pınarı",
+   "keyword_fold": "kedi su pinari",
+   "name_tr": "Kedi su pınarı",
+   "category_tr": "Evcil hayvan",
+   "marketplace_category": "Pet Supplies",
+   "similar_tr": [
+    "kedi su kabı",
+    "otomatik su kabı",
+    "evcil hayvan çeşmesi"
+   ],
+   "peak_months": [
+    5,
+    6,
+    7,
+    8
+   ],
+   "base": "evergreen",
+   "events": [
+    "yaz_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "small",
+   "weight_g_est": 900,
+   "price_band_try": [
+    500,
+    1500
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Evcil hayvan ürünü: elektrikli olanlarda CE ve Türkçe kılavuz; satmadan önce kontrol et.",
+   "compliance_key": "pet",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [
+    "heat"
+   ],
+   "why_tr": "Yıl boyu; yaz sıcağında biraz artar."
+  },
+  {
+   "id": "evcil_tasima_cantasi",
+   "keyword_tr": "kedi taşıma çantası",
+   "keyword_fold": "kedi tasima cantasi",
+   "name_tr": "Evcil hayvan taşıma çantası",
+   "category_tr": "Evcil hayvan",
+   "marketplace_category": "Pet Supplies",
+   "similar_tr": [
+    "kedi taşıma kafesi",
+    "köpek taşıma çantası",
+    "sırt tipi taşıma çantası"
+   ],
+   "peak_months": [],
+   "base": "evergreen",
+   "events": [
+    "kurban_bayrami",
+    "ramazan_bayrami",
+    "yaz_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "medium",
+   "weight_g_est": 1200,
+   "price_band_try": [
+    400,
+    1500
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Evcil hayvan ürünü: elektrikli olanlarda CE ve Türkçe kılavuz; satmadan önce kontrol et.",
+   "compliance_key": "pet",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Bayram ve yaz yolculuklarında artar."
+  },
+  {
+   "id": "airfryer_pisirme_kagidi",
+   "keyword_tr": "airfryer pişirme kağıdı",
+   "keyword_fold": "airfryer pisirme kagidi",
+   "name_tr": "Airfryer pişirme kâğıdı / silikon kap",
+   "category_tr": "Mutfak",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "airfryer silikon kap",
+    "fritöz kağıdı",
+    "airfryer aksesuar"
+   ],
+   "peak_months": [],
+   "base": "evergreen",
+   "events": [
+    "kasim_kampanyalari"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Fritöz",
+   "size": "small",
+   "weight_g_est": 300,
+   "price_band_try": [
+    100,
+    400
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Gıdayla temas eden ürün: satmadan önce kontrol et — gıdayla temas uygunluk beyanı (Tarım ve Orman Bakanlığı kuralları) ve Türkçe etiket.",
+   "compliance_key": "food",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Airfryer satışları yüksek; sarf malzemesi düzenli tekrar alınır."
+  },
+  {
+   "id": "robot_supurge_yedek_firca",
+   "keyword_tr": "robot süpürge yedek fırça",
+   "keyword_fold": "robot supurge yedek firca",
+   "name_tr": "Robot süpürge yedek fırça (uyumlu)",
+   "category_tr": "Mutfak",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "robot süpürge filtre",
+    "yan fırça",
+    "uyumlu yedek parça"
+   ],
+   "peak_months": [],
+   "base": "evergreen",
+   "events": [],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "small",
+   "weight_g_est": 150,
+   "price_band_try": [
+    200,
+    700
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 2,
+   "installment_friendly": false,
+   "compliance_tr": "Uyumlu yedek parça: satmadan önce kontrol et — marka adını yalnız “uyumlu” diye kullan (TÜRKPATENT; sahte ürün şikâyeti riski).",
+   "compliance_key": "compat",
+   "regulated": false,
+   "counterfeit_risk": "high",
+   "weather": [],
+   "why_tr": "Robot süpürge sahipleri düzenli alır; marka adı yalnız “uyumlu” diye kullanılmalı."
+  },
+  {
+   "id": "kablo_duzenleyici",
+   "keyword_tr": "kablo düzenleyici",
+   "keyword_fold": "kablo duzenleyici",
+   "name_tr": "Kablo düzenleyici",
+   "category_tr": "Mutfak",
+   "marketplace_category": "Office Products",
+   "similar_tr": [
+    "kablo toplayıcı",
+    "kablo kanalı",
+    "masa altı kablo düzenleyici"
+   ],
+   "peak_months": [],
+   "base": "evergreen",
+   "events": [],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "small",
+   "weight_g_est": 150,
+   "price_band_try": [
+    100,
+    300
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Yıl boyu; ucuz ve hafif, ev ofis ilgisiyle."
+  },
+  {
+   "id": "elmas_mozaik_tablo",
+   "keyword_tr": "elmas mozaik tablo",
+   "keyword_fold": "elmas mozaik tablo",
+   "name_tr": "Elmas mozaik tablo",
+   "category_tr": "Hobi ve bahçe",
+   "marketplace_category": "Toys & Games",
+   "similar_tr": [
+    "diamond painting",
+    "elmas boyama",
+    "mozaik tablo seti"
+   ],
+   "peak_months": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "base": "seasonal",
+   "events": [
+    "kis_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "",
+   "size": "small",
+   "weight_g_est": 400,
+   "price_band_try": [
+    200,
+    700
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [
+    "cold"
+   ],
+   "why_tr": "Ekim-Mart evde vakit geçirilen aylarda."
+  },
+  {
+   "id": "punch_nakis_seti",
+   "keyword_tr": "punch nakış seti",
+   "keyword_fold": "punch nakis seti",
+   "name_tr": "Punch nakış seti",
+   "category_tr": "Hobi ve bahçe",
+   "marketplace_category": "Toys & Games",
+   "similar_tr": [
+    "punch iğnesi",
+    "nakış seti",
+    "halı nakış seti"
+   ],
+   "peak_months": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "base": "seasonal",
+   "events": [
+    "kis_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Nakış",
+   "size": "small",
+   "weight_g_est": 400,
+   "price_band_try": [
+    200,
+    600
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "cn",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Kış aylarında hobi ilgisiyle; sosyal medyada popüler."
+  },
+  {
+   "id": "balkon_dikey_saksi",
+   "keyword_tr": "balkon dikey saksı",
+   "keyword_fold": "balkon dikey saksi",
+   "name_tr": "Balkon dikey saksı",
+   "category_tr": "Hobi ve bahçe",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "dikey bahçe",
+    "balkon saksısı",
+    "asma saksı"
+   ],
+   "peak_months": [
+    3,
+    4,
+    5,
+    6
+   ],
+   "base": "seasonal",
+   "events": [
+    "bahar_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Saksı",
+   "size": "medium",
+   "weight_g_est": 1000,
+   "price_band_try": [
+    200,
+    800
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [
+    "warm"
+   ],
+   "why_tr": "Mart-Haziran balkon sezonu."
+  },
+  {
+   "id": "fide_viyolu",
+   "keyword_tr": "fide viyolü",
+   "keyword_fold": "fide viyolu",
+   "name_tr": "Fide viyolü",
+   "category_tr": "Hobi ve bahçe",
+   "marketplace_category": "Home & Kitchen",
+   "similar_tr": [
+    "tohum çimlendirme",
+    "fide kabı",
+    "çimlendirme seti"
+   ],
+   "peak_months": [
+    2,
+    3,
+    4
+   ],
+   "base": "seasonal",
+   "events": [
+    "bahar_sezonu"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Fide",
+   "size": "small",
+   "weight_g_est": 300,
+   "price_band_try": [
+    100,
+    300
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 1,
+   "installment_friendly": false,
+   "compliance_tr": "Satmadan önce Türkçe etiket ve ürün güvenliği bilgilerini kontrol et.",
+   "compliance_key": "gen",
+   "regulated": false,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Şubat-Nisan ekim zamanı."
+  },
+  {
+   "id": "deprem_cantasi",
+   "keyword_tr": "deprem çantası",
+   "keyword_fold": "deprem cantasi",
+   "name_tr": "Deprem çantası",
+   "category_tr": "Türkiye'ye özgü",
+   "marketplace_category": "Sports & Outdoors",
+   "similar_tr": [
+    "afet çantası",
+    "acil durum çantası",
+    "deprem seti"
+   ],
+   "peak_months": [],
+   "base": "evergreen",
+   "events": [
+    "deprem_hazirlik"
+   ],
+   "regions": [
+    "ALL"
+   ],
+   "wiki_tr": "Deprem çantası",
+   "size": "medium",
+   "weight_g_est": 2000,
+   "price_band_try": [
+    800,
+    3000
+   ],
+   "price_date": "2026-12",
+   "verified": false,
+   "source_hint": "tr_local",
+   "difficulty": 2,
+   "installment_friendly": true,
+   "compliance_tr": "Deprem çantası: içindeki gıda, su ve ilk yardım malzemeleri ayrı kurallara tabi olabilir; satmadan önce kontrol et.",
+   "compliance_key": "quake",
+   "regulated": true,
+   "counterfeit_risk": "low",
+   "weather": [],
+   "why_tr": "Yıl boyu; bir deprem haberinden sonra günlerce çok aranır (Google gündeminde 'deprem' görülünce öne çıkar)."
+  }
+ ]
+}

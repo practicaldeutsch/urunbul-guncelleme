@@ -13,13 +13,14 @@ _ROWS = {
     "NL": ("amazon.nl", "A1805IZSGTT6HS", "EU", "EUR", "nl", 0.21),
     "PL": ("amazon.pl", "A1C3SOZRARQ6R3", "EU", "PLN", "pl", 0.23),
     "SE": ("amazon.se", "A2NODRKZP88ZB9", "EU", "SEK", "sv", 0.25),
+    "TR": ("amazon.com.tr", "A33AVAJ2PDY3EV", "EU", "TRY", "tr", 0.20),     # v29: pazar kimliği SP-API listesinden; satıcı hesabıyla doğrulanmadı
 }
-ENABLED = ["US", "DE"]                   # şimdilik panelde seçilebilen pazarlar (diğerleri tabloda hazır, ileride açılır)
+ENABLED = ["US", "DE", "TR"]                   # şimdilik panelde seçilebilen pazarlar (diğerleri tabloda hazır, ileride açılır)
 NAMES = {"US": "Amazon Amerika", "CA": "Amazon Kanada", "MX": "Amazon Meksika", "DE": "Amazon Almanya", "UK": "Amazon İngiltere",
          "FR": "Amazon Fransa", "IT": "Amazon İtalya", "ES": "Amazon İspanya", "NL": "Amazon Hollanda", "PL": "Amazon Polonya",
-         "SE": "Amazon İsveç"}
+         "SE": "Amazon İsveç", "TR": "Amazon Türkiye"}
 ENDPOINTS = {"NA": "https://sellingpartnerapi-na.amazon.com", "EU": "https://sellingpartnerapi-eu.amazon.com"}
-SYMBOLS = {"USD": "$", "CAD": "CA$", "MXN": "MX$", "EUR": "€", "GBP": "£", "PLN": "zł ", "SEK": "kr "}
+SYMBOLS = {"USD": "$", "CAD": "CA$", "MXN": "MX$", "EUR": "€", "GBP": "£", "PLN": "zł ", "SEK": "kr ", "TRY": "₺"}
 
 MARKETS = {c: {"code": c, "domain": d, "marketplace_id": m, "region": r, "currency": cur, "language": lang, "vat": vat,
                "endpoint": ENDPOINTS[r], "symbol": SYMBOLS[cur], "name": NAMES[c], "label": f"{NAMES[c]} ({d})"} for c, (d, m, r, cur, lang, vat) in _ROWS.items()}
@@ -28,6 +29,32 @@ MARKETS = {c: {"code": c, "domain": d, "marketplace_id": m, "region": r, "curren
 def get(cfg_or_code):
     code = cfg_or_code if isinstance(cfg_or_code, str) else (cfg_or_code or {}).get("marketplace", "US")
     return MARKETS.get(str(code).upper(), MARKETS["US"])
+
+
+VAT_MARKETS = {"DE", "TR"}               # satış fiyatı KDV dahil yazılan pazarlar (Almanya: MwSt, Türkiye: KDV)
+
+
+def known(code):
+    """Panelde açık bir pazar mı? (bilinmeyen pazar hiçbir yerde sessizce ABD'ye düşmesin diye)"""
+    return str(code or "").upper() in ENABLED
+
+
+def cur(code):
+    """Pazarın para birimi (US -> USD, DE -> EUR, TR -> TRY); bilinmeyen kod -> USD."""
+    m = MARKETS.get(str(code or "").upper())
+    return m["currency"] if m else "USD"
+
+
+def sym(code_or_cur):
+    """Para simgesi: pazar kodu (DE) ya da para birimi (EUR) verilebilir."""
+    c = str(code_or_cur or "").upper()
+    if c in MARKETS:
+        c = MARKETS[c]["currency"]
+    return SYMBOLS.get(c, "$" if c in ("", "USD") else c + " ").strip() if c != "USD" else "$"
+
+
+def has_vat(code):
+    return str(code or "").upper() in VAT_MARKETS
 
 
 def fx(cfg, currency=None):

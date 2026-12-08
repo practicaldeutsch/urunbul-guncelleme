@@ -33,5 +33,6 @@
     {"id": "arts-crafts", "name": "Arts, Crafts & Sewing", "tr": "Hobi ve el işi", "default": true, "verified": false},
     {"id": "automotive", "name": "Automotive", "tr": "Oto", "default": false, "verified": false},
     {"id": "electronics", "name": "Electronics", "tr": "Elektronik", "default": false, "verified": false}
-  ]
+  ],
+ "TR": [{"id": "kitchen", "name": "Ev ve Mutfak", "tr": "Mutfak ve ev", "default": true, "verified": false}, {"id": "toys", "name": "Oyuncaklar ve Oyunlar", "tr": "Oyuncak", "default": true, "verified": false}, {"id": "baby", "name": "Bebek", "tr": "Bebek", "default": true, "verified": false}, {"id": "beauty", "name": "Güzellik", "tr": "Güzellik ve bakım", "default": false, "verified": false}, {"id": "pet-supplies", "name": "Evcil Hayvan Ürünleri", "tr": "Evcil hayvan", "default": true, "verified": false}, {"id": "sports", "name": "Spor ve Outdoor", "tr": "Spor ve kamp", "default": true, "verified": false}, {"id": "diy", "name": "Yapı Market", "tr": "Yapı market", "default": false, "verified": false}, {"id": "automotive", "name": "Otomotiv", "tr": "Oto", "default": false, "verified": false}, {"id": "office-products", "name": "Ofis Ürünleri", "tr": "Kırtasiye ve ofis", "default": false, "verified": false}, {"id": "electronics", "name": "Elektronik", "tr": "Elektronik", "default": false, "verified": false}, {"id": "garden", "name": "Bahçe", "tr": "Bahçe", "default": false, "verified": false}]
 }

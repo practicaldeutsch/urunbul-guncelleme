@@ -459,6 +459,12 @@ def note_text(a):
 def annotate(market, items, path=None):
     """Satırlara Safety Gate notu ekler (karar kuralı değişmez; 'Al' yalnızca 'Kontrol et'e iner, asla tersi). Hata olursa satırlara dokunmaz.
     Not: x["verdict"]["notes"] += {"k": "safety", "lvl": "warn", "short": "AB güvenlik uyarısı", "tip": "..."}"""
+    if str(market or "").upper() == "TR":                    # v29-B: Türkiye satırlarında yalnız not (karar değişmez) + "AB'de Türkiye çıkışlı uyarı"
+        try:
+            from . import tr_radar as _tr29r
+            return _tr29r.safety_annotate(items, path)
+        except Exception:
+            return items
     try:
         from . import rules2
         down = rules2.rules()["safety"]["downgrade_al"]

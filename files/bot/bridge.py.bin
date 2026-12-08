@@ -39,6 +39,8 @@ DOMAIN = {"DE": "www.amazon.de", "US": "www.amazon.com"}
 # v28-A (2026.12.08-28): "diğer Avrupa Amazon sitelerinde fiyatına bak" — aynı pencere, aynı saatlik sayaç (HOURLY), aynı bekleme (GAP),
 # yalnızca kullanıcının tıklamasıyla (bot/markets.py queue_items -> amzq.start). Zamanlanmış okuma yok.
 DOMAIN.update({"FR": "www.amazon.fr", "IT": "www.amazon.it", "ES": "www.amazon.es", "NL": "www.amazon.nl", "BE": "www.amazon.com.be"})
+# v29: Türkiye bölümü — amazon.com.tr da AYNI pencere, AYNI saatlik sayaç (HOURLY) ve AYNI bekleme (GAP); yalnız tıklamayla, zamanlama yok
+DOMAIN["TR"] = "www.amazon.com.tr"
 if os.environ.get("BOT_BRIDGE_AMAZON"):                      # testlerde sahte sayfa sunucusu
     DOMAIN = {k: os.environ["BOT_BRIDGE_AMAZON"] for k in DOMAIN}
 SCHEME = "http" if os.environ.get("BOT_BRIDGE_AMAZON") else "https"
@@ -97,11 +99,11 @@ MSG_BUSY_WINDOW = ("Amazon penceresi açık ama şu an yanıt vermiyor (tarayıc
 
 # ---------------------------------------------------------------- ayar
 def settings():
-    d = {"zip": {"DE": "47279", "US": ""}}
+    d = {"zip": {"DE": "47279", "US": "", "TR": ""}}
     try:
         with open(STATE, encoding="utf-8") as f:
             s = json.load(f)
-        for k in ("DE", "US"):
+        for k in ("DE", "US", "TR"):
             v = str((s.get("zip") or {}).get(k) or "")
             if re.fullmatch(r"[0-9A-Za-z -]{0,10}", v):
                 d["zip"][k] = v
@@ -112,7 +114,7 @@ def settings():
 
 def set_zip_setting(market, z):
     z = str(z or "").strip()
-    if market not in ("DE", "US") or not re.fullmatch(r"[0-9]{5}(-[0-9]{4})?|", z):
+    if market not in ("DE", "US", "TR") or not re.fullmatch(r"[0-9]{5}(-[0-9]{4})?|", z):
         raise BridgeError("Posta kodu 5 haneli olmalı (ör. 47279).")
     d = settings()
     d["zip"][market] = z
@@ -604,8 +606,8 @@ def read_page(url, js, settle=1.5, timeout=35, autostart=True):
 # ---------------------------------------------------------------- Amazon sayfa okuyucuları (sayfanın içinde çalışır)
 _JS_COMMON = r"""
 const q=s=>document.querySelector(s),t=s=>((q(s)||{}).innerText||"").replace(/\s+/g," ").trim();
-const robot=/captcha|robot check|bot check/i.test(document.title)||!!q('form[action*="validateCaptcha"]')||/Geben Sie die (unten|angezeigten) Zeichen|Enter the characters you see/i.test((document.body.innerText||"").slice(0,800));
-const loc=(t("#glow-ingress-line1")+" "+t("#glow-ingress-line2")).trim(),signed=t("#nav-link-accountList-nav-line-1")?!/sign in|anmelden|oturum/i.test(t("#nav-link-accountList-nav-line-1")):null;
+const robot=/captcha|robot check|bot check/i.test(document.title)||!!q('form[action*="validateCaptcha"]')||/Geben Sie die (unten|angezeigten) Zeichen|Enter the characters you see|gördüğünüz karakterleri girin/i.test((document.body.innerText||"").slice(0,800));
+const loc=(t("#glow-ingress-line1")+" "+t("#glow-ingress-line2")).trim(),signed=t("#nav-link-accountList-nav-line-1")?!/sign in|anmelden|oturum|giriş yap/i.test(t("#nav-link-accountList-nav-line-1")):null;
 const price=el=>{if(!el)return "";const off=el.querySelector(".a-offscreen");if(off&&/\d/.test(off.textContent))return off.textContent.trim();const w=el.querySelector(".a-price-whole"),f=el.querySelector(".a-price-fraction");return w?w.textContent.replace(/[^\d.,]/g,"").replace(/[.,]$/,"")+","+(f?f.textContent.replace(/\D/g,""):"00")+" €":""};
 """
 JS_DP = "(()=>{" + _JS_COMMON + r"""
@@ -617,12 +619,12 @@ return {robot,loc,signed,url:location.href,asin:(location.pathname.match(/\/dp\/
  seller:t("#sellerProfileTriggerId")||t("#merchantInfoFeature_feature_div .offer-display-feature-text")||t("#merchant-info").slice(0,80),
  ships:t("#fulfillerInfoFeature_feature_div .offer-display-feature-text").slice(0,60),offers:t("#olpLinkWidget_feature_div, #dynamic-aod-ingress-box").slice(0,120),
  rating:t("#acrPopover .a-icon-alt")||t("#acrPopover").slice(0,30),reviews:t("#acrCustomerReviewText"),bought:t("#social-proofing-faceout-title-tk_bought"),
- bsr:pick(/Bestseller|Best Sellers Rank/i).slice(0,260),dims:pick(/Abmessung|Dimensions/i).slice(0,160),pdims:pick(/Verpackungsabmessung|Package Dimensions/i).slice(0,160),
- weight:pick(/gewicht|Weight/i).slice(0,100),brand:t("#bylineInfo").slice(0,100)}})()"""
+ bsr:pick(/Bestseller|Best Sellers Rank|Çok Satanlar/i).slice(0,260),dims:pick(/Abmessung|Dimensions|Boyutlar/i).slice(0,160),pdims:pick(/Verpackungsabmessung|Package Dimensions|Paket Boyutları/i).slice(0,160),
+ weight:pick(/gewicht|Weight|Ağırlı/i).slice(0,100),brand:t("#bylineInfo").slice(0,100)}})()"""
 JS_SEARCH = "(()=>{" + _JS_COMMON + r"""
 const items=[...document.querySelectorAll('[data-component-type="s-search-result"]')].slice(0,12).map(e=>({asin:e.dataset.asin||"",title:((e.querySelector("h2")||{}).innerText||"").replace(/\s+/g," ").trim().slice(0,200),
- price:price(e.querySelector(".a-price")),sponsored:/Gesponsert|Sponsored/i.test(e.innerText.slice(0,200)),rating:((e.querySelector(".a-icon-alt")||{}).textContent||"").slice(0,30),
- reviews:((e.querySelector('[aria-label*="Bewertung"], [aria-label*="rating"], .s-underline-text')||{}).textContent||"").trim().slice(0,20)}));
+ price:price(e.querySelector(".a-price")),sponsored:/Gesponsert|Sponsored|Sponsorlu/i.test(e.innerText.slice(0,200)),rating:((e.querySelector(".a-icon-alt")||{}).textContent||"").slice(0,30),
+ reviews:((e.querySelector('[aria-label*="Bewertung"], [aria-label*="rating"], [aria-label*="değerlendirme"], .s-underline-text')||{}).textContent||"").trim().slice(0,20)}));
 return {robot,loc,signed,url:location.href,items}})()"""
 JS_ZIP = r"""(async()=>{const q=s=>document.querySelector(s),sl=ms=>new Promise(r=>setTimeout(r,ms));const zip=%s;
 const link=q("#nav-global-location-popover-link");if(!link)return {ok:false,why:"nolink"};link.click();await sl(3000);

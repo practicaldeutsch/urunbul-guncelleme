@@ -169,7 +169,16 @@ def category_of_title(title, market="US"):
         pre = [("Pet Supplies", _Pet), ("Beauty & Personal Care", re.compile(DROG_DE)), ("Beauty & Personal Care", re.compile(DROG2_DE)),
                ("Clothing, Shoes & Jewelry", re.compile(CLOTH_DE)),
                ("Grocery & Gourmet Food", re.compile(FOOD_DE)), ("Kitchen & Dining", re.compile(KITCHEN_DE))]
-        _TITLE_CATS_M[market] = (pre + de + en) if market == "DE" else en
+        tr = []
+        if market == "TR":                               # v29: Türkçe başlık kuralları (bot/data/tr_title_cats.json: [[kategori, düzenli ifade], …]; yoksa yalnız İngilizce)
+            try:
+                with open(os.path.join(os.path.dirname(__file__), "data", "tr_title_cats.json"), encoding="utf-8") as f:
+                    raw = json.load(f)
+                raw = raw.get("rules", []) if isinstance(raw, dict) else raw
+                tr = [(str(n), re.compile(str(rx))) for n, rx in raw if n and rx]
+            except (OSError, ValueError, TypeError, re.error):
+                tr = []
+        _TITLE_CATS_M[market] = (pre + de + en) if market == "DE" else (tr + en) if market == "TR" else en
     t = title or ""
     if market == "DE":                                   # toptancı eki ve "von <marka>" kategori belirlemesin (… von KitchenCover - günstig | Großhandel)
         t = re.sub(r"\s[-–|]\s*(günstig|großhandel|restposten|sonderposten).*$", "", t, flags=re.I)
@@ -232,7 +241,7 @@ DEFAULTS = {
     "marketplace_id": "ATVPDKIKX0DER",
     "currency": "USD",
     # Tedarikçi fiyatları USD kabul edilir. Kur ve vergi oranları TAHMİNİ; gerçek değerlerle güncelle.
-    "market": {"fx": {"USD": 1.0, "CAD": 1.37, "MXN": 18.5, "EUR": 0.92, "GBP": 0.78, "PLN": 4.0, "SEK": 10.5},
+    "market": {"fx": {"USD": 1.0, "CAD": 1.37, "MXN": 18.5, "EUR": 0.92, "GBP": 0.78, "PLN": 4.0, "SEK": 10.5, "TRY": 42.0},   # TRY tahmini; kur çekilince TCMB'den güncellenir
                "duty_pct": 0.0,                  # ABD dışı pazarlara ithalatta gümrük vergisi payı (maliyete eklenir)
                "intl_shipping_per_unit": 2.0},   # ABD dışı pazara ek nakliye (USD/adet)
     "listing": {"targets": ["US"], "default_qty": 5, "price_strategy": "match",   # match | undercut
@@ -272,8 +281,11 @@ DEFAULTS = {
                 "max_weight_g": 900,                       # en çok ağırlık (0 = sınır yok)
                 "generic_only": True,                      # başka firmanın markalı ürününü ele
                 "skip_hazmat": True, "skip_fragile": False, "skip_regulated": False,
-                "skip_seasonal": False, "skip_sizes": False, "skip_electronics": False} for mk in ("US", "DE")},             # tedarikçi sitelerini otomatik yenileme sıklığı; 0 = kapalı
+                "skip_seasonal": False, "skip_sizes": False, "skip_electronics": False} for mk in ("US", "DE", "TR")},             # tedarikçi sitelerini otomatik yenileme sıklığı; 0 = kapalı
 }
+
+# v29: Türkiye ölçütleri lira cinsinden (15–50 ₺ bandı anlamsız olurdu); kullanıcı Ayarlar'dan değiştirir
+DEFAULTS["pl"]["TR"].update({"price_min": 300.0, "price_max": 2500.0, "fee_fixed": 90.0, "ship_per_unit": 25.0})
 
 SECRET_PATHS = [("keepa", "api_key"), ("sp_api", "client_secret"), ("sp_api", "refresh_token"), ("alerts", "telegram_bot_token")]
 MASK = "••••"

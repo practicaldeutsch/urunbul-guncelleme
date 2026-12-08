@@ -1,0 +1,229 @@
+"""Türkiye bölümü (v29): desi, desi'ye göre kargo, Amazon Lojistik (FBA) kullanıcı tablosu, stopaj ve TCMB kuru.
+
+Kâr hesabı yine TEK yerdedir (sourcing.evaluate / sourcing.sale); bu modül yalnızca Türkiye'ye özgü yardımcıları taşır.
+- Desi = en büyüğü(ağırlık kg, en × boy × yükseklik (cm) / 3000).
+- Kargo tablosu: output/tr_cargo.json (kullanıcının kopyası) varsa o, yoksa bot/data/tr_cargo.json (ikincil kaynak, doğrulanmadı).
+- Amazon Lojistik ücret tablosu yayımlanmadı: kullanıcı output/tr_fba.json'a yazar; boşken "Amazon Lojistik ücreti girilmedi".
+- Stopaj (%1): pazaryerinin KDV hariç satıştan kestiği peşin vergi; gelir vergisinden düşülür -> maliyet DEĞİL, "bağlanan para".
+"""
+import datetime
+import json
+import os
+import re
+import time
+from xml.etree import ElementTree as ET
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CARGO_DATA = os.path.join(HERE, "data", "tr_cargo.json")
+CARGO_USER = os.path.join("output", "tr_cargo.json")
+FBA_USER = os.path.join("output", "tr_fba.json")
+DESI_DIV = 3000.0
+STOPAJ_DEFAULT = 0.01
+FBA_MISSING = "Amazon Lojistik ücreti girilmedi"
+TABLE_WARN_DAYS = 60                              # ücret / kargo tablosu yürürlük tarihinden 60 gün sonra "güncel mi?" uyarısı
+
+
+def _f(v, d=0.0):
+    try:
+        x = float(v)
+        return x if x == x and abs(x) < 1e12 else d
+    except (TypeError, ValueError):
+        return d
+
+
+def desi(weight_g=None, dims=None):
+    """-> (desi, kaynak) ; kaynak: "ölçü" | "ağırlık" | "" (ikisi de yok -> (None, ""))."""
+    kg = _f(weight_g) / 1000.0 if _f(weight_g) > 0 else 0.0
+    d = [_f(x) for x in (dims or []) if _f(x) > 0]
+    vol = d[0] * d[1] * d[2] / DESI_DIV if len(d) == 3 else 0.0
+    if not kg and not vol:
+        return None, ""
+    return round(max(kg, vol), 3), ("ölçü" if vol >= kg else "ağırlık")
+
+
+# ---------------------------------------------------------------- kargo tablosu
+_C = {"key": None, "d": None}
+
+
+def _load(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _clean_rows(rows):
+    out = []
+    for r in rows or []:
+        if isinstance(r, dict) and 0 < _f(r.get("up_to_desi"), -1) <= 1000 and 0 < _f(r.get("try"), -1) < 100000:
+            out.append({"up_to_desi": _f(r["up_to_desi"]), "try": round(_f(r["try"]), 2)})
+    return sorted(out, key=lambda r: r["up_to_desi"])
+
+
+def cargo_table():
+    """{currency, vat_excluded, vat, effective_from, verified, source, default_carrier, carriers{ad: [{up_to_desi, try}]}, user: bool}"""
+    key = []
+    for p in (CARGO_USER, CARGO_DATA):
+        try:
+            key.append(os.stat(p).st_mtime_ns)
+        except OSError:
+            key.append(None)
+    if _C["d"] is not None and _C["key"] == key:
+        return _C["d"]
+    base = _load(CARGO_DATA) or {}
+    user = _load(CARGO_USER)
+    d = dict(base)
+    if user:
+        d.update({k: v for k, v in user.items() if k in ("carriers", "default_carrier", "effective_from", "vat_excluded")})
+        d["user"], d["verified"], d["source"] = True, bool(user.get("verified")), "senin girdiğin tablo"
+    else:
+        d["user"] = False
+    d["carriers"] = {str(k)[:40]: _clean_rows(v) for k, v in (d.get("carriers") or {}).items() if _clean_rows(v)}
+    if d.get("default_carrier") not in d["carriers"]:
+        d["default_carrier"] = next(iter(d["carriers"]), "")
+    d.setdefault("vat", 0.20)
+    d.setdefault("vat_excluded", True)
+    _C.update(key=key, d=d)
+    return d
+
+
+def cargo_set(carriers, default_carrier=""):
+    """Kullanıcının kargo tablosunu output/tr_cargo.json'a yazar (doğrulanır)."""
+    if not isinstance(carriers, dict) or not carriers or len(carriers) > 12:
+        raise ValueError("Kargo tablosu okunamadı.")
+    clean = {}
+    for k, v in carriers.items():
+        rows = _clean_rows(v)
+        if not rows or len(rows) > 40:
+            raise ValueError(f"{str(k)[:40]}: desi ve fiyat sıfırdan büyük olmalı.")
+        clean[re.sub(r"\s+", " ", str(k)).strip()[:40]] = rows
+    from .config import atomic_write
+    os.makedirs("output", exist_ok=True)
+    atomic_write(CARGO_USER, json.dumps({"carriers": clean, "default_carrier": default_carrier if default_carrier in clean else next(iter(clean)),
+                                         "effective_from": datetime.date.today().isoformat(), "vat_excluded": True, "verified": False}, ensure_ascii=False, indent=1))
+    _C["d"] = None
+    return cargo_table()
+
+
+def cargo(desi_v, carrier=None):
+    """Desi'ye göre kargo (KDV hariç, TL). -> (tutar, açıklama, tahmini mi). Tablonun üstündeki desi: son iki basamaktan doğrusal kaba tahmin
+    (açıkça "tahmini"); desi bilinmiyorsa en küçük basamak (tahmini)."""
+    T = cargo_table()
+    name = carrier if carrier in T["carriers"] else T.get("default_carrier") or ""
+    rows = T["carriers"].get(name) or []
+    if not rows:
+        return None, "kargo tablosu boş", True
+    if desi_v is None:
+        return rows[0]["try"], f"{name} · desi bilinmiyor, en küçük basamak sayıldı", True
+    for r in rows:
+        if desi_v <= r["up_to_desi"] + 1e-9:
+            return r["try"], f"{name} · {_fmt(desi_v)} desi", not T.get("verified")
+    if len(rows) >= 2:
+        a, b = rows[-2], rows[-1]
+        per = (b["try"] - a["try"]) / max(0.001, b["up_to_desi"] - a["up_to_desi"])
+    else:
+        per = rows[-1]["try"] / max(1.0, rows[-1]["up_to_desi"])
+    fee = rows[-1]["try"] + per * (desi_v - rows[-1]["up_to_desi"])
+    return round(fee, 2), f"{name} · {_fmt(desi_v)} desi (tabloda yok, kaba tahmin)", True
+
+
+def _fmt(x):
+    return (f"{x:.1f}".rstrip("0").rstrip(".")).replace(".", ",")
+
+
+# ---------------------------------------------------------------- Amazon Lojistik (FBA) kullanıcı tablosu
+def fba_table():
+    d = _load(FBA_USER) or {}
+    return {"rows": _clean_rows(d.get("rows")), "updated": str(d.get("updated") or "")[:10]}
+
+
+def fba_set(rows):
+    rows = _clean_rows(rows)
+    if rows is None or len(rows) > 40:
+        raise ValueError("Tablo okunamadı.")
+    from .config import atomic_write
+    os.makedirs("output", exist_ok=True)
+    atomic_write(FBA_USER, json.dumps({"rows": rows, "updated": datetime.date.today().isoformat()}, ensure_ascii=False, indent=1))
+    return fba_table()
+
+
+def fba_fee(desi_v):
+    """Kullanıcının Amazon Lojistik tablosundan ücret (KDV hariç, TL). Tablo boşsa ya da desi tabloyu aşıyorsa None."""
+    rows = fba_table()["rows"]
+    if not rows:
+        return None
+    dv = desi_v if desi_v is not None else rows[0]["up_to_desi"]
+    for r in rows:
+        if dv <= r["up_to_desi"] + 1e-9:
+            return r["try"]
+    return None
+
+
+# ---------------------------------------------------------------- tablo yaşı
+def table_warning(effective_from, what, today=None):
+    """Yürürlük tarihinden TABLE_WARN_DAYS gün geçtiyse uyarı cümlesi."""
+    try:
+        d0 = datetime.date.fromisoformat(str(effective_from)[:10])
+    except ValueError:
+        return ""
+    today = today or datetime.date.today()
+    if (today - d0).days > TABLE_WARN_DAYS:
+        return f"{what} {d0.strftime('%d.%m.%Y')} tarihli; {(today - d0).days} gün oldu, güncel mi kontrol et."
+    return ""
+
+
+# ---------------------------------------------------------------- TCMB kuru
+TCMB_URL = os.environ.get("BOT_TCMB_URL", "https://www.tcmb.gov.tr/kurlar/today.xml")
+
+
+def tcmb_parse(raw):
+    """TCMB today.xml -> (gün 'YYYY-MM-DD', {"USD": 1 USD kaç TL, "EUR": …}). Döviz satış (ForexSelling), Unit'e bölünür."""
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError:
+        raise ValueError("TCMB kur dosyası okunamadı.")
+    tarih = root.attrib.get("Tarih") or ""
+    m = re.fullmatch(r"(\d{2})\.(\d{2})\.(\d{4})", tarih.strip())
+    if not m:
+        dt = root.attrib.get("Date") or ""
+        m2 = re.fullmatch(r"(\d{2})/(\d{2})/(\d{4})", dt.strip())         # Date="12/07/2026" (ay/gün/yıl)
+        if not m2:
+            raise ValueError("TCMB kur dosyasında tarih yok.")
+        day = f"{m2.group(3)}-{m2.group(1)}-{m2.group(2)}"
+    else:
+        day = f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
+    rates = {}
+    for c in root.iter("Currency"):
+        code = str(c.attrib.get("Kod") or c.attrib.get("CurrencyCode") or "").upper()
+        unit = _f((c.findtext("Unit") or "1").strip(), 1.0) or 1.0
+        v = _f((c.findtext("ForexSelling") or "").strip()) or _f((c.findtext("ForexBuying") or "").strip())
+        if code and v > 0:
+            rates[code] = v / unit
+    if not all(0.001 < rates.get(k, 0) < 10000 for k in ("USD", "EUR")):
+        raise ValueError("TCMB kur dosyasında USD / EUR yok.")
+    return day, rates
+
+
+def business_days_between(d0, d1):
+    """d0'dan d1'e kaç iş günü (hafta sonu sayılmaz; resmî tatiller bilinmez)."""
+    if d1 <= d0:
+        return 0
+    n, d = 0, d0
+    while d < d1:
+        d += datetime.timedelta(days=1)
+        if d.weekday() < 5:
+            n += 1
+    return n
+
+
+def fx_stale(fx_at, max_days=1, today=None):
+    """TRY kuru eski mi? fx_at 'YYYY-MM-DD'; max_days iş günü. -> (eski mi, metin)"""
+    try:
+        d0 = datetime.date.fromisoformat(str(fx_at)[:10])
+    except ValueError:
+        return True, "kur tarihi bilinmiyor"
+    today = today or datetime.date.today()
+    n = business_days_between(d0, today)
+    return n > max_days, f"kur {d0.strftime('%d.%m.%Y')} tarihli"

@@ -15,7 +15,7 @@ Yalnızca standart kütüphane."""
 import re
 import time
 
-from . import ideas, risers, rules2, saved
+from . import ideas, marketplaces, risers, rules2, saved
 
 VIEWS = ("ms", "nr", "ideas")
 
@@ -44,7 +44,7 @@ def filters_of(q):
 
 
 def _sym(market):
-    return "€" if market == "DE" else "$"
+    return marketplaces.sym(market)
 
 
 def _last_map(market):
@@ -81,7 +81,7 @@ def riser_rows(market, kind, now=None, path=None, last=None, src=None):
                 "sightings": r["sightings"], "reviews": r["reviews"], "rating": r["rating"], "price": r["price"], "prev_price": r["prev_price"],
                 "offers_n": lr.get("offers_n"), "amazon_on": (bool(am) if am is not None else None)}
         bd = rules2.badges(b_in, now, sym, R)
-        n = ideas.normalize(r["title"], "", "en" if market == "US" else None) if r["title"] else None
+        n = ideas.normalize(r["title"], "", {"US": "en", "TR": "tr"}.get(market)) if r["title"] else None
         out.append({"asin": r["asin"], "kind": kind, "cat": r["cat"], "cat_tr": risers.cat_name(market, r["cat"]), "title": r["title"], "image": r["image"],
                     "rank": r["rank"], "sales_rank": r["sales_rank"], "prev_page": r["prev_page"], "pct": r["pct"], "price": r["price"], "rating": r["rating"],
                     "reviews": r["reviews"], "first_seen": r["first_seen"], "last_seen": r["last_seen"], "sightings": r["sightings"], "prev_price": r["prev_price"],
@@ -270,8 +270,8 @@ def saved_list(market, kind=None, now=None):
 # ---------------------------------------------------------------- uçlar
 def api_get(path, q, cfg):
     mk = str((cfg or {}).get("marketplace") or "US").upper()
-    if mk not in ("DE", "US"):
-        mk = "US"
+    if mk not in ("DE", "US", "TR"):                     # v29: bilinmeyen pazar ABD'ye düşmez, boş yanıt alır
+        return 409, {"error": "Bu bölümde açılmaz."}
     if path == "/api/firsat":
         return 200, view(mk, q)
     if path == "/api/firsat_plan":
@@ -293,8 +293,8 @@ def api_post(path, q, raw, body, cfg, log=None):
     """body: sunucunun body() işlevi (JSON gövde)."""
     log = log or (lambda m: None)
     mk = str((cfg or {}).get("marketplace") or "US").upper()
-    if mk not in ("DE", "US"):
-        mk = "US"
+    if mk not in ("DE", "US", "TR"):                     # v29: bilinmeyen pazar ABD'ye düşmez, boş yanıt alır
+        return 409, {"error": "Bu bölümde açılmaz."}
     try:
         if path == "/api/firsat_read":
             b = body()
@@ -352,7 +352,7 @@ def api_post(path, q, raw, body, cfg, log=None):
             from . import sourcing
             title = re.sub(r"\s+", " ", str(b.get("title") or "")).strip()[:300] or asin
             item = {"title": title, "asin": asin, "brand": str(b.get("brand") or "")[:100], "note": "Yeni fırsatlar'dan eklendi: alış fiyatını yaz.",
-                    "cur": "EUR" if mk == "DE" else "USD"}
+                    "cur": marketplaces.cur(mk)}
             pr = _num(b.get("price"), 0, 1e6)
             if pr:
                 item["amazon_price"] = pr
