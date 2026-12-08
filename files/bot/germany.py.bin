@@ -467,6 +467,15 @@ def overview(today=None):
 WIKI_BUDGET = "wikimedia"
 
 
+def _v28_ua():
+    """v28-B: Wikimedia isteklerinde her zaman proje / iletişim kimliği (sunucu kendi sürümüyle yeniden verir)."""
+    try:
+        from . import feeds2
+        return feeds2.contact_ua("1.0")
+    except Exception:
+        return UA
+
+
 def wiki_budget(ua=None):
     """Wikimedia bütçesini kaydeder / günceller. ua: User-Agent (sunucu sürüm ve varsa iletişim bilgisiyle verir)."""
     gap, pace, hourly, daily, wait, cool = 2.0, 20.0, 150, 600, 8.0, 60.0
@@ -482,10 +491,15 @@ def wiki_budget(ua=None):
         except (ValueError, IndexError):
             pass
     return net.budget(WIKI_BUDGET, [BASE["wiki"] + "/api/rest_v1/", BASE["wikisearch"] + "/w/api.php"], gap=gap, gap_max=max(gap, 120.0), pace=pace, hourly=hourly, daily=daily,
-                      max_wait=wait, headers={"User-Agent": ua} if ua else None, label="Wikimedia", cool=cool)
+                      max_wait=wait, headers={"User-Agent": ua or _v28_ua()}, label="Wikimedia", cool=cool)
 
 
 wiki_budget()
+try:                                                         # v28-B: Wikimedia 403 -> 429 gibi bekle, görünür olay satırı
+    from . import feeds2 as _fd28g
+    _fd28g.wiki_guard(net)
+except Exception:
+    pass
 TOP_HOOK = [None]                                            # en çok okunanlar listesi indiğinde çağrılır: fn(gün, {madde: okunma}); radar, izlediği maddelerin o günkü değerini buradan alır (ek istek yok)
 
 
@@ -568,7 +582,7 @@ def _gtrss():
 def google_hot():
     """Google'ın Almanya geneli 'şu an trend' akışı (RSS). Çoğu haber ve spor; ürünle ilgili olanı kullanıcı seçer. Kaynak: Google Trends."""
     try:
-        data, at, stale = _cached("gtrss", 6 * 3600, _gtrss)
+        data, at, stale = _cached("gtrss", 2 * 3600, _gtrss)   # v28-B: 2 saat
         return {"items": data, "at": at, "stale": stale}
     except ValueError as e:
         return {"items": [], "error": str(e)}

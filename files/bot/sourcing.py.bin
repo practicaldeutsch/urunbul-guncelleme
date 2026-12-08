@@ -1612,6 +1612,29 @@ def _xls27(market, asin):
         return ("", "", "")
 
 
+def _xls28_ctx(market):
+    """v28-A: başka satış yerleri için okumalar / elle yazılan fiyatlar (dosya başına bir kez)."""
+    if market != "DE":
+        return None
+    try:
+        from . import markets
+        return {"reads": markets.reads_for(None), "typed": markets.typed_all(), "st": markets.settings()}
+    except Exception:
+        return None
+
+
+def _xls28(market, it, P, v28):
+    """v28-A Excel sütunları: en iyi diğer pazar ve oradaki birim net kâr (bot/markets.py; maliyet tarafı evaluate ile aynı)."""
+    try:
+        from . import markets
+        a = str(it.get("asin") or "").upper()
+        if not v28 or not a or not markets.has_data(a, v28["reads"], v28["typed"]):
+            return ("", "")
+        return markets.export_cells(markets.compute(it, P, a, v28["reads"], v28["typed"].get(a) or {}, v28["st"]))
+    except Exception:
+        return ("", "")
+
+
 def picked_csv(market, mode):
     """Seçilen adaylar (Excel için ';' ayraçlı CSV): tedarikçiye göre sıralı sipariş listesi, ilk sipariş önerisi, rekabet ve riskler;
     sonda her tedarikçinin sepet tutarı, en az sipariş ve ücretsiz kargo sınırına kalan."""
@@ -1620,10 +1643,12 @@ def picked_csv(market, mode):
     w = csv.writer(buf, delimiter=";")
     w.writerow(["Ürün", "Marka", "EAN", "Tedarikçi", "Bağlantı", "Birim alış", "Para birimi", "Koli içi", "Adet", "İniş maliyeti (birim)", "Amazon fiyatı", "ASIN",
                 "Net kâr (birim)", "ROI %", "Başa baş fiyatı", "Aylık satış (Amazon rozeti, en az)", "Payına düşen satış/ay", "Önerilen ilk sipariş",
-                "Satış süresi (gün)", "Bağlanan para", "Rekabet", "Riskler", "Satış izni", "Not", "Sermaye (adet x iniş maliyeti)", "Amazon geçmişi (bizim okumalarımız)", "Gerçek satış adedi (Amazon raporu)", "Amazon'un ödediği (Amazon raporu)"])
+                "Satış süresi (gün)", "Bağlanan para", "Rekabet", "Riskler", "Satış izni", "Not", "Sermaye (adet x iniş maliyeti)", "Amazon geçmişi (bizim okumalarımız)", "Gerçek satış adedi (Amazon raporu)", "Amazon'un ödediği (Amazon raporu)",
+                "En iyi diğer pazar", "Diğer pazarda net kâr (birim)"])          # v28-A: eski sütunlardan SONRA (sıra değişmez)
     tot = 0.0
     picked = []
     idx = _cand_idx(market)
+    v28 = _xls28_ctx(market)
     for it in sorted((_prep(market, x, idx) for x in rows(market, mode) if x["pick"]), key=lambda x: (str(x["supplier"] or "~").lower(), str(x["title"]).lower())):   # tedarikçiye göre sıralı: sipariş listesi
         c = evaluate(market, it, P)
         it["calc"] = c
@@ -1650,7 +1675,8 @@ def picked_csv(market, mode):
                                       L.get("total", ""), it["amazon_price"] or "", it["asin"], c.get("profit", ""),
                                       round(c["roi"] * 100) if c.get("roi") is not None else "", c.get("break_even") or "",
                                       q.get("bought") or "satış verisi yok", q.get("share") if q.get("share") is not None else "", q.get("order") or 0,
-                                      q.get("days") or "", q.get("tied") if q.get("tied") is not None else "", comp, risk, perm, it["note"], cap) + _xls27(market, it.get("asin"))])
+                                      q.get("days") or "", q.get("tied") if q.get("tied") is not None else "", comp, risk, perm, it["note"], cap) + _xls27(market, it.get("asin"))
+                    + _xls28(market, it, P, v28)])
     num = lambda v: str(round(v, 2)).replace(".", ",")
     for b in baskets(market, picked):
         k = b["supplier"]
@@ -1670,13 +1696,14 @@ def picked_csv(market, mode):
 SYN = {
     "ean": ["ean", "gtin", "barcode", "barkod", "ean13", "ean-13", "eancode", "ean code", "ean-code", "strichcode", "upc", "ean/gtin", "gtin/ean"],
     "cost": ["ek", "ek netto", "ek-preis", "ekpreis", "einkaufspreis", "netto", "nettopreis", "netto-preis", "preis netto", "händlerpreis", "haendlerpreis", "hek", "wholesale", "wholesale price",
-             "cost", "net price", "price", "preis", "unit price", "stückpreis", "stueckpreis", "prix", "prezzo", "prijs", "cena", "alış", "fiyat", "pvd", "distributor price"],
-    "title": ["title", "titel", "name", "product", "product name", "bezeichnung", "artikelbezeichnung", "artikelname", "artikeltext", "produktbezeichnung", "artikel", "beschreibung", "description", "produkt", "produktname", "ürün", "ürün adı", "naam", "nazwa", "nome"],
+             "cost", "net price", "price", "preis", "unit price", "stückpreis", "stueckpreis", "prix", "prezzo", "prijs", "cena", "alış", "fiyat", "pvd", "distributor price",
+             "precio", "precio mayorista", "wholesale price eur", "unit price eur"],          # v28-A: BigBuy (İspanyolca) / Qogita başlıkları
+    "title": ["title", "titel", "name", "product", "product name", "bezeichnung", "artikelbezeichnung", "artikelname", "artikeltext", "produktbezeichnung", "artikel", "beschreibung", "description", "produkt", "produktname", "ürün", "ürün adı", "naam", "nazwa", "nome", "nombre"],
     "brand": ["brand", "marke", "hersteller", "manufacturer", "marka", "merk", "marque", "marca"],
     "sku": ["sku", "artnr", "art.nr", "art.-nr.", "art-nr", "artikelnummer", "artikelnr", "artikel-nr", "item no", "item number", "ref", "reference", "bestellnummer", "bestellnr", "stok kodu"],
     "moq": ["moq", "ve", "vpe", "verpackungseinheit", "mindestbestellmenge", "mindestmenge", "min order", "minimum order", "case", "case qty", "case pack", "karton", "pack size", "ue", "min. adet"],
     "rrp": ["uvp", "uvp brutto", "rrp", "msrp", "vk", "vk-preis", "verkaufspreis", "empf. vk", "pvp", "retail price", "retail", "psf"],
-    "weight_g": ["gewicht", "weight", "gewicht (g)", "weight (g)", "gewicht g", "weight g", "gramm", "grams", "ağırlık", "gewicht (kg)", "weight (kg)", "weight kg", "gewicht kg"],
+    "weight_g": ["gewicht", "weight", "peso", "gewicht (g)", "weight (g)", "gewicht g", "weight g", "gramm", "grams", "ağırlık", "gewicht (kg)", "weight (kg)", "weight kg", "gewicht kg"],
     "url": ["url", "link", "produktlink", "product url"],
     "asin": ["asin"],
 }

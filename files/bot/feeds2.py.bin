@@ -1,0 +1,575 @@
+"""Hafif akışlar (2026.12.08-28): mydealz sıcak fırsatlar (RSS) ve AB Safety Gate haftalık raporu (XML).
+
+- mydealz https://www.mydealz.de/rss/hot : resmî olmayan yol, Cloudflare arkasında. En sık 90 dakikada bir sorulur; alınamazsa sessizce
+  geçilir (hata bandı yok) ve durum satırında görünür ("mydealz şu an alınamadı (HTTP 403); son veri 3 saat önce"). Bağlantı Amazon
+  ilanıysa ASIN çıkarılır. Başlıklar fikir kuyruğuna (bot/ideas.py) gider.
+- Safety Gate (ec.europa.eu): haftalık rapor listesi + rapor ayrıntısı, anahtar yok, haftada bir. Uyarılar tedarikçi / aday / Amazon ürün
+  adlarıyla (marka + ürün türü sözcüğü) ve barkodla eşleştirilir; eşleşen satıra not eklenir: "AB güvenlik uyarısı: <kategori> — <risk>".
+  Karar kuralı DEĞİŞMEZ; yalnızca "Al" diyen satır "Kontrol et"e iner (asla tersi olmaz) ve nedeni yazılır.
+- Bütün istekler botun ortak HTTP yardımcısıyla (bot/net.py: vekil sunucu ayarı, çevrimdışı algılama, kaynak sağlığı) ve proje / iletişim
+  bilgisi taşıyan User-Agent ile gider. Wikimedia için de aynı kimlik (contact_ua) ve 403 / 429'da görünür bekleme (wiki_guard).
+Depo: output/feeds.db. Yalnızca standart kütüphane."""
+import contextlib
+import html as _html
+import json
+import os
+import re
+import sqlite3
+import threading
+import time
+import urllib.error
+import urllib.parse
+from xml.etree import ElementTree as ET
+
+PATH = os.path.join("output", "feeds.db")
+BASE = {"mydealz": "https://www.mydealz.de", "safety": "https://ec.europa.eu"}
+for _k in list(BASE):                                       # testlerde sahte sunucuya yönlendirmek için (yalnız BOT_ALLOW_LOCAL=1 iken)
+    _v = os.environ.get("BOT_FEED_" + _k.upper())
+    if _v and (_v.startswith("https://") or os.environ.get("BOT_ALLOW_LOCAL") == "1"):
+        BASE[_k] = _v.rstrip("/")
+MYDEALZ_PATH = "/rss/hot"
+SG_LIST = "/safety-gate-alerts/api/download/weeklyReport/list/xml/en"
+SG_DETAIL = "/safety-gate-alerts/api/download/weeklyReport/detail/xml/{id}?language=en"
+UA = ["UrunKesfiBot/1.0 (yerel masaustu urun arastirma araci; proje: Urun Bul)"]   # 2026.12.08-28: botun öteki isteklerindeki adla aynı kimlik
+_L = threading.RLock()
+ASIN_RX = r"B0[A-Z0-9]{8}"
+
+
+# ---------------------------------------------------------------- kimlik (User-Agent)
+def contact_ua(version, cfg=None, env=None):
+    """Proje + iletişim bilgisi taşıyan User-Agent. İletişim: config.json "wikimedia_contact" (e-posta ya da web adresi), yoksa
+    güncelleme adresinin sitesi (proje sayfası), o da yoksa projenin adı ve 'iletişim config.json wikimedia_contact ile verilir' notu.
+    Kişisel bilgi kendiliğinden eklenmez."""
+    cfg = cfg or {}
+    env = os.environ if env is None else env
+    c = str(cfg.get("wikimedia_contact") or env.get("BOT_WIKI_CONTACT") or "")
+    if not c:
+        # 2026.12.08-28 (entegrasyon): yalnızca sitenin ADI (yol yok). Yoldaki hesap / depo adı ve ortak barındırma alt alan adları
+        # (kullanıcı adı taşıyabilir: github.io, workers.dev, pages.dev …) gönderilmez; sahibin adı / e-postası yalnızca kendisi
+        # config.json "wikimedia_contact"a yazarsa gider.
+        u = str(((cfg.get("update") or {}).get("url")) or "")
+        m = re.match(r"https://([A-Za-z0-9.\-]+)(?:[/:?#]|$)", u)
+        host = (m.group(1).lower() if m else "")
+        shared = ("github.com", "githubusercontent.com", "github.io", "gitlab.com", "gitlab.io", "bitbucket.org", "workers.dev", "pages.dev",
+                  "netlify.app", "vercel.app", "herokuapp.com", "dropbox.com", "drive.google.com", "googleusercontent.com", "onedrive.live.com", "sharepoint.com")
+        c = "" if (not host or any(host == d or host.endswith("." + d) for d in shared)) else "https://" + host
+    c = re.sub(r"[^\x20-\x7e]|[()]", "", c)[:120].strip()
+    who = c or "proje: Urun Bul masaustu araci; iletisim config.json wikimedia_contact ile verilir"
+    return f"UrunKesfiBot/{re.sub(r'[^0-9A-Za-z.-]', '', str(version or '1.0'))[:20]} ({who}; sirali ve aralikli istek) python-urllib"
+
+
+def set_ua(ua):
+    UA[0] = ua
+
+
+# ---------------------------------------------------------------- depo
+@contextlib.contextmanager
+def _conn(path=None):
+    p = path or PATH
+    d = os.path.dirname(p)
+    if d:
+        os.makedirs(d, exist_ok=True)
+    c = sqlite3.connect(p, timeout=30)
+    c.row_factory = sqlite3.Row
+    c.executescript("""
+        CREATE TABLE IF NOT EXISTS deals(guid TEXT PRIMARY KEY, title TEXT, link TEXT, merchant TEXT, price REAL, temp INTEGER, asin TEXT, cat TEXT, pub REAL, first_seen REAL, last_seen REAL);
+        CREATE TABLE IF NOT EXISTS safety(ref TEXT PRIMARY KEY, report TEXT, date TEXT, category TEXT, product TEXT, name TEXT, brand TEXT, barcode TEXT, origin TEXT,
+                                          risk TEXT, measures TEXT, country TEXT, at REAL);
+        CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY, date TEXT, n INTEGER, at REAL);
+        CREATE TABLE IF NOT EXISTS state(k TEXT PRIMARY KEY, v TEXT);
+    """)
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
+
+
+def _st_get(k, path=None):
+    with _L, _conn(path) as c:
+        r = c.execute("SELECT v FROM state WHERE k=?", (k,)).fetchone()
+    try:
+        return json.loads(r["v"]) if r else {}
+    except ValueError:
+        return {}
+
+
+def _st_set(k, v, path=None):
+    with _L, _conn(path) as c:
+        c.execute("INSERT OR REPLACE INTO state VALUES(?,?)", (k, json.dumps(v, ensure_ascii=False)))
+
+
+def _note(name, ok, msg="", err="", path=None, n=None):
+    s = _st_get(name, path)
+    now = time.time()
+    s["try_at"] = now
+    if ok:
+        s.update(ok_at=now, err="", fails=0, msg=msg)
+        if n is not None:
+            s["n"] = n
+    else:
+        s.update(err=err[:200], fails=int(s.get("fails") or 0) + 1)
+    _st_set(name, s, path)
+    return s
+
+
+def _fetch(url, source, timeout=15, max_bytes=4_000_000, fetch=None):
+    """Botun HTTP yardımcısı (bot/net.py; vekil ayarı, çevrimdışı algılama). fetch(url) verilirse o kullanılır (testler)."""
+    if fetch is not None:
+        return fetch(url)
+    from . import net
+    return net.http(url, source=source, timeout=timeout, retries=1, max_bytes=max_bytes, headers={"User-Agent": UA[0], "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.5"})
+
+
+def _errtext(e):
+    if isinstance(e, urllib.error.HTTPError):
+        return f"HTTP {e.code}"
+    try:
+        from . import net
+        if isinstance(e, net.Offline):
+            return "internet yok"
+    except Exception:
+        pass
+    if isinstance(e, (urllib.error.URLError, TimeoutError, OSError)):
+        return "ulaşılamadı"
+    return str(e)[:120] or type(e).__name__
+
+
+def _local(tag):
+    return tag.rsplit("}", 1)[-1].split(":")[-1].lower()
+
+
+# ---------------------------------------------------------------- mydealz
+def parse_mydealz(raw):
+    """RSS -> [{guid, title, link, merchant, price, temp, asin, cat, pub}]. RSS değilse (Cloudflare sayfası) ValueError."""
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", "replace")
+    raw = raw.lstrip("﻿")
+    if not re.search(r"<rss\b|<channel\b", raw[:3000]):
+        raise ValueError("mydealz yanıtı RSS değil (site botları sınırlıyor olabilir)")
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError:
+        raise ValueError("mydealz akışı okunamadı")
+    out = []
+    for it in root.iter():
+        if _local(it.tag) != "item":
+            continue
+        d = {"title": "", "link": "", "guid": "", "description": "", "category": "", "pubdate": "", "merchant": "", "price": "", "temperature": "", "temp": ""}
+        merch_attr = ""
+        for ch in it:
+            k = _local(ch.tag)
+            if k == "merchant":
+                merch_attr = ch.get("name") or (ch.text or "")
+            if k in d and not d[k]:
+                d[k] = (ch.text or "").strip()
+        t = _html.unescape(re.sub(r"\s+", " ", d["title"])).strip()
+        if not t:
+            continue
+        temp = None
+        tm = re.search(r"-?\d{1,5}", d["temperature"] or d["temp"] or "")
+        if tm:
+            temp = int(tm.group(0))
+        else:
+            tm = re.search(r"(-?\d{1,5})\s*°", t + " " + d["description"])
+            temp = int(tm.group(1)) if tm else None
+        pr = None
+        try:
+            pr = float(str(d["price"]).replace(",", ".")) if d["price"] else None
+        except ValueError:
+            pr = None
+        if pr is None:
+            pm = re.search(r"(\d{1,5}(?:[.,]\d{2})?)\s?€", t)
+            pr = float(pm.group(1).replace(",", ".")) if pm else None
+        hay = d["link"] + " " + _html.unescape(d["description"])
+        am = re.search(r"amazon\.(?:de|com)/(?:[^\s\"'<>]*?/)?(?:dp|gp/product)/(%s)" % ASIN_RX, hay) or \
+            (re.search(r"\b(%s)\b" % ASIN_RX, hay) if re.search(r"amazon|amzn", hay, re.I) else None)
+        pub = 0.0
+        try:
+            import email.utils
+            pub = email.utils.parsedate_to_datetime(d["pubdate"]).timestamp() if d["pubdate"] else 0.0
+        except (TypeError, ValueError, IndexError):
+            pub = 0.0
+        out.append({"guid": (d["guid"] or d["link"] or t)[:300], "title": t[:300], "link": d["link"][:500], "merchant": (merch_attr or d["merchant"]).strip()[:60],
+                    "price": pr, "temp": temp, "asin": am.group(1) if am else "", "cat": d["category"][:60], "pub": pub})
+    if not out:
+        raise ValueError("mydealz akışında fırsat yok")
+    return out
+
+
+def store_deals(rows, now=None, path=None):
+    now = now or time.time()
+    new = 0
+    with _L, _conn(path) as c:
+        for r in rows:
+            old = c.execute("SELECT first_seen FROM deals WHERE guid=?", (r["guid"],)).fetchone()
+            c.execute("INSERT OR REPLACE INTO deals VALUES(?,?,?,?,?,?,?,?,?,?,?)", (r["guid"], r["title"], r["link"], r["merchant"], r["price"], r["temp"], r["asin"],
+                                                                                    r["cat"], r["pub"], old["first_seen"] if old else now, now))
+            new += 0 if old else 1
+        c.execute("DELETE FROM deals WHERE last_seen < ?", (now - 21 * 86400,))
+    return new
+
+
+def deals(limit=60, path=None):
+    with _L, _conn(path) as c:
+        return [dict(r) for r in c.execute("SELECT * FROM deals ORDER BY last_seen DESC, temp DESC LIMIT ?", (int(limit),))]
+
+
+def pull_mydealz(fetch=None, path=None, ideas_path=None, min_gap_s=None, now=None):
+    """mydealz sıcak akışını alır (en sık 90 dakikada bir). Hata FIRLATMAZ: alınamazsa durum satırına yazar.
+    -> {"ok", "msg" | "error", "skipped"}"""
+    from . import rules2
+    now = now or time.time()
+    gap = float(min_gap_s if min_gap_s is not None else rules2.rules()["feeds"]["mydealz_min_minutes"] * 60)
+    s = _st_get("mydealz", path)
+    if s.get("try_at") and now - float(s["try_at"]) < gap:
+        return {"ok": True, "skipped": True, "msg": "az önce soruldu (en sık 90 dakikada bir)"}
+    try:
+        rows = parse_mydealz(_fetch(BASE["mydealz"] + MYDEALZ_PATH, "mydealz", fetch=fetch))
+    except Exception as e:
+        off = False
+        try:
+            from . import net
+            off = isinstance(e, net.Offline)
+        except Exception:
+            pass
+        err = _errtext(e) if not isinstance(e, ValueError) else str(e)
+        _note("mydealz", False, err=err, path=path)
+        return {"ok": False, "error": f"mydealz şu an alınamadı ({err})", "offline": off}
+    n_new = store_deals(rows, now, path)
+    n_idea = 0
+    try:
+        from . import ideas
+        for r in rows:
+            if r.get("temp") is not None and r["temp"] < 0:
+                continue                                     # soğuk (eksi derece) fırsatlar: ilgi yok
+            if ideas.add("DE", "mydealz", r["title"], ref=r["guid"], asin=r["asin"], price=r["price"], at=now, path=ideas_path, lang="de") == "new":
+                n_idea += 1
+    except Exception:
+        pass
+    msg = f"{len(rows)} fırsat ({n_new} yeni)" + (f", {n_idea} yeni fikir" if n_idea else "")
+    _note("mydealz", True, msg=msg, path=path, n=len(rows))
+    return {"ok": True, "msg": msg}
+
+
+# ---------------------------------------------------------------- Safety Gate
+def _txt(el):
+    return re.sub(r"\s+", " ", "".join(el.itertext())).strip() if el is not None else ""
+
+
+def parse_sg_list(raw):
+    """Haftalık rapor listesi -> [{"id", "date", "n"}] (en yeni önce). Biçim savunmacı: 'id' alt öğesi ya da id özniteliği olan her öğe."""
+    try:
+        root = ET.fromstring(raw if isinstance(raw, (bytes, str)) else b"")
+    except ET.ParseError:
+        raise ValueError("Safety Gate rapor listesi okunamadı")
+    out, seen = [], set()
+    for el in root.iter():
+        kids = {_local(c.tag): c for c in el}
+        rid = (kids["id"].text if "id" in kids and kids["id"].text else el.get("id") or "").strip()
+        if not rid and "url" in kids and kids["url"].text:   # 2026.12.08-28: gerçek liste biçimi — <id> yok, kimlik <URL> içindeki ayrıntı adresinin sonunda (…/detail/xml/10000334?language=en)
+            m = re.search(r"/detail/xml/([A-Za-z0-9_\-]{1,40})(?:[?#]|$)", kids["url"].text.strip())
+            rid = m.group(1) if m else ""
+        if not rid or rid in seen or not re.fullmatch(r"[A-Za-z0-9_\-]{1,40}", rid):
+            continue
+        if el is root and not kids:
+            continue
+        seen.add(rid)
+        date = ""
+        for k in ("publicationdate", "date", "publication_date", "weekdate"):
+            if k in kids and kids[k].text:
+                date = kids[k].text.strip()
+                break
+        n = None
+        for k in ("numberofnotifications", "count", "total"):
+            if k in kids and (kids[k].text or "").strip().isdigit():
+                n = int(kids[k].text.strip())
+        out.append({"id": rid, "date": date, "n": n})
+    if not out:
+        raise ValueError("Safety Gate rapor listesi boş")
+    return sorted(out, key=lambda x: _sortkey(x), reverse=True)
+
+
+def _sortkey(x):
+    m = re.match(r"(\d{1,2})/(\d{1,2})/(\d{4})", x.get("date") or "")
+    if m:
+        return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", x.get("date") or "")
+    return m.group(0) if m else str(x.get("id"))
+
+
+FIELDS = {"category": ("category", "productcategory"), "product": ("product", "producttype", "type"), "name": ("name", "productname"),
+          "brand": ("brand",), "barcode": ("barcode", "ean", "gtin"), "origin": ("countryoforigin", "origin"), "risk": ("risktype", "risk"),
+          "measures": ("measures", "measurestaken", "measure"), "country": ("notifyingcountry", "country"), "ref": ("reference", "alertnumber", "caseNumber".lower())}
+
+
+def parse_sg_detail(raw, report_id=""):
+    """Rapor ayrıntısı -> [{ref, category, product, name, brand, barcode, origin, risk, measures, country}].
+    Uyarı = 'riskType' ya da 'category' alt öğesi olan her öğe (adı ne olursa olsun)."""
+    try:
+        root = ET.fromstring(raw if isinstance(raw, (bytes, str)) else b"")
+    except ET.ParseError:
+        raise ValueError("Safety Gate raporu okunamadı")
+    out = []
+    for el in root.iter():
+        kids = {}
+        for c in el:
+            kids.setdefault(_local(c.tag), c)
+        if not (("risktype" in kids or "risk" in kids) and ("category" in kids or "product" in kids or "name" in kids)):
+            continue
+        r = {}
+        for f, names in FIELDS.items():
+            r[f] = next((_txt(kids[n]) for n in names if n in kids and _txt(kids[n])), "")[:200]
+        for f in ("brand", "barcode"):
+            if r[f].lower() in ("unknown", "n/a", "na", "-", "no brand", "none", "unbekannt", "not known", "keine"):
+                r[f] = ""
+        r["barcode"] = " ".join(x for x in re.findall(r"\d{8,14}", r["barcode"]))
+        if not r["ref"]:
+            r["ref"] = f"{report_id}:{len(out) + 1}"
+        out.append(r)
+    return out
+
+
+def pull_safety(fetch=None, path=None, now=None, max_reports=2):
+    """Haftalık Safety Gate: listedeki en yeni (henüz alınmamış) en çok 2 raporun ayrıntısı. -> özet metni; hata FIRLATIR (net.run sayar)."""
+    now = now or time.time()
+    try:
+        lst = parse_sg_list(_fetch(BASE["safety"] + SG_LIST, "safetygate", timeout=20, fetch=fetch))
+    except Exception as e:
+        _note("safety", False, err=_errtext(e) if not isinstance(e, ValueError) else str(e), path=path)
+        raise
+    with _L, _conn(path) as c:
+        have = {r["id"] for r in c.execute("SELECT id FROM reports")}
+    todo = [x for x in lst if x["id"] not in have][:max_reports]
+    added = 0
+    for x in todo:
+        raw = _fetch(BASE["safety"] + SG_DETAIL.format(id=urllib.parse.quote(x["id"], safe="")), "safetygate", timeout=25, max_bytes=12_000_000, fetch=fetch)
+        rows = parse_sg_detail(raw, x["id"])
+        with _L, _conn(path) as c:
+            for r in rows:
+                c.execute("INSERT OR REPLACE INTO safety VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", (r["ref"], x["id"], x["date"], r["category"], r["product"], r["name"], r["brand"],
+                                                                                        r["barcode"], r["origin"], r["risk"], r["measures"], r["country"], now))
+            c.execute("INSERT OR REPLACE INTO reports VALUES(?,?,?,?)", (x["id"], x["date"], len(rows), now))
+            c.execute("DELETE FROM safety WHERE at < ?", (now - 400 * 86400,))
+        added += len(rows)
+    _IDX["key"] = None
+    msg = (f"{len(todo)} yeni haftalık rapor, {added} uyarı" if todo else "yeni rapor yok") + f" · son rapor {lst[0]['date'] or lst[0]['id']}"
+    _note("safety", True, msg=msg, path=path, n=added)
+    return msg
+
+
+def alerts(limit=200, path=None):
+    with _L, _conn(path) as c:
+        return [dict(r) for r in c.execute("SELECT * FROM safety ORDER BY at DESC, ref LIMIT ?", (int(limit),))]
+
+
+# ---------------------------------------------------------------- eşleştirme
+GENERIC_W = set("""product products produkt artikel item items toy toys spielzeug set with without for and the und mit für der die das ein eine von children kinder child kids
+baby adult unknown other others various type model brand marke china""".split())
+_IDX = {"key": None, "by_bar": {}, "by_brand": {}, "by_word": {}, "all": []}
+
+
+def _words(s, minlen=4):
+    return {w for w in re.findall(r"[a-zäöüß]{%d,}" % minlen, str(s or "").lower()) if w not in GENERIC_W}
+
+
+def _bnorm(s):
+    return re.sub(r"[^a-z0-9äöüß]", "", str(s or "").lower())
+
+
+def _index(path=None):
+    p = path or PATH
+    try:
+        st = os.stat(p)
+        key = (p, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return _IDX
+    if _IDX["key"] == key:
+        return _IDX
+    rows = alerts(5000, path)
+    by_bar, by_brand, by_word = {}, {}, {}
+    for r in rows:
+        for b in (r["barcode"] or "").split():
+            by_bar.setdefault(b.lstrip("0"), []).append(r)
+        bn = _bnorm(r["brand"])
+        if len(bn) >= 3:
+            by_brand.setdefault(bn, []).append(r)
+        elif not r["brand"]:
+            nm = str(r["name"] or "").strip().lower()
+            ws = sorted(_words(nm, 4), key=len, reverse=True)
+            if len(nm) >= 8 and len(nm.split()) >= 2 and ws:
+                by_word.setdefault(ws[0], []).append(r)
+    _IDX.update(key=key, by_bar=by_bar, by_brand=by_brand, by_word=by_word, all=rows)
+    return _IDX
+
+
+def match(title="", brand="", barcode="", path=None, minlen=4):
+    """Bir ürüne uyan Safety Gate uyarıları. Barkod aynıysa kesin; marka aynıysa ürün türü sözcüğü de örtüşmeli (marka tek başına yetmez);
+    uyarıda marka yoksa uyarının ürün adı (en az 2 sözcük) satırın adında birebir geçmeli. Satır başına iş, uyarı sayısından bağımsızdır
+    (dizinler: barkod, marka, ad sözcüğü). -> [{"alert", "how"}]"""
+    ix = _index(path)
+    out, seen = [], set()
+    if not ix["all"]:
+        return out
+    for b in re.findall(r"\d{8,14}", str(barcode or "")):
+        for r in ix["by_bar"].get(b.lstrip("0"), []):
+            if r["ref"] not in seen:
+                seen.add(r["ref"])
+                out.append({"alert": r, "how": "barkod aynı"})
+    tl = re.sub(r"\s+", " ", str(title or "").lower())
+    toks = re.findall(r"[a-z0-9äöüß]+", tl)
+    tw = {t for t in toks if len(t) >= minlen and t not in GENERIC_W and not t.isdigit()}
+    cands = []
+    bn = _bnorm(brand)
+    if len(bn) >= 3:
+        cands += [(r, "marka") for r in ix["by_brand"].get(bn, [])]
+    else:
+        grams = set()
+        for i in range(len(toks)):
+            for k in (1, 2, 3):
+                g = "".join(toks[i:i + k])
+                if len(g) >= 4 and i + k <= len(toks):
+                    grams.add(g)
+        for g in grams:
+            cands += [(r, "marka adda geçiyor") for r in ix["by_brand"].get(g, [])]
+    for r, how in cands:
+        if r["ref"] in seen:
+            continue
+        aw = _words(r["product"], minlen) | _words(r["name"], minlen) | _words(r["category"], minlen)
+        common = tw & aw
+        if common:
+            seen.add(r["ref"])
+            out.append({"alert": r, "how": f"{how} aynı, ürün türü örtüşüyor ({', '.join(sorted(common)[:3])})"})
+    pad = " " + tl + " "
+    for w in tw:
+        for r in ix["by_word"].get(w, []):
+            nm = str(r["name"] or "").strip().lower()
+            if r["ref"] not in seen and re.search(r"(?<![a-z0-9äöüß])" + re.escape(nm) + r"(?![a-z0-9äöüß])", pad):
+                seen.add(r["ref"])
+                out.append({"alert": r, "how": "uyarıdaki ürün adı birebir geçiyor"})
+    return out
+
+
+def note_text(a):
+    risk = (a.get("risk") or "risk belirtilmemiş").strip()
+    cat = (a.get("category") or a.get("product") or "ürün").strip()
+    return f"AB güvenlik uyarısı: {cat} — {risk}"
+
+
+def annotate(market, items, path=None):
+    """Satırlara Safety Gate notu ekler (karar kuralı değişmez; 'Al' yalnızca 'Kontrol et'e iner, asla tersi). Hata olursa satırlara dokunmaz.
+    Not: x["verdict"]["notes"] += {"k": "safety", "lvl": "warn", "short": "AB güvenlik uyarısı", "tip": "..."}"""
+    try:
+        from . import rules2
+        down = rules2.rules()["safety"]["downgrade_al"]
+        ix = _index(path)
+        if not ix["all"]:
+            return items
+        for x in items or []:
+            if not isinstance(x, dict):
+                continue
+            ms = match(x.get("title") or x.get("amazon_title") or "", x.get("brand") or "", x.get("ean") or x.get("upc") or x.get("barcode") or "", path)
+            v = x.get("verdict")
+            if isinstance(v, dict) and any(n.get("k") == "safety" for n in (v.get("notes") or [])):
+                v["notes"] = [n for n in v["notes"] if n.get("k") != "safety"]
+            if not ms:
+                continue
+            a = ms[0]["alert"]
+            tip = note_text(a) + f" (Safety Gate {a.get('date') or a.get('report')}, {a.get('country') or 'AB'}: {a.get('name') or a.get('product')}" + \
+                (f", {a['brand']}" if a.get("brand") else "") + f"; eşleşme: {ms[0]['how']}). Aynı ürün mü, belgeleri tamam mı kontrol et."
+            n = {"k": "safety", "lvl": "warn", "short": "AB güvenlik uyarısı", "tip": tip}
+            if isinstance(v, dict):
+                v.setdefault("notes", []).append(n)
+                if down and v.get("code") == "al":
+                    v.update(code="kontrol", text="Kontrol et", reason=note_text(a) + ": aynı ürün mü, belgeleri tamam mı kontrol et. (" + str(v.get("reason") or "") + ")",
+                             rule="8s", safety=True)
+            else:
+                x.setdefault("notes", []).append(n)
+            x["safety"] = {"text": note_text(a), "tip": tip, "how": ms[0]["how"]}
+    except Exception:
+        pass
+    return items
+
+
+# ---------------------------------------------------------------- Google / Wikipedia -> fikir doğrulaması
+def confirm_from_google(market="DE", ideas_path=None):
+    """Google'da şu an trend olan başlıklar (germany önbelleği) var olan fikirleri doğrular (yeni fikir açmaz). -> doğrulanan sayısı"""
+    try:
+        from . import germany, ideas
+        g = germany.google_hot()
+    except Exception:
+        return 0
+    n = 0
+    for it in g.get("items") or []:
+        t = it.get("title") or ""
+        if ideas.add(market, "gtrss", t, ref=t, path=ideas_path, lang="de") == "confirm":
+            n += 1
+    return n
+
+
+def confirm_from_wiki(market="DE", ideas_path=None):
+    try:
+        from . import germany, ideas
+        w = germany.wiki_top()
+    except Exception:
+        return 0
+    n = 0
+    for it in (w.get("items") or [])[:200]:
+        t = str(it.get("title") or it.get("article") or "").replace("_", " ")
+        if t and ideas.add(market, "wiki", t, ref=t, path=ideas_path, lang="de") == "confirm":
+            n += 1
+    return n
+
+
+# ---------------------------------------------------------------- durum
+def status(path=None, now=None):
+    """Görünür durum satırları: mydealz ve Safety Gate (ne zaman alındı, son hata)."""
+    from . import fresh
+    now = now or time.time()
+    out = []
+    for k, label in (("mydealz", "mydealz sıcak fırsatlar"), ("safety", "AB güvenlik uyarıları (Safety Gate)")):
+        s = _st_get(k, path)
+        ok_at, err = s.get("ok_at"), s.get("err") or ""
+        if ok_at:
+            age = fresh.ago(now - float(ok_at))
+            line = f"{label}: {age} alındı" + (f" · {s.get('msg')}" if s.get("msg") and not err else "")
+        else:
+            line = f"{label}: henüz alınmadı"
+        if err and float(s.get("try_at") or 0) >= float(ok_at or 0):
+            line += f" · son deneme alınamadı ({err}); bot yeniden deneyecek"
+        out.append({"k": k, "label": label, "ok_at": ok_at, "err": err if float(s.get("try_at") or 0) >= float(ok_at or 0) else "", "line": line,
+                    "state": "ok" if ok_at and not (err and float(s.get("try_at") or 0) >= float(ok_at or 0)) else ("warn" if ok_at else "wait")})
+    try:
+        from . import net
+        b = net.budget_state("wikimedia")
+        if b and b.get("cool_until"):
+            out.append({"k": "wikimedia", "label": "Wikimedia", "ok_at": None, "err": b.get("text") or "", "line": "Wikimedia: " + (b.get("text") or "bekleniyor"), "state": "warn"})
+    except Exception:
+        pass
+    return out
+
+
+def last_ok(name, path=None):
+    return float(_st_get(name, path).get("ok_at") or 0)
+
+
+# ---------------------------------------------------------------- Wikimedia: 403 / 429'da görünür bekleme
+def wiki_guard(net_mod, name="wikimedia", cool_s=1800.0):
+    """net._gate_exit'i sarar: Wikimedia 403 verirse 429 gibi davranılır (bekleme süresi + aralık iki katı) ve Bağlantılar olaylarına
+    görünür bir satır yazılır. Birden çok çağrı tek sarmalayıcı kurar."""
+    orig = getattr(net_mod, "_gate_exit", None)
+    if orig is None or getattr(orig, "_v28_guard", False):
+        return False
+
+    def gate_exit(b, code=0, retry_after=0.0):
+        if b.get("name") == name and code == 403:
+            try:
+                net_mod._event(f"{b.get('label') or name} isteği reddetti (HTTP 403). Bot {int(cool_s // 60)} dakika Wikimedia'ya istek göndermeyecek; "
+                               "config.json içine \"wikimedia_contact\" (e-posta ya da web adresi) yazmak sınırı yükseltir.")
+            except Exception:
+                pass
+            return orig(b, 429, max(float(retry_after or 0), cool_s))
+        return orig(b, code, retry_after)
+    gate_exit._v28_guard = True
+    net_mod._gate_exit = gate_exit
+    return True

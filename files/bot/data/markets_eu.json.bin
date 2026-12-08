@@ -1,0 +1,109 @@
+{
+ "about": "v28-A (2026.12.08-28): Almanya ve Avrupa bölümü için ek satış yerleri. Rakamlar /tmp/v28/pazar.md araştırmasından (7 Aralık 2026); her sayının 'verified' işareti araştırmadaki [V] (resmî sayfada doğrulandı) ise true, [S] ikincil ya da [U] doğrulanmamış ise false. Doğrulanmamış rakam kullanıcıya kesin gibi gösterilmez. EFN birim ücretleri araştırmada bulunamadı: tablo boş gelir, kullanıcı Seller Central'daki ücret kartından yazar.",
+ "valid": "2026-12-07",
+ "as_of": "2026-12-07",
+ "home": "DE",
+ "markets": [
+  {
+   "id": "FR", "name": "Amazon Fransa", "loc": "Fransa'da", "kind": "amazon_efn", "domain": "www.amazon.fr", "currency": "EUR", "default_on": true,
+   "vat": {"standard": 0.20, "food": 0.055, "books": 0.055, "verified": {"standard": true, "food": false, "books": false},
+           "src": "europa.eu (standart oran doğrulandı; gıda / kitap oranı ikincil kaynak)"},
+   "referral": {"rule": "DE", "note": "DE tablosu ile aynı sayıldı", "verified": true,
+                "verified_cats": ["Books", "Grocery & Gourmet", "Toys & Games", "Beauty, Health & Personal Care", "Kitchen", "Everything else", ""],
+                "verified_note": "amazon.fr komisyonu bu kategorilerde DE ile aynı (resmî sayfada doğrulandı); diğer kategoriler doğrulanmadı",
+                "src": "https://sell.amazon.fr/tarifs"},
+   "fixed_fee": null, "monthly_fee": null, "monthly_note": "araştırmada ayrı aylık ücret yok (Avrupa satıcı hesabı)",
+   "fee_basis": "komisyon alıcının ödediği toplam fiyattan (KDV dahil sayıldı, DE kuralı)", "fulfil": "EFN: stok Almanya'da, Amazon Fransa'ya gönderir (birim başına EFN ücreti)",
+   "src": "https://sell.amazon.de/en/versand-durch-amazon/Europa", "verified": true
+  },
+  {
+   "id": "IT", "name": "Amazon İtalya", "loc": "İtalya'da", "kind": "amazon_efn", "domain": "www.amazon.it", "currency": "EUR", "default_on": true,
+   "vat": {"standard": 0.22, "food": 0.10, "books": 0.04, "verified": {"standard": true, "food": false, "books": false},
+           "src": "europa.eu (standart oran doğrulandı; gıda %4 / %5 / %10 — en yüksek %10 sayıldı; kitap ikincil kaynak)"},
+   "referral": {"rule": "DE", "note": "DE tablosu ile aynı sayıldı", "verified": false, "verified_cats": [],
+                "verified_note": "İtalya'nın komisyon oranlarının DE ile aynı olduğu doğrulanmadı", "src": ""},
+   "fixed_fee": null, "monthly_fee": null, "monthly_note": "araştırmada ayrı aylık ücret yok (Avrupa satıcı hesabı)",
+   "fee_basis": "komisyon alıcının ödediği toplam fiyattan (KDV dahil sayıldı, DE kuralı)", "fulfil": "EFN: stok Almanya'da, Amazon İtalya'ya gönderir (birim başına EFN ücreti)",
+   "src": "https://sell.amazon.de/en/versand-durch-amazon/Europa", "verified": true
+  },
+  {
+   "id": "ES", "name": "Amazon İspanya", "loc": "İspanya'da", "kind": "amazon_efn", "domain": "www.amazon.es", "currency": "EUR", "default_on": true,
+   "vat": {"standard": 0.21, "food": 0.10, "books": 0.04, "verified": {"standard": true, "food": false, "books": false},
+           "src": "europa.eu (standart oran doğrulandı; gıda / kitap oranı ikincil kaynak)"},
+   "referral": {"rule": "DE", "note": "DE tablosu ile aynı sayıldı", "verified": false, "verified_cats": [],
+                "verified_note": "İspanya'nın komisyon oranlarının DE ile aynı olduğu doğrulanmadı", "src": ""},
+   "fixed_fee": null, "monthly_fee": null, "monthly_note": "araştırmada ayrı aylık ücret yok (Avrupa satıcı hesabı)",
+   "fee_basis": "komisyon alıcının ödediği toplam fiyattan (KDV dahil sayıldı, DE kuralı)", "fulfil": "EFN: stok Almanya'da, Amazon İspanya'ya gönderir (birim başına EFN ücreti)",
+   "src": "https://sell.amazon.de/en/versand-durch-amazon/Europa", "verified": true
+  },
+  {
+   "id": "NL", "name": "Amazon Hollanda", "loc": "Hollanda'da", "kind": "amazon_efn", "domain": "www.amazon.nl", "currency": "EUR", "default_on": true,
+   "vat": {"standard": 0.21, "food": 0.09, "books": 0.09, "verified": {"standard": true, "food": false, "books": false},
+           "src": "europa.eu (standart oran doğrulandı; gıda / kitap oranı ikincil kaynak)"},
+   "referral": {"rule": "DE", "note": "DE tablosu ile aynı sayıldı", "verified": false, "verified_cats": [],
+                "verified_note": "Hollanda'nın komisyon oranlarının DE ile aynı olduğu doğrulanmadı", "src": ""},
+   "fixed_fee": null, "monthly_fee": null, "monthly_note": "araştırmada ayrı aylık ücret yok (Avrupa satıcı hesabı)",
+   "fee_basis": "komisyon alıcının ödediği toplam fiyattan (KDV dahil sayıldı, DE kuralı)", "fulfil": "EFN: stok Almanya'da, Amazon Hollanda'ya gönderir (birim başına EFN ücreti)",
+   "note": "Pan-EU için 3 Eylül 2026'dan beri etkin bir Hollanda ilanı gerekir (doğrulandı).",
+   "src": "https://sell.amazon.de/en/versand-durch-amazon/Europa", "verified": true
+  },
+  {
+   "id": "BE", "name": "Amazon Belçika", "loc": "Belçika'da", "kind": "amazon_efn", "domain": "www.amazon.com.be", "currency": "EUR", "default_on": false,
+   "vat": {"standard": 0.21, "food": 0.06, "books": 0.06, "verified": {"standard": true, "food": false, "books": false},
+           "src": "europa.eu (standart oran doğrulandı; gıda / kitap oranı ikincil kaynak)"},
+   "referral": {"rule": "DE", "note": "DE tablosu ile aynı sayıldı", "verified": false, "verified_cats": [],
+                "verified_note": "Belçika'nın komisyon oranlarının DE ile aynı olduğu doğrulanmadı", "src": ""},
+   "fixed_fee": null, "monthly_fee": null, "monthly_note": "araştırmada ayrı aylık ücret yok (Avrupa satıcı hesabı)",
+   "fee_basis": "komisyon alıcının ödediği toplam fiyattan (KDV dahil sayıldı, DE kuralı)", "fulfil": "EFN: stok Almanya'da, Amazon Belçika'ya gönderir (birim başına EFN ücreti)",
+   "note": "Pan-EU için 26 Şubat 2027'den itibaren Belçika ilanı da gerekir (doğrulandı).",
+   "src": "https://sell.amazon.de/en/versand-durch-amazon/Europa", "verified": true
+  },
+  {
+   "id": "EBAY_DE", "name": "eBay.de", "loc": "eBay.de'de", "kind": "other", "domain": "www.ebay.de", "currency": "EUR", "default_on": false,
+   "vat": {"standard": 0.19, "food": 0.07, "books": 0.07, "verified": {"standard": true, "food": true, "books": true}, "src": "Almanya KDV'si (alıcı Almanya'da; botun DE kuralı)"},
+   "commission": {"default": 0.14, "cats": {"Consumer Electronics": 0.07, "Computers": 0.07, "Electronics Accessories": 0.12},
+                  "base": "satış fiyatı + alıcının ödediği kargo (KDV dahil)", "verified": false,
+                  "note": "ticari satıcı: standart %14, cihazlar %7, elektronik aksesuar %12 (ikincil kaynak, resmî sayfada doğrulanmadı)"},
+   "fixed_fee": {"per_order": 0.35, "per_order_over_10": 0.45, "verified": false, "note": "sipariş başına 0,35 € (10 € üstü 0,45 €), ikincil kaynak"},
+   "monthly_fee": 39.95, "monthly_verified": false, "monthly_note": "isteğe bağlı mağaza (Shop Basis) 39,95 €/ay; birim kârına katılmaz",
+   "fee_basis": "komisyon toplam tutardan (ürün + kargo, KDV dahil)", "fulfil": "kendin gönderirsin: kargo ücretini sen yazarsın",
+   "src": "", "verified": false
+  },
+  {
+   "id": "KAUFLAND_DE", "name": "Kaufland.de", "loc": "Kaufland.de'de", "kind": "other", "domain": "www.kaufland.de", "currency": "EUR", "default_on": false,
+   "vat": {"standard": 0.19, "food": 0.07, "books": 0.07, "verified": {"standard": true, "food": true, "books": true}, "src": "Almanya KDV'si (alıcı Almanya'da; botun DE kuralı)"},
+   "commission": {"default": null, "default_assumed": 0.16, "default_note": "kategori eşleşmedi: en yüksek oran (%16) sayıldı (varsayım)",
+                  "cats": {"Consumer Electronics": 0.07, "Computers": 0.07, "Electronics Accessories": 0.07, "Tools & DIY": 0.10,
+                           "Toys & Games": 0.13, "Baby": 0.13, "Grocery & Gourmet": 0.13, "Home products": 0.13, "Home textiles & rugs": 0.13,
+                           "Kitchen": 0.14, "Pet Supplies": 0.14, "Pet Clothing & Food": 0.14, "Clothing & Accessories": 0.14, "Shoes": 0.14,
+                           "Jewellery": 0.16, "Books": 0.13, "Music, Video & DVD": 0.13, "Video Games & Gaming Accessories": 0.13},
+                  "fixed_cats": {"Books": 0.70, "Music, Video & DVD": 0.70, "Video Games & Gaming Accessories": 0.70},
+                  "unverified_cats": ["Electronics Accessories", "Video Games & Gaming Accessories"],
+                  "base": "satış fiyatı + kargo (KDV dahil)", "verified": true,
+                  "note": "elektronik %7, alet %10, oyuncak / bebek / gıda / ev %13, mutfak / evcil hayvan / giyim %14, takı %16, medya %13 + 0,70 € (resmî sayfada doğrulandı; bizim kategori eşlememiz tahmindir)"},
+   "fixed_fee": null,
+   "monthly_fee": 39.95, "monthly_verified": true, "monthly_note": "Basic paket 39,95 €/ay; birim kârına katılmaz",
+   "fee_basis": "komisyon toplam tutardan (ürün + kargo, KDV dahil)", "fulfil": "kendin gönderirsin: kargo ücretini sen yazarsın",
+   "src": "https://www.kauflandglobalmarketplace.com/en/conditions/", "verified": true
+  }
+ ],
+ "efn": {
+  "note": "EFN (Avrupa Gönderim Ağı) birim ücretleri araştırmada bulunamadı. Seller Central › Ücretler › FBA ücret kartındaki 'EFN' tablosundan, ürünün boyut basamağı ve gönderilen ülke için birim başına tutarı (KDV hariç, €) yaz. Yazdığın tutar Almanya FBA ücretinin YERİNE geçer.",
+  "tiers": ["Light envelope", "Standard envelope", "Large envelope", "Extra-large envelope", "Small parcel", "Standard parcel",
+            "Small oversize", "Standard oversize light", "Standard oversize heavy", "Standard oversize large", "Bulky oversize", "Heavy oversize"],
+  "tiers_tr": {"Light envelope": "Hafif zarf", "Standard envelope": "Standart zarf", "Large envelope": "Büyük zarf", "Extra-large envelope": "Çok büyük zarf",
+               "Small parcel": "Küçük paket", "Standard parcel": "Standart paket", "Small oversize": "Küçük büyük boy", "Standard oversize light": "Standart büyük boy (hafif)",
+               "Standard oversize heavy": "Standart büyük boy (ağır)", "Standard oversize large": "Standart büyük boy (geniş)", "Bulky oversize": "Hacimli büyük boy",
+               "Heavy oversize": "Ağır büyük boy"},
+  "table": {}
+ },
+ "oss": {
+  "threshold_eur": 10000, "verified": true, "src": "datev.de",
+  "text": "AB içinde başka ülkedeki son tüketicilere satışların toplamı yılda 10.000 € (KDV hariç) altındaysa Alman KDV'si, üstündeyse alıcının ülkesinin KDV'si uygulanır ve tek bir OSS beyannamesiyle bildirilir. Bot her zaman alıcının ülkesinin KDV'siyle hesaplar (temkinli). Stok başka ülkede tutulursa o ülkede KDV kaydı gerekebilir (doğrulanmadı). Vergi danışmanına doğrulat."
+ },
+ "notes": {
+  "surcharge": "FBA ücretine 2 Kasım 2026'dan beri %2 yakıt / lojistik ek ücreti (doğrulandı); EFN ücretine eklenip eklenmediği bilinmiyor: Seller Central'daki tutarı olduğu gibi yaz.",
+  "uk": "İngiltere AB dışında (gümrük, ayrı KDV, ayrı stok): listede yok.",
+  "price": "Amazon fiyatı yalnızca o ülkenin Amazon sitesinden okunduysa (senin tıklamanla) ya da sen yazdıysan kullanılır; Almanya fiyatı başka ülke için varsayılmaz."
+ }
+}

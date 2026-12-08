@@ -121,6 +121,8 @@ def compute(inp):
         d = {"state": state, "title": title, "why": why, "primary": primary, "secondary": secondary, "src": src, "need": need}
         d.update(kw)
         d["steps"] = _steps(inp, state)
+        if (inp.get("firsat") or {}).get("n"):              # v28-B: Bugün kartında tek satır: "N yeni fırsat var" (karar akışı değişmez)
+            d["firsat"] = {"n": int(inp["firsat"]["n"]), "text": str(inp["firsat"].get("text") or ""), "go": "firsatlar"}
         return d
 
     go = lambda label, page, **kw: dict({"label": label, "go": page}, **kw)
@@ -180,6 +182,10 @@ def compute(inp):
             return res("S10", f"Amazon {int(q.get('failed') or 3)} üründe fiyat göstermedi; okuma durdu.",
                        "Genellikle giriş yapılmadığında ya da teslimat adresi Almanya olmadığında olur." if inp.get("market") == "DE" else
                        "Genellikle giriş yapılmadığında ya da teslimat adresi ABD olmadığında olur.", act("Girişi ve adresi kontrol et", "brcheck", note="1 sayfa kullanır"))
+        if q.get("stop_reason") == "noload" and my_q:          # 2026.12.08-28 (denetim B1): sayfa hiç açılmadı (internet yok); "ilan kaldırılmış" denmez
+            return res("S10", f"{int(q.get('noload') or q.get('failed') or 0)} ürün okunamadı: Amazon sayfası açılmadı (internet yok).",
+                       "Okunamayanlar başarı sayılmadı; açılan sayfalar saatlik sayaçtan düşmez. Bağlantı gelince yeniden başlat; bot kendisi başlatmaz.",
+                       act("Bağlantı gelince yeniden başlat", "amkstart", src=src))
         if q.get("stop_reason") == "hourly" and my_q:
             return res("S8b", f"Devam zamanı: kalan {need} ürün.", "Okunanlar tekrar okunmaz.", act(f"Kalan {first_n}'{ek(first_n, 'acc')} oku", "amkstart", src=src))
         if stale_only:

@@ -2156,5 +2156,27 @@
   "cats": "Home & Kitchen",
   "platform": "unknown",
   "note": "Mutfak / ev ürünleri. Ürün verisi dışarıdan doğrulanamadı; bot ilk taramada dener."
+ },
+ {
+  "id": 237,
+  "name": "BigBuy (İspanya)",
+  "url": "https://www.bigbuy.eu",
+  "kind": "wholesale",
+  "cats": "Home & Kitchen, Health & Household, Toys & Games, Electronics, Pet Supplies, Sports & Outdoors, Beauty & Personal Care",
+  "platform": "file",
+  "feed": "file",
+  "access": "liste dosyasıyla",
+  "note": "Liste dosyasıyla (v28): Avrupa dropshipping / toptan dağıtıcısı. Resmî CSV / XML ürün dosyası (EAN13, ürün adı, toptan fiyat PVD, stok) ücretli pakete üye olunca indirilir. Bot giriş gerektiren sayfaları okumaz: dosyayı kendin indir, Alım listem › Fiyat listesi yükle ile içe aktar. Fiyatlar KDV hariç (varsayım; dosyada IVA sütununa bak)."
+ },
+ {
+  "id": 238,
+  "name": "Qogita (Hollanda)",
+  "url": "https://www.qogita.com",
+  "kind": "wholesale",
+  "cats": "Health & Household, Beauty & Personal Care, Grocery & Gourmet Food, Baby",
+  "platform": "file",
+  "feed": "file",
+  "access": "liste dosyasıyla",
+  "note": "Liste dosyasıyla (v28): markalı hızlı tüketim ürünleri (GTIN'li) toptan pazaryeri; giriş gerekir, ilk sipariş en az 500 €. Bot giriş gerektiren sayfaları okumaz: fiyat listesini hesabından indir, Alım listem › Fiyat listesi yükle ile içe aktar."
  }
 ]

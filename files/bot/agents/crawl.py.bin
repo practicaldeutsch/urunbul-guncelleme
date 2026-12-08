@@ -49,7 +49,7 @@ def all_sites(cfg):
             continue
         out.append({"key": f"d{b['id']}", "name": b["name"], "url": b["url"], "wholesale_url": "", "unreachable": False,
                     "cats": b.get("cats") or "", "cookie": "", "builtin": True, "market": "DE", "currency": "EUR",
-                    "note": b.get("note") or "", "kind": b.get("kind") or ""})
+                    "note": b.get("note") or "", "kind": b.get("kind") or "", "file_only": b.get("feed") == "file"})     # v28-A: liste dosyasıyla gelen kaynak (taranmaz)
     for s in cfg["sources"]["sites"]:
         if s.get("supplier_id") or not s.get("enabled", True) or not s.get("start_urls"):
             continue
@@ -323,6 +323,7 @@ class CrawlAgent:
         """only: tek sitenin anahtarı, ya da 'market:DE' / 'market:US' ile yalnızca o pazarın siteleri."""
         mk = only[7:] if isinstance(only, str) and only.startswith("market:") else None
         sites = [s for s in all_sites(self.cfg) if (s["market"] == mk if mk else (not only or s["key"] == only))]
+        sites = [s for s in sites if not s.get("file_only")]     # v28-A: BigBuy / Qogita gibi giriş gerektiren kaynaklar okunmaz (kullanıcı dosyayı içe aktarır)
         if self.demo and not only:
             sites = [s for s in sites if not s["unreachable"]][:14]          # demo: kısa sahte katalog
         try:

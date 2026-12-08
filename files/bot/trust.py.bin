@@ -195,7 +195,8 @@ def unit_refusal(unit, moq=0):
     if moq and int(moq) >= MOQ_REFUSE:
         bits.append(f"en az {_num_tr(moq)} adet")
     if unit and unit in UNIT_TR:
-        bits.append(UNIT_TR[unit] if unit != "ab" else "birim fiyat 'ab'")
+        # 2026.12.08-28 (denetim B5): ham kod ('ab') yerine düz söz; düğme "Alış fiyatını gir" ile aynı şeyi söyler
+        bits.append(UNIT_TR[unit] if unit != "ab" else "yalnızca “ab” başlangıç fiyatı var; tek adet fiyatını gir")
     return ("hesaplanamaz: " + ", ".join(bits)) if bits else ""
 
 

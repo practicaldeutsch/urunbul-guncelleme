@@ -1,0 +1,429 @@
+"""Yeni fırsatlar sayfası (2026.12.08-28): sunucu uçları, satır kurma (rozetler), Bugün kartı satırı, güncellik görevleri.
+
+Uçlar (normal panel girişi + X-Token ile; hiçbiri kendiliğinden Amazon açmaz):
+  GET  /api/firsat?view=ms|nr|ideas&cat=&pmin=&pmax=&maxrev=&new=1&badge=   satırlar + kategoriler + bedel + durum
+  GET  /api/firsat_plan?kind=ms|nr&cats=a,b                                 okumadan önce bedel (1 sayfa / kategori)
+  POST /api/firsat_read {kind, cats}                                        Amazon penceresinden okumayı BAŞLATIR (kullanıcının tıklaması)
+  POST /api/firsat_stop {}                                                  okumayı durdurur
+  POST /api/firsat_import?name=x.html (ham sayfa)                           kaydedilmiş liste sayfası (0 sayfa)
+  POST /api/firsat_idea {key, action: add|dismiss|undo}                     Listeme ekle / İlgilenmiyorum / geri al
+  POST /api/firsat_src {asin, title, price, brand}                          Kâr kontrolüne ekle (Alım listem'e ASIN'li satır; alış fiyatını kullanıcı yazar)
+  POST /api/firsat_visit {}                                                 sayfa açıldı (Son ziyaretten beri yeni)
+  GET  /api/saved?kind=                                                     kayıtlı aramalar (+ yeni eşleşme sayısı, Yeni fırsatlar için)
+  POST /api/saved {action: save|del|seen, ...}
+Yalnızca standart kütüphane."""
+import re
+import time
+
+from . import ideas, risers, rules2, saved
+
+VIEWS = ("ms", "nr", "ideas")
+
+
+def _num(v, lo=None, hi=None):
+    try:
+        x = float(str(v).replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+    if x != x:
+        return None
+    if lo is not None and x < lo:
+        return None
+    if hi is not None and x > hi:
+        return None
+    return x
+
+
+def filters_of(q):
+    """Sorgu -> süzgeç sözlüğü (kayıtlı aramalarda da aynı biçim)."""
+    g = lambda k: str(q.get(k) or "").strip()
+    f = {"view": g("view") if g("view") in VIEWS else "ms", "cat": g("cat")[:40] if re.fullmatch(r"[a-z0-9-]{0,40}", g("cat")) else "",
+         "pmin": _num(g("pmin"), 0, 1e6), "pmax": _num(g("pmax"), 0, 1e6), "maxrev": _num(g("maxrev"), 0, 1e9), "new": g("new") in ("1", "true"),
+         "badge": g("badge") if g("badge") in ("rising", "new", "beatable", "volatile") else ""}
+    return f
+
+
+def _sym(market):
+    return "€" if market == "DE" else "$"
+
+
+def _last_map(market):
+    try:
+        from . import amazon
+        return amazon.last_map(market)
+    except Exception:
+        return {}
+
+
+def _src_asins(market):
+    try:
+        from . import sourcing
+        with sourcing._L, sourcing._conn() as c:
+            return {r[0] for r in c.execute("SELECT asin FROM items WHERE market=? AND asin!=''", (market,))}
+    except Exception:
+        return set()
+
+
+def riser_rows(market, kind, now=None, path=None, last=None, src=None):
+    """Kayıtlı (son okumada görülen) liste satırları + rozetler + sonraki adım."""
+    from . import fresh
+    now = now or time.time()
+    last = _last_map(market) if last is None else last
+    src = _src_asins(market) if src is None else src
+    R = rules2.rules()
+    sym = _sym(market)
+    out = []
+    for r in risers.items(market, kind, path=path):
+        lr = last.get(r["asin"]) or {}
+        am = lr.get("amazon_on")
+        b_in = {"rank": r["sales_rank"] if (r["prev_page"] and r["sales_rank"]) else r["rank"], "prev_page": r["prev_page"], "pct": r["pct"],
+                "prev_read_rank": r["prev_read_rank"] if not r["prev_page"] else None, "prev_read_at": r["prev_read_at"], "first_seen": r["first_seen"],
+                "sightings": r["sightings"], "reviews": r["reviews"], "rating": r["rating"], "price": r["price"], "prev_price": r["prev_price"],
+                "offers_n": lr.get("offers_n"), "amazon_on": (bool(am) if am is not None else None)}
+        bd = rules2.badges(b_in, now, sym, R)
+        n = ideas.normalize(r["title"], "", "en" if market == "US" else None) if r["title"] else None
+        out.append({"asin": r["asin"], "kind": kind, "cat": r["cat"], "cat_tr": risers.cat_name(market, r["cat"]), "title": r["title"], "image": r["image"],
+                    "rank": r["rank"], "sales_rank": r["sales_rank"], "prev_page": r["prev_page"], "pct": r["pct"], "price": r["price"], "rating": r["rating"],
+                    "reviews": r["reviews"], "first_seen": r["first_seen"], "last_seen": r["last_seen"], "sightings": r["sightings"], "prev_price": r["prev_price"],
+                    "prev_read_rank": r["prev_read_rank"], "age_text": fresh.ago(now - r["last_seen"]) if r["last_seen"] else "", "badges": bd,
+                    "hint": rules2.beatable_missing(b_in, sym, R) if not any(x["k"] == "beatable" for x in bd) else "",
+                    "offers_n": lr.get("offers_n"), "amazon_on": b_in["amazon_on"], "term": n["term"] if n else "", "in_src": r["asin"] in src,
+                    "url": f"https://{'www.amazon.de' if market == 'DE' else 'www.amazon.com'}/dp/{r['asin']}"})
+    return dedupe(out)
+
+
+def dedupe(rows):
+    """Aynı ASIN birden çok kategoride: tek satır (en çok rozetli / en yüksek artışlı), öbür kategoriler 'also' listesinde."""
+    best, also = {}, {}
+    for r in rows:
+        a = r["asin"]
+        also.setdefault(a, []).append(r["cat_tr"])
+        b = best.get(a)
+        if b is None or (len(r["badges"]), r.get("pct") or 0, -(r.get("rank") or 999)) > (len(b["badges"]), b.get("pct") or 0, -(b.get("rank") or 999)):
+            best[a] = r
+    out = []
+    for a, r in best.items():
+        r["also"] = [c for c in dict.fromkeys(also[a]) if c != r["cat_tr"]]
+        out.append(r)
+    return out
+
+
+def idea_rows(market, now=None, path=None):
+    from . import fresh
+    now = now or time.time()
+    R = rules2.rules()
+    out = []
+    for r in ideas.view(market, now, confirm_n=int(R["ideas"]["confirm_sources"]), path=path):
+        r["age_text"] = fresh.ago(now - r["last_seen"]) if r["last_seen"] else ""
+        r["first_text"] = fresh.ago(now - r["first_seen"]) if r["first_seen"] else ""
+        out.append(r)
+    return out
+
+
+def apply_filters(rows, f, since=0.0, view="ms"):
+    out = []
+    for r in rows:
+        if f.get("cat") and view != "ideas" and r.get("cat") != f["cat"]:
+            continue
+        p = r.get("price") if view != "ideas" else (r.get("price_min") if r.get("price_min") is not None else None)
+        if f.get("pmin") is not None and (p is None or p < f["pmin"]):
+            continue
+        p2 = r.get("price") if view != "ideas" else r.get("price_max")
+        if f.get("pmax") is not None and (p2 is None or p2 > f["pmax"]):
+            continue
+        if f.get("maxrev") is not None and view != "ideas" and (r.get("reviews") is None or r["reviews"] > f["maxrev"]):
+            continue
+        if f.get("new") and not (r.get("first_seen") and r["first_seen"] > since):
+            continue
+        if f.get("badge") and view != "ideas" and not any(b["k"] == f["badge"] for b in r.get("badges") or []):
+            continue
+        out.append(r)
+    return out
+
+
+def _sort(rows, view):
+    if view == "ideas":
+        return rows
+    w = {"rising": 0, "new": 1, "beatable": 2, "volatile": 3}
+    return sorted(rows, key=lambda r: (min([w[b["k"]] for b in r["badges"]] or [9]), -len(r["badges"]), -(r.get("pct") or 0), r.get("rank") or 999))
+
+
+def other_mark(market, rows):
+    """2026.12.08-28 (entegrasyon): ASIN'i olan satıra "Başka nerede satılır?" verisi — yalnızca diğer Avrupa Amazon sitelerinde
+    OKUNMUŞ ya da kullanıcının YAZDIĞI fiyatlar (bot/markets.py; sayfa açmaz, ağ yok). Alış fiyatı olmadığı için kâr hesaplanmaz."""
+    if market != "DE":
+        return rows
+    try:
+        from . import markets
+        asins = [r["asin"] for r in rows if r.get("asin")]
+        if not asins:
+            return rows
+        reads, typed = markets.reads_for(asins), markets.typed_all()
+        names = {m["id"]: m for m in markets.markets()}
+        for r in rows:
+            a = r.get("asin")
+            if not a or not markets.has_data(a, reads, typed):
+                continue
+            out = []
+            for mid, rd in reads.items():
+                x = rd.get(a) or {}
+                if x.get("price"):
+                    out.append({"id": mid, "name": names.get(mid, {}).get("name", mid), "price": x["price"], "src": "read", "at": x.get("at")})
+            for mid, x in (typed.get(a) or {}).items():
+                if x.get("price") and not any(o["id"] == mid for o in out):
+                    out.append({"id": mid, "name": names.get(mid, {}).get("name", mid), "price": x["price"], "src": "user", "at": x.get("at")})
+            if out:
+                r["other"] = sorted(out, key=lambda o: o["name"])
+    except Exception:
+        pass
+    return rows
+
+
+def safety_mark(market, rows):
+    try:
+        from . import feeds2
+        feeds2.annotate(market, rows)
+    except Exception:
+        pass
+    return rows
+
+
+def view(market, q, now=None):
+    from . import fresh
+    now = now or time.time()
+    f = filters_of(q)
+    vis = saved.visits(market)
+    since = float(vis.get("prev") or 0)
+    last, src = _last_map(market), _src_asins(market)
+    rows_all = {"ms": riser_rows(market, "ms", now, last=last, src=src), "nr": riser_rows(market, "nr", now, last=last, src=src), "ideas": idea_rows(market, now)}
+    rows = _sort(apply_filters(rows_all[f["view"]], f, since, f["view"]), f["view"])
+    safety_mark(market, rows)
+    other_mark(market, rows[:300])
+    lr = risers.last_reads(market)
+    cats = []
+    for c in risers.categories(market):
+        rd = {k: lr.get((k, c["id"])) for k in ("ms", "nr")}
+        cats.append(dict(c, reads={k: ({"at": v["at"], "ok_at": v["ok_at"], "n": v["n"], "err": v["err"], "age_text": fresh.ago(now - v["ok_at"]) if v["ok_at"] else "henüz okunmadı"}
+                                       if v else None) for k, v in rd.items()}))
+    defaults = [c["id"] for c in cats if c["default"]]
+    counts = {k: len(v) for k, v in rows_all.items()}
+    counts["new_since"] = sum(1 for k in ("ms", "nr") for r in rows_all[k] if r["first_seen"] and r["first_seen"] > since) + \
+        sum(1 for r in rows_all["ideas"] if r["first_seen"] and r["first_seen"] > since)
+    try:
+        from . import feeds2
+        feeds = feeds2.status(now=now)
+    except Exception:
+        feeds = []
+    q_ = risers.status()
+    try:
+        from . import bridge
+        st = bridge.status()
+        br = {"running": st.get("running"), "found": st.get("found"), "paused": st.get("paused"), "hour": st.get("hour"), "hourly": st.get("hourly")}
+    except Exception:
+        br = {"running": False, "found": False, "paused": 0, "hour": 0, "hourly": 40}
+    q_["other_busy"] = risers._amzq_running()           # 2026.12.08-28: fiyat sırası / diğer Avrupa siteleri okuması sürüyorsa adı (aynı anda tek okuma)
+    return {"market": market, "filters": f, "rows": rows[:300], "total": len(rows), "cats": cats, "defaults": defaults, "counts": counts,
+            "visit": vis, "since": since, "queue": q_, "bridge": br, "feeds": feeds, "rules": {"updated": rules2.rules().get("updated"), **{k: rules2.rules()[k] for k in ("rising", "new_selling", "beatable", "volatile")}},
+            "sym": _sym(market), "plan": {"ms": risers.plan(market, "ms", defaults), "nr": risers.plan(market, "nr", defaults)} if defaults else {}}
+
+
+def brief(market, now=None):
+    """Bugün kartı satırı: son ziyaretten sonra yeni görülen rozetli ürünler + doğrulanmış yeni fikirler. -> {"n", "text", "go"}"""
+    now = now or time.time()
+    try:
+        vis = saved.visits(market)
+        since = float(vis.get("last") or 0)
+        n = 0
+        last, src = _last_map(market), set()
+        for k in ("ms", "nr"):
+            for r in riser_rows(market, k, now, last=last, src=src):
+                if r["badges"] and r["first_seen"] and r["first_seen"] > since:
+                    n += 1
+        n += sum(1 for r in ideas.view(market, now, confirm_n=int(rules2.rules()["ideas"]["confirm_sources"])) if r["confirmed"] and r["state"] == "new" and r["first_seen"] > since)
+    except Exception:
+        return {"n": 0, "text": "", "go": "firsatlar"}
+    return {"n": n, "text": f"{n} yeni fırsat var" if n else "", "go": "firsatlar"}
+
+
+def saved_list(market, kind=None, now=None):
+    """Kayıtlı aramalar + Yeni fırsatlar aramaları için 'son açışından beri yeni' sayısı (Ürün ara sayısını panel kendi aramasıyla bulur)."""
+    now = now or time.time()
+    out = []
+    cache = {}
+    for it in saved.items(market, kind):
+        x = dict(it)
+        if it["kind"] == "firsat":
+            f = filters_of(it.get("filters") or {})
+            v = f["view"]
+            if v not in cache:
+                cache[v] = riser_rows(market, v, now) if v != "ideas" else idea_rows(market, now)
+            rows = apply_filters(cache[v], dict(f, new=False), 0, v)
+            x["new_n"] = sum(1 for r in rows if r.get("first_seen") and r["first_seen"] > float(it.get("seen") or 0))
+            x["total_n"] = len(rows)
+        else:
+            x["new_n"] = None
+        x["seen_days"] = round(max(0.0, now - float(it.get("seen") or now)) / 86400, 3)
+        out.append(x)
+    return out
+
+
+# ---------------------------------------------------------------- uçlar
+def api_get(path, q, cfg):
+    mk = str((cfg or {}).get("marketplace") or "US").upper()
+    if mk not in ("DE", "US"):
+        mk = "US"
+    if path == "/api/firsat":
+        return 200, view(mk, q)
+    if path == "/api/firsat_plan":
+        kind = str(q.get("kind") or "ms")
+        if kind not in risers.KINDS:
+            return 400, {"error": "Liste türü tanınmadı."}
+        known = {c["id"] for c in risers.categories(mk)}
+        cats = [c for c in str(q.get("cats") or "").split(",") if c in known]
+        return 200, dict(risers.plan(mk, kind, cats), cats=cats)
+    if path == "/api/firsat_brief":
+        return 200, brief(mk)
+    if path == "/api/saved":
+        k = str(q.get("kind") or "")
+        return 200, {"items": saved_list(mk, k if k in saved.KINDS else None)}
+    return 404, {"error": "bilinmeyen adres"}
+
+
+def api_post(path, q, raw, body, cfg, log=None):
+    """body: sunucunun body() işlevi (JSON gövde)."""
+    log = log or (lambda m: None)
+    mk = str((cfg or {}).get("marketplace") or "US").upper()
+    if mk not in ("DE", "US"):
+        mk = "US"
+    try:
+        if path == "/api/firsat_read":
+            b = body()
+            try:
+                st = risers.start(mk, str(b.get("kind") or ""), b.get("cats") if isinstance(b.get("cats"), list) else [], log=log,
+                                  on_rows=lambda m, k, c, rows: ideas.from_rows(m, k, rows))
+            except risers.RiserError as e:
+                return 400, {"error": str(e), "code": e.code}
+            return 200, st
+        if path == "/api/firsat_stop":
+            return 200, risers.stop()
+        if path == "/api/firsat_import":
+            if not raw or len(raw) > 8_000_000:
+                return 400, {"error": "Sayfa boş ya da çok büyük (en çok 8 MB)."}
+            text = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
+            if not re.search(r"<html|<div|<body", text[:5000], re.I):
+                return 400, {"error": "Bu bir web sayfası değil. Amazon'da listeyi açıp Ctrl+S ile “Web sayfası, yalnızca HTML” olarak kaydet, o dosyayı seç."}
+            r = risers.import_html(mk, text, src="html")
+            if not r.get("ok"):
+                return 400, {"error": r.get("error") or risers.LAYOUT_ERR}
+            n_new = ideas.from_rows(mk, r["kind"], r.get("rows") or [])
+            return 200, {"ok": True, "kind": r["kind"], "kind_tr": risers.KINDS[r["kind"]], "cat": r["cat"], "n": r["n"], "new": r["new"], "new_ideas": n_new,
+                         "msg": f"{risers.KINDS[r['kind']]}: {r['n']} ürün okundu ({r['new']} yeni), Amazon'da sayfa açılmadı."}
+        if path == "/api/firsat_idea":
+            b = body()
+            act = str(b.get("action") or "")
+            key = str(b.get("key") or "")[:40]
+            if act == "add":
+                it = ideas.set_state(mk, key, "listed")
+                tracked = ""
+                if mk == "DE":
+                    try:
+                        from . import germany
+                        germany.term_add(it["term"])
+                        tracked = "Almanya trendlerinde izlenen terimlere eklendi; Wikipedia ilgisi bir sonraki yenilemede gelir."
+                    except ValueError as e:
+                        tracked = str(e)
+                    except Exception as e:
+                        log(f"[yeni fikirler] terim eklenemedi: {type(e).__name__}: {e}")
+                return 200, {"ok": True, "state": "listed", "msg": f"“{it['term']}” listene eklendi. " + tracked}
+            if act == "dismiss":
+                it = ideas.set_state(mk, key, "dismissed")
+                return 200, {"ok": True, "state": "dismissed", "msg": f"“{it['term']}” bir daha gösterilmeyecek."}
+            if act == "undo":
+                it = ideas.set_state(mk, key, "new")
+                return 200, {"ok": True, "state": "new", "msg": f"“{it['term']}” yeniden kuyrukta."}
+            return 400, {"error": "Bilinmeyen işlem."}
+        if path == "/api/firsat_src":
+            b = body()
+            asin = str(b.get("asin") or "").upper()
+            if not re.fullmatch(risers.ASIN_RX, asin):
+                return 400, {"error": "Amazon kodu (ASIN) okunamadı."}
+            if asin in _src_asins(mk):
+                return 200, {"ok": True, "dup": True, "msg": "Bu ürün zaten Alım listende."}
+            from . import sourcing
+            title = re.sub(r"\s+", " ", str(b.get("title") or "")).strip()[:300] or asin
+            item = {"title": title, "asin": asin, "brand": str(b.get("brand") or "")[:100], "note": "Yeni fırsatlar'dan eklendi: alış fiyatını yaz.",
+                    "cur": "EUR" if mk == "DE" else "USD"}
+            pr = _num(b.get("price"), 0, 1e6)
+            if pr:
+                item["amazon_price"] = pr
+            new_id = sourcing.add(item, mk, "eu")
+            return 200, {"ok": True, "id": new_id, "msg": "Alım listene eklendi. Kârı görmek için alış fiyatını yaz; Amazon fiyatını oradan okuyabilirsin."}
+        if path == "/api/firsat_visit":
+            return 200, saved.visit(mk)
+        if path == "/api/saved":
+            b = body()
+            act = str(b.get("action") or "")
+            if act == "save":
+                it = saved.save(b.get("name"), str(b.get("kind") or ""), mk, b.get("filters") if isinstance(b.get("filters"), dict) else {})
+                return 200, {"ok": True, "item": it, "msg": f"“{it['name']}” kaydedildi."}
+            if act == "del":
+                saved.delete(b.get("id"))
+                return 200, {"ok": True}
+            if act == "seen":
+                return 200, {"ok": True, "prev": saved.mark_seen(b.get("id"))}
+            return 400, {"error": "Bilinmeyen işlem."}
+    except ValueError as e:
+        return 400, {"error": str(e)}
+    return 404, {"error": "bilinmeyen adres"}
+
+
+# ---------------------------------------------------------------- güncellik görevleri (bot/fresh.py)
+def fresh_tasks(fresh, h):
+    """h: {"net": net modülü, "enabled": işlev (Almanya pazarı açık mı)}. -> [Task]
+    akislar: Google trendleri (RSS, 2 saat önbellek) + mydealz (en sık 90 dk) + fikir doğrulaması; hafif, 90-120 dakikada bir, açılışta / bağlantı gelince
+    eskiyse hemen. guvenlik_ab: Safety Gate haftalık raporu; hafif, haftada bir; açılışta eskiyse yakalar."""
+    from . import feeds2
+    net = h["net"]
+    R = rules2.rules()["feeds"]
+    en = h.get("enabled") or (lambda: None)
+
+    def light():
+        got, errs, off = [], [], False
+        if "gtrss" in net._REG and net.enabled("gtrss") and (net.overdue(["gtrss"]) or not net.last_run_ok("gtrss")):
+            r = net.run("gtrss", True)
+            if r.get("ok"):
+                got.append("Google trendleri")
+            elif r.get("offline"):
+                off = True
+            else:
+                errs.append(f"Google trendleri: {r.get('error')}")
+        if off:
+            return {"ok": False, "offline": True, "error": "İnternet bağlantısı yok."}
+        m = feeds2.pull_mydealz()
+        if m.get("offline"):
+            return {"ok": False, "offline": True, "error": "İnternet bağlantısı yok."}
+        if m.get("ok") and not m.get("skipped"):
+            got.append("mydealz")
+        elif not m.get("ok"):
+            errs.append(m.get("error") or "mydealz alınamadı")
+        c = feeds2.confirm_from_google() + feeds2.confirm_from_wiki()
+        try:
+            ideas.prune(rules2.rules()["ideas"]["keep_days"], rules2.rules()["ideas"]["max_items"])
+        except Exception:
+            pass
+        if errs and not got and len(errs) >= 2:
+            return {"ok": False, "error": "; ".join(errs)[:300]}
+        msg = (", ".join(got) + " yenilendi" if got else "hepsi güncel") + (f"; {c} fikir doğrulandı" if c else "") + (f" · {'; '.join(errs)}" if errs else "")
+        return {"ok": True, "msg": msg[:200]}
+
+    def safety():
+        if "safetygate" in net._REG:
+            return net.run("safetygate", True)
+        return feeds2.pull_safety()
+
+    mins = float(R["light_task_minutes"])
+    return [fresh.Task("akislar", light, "Hızlı akışlar (Google trendleri, mydealz)", max_age_s=mins * 60, min_gap_s=30 * 60, on_event=("start", "online", "wake"),
+                       enabled=en, cost=fresh.LIGHT, what="Google'da şu an trend olanlar (2 saat önbellek) ve mydealz sıcak fırsatları (en sık 90 dakikada bir); yeni ürün fikirleri."),
+            fresh.Task("guvenlik_ab", safety, "AB güvenlik uyarıları (Safety Gate)", max_age_s=float(R["safety_days"]) * 86400, min_gap_s=6 * 3600,
+                       last_ok=lambda: max(net.last_run_ok("safetygate") if "safetygate" in net._REG else 0.0, feeds2.last_ok("safety")),
+                       enabled=en, cost=fresh.LIGHT, what="AB'nin haftalık tehlikeli ürün raporu; eşleşen ürünlerde “AB güvenlik uyarısı” notu.")]

@@ -1,0 +1,597 @@
+"""Yükselenler ve yeni çıkanlar (2026.12.08-28): Amazon "Movers & Shakers" (Aufsteiger) ve "New Releases" (Neuerscheinungen) listeleri.
+
+- Liste sayfası YALNIZCA kullanıcının tıklamasıyla ve var olan Amazon penceresinden (bridge.read_page) okunur: kategori başına 1 sayfa.
+  Sayfa sınırları köprüdedir (bridge.HOURLY = 40 sayfa/saat, bridge.GAP = 5-9 sn arası); bu modül onlara dokunmaz, ek yol açmaz:
+  aynı anda tek sayfa, robot doğrulamasında (köprü 30 dk duraklar), saatlik sınırda ya da pencere kapanınca okuma HEMEN durur,
+  yeniden denemez, beklemez, kendi kendine sürmez. Zamanlayıcı ya da açılış okuma başlatmaz; bot yeniden başlarsa okuma biter.
+  Amazon fiyat sırası (amzq) sürüyorsa başlamaz. Bot doğrulamayı (captcha) çözmez.
+- Kullanıcının kaydettiği / yapıştırdığı sayfa da okunur (import_html: 0 sayfa).
+- Ayrıştırıcı birkaç yoldan okur (sayfadaki gömülü liste verisi, ızgara blokları, düz metin); hiç satır çıkmazsa
+  "Sayfa okunamadı — düzen değişmiş olabilir" denir (boş başarı gösterilmez).
+- Geçmiş output/risers.db içindedir: her ürün için sıra, önceki sıra, % artış, yorum, fiyat, ilk / son görülme, kaç okumada görüldü.
+Yalnızca standart kütüphane."""
+import contextlib
+import html as _html
+import json
+import os
+import re
+import sqlite3
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PATH = os.path.join("output", "risers.db")
+CATS = os.path.join(HERE, "data", "riser_cats.json")
+KINDS = {"ms": "Yükselenler", "nr": "Yeni çıkanlar"}
+URLP = {"ms": "/gp/movers-and-shakers/", "nr": "/gp/new-releases/"}
+ASIN_RX = r"B0[A-Z0-9]{8}|\d{9}[\dX]"
+LAYOUT_ERR = "Sayfa okunamadı — düzen değişmiş olabilir"
+KEEP_OBS_DAYS = 180
+PAGE_SEC = 14.0
+_L = threading.RLock()
+_STOP = threading.Event()
+_Q = {"running": False, "stopping": False, "market": "", "kind": "", "done": 0, "total": 0, "ok": 0, "failed": 0, "rows": 0, "current": "", "stop_reason": "",
+      "last_error": "", "msg": "", "started_at": 0.0, "ended_at": 0.0, "new_ideas": 0}
+_T = {"thread": None}
+
+
+class RiserError(ValueError):
+    def __init__(self, text="", code=""):
+        super().__init__(text)
+        self.code = code
+
+
+# ---------------------------------------------------------------- kategoriler
+_CC = {"mt": None, "d": None}
+
+
+def categories(market):
+    """[{id, name, tr, default, verified}] (bot/data/riser_cats.json; dosya değişince yeniden okunur)."""
+    try:
+        mt = os.stat(CATS).st_mtime_ns
+    except OSError:
+        mt = None
+    if _CC["d"] is None or _CC["mt"] != mt:
+        d = {}
+        try:
+            with open(CATS, encoding="utf-8") as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            d = {}
+        _CC.update(mt=mt, d=d if isinstance(d, dict) else {})
+    out = []
+    for c in (_CC["d"].get(market) or []):
+        if isinstance(c, dict) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", str(c.get("id") or "")):
+            out.append({"id": c["id"], "name": str(c.get("name") or c["id"])[:80], "tr": str(c.get("tr") or c.get("name") or c["id"])[:60],
+                        "default": bool(c.get("default")), "verified": bool(c.get("verified"))})
+    return out
+
+
+_CN = {}
+
+
+def cat_name(market, cid, path=None):
+    """Kategori kimliği -> Türkçe ad; listede olmayan (kaydedilmiş sayfadan gelen) kategori için sayfadaki ad."""
+    c = next((x for x in categories(market) if x["id"] == cid), None)
+    if c:
+        return c["tr"]
+    k = (path or PATH, market, cid)
+    if k not in _CN:
+        try:
+            with _L, _conn(path) as cn:
+                r = cn.execute("SELECT name FROM catnames WHERE market=? AND cat=?", (market, cid)).fetchone()
+            _CN[k] = r["name"] if r else cid
+        except sqlite3.Error:
+            return cid
+    return _CN[k]
+
+
+def page_url(market, kind, cid, domain=None, scheme="https"):
+    dom = domain or {"DE": "www.amazon.de", "US": "www.amazon.com"}[market]
+    return f"{scheme}://{dom}{URLP[kind]}{cid}"
+
+
+# ---------------------------------------------------------------- ayrıştırıcı
+_PRICE = re.compile(r"(?:(?:US)?\$\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?))|(?:(\d{1,3}(?:\.\d{3})*(?:,\d{2})?)\s?€)|(?:€\s?(\d{1,3}(?:\.\d{3})*(?:,\d{2})?))|"
+                    r"(?:EUR\s?(\d{1,3}(?:\.\d{3})*(?:,\d{2})?))")
+_RATING = re.compile(r"(\d[.,]\d)\s*(?:out of 5 stars|von 5 Sternen|von 5)", re.I)
+_PREV = re.compile(r"(?:Verkaufsrang|Sales rank|Bestseller-Rang|Rang)\s*:?\s*([\d.,]+)\s*\(\s*(?:zuvor|vorher|previously|was|vorheriger(?: Rang)?)\s*:?\s*([\d.,]+)\s*\)", re.I)
+_PREV2 = re.compile(r"\(\s*(?:zuvor|vorher|previously|was)\s*:?\s*(?:Rang\s*)?#?\s*([\d.,]+)\s*\)", re.I)
+_PCT = re.compile(r"(?<![\d.,])(\d{1,3}(?:[.,]\d{3})*|\d+)\s?%")
+_UNRANKED = re.compile(r"(?:zuvor|vorher|previously)\s*:?\s*(?:nicht\s+(?:platziert|gelistet)|unranked|not ranked)", re.I)
+
+
+def num(s):
+    """'2.100' / '2,100' / '2100' / '1.234.567' -> 2100. Ondalık (sıra ve yüzde tam sayıdır) kesilir. Okunamazsa None."""
+    s = str(s or "").strip().replace(" ", "").replace(" ", "")
+    if not s:
+        return None
+    if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", s):
+        return int(re.sub(r"[.,]", "", s))
+    m = re.fullmatch(r"(\d+)(?:[.,](\d{1,2}))?", s)
+    return int(m.group(1)) if m else None
+
+
+def price(s):
+    m = _PRICE.search(str(s or "").replace(" ", " "))
+    if not m:
+        return None
+    if m.group(1):
+        return float(m.group(1).replace(",", ""))
+    v = m.group(2) or m.group(3) or m.group(4)
+    return float(v.replace(".", "").replace(",", "."))
+
+
+def _text(h):
+    t = re.sub(r"<(script|style)\b.*?</\1>", " ", h, flags=re.S | re.I)
+    t = re.sub(r"<br\s*/?>|</(div|span|a|p|li|i)>", "  ", t, flags=re.I)
+    return re.sub(r"[ \t\r\f\v]+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", t))).strip()
+
+
+def kind_of(html_text, url=""):
+    """'ms' (Movers & Shakers / Aufsteiger), 'nr' (New Releases / Neuerscheinungen), 'bs' (Best Sellers) ya da None."""
+    u = str(url or "")
+    if "movers-and-shakers" in u or "/zgbs_ms" in u:
+        return "ms"
+    if "new-releases" in u:
+        return "nr"
+    m = re.search(r"<title[^>]*>(.*?)</title>", html_text or "", re.S | re.I)
+    t = _html.unescape(m.group(1)) if m else ""
+    head = (t + " " + (html_text or "")[:200000])
+    if re.search(r"Movers\s*(?:&amp;|&|and)\s*Shakers|Aufsteiger|biggest gainers|größten Gewinner", t, re.I) or "zg_bsms" in head or "render.zg.bsms" in head:
+        return "ms"
+    if re.search(r"New Releases|Neuerscheinungen|Neuheiten|hot new releases", t, re.I) or "zg_bsnr" in head:
+        return "nr"
+    if re.search(r"Best\s*Sellers|Bestseller", t, re.I) or "zg_bs_" in head:
+        return "bs"
+    return None
+
+
+def lang_of(html_text):
+    h = (html_text or "")[:300000]
+    if re.search(r'lang="de|amazon\.de|von 5 Sternen|Verkaufsrang|Neuerscheinungen|Aufsteiger', h):
+        return "de"
+    return "en"
+
+
+def page_cat(html_text):
+    """Sayfa başlığından kategori adı: '... in Küche, Haushalt & Wohnen' -> 'Küche, Haushalt & Wohnen'."""
+    m = re.search(r"<title[^>]*>(.*?)</title>", html_text or "", re.S | re.I)
+    t = re.sub(r"\s+", " ", _html.unescape(m.group(1))).strip() if m else ""
+    m2 = re.search(r"\b(?:in|im|in der)\s+(.+)$", t)
+    return (m2.group(1) if m2 else re.sub(r"^Amazon(\.\w+)?\s*[:\-]?\s*", "", t)).strip()[:120]
+
+
+def _embedded(h):
+    """Gömülü liste verisi: data-client-recs-list='[{"id": ASIN, "metadataMap": {"render.zg.rank", "render.zg.bsms.*"}}]'. -> {asin: {...}}"""
+    out = {}
+    for m in re.finditer(r'data-client-recs-list="([^"]{10,})"', h):
+        try:
+            arr = json.loads(_html.unescape(m.group(1)))
+        except ValueError:
+            continue
+        for i, o in enumerate(arr if isinstance(arr, list) else []):
+            if not isinstance(o, dict):
+                continue
+            a = str(o.get("id") or "").upper()
+            if not re.fullmatch(ASIN_RX, a):
+                continue
+            md = o.get("metadataMap") or {}
+            r = {"rank": num(md.get("render.zg.rank")) or (i + 1)}
+            for k, f in (("pct", "render.zg.bsms.percentageChange"), ("cur", "render.zg.bsms.currentSalesRank"), ("prev", "render.zg.bsms.previousSalesRank")):
+                if md.get(f) not in (None, ""):
+                    r[k] = num(md.get(f))
+            out.setdefault(a, r)
+    return out
+
+
+def _blocks(h):
+    """Ürün blokları: ızgara kökü (gridItemRoot), yoksa ürün kartı (zg-grid-general-faceout / p13n-sc-uncoverable-faceout), yoksa her data-asin."""
+    for rx in (r'(?=<div[^>]+id="gridItemRoot")', r'(?=<div[^>]+class="[^"]*zg-grid-general-faceout)', r'(?=<li[^>]+class="[^"]*zg-item-immersion)'):
+        parts = re.split(rx, h)
+        if len(parts) >= 3:
+            return parts[1:]
+    parts = re.split(r'(?=<[a-z]+[^>]+data-asin="(?:%s)")' % ASIN_RX, h)
+    return parts[1:] if len(parts) >= 2 else []
+
+
+def parse_list(html_text, url=""):
+    """Liste sayfası -> {"ok", "kind", "lang", "cat", "rows": [{asin, rank, prev_page, pct, title, price, rating, reviews, image}], "how", "error"}.
+    Hiç satır okunamazsa ok=False, error=LAYOUT_ERR."""
+    h = str(html_text or "")
+    kind = kind_of(h, url)
+    out = {"ok": False, "kind": kind, "lang": lang_of(h), "cat": page_cat(h), "rows": [], "how": "", "error": ""}
+    if not h.strip():
+        out["error"] = LAYOUT_ERR
+        return out
+    emb = _embedded(h)
+    rows, seen = [], set()
+    for blk in _blocks(h):
+        blk = blk[:30000]
+        m = re.search(r'data-asin="(%s)"' % ASIN_RX, blk) or re.search(r'/dp/(%s)' % ASIN_RX, blk) or re.search(r'\bid="(%s)"' % ASIN_RX, blk)
+        if not m:
+            continue
+        a = m.group(1).upper()
+        if a in seen:
+            continue
+        seen.add(a)
+        text = _text(blk)
+        rk = re.search(r'zg-bdg-text[^>]*>\s*(?:#|Nr\.\s*)?\s*(\d{1,3})\s*<', blk) or re.search(r">\s*#(\d{1,3})\s*<", blk) or re.search(r"(?:^|\s)#(\d{1,3})\b", text)
+        alt = re.search(r'<img[^>]+alt="([^"]{3,})"', blk)
+        clamp = re.search(r'<div[^>]+class="[^"]*(?:line-clamp|p13n-sc-truncate|sc-truncated)[^"]*"[^>]*>(.*?)</div>', blk, re.S)
+        title = _html.unescape(alt.group(1)).strip() if alt else ""
+        if clamp:
+            ct = _text(clamp.group(1))
+            if len(ct) > len(title):
+                title = ct
+        if not title:
+            lines = [x.strip() for x in re.split(r"\s{2,}", text) if len(x.strip()) > 15 and not _PRICE.search(x)]
+            title = lines[0] if lines else ""
+        img = re.search(r'<img[^>]+src="(https://[^"]+)"', blk)
+        rt = _RATING.search(text)
+        rv = None
+        tt = re.search(r'title="[^"]*?(?:von 5 Sternen|out of 5 stars)[,\s]+([\d.,]+)\s*(?:Bewertungen|ratings|Sternebewertungen)', blk, re.I)
+        if tt:
+            rv = num(tt.group(1))
+        if rv is None:
+            r2 = re.search(r"(?:out of 5 stars|von 5 Sternen)\s*([\d.,]+)\b", text, re.I)
+            rv = num(r2.group(1)) if r2 else None
+        pv = _PREV.search(text)
+        cur_rank = prev = None
+        if pv:
+            cur_rank, prev = num(pv.group(1)), num(pv.group(2))
+        else:
+            p2 = _PREV2.search(text)
+            prev = num(p2.group(1)) if p2 else None
+        pct = None
+        pm = re.search(r'zg-percent-change[^>]*>\s*([^<]{1,20})<', blk)
+        if pm:
+            pct = num(pm.group(1).replace("%", "").strip())
+        elif kind == "ms":
+            pm2 = _PCT.search(text)
+            pct = num(pm2.group(1)) if pm2 else None
+        e = emb.get(a) or {}
+        if pct is None and e.get("pct") is not None:
+            pct = e["pct"]
+        if prev is None and e.get("prev") is not None:
+            prev = e["prev"]
+        if cur_rank is None and e.get("cur") is not None:
+            cur_rank = e["cur"]
+        rows.append({"asin": a, "rank": int(rk.group(1)) if rk else e.get("rank"), "sales_rank": cur_rank, "prev_page": prev, "pct": pct,
+                     "unranked_before": bool(_UNRANKED.search(text)), "title": re.sub(r"\s+", " ", title)[:300], "price": price(text),
+                     "rating": float(rt.group(1).replace(",", ".")) if rt else None, "reviews": rv, "image": img.group(1)[:400] if img else ""})
+    how = "ızgara"
+    if not rows and emb:                                     # ızgara okunamadı ama gömülü veri var: sıra ve artış (ad / fiyat yok)
+        for a, e in sorted(emb.items(), key=lambda kv: kv[1].get("rank") or 999):
+            rows.append({"asin": a, "rank": e.get("rank"), "sales_rank": e.get("cur"), "prev_page": e.get("prev"), "pct": e.get("pct"), "unranked_before": False,
+                         "title": "", "price": None, "rating": None, "reviews": None, "image": ""})
+        how = "gömülü veri"
+    elif emb:
+        how = "ızgara + gömülü veri"
+    for n, r in enumerate(rows, 1):
+        r["rank"] = r["rank"] or n
+        if r["prev_page"] is None and r["sales_rank"] and r["pct"] and kind == "ms":
+            r["prev_page"] = None                            # artış yüzdesinden önceki sıra türetilmez (uydurma yok)
+    out["rows"] = rows
+    out["how"] = how if rows else ""
+    out["ok"] = bool(rows)
+    if not rows:
+        out["error"] = LAYOUT_ERR
+    return out
+
+
+# ---------------------------------------------------------------- depo
+@contextlib.contextmanager
+def _conn(path=None):
+    p = path or PATH
+    d = os.path.dirname(p)
+    if d:
+        os.makedirs(d, exist_ok=True)
+    c = sqlite3.connect(p, timeout=30)
+    c.row_factory = sqlite3.Row
+    c.executescript("""
+        CREATE TABLE IF NOT EXISTS items(market TEXT, kind TEXT, cat TEXT, asin TEXT, title TEXT, image TEXT, rank INTEGER, sales_rank INTEGER, prev_page INTEGER,
+                                         pct REAL, price REAL, rating REAL, reviews INTEGER, first_seen REAL, last_seen REAL, sightings INTEGER,
+                                         prev_read_rank INTEGER, prev_read_at REAL, prev_price REAL, PRIMARY KEY(market, kind, cat, asin));
+        CREATE TABLE IF NOT EXISTS obs(market TEXT, kind TEXT, cat TEXT, asin TEXT, at REAL, rank INTEGER, prev_page INTEGER, pct REAL, price REAL, reviews INTEGER, rating REAL);
+        CREATE INDEX IF NOT EXISTS obs_a ON obs(market, asin, at);
+        CREATE TABLE IF NOT EXISTS reads(id INTEGER PRIMARY KEY AUTOINCREMENT, market TEXT, kind TEXT, cat TEXT, at REAL, n INTEGER, src TEXT, how TEXT, err TEXT);
+        CREATE INDEX IF NOT EXISTS reads_c ON reads(market, kind, cat, at);
+        CREATE TABLE IF NOT EXISTS catnames(market TEXT, cat TEXT, name TEXT, PRIMARY KEY(market, cat));
+    """)
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
+
+
+def save_read(market, kind, cat, rows, src="window", at=None, how="", path=None, gap_s=None):
+    """Bir liste okumasını yazar. Ürün daha önce görüldüyse: önceki okumadaki sıra / zaman / fiyat saklanır, sightings +1.
+    gap_s (varsayılan find_rules.json new_selling.sighting_gap_minutes = 60 dk): bundan kısa arayla yeniden okunan ürün yeni bir
+    "görülme" sayılmaz (değerleri güncellenir, önceki okuma bilgisi korunur); aynı sayfa iki kez gelirse sayaç şişmez.
+    -> {"n", "new": [asin], "seen": [asin], "same": [asin]}"""
+    at = float(at or time.time())
+    if gap_s is None:
+        try:
+            from . import rules2
+            gap_s = float(rules2.rules()["new_selling"].get("sighting_gap_minutes", 60)) * 60
+        except Exception:
+            gap_s = 3600.0
+    res = {"n": 0, "new": [], "seen": [], "same": []}
+    with _L, _conn(path) as c:
+        for r in rows:
+            a = str(r.get("asin") or "").upper()
+            if not re.fullmatch(ASIN_RX, a):
+                continue
+            old = c.execute("SELECT * FROM items WHERE market=? AND kind=? AND cat=? AND asin=?", (market, kind, cat, a)).fetchone()
+            vals = {k: r.get(k) for k in ("rank", "sales_rank", "prev_page", "pct", "price", "rating", "reviews")}
+            keep = lambda k: vals[k] if vals[k] is not None else old[k]
+            if old and old["last_seen"] and at - old["last_seen"] < gap_s:      # kısa arayla yeniden okundu: aynı görülme
+                c.execute("""UPDATE items SET title=?, image=?, rank=?, sales_rank=?, prev_page=?, pct=?, price=?, rating=?, reviews=?, last_seen=?
+                             WHERE market=? AND kind=? AND cat=? AND asin=?""",
+                          (r.get("title") or old["title"], r.get("image") or old["image"], vals["rank"], vals["sales_rank"], vals["prev_page"], vals["pct"],
+                           keep("price"), keep("rating"), keep("reviews"), at, market, kind, cat, a))
+                res["same"].append(a)
+            elif old:
+                c.execute("""UPDATE items SET title=?, image=?, rank=?, sales_rank=?, prev_page=?, pct=?, price=?, rating=?, reviews=?, last_seen=?, sightings=sightings+1,
+                             prev_read_rank=?, prev_read_at=?, prev_price=? WHERE market=? AND kind=? AND cat=? AND asin=?""",
+                          (r.get("title") or old["title"], r.get("image") or old["image"], vals["rank"], vals["sales_rank"], vals["prev_page"], vals["pct"],
+                           keep("price"), keep("rating"), keep("reviews"), at, old["rank"], old["last_seen"],
+                           old["price"] if (vals["price"] is not None and old["price"] is not None) else old["prev_price"], market, kind, cat, a))
+                res["seen"].append(a)
+            else:
+                c.execute("INSERT INTO items VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                          (market, kind, cat, a, (r.get("title") or "")[:300], (r.get("image") or "")[:400], vals["rank"], vals["sales_rank"], vals["prev_page"],
+                           vals["pct"], vals["price"], vals["rating"], vals["reviews"], at, at, 1, None, None, None))
+                res["new"].append(a)
+            c.execute("INSERT INTO obs VALUES(?,?,?,?,?,?,?,?,?,?,?)", (market, kind, cat, a, at, vals["rank"], vals["prev_page"], vals["pct"], vals["price"], vals["reviews"], vals["rating"]))
+            res["n"] += 1
+        c.execute("INSERT INTO reads(market, kind, cat, at, n, src, how, err) VALUES(?,?,?,?,?,?,?,?)", (market, kind, cat, at, res["n"], src, how, ""))
+        c.execute("DELETE FROM obs WHERE at < ?", (at - KEEP_OBS_DAYS * 86400,))
+    return res
+
+
+def save_fail(market, kind, cat, err, src="window", at=None, path=None):
+    with _L, _conn(path) as c:
+        c.execute("INSERT INTO reads(market, kind, cat, at, n, src, how, err) VALUES(?,?,?,?,?,?,?,?)", (market, kind, cat, float(at or time.time()), 0, src, "", str(err)[:300]))
+
+
+def last_reads(market, path=None):
+    """(kind, cat) -> son okuma {at, n, err, ok_at} (ok_at: son BAŞARILI okuma)."""
+    out = {}
+    with _L, _conn(path) as c:
+        for r in c.execute("SELECT kind, cat, MAX(at) AS at FROM reads WHERE market=? GROUP BY kind, cat", (market,)):
+            last = c.execute("SELECT * FROM reads WHERE market=? AND kind=? AND cat=? AND at=?", (market, r["kind"], r["cat"], r["at"])).fetchone()
+            ok = c.execute("SELECT MAX(at) FROM reads WHERE market=? AND kind=? AND cat=? AND n>0", (market, r["kind"], r["cat"])).fetchone()[0]
+            out[(r["kind"], r["cat"])] = {"at": last["at"], "n": last["n"], "err": last["err"] or "", "ok_at": ok}
+    return out
+
+
+def last_ok_at(market=None, path=None):
+    with _L, _conn(path) as c:
+        q = "SELECT MAX(at) FROM reads WHERE n>0" + (" AND market=?" if market else "")
+        return c.execute(q, (market,) if market else ()).fetchone()[0] or 0.0
+
+
+def items(market, kind=None, current=True, path=None):
+    """Kayıtlı ürünler. current=True: her kategorinin SON başarılı okumasında görülenler (listeden düşenler gösterilmez)."""
+    with _L, _conn(path) as c:
+        rows = [dict(r) for r in c.execute("SELECT * FROM items WHERE market=?" + (" AND kind=?" if kind else ""), (market, kind) if kind else (market,))]
+        if not current:
+            return rows
+        last = {(r["kind"], r["cat"]): r["at"] for r in c.execute("SELECT kind, cat, MAX(at) AS at FROM reads WHERE market=? AND n>0 GROUP BY kind, cat", (market,))}
+    return [r for r in rows if r["last_seen"] and last.get((r["kind"], r["cat"])) and r["last_seen"] >= last[(r["kind"], r["cat"])] - 1]
+
+
+def history(market, asin, path=None):
+    with _L, _conn(path) as c:
+        return [dict(r) for r in c.execute("SELECT * FROM obs WHERE market=? AND asin=? ORDER BY at", (market, str(asin).upper()))]
+
+
+def import_html(market, html_text, url="", cat=None, kind=None, src="html", at=None, path=None):
+    """Kaydedilmiş / yapıştırılmış liste sayfası (0 sayfa). -> {"ok", "kind", "cat", "n", "new", "error"}"""
+    p = parse_list(html_text, url)
+    kind = kind or p["kind"]
+    if kind not in KINDS:
+        return {"ok": False, "error": "Bu sayfa Yükselenler ya da Yeni çıkanlar listesi değil.", "kind": kind}
+    if not p["ok"]:
+        return {"ok": False, "error": p["error"], "kind": kind}
+    cid = cat or _cat_id(market, p["cat"])
+    if cid.startswith("x-") and p["cat"]:
+        with _L, _conn(path) as c:
+            c.execute("INSERT OR REPLACE INTO catnames VALUES(?,?,?)", (market, cid, p["cat"][:80]))
+        _CN.pop((path or PATH, market, cid), None)
+    r = save_read(market, kind, cid, p["rows"], src=src, at=at, how=p["how"], path=path)
+    return {"ok": True, "kind": kind, "cat": cid, "n": r["n"], "new": len(r["new"]), "rows": p["rows"]}
+
+
+def _cat_id(market, name):
+    n = str(name or "").strip().lower()
+    for c in categories(market):
+        if c["name"].lower() == n or c["tr"].lower() == n:
+            return c["id"]
+    s = re.sub(r"[^a-z0-9]+", "-", n.replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")).strip("-")
+    return ("x-" + s)[:40] if s else "x-liste"
+
+
+# ---------------------------------------------------------------- Amazon penceresinden okuma (kullanıcı başlatır)
+JS_LIST = r"""(async()=>{const q=s=>document.querySelector(s),t=s=>((q(s)||{}).innerText||"").replace(/\s+/g," ").trim(),sl=ms=>new Promise(r=>setTimeout(r,ms));
+const robot=/captcha|robot check|bot check/i.test(document.title)||!!q('form[action*="validateCaptcha"]')||/Geben Sie die (unten|angezeigten) Zeichen|Enter the characters you see/i.test((document.body.innerText||"").slice(0,800));
+const loc=(t("#glow-ingress-line1")+" "+t("#glow-ingress-line2")).trim(),signed=t("#nav-link-accountList-nav-line-1")?!/sign in|anmelden|oturum/i.test(t("#nav-link-accountList-nav-line-1")):null;
+if(!robot){for(let i=0;i<8;i++){window.scrollBy(0,Math.max(600,innerHeight));await sl(350)}window.scrollTo(0,0)}
+return {robot,loc,signed,url:location.href,title:document.title.slice(0,300),html:robot?"":document.documentElement.outerHTML.slice(0,4000000)}})()"""
+
+
+def plan(market, kind, cats):
+    """Okumadan ÖNCE gösterilecek bedel: kategori başına 1 sayfa; bu saatte kalan sayfa (köprünün kendi kaydından, sayfa açmaz)."""
+    from . import bridge
+    try:
+        st = bridge.status()
+        hour = int(st.get("hour") or 0)
+    except Exception:
+        hour = 0
+    c = bridge.cost(len(cats), hour)                   # 2026.12.08-28: bütün okuma pencerelerinde aynı söz, aynı kalan hak
+    return {"pages": c["pages"], "hour": c["hour"], "hourly": c["hourly"], "room": c["room"], "fits": c["fits"], "text": c["text"]}
+
+
+def status():
+    with _L:
+        q = dict(_Q)
+    q["left"] = max(0, q["total"] - q["done"]) if q["running"] else 0
+    q["eta_sec"] = int(q["left"] * PAGE_SEC)
+    return q
+
+
+def start(market, kind, cats, log=None, on_rows=None):
+    """Okumayı başlatır (kullanıcının tıklaması). cats: kategori kimlikleri. on_rows(market, kind, cat, rows): okunan satırlar (fikir kuyruğu).
+    Hata: RiserError (Türkçe ileti, kod: busy | closed | paused | hourly | amzq | empty | bad)."""
+    from . import bridge
+    if market not in ("DE", "US") or kind not in KINDS:
+        raise RiserError("Pazar ya da liste türü tanınmadı.", "bad")
+    known = {c["id"] for c in categories(market)}
+    cats = [c for c in dict.fromkeys(str(x) for x in (cats or [])) if c in known]
+    if not cats:
+        raise RiserError("Okunacak kategori seçilmedi.", "empty")
+    with _L:
+        if _Q["running"]:
+            raise RiserError("Liste zaten okunuyor. Bitmesini bekle ya da Durdur'a bas.", "busy")
+    busy = _amzq_running()
+    if busy:
+        raise RiserError(bridge.busy_text(busy), "amzq")
+    if not bridge.alive():
+        raise RiserError("Önce Amazon penceresini aç: “Amazon penceresini aç”a bas, açılan pencerede Amazon'a alıcı hesabınla giriş yap, sonra yeniden bas.", "closed")
+    if bridge.offline():                                 # 2026.12.08-28: internet yokken sayfa açılmaz
+        raise RiserError("İnternet yok; liste okuma bağlantı gelince başlatılabilir.", "offline")
+    st = bridge.status()
+    if st.get("paused"):
+        raise RiserError(f"Amazon penceresi {int(st['paused'] // 60) + 1} dakika duraklatıldı: {st.get('pause_why') or 'Amazon doğrulama istedi.'} Süre dolunca yeniden bas.", "paused")
+    if int(st.get("hour") or 0) >= bridge.HOURLY:
+        raise RiserError(f"Bu saatin {bridge.HOURLY} sayfası doldu. Biraz sonra yeniden bas; bot kendisi başlatmaz.", "hourly")
+    with bridge.START_LOCK, _L:                          # 2026.12.08-28: fiyat sırasıyla aynı anda başlayamaz (aynı kilit)
+        if _Q["running"]:
+            raise RiserError("Liste zaten okunuyor. Bitmesini bekle ya da Durdur'a bas.", "busy")
+        busy = _amzq_running()
+        if busy:
+            raise RiserError(bridge.busy_text(busy), "amzq")
+        _STOP.clear()
+        _Q.update(running=True, stopping=False, market=market, kind=kind, done=0, total=len(cats), ok=0, failed=0, rows=0, current="", stop_reason="",
+                  last_error="", msg="", started_at=time.time(), ended_at=0.0, new_ideas=0)
+        t = threading.Thread(target=_run, args=(market, kind, cats, log, on_rows), name="amazon-liste-okuma", daemon=True)
+        _T["thread"] = t
+    t.start()
+    return status()
+
+
+def _amzq_running():
+    """Amazon fiyat sırası (ya da diğer Avrupa siteleri okuması) sürüyor mu? -> Türkçe adı ya da ""."""
+    try:
+        from . import amzq
+        with amzq._L:
+            q = dict(amzq._Q)
+    except Exception:
+        return ""
+    return (q.get("what") or "Amazon fiyat okuma") if q.get("running") else ""
+
+
+def stop():
+    with _L:
+        if _Q["running"]:
+            _Q["stopping"] = True
+    _STOP.set()
+    return status()
+
+
+def _finish(reason, msg=""):
+    with _L:
+        _Q.update(running=False, stopping=False, current="", stop_reason=reason, ended_at=time.time())
+        if msg:
+            _Q["msg"] = msg
+
+
+def _stop_reason(e):
+    from . import bridge
+    msg = str(e) or ""
+    try:
+        st = bridge.status()
+    except Exception:
+        st = {}
+    if st.get("paused"):
+        return "robot", f"{msg} Okuma durdu. Bot doğrulamayı çözmez; {int(st['paused'] // 60) + 1} dakika sonra yeniden basabilirsin."
+    if "Saatlik" in msg or "sınırına ulaşıldı" in msg:
+        with _L:
+            ok, left = _Q["ok"], max(0, _Q["total"] - _Q["done"])
+        return "hourly", f"Bu saatin {bridge.HOURLY} sayfası doldu: {ok} liste okundu, {left} liste kaldı. Biraz sonra yeniden bas; okunanlar tekrar okunmaz diye seçimini daralt."
+    if not bridge.alive():
+        return "closed", "Amazon penceresi kapandı; okuma durdu. Pencereyi yeniden açıp tekrar başlatabilirsin."
+    return None
+
+
+def _run(market, kind, cats, log, on_rows):
+    from . import bridge
+    log = log or (lambda m: None)
+    empty_row = 0
+    log(f"[yükselenler] başladı: {market} {kind}, {len(cats)} kategori")
+    try:
+        for cid in cats:
+            if _STOP.is_set():
+                return _finish("user", "Durduruldu.")
+            if not bridge.alive():
+                return _finish("closed", "Amazon penceresi kapandı; okuma durdu. Pencereyi yeniden açıp tekrar başlatabilirsin.")
+            with _L:
+                _Q["current"] = cat_name(market, cid)
+            url = page_url(market, kind, cid, domain=bridge.DOMAIN.get(market), scheme=bridge.SCHEME)
+            err = ""
+            try:
+                d = bridge.read_page(url, JS_LIST, settle=1.5, timeout=35, autostart=False)
+                bridge._note_amazon(market, d)               # oturum / konum / robot doğrulaması: robot sayfasında köprü 30 dk durur ve hata verir
+                p = parse_list((d or {}).get("html") or "", (d or {}).get("url") or url)
+            except bridge.BridgeError as e:
+                why = _stop_reason(e)
+                with _L:
+                    _Q["done"] += 1
+                    _Q["failed"] += 1
+                    _Q["last_error"] = str(e)
+                save_fail(market, kind, cid, str(e))
+                if why:
+                    log(f"[yükselenler] durdu ({why[0]}): {e}")
+                    return _finish(why[0], why[1])
+                continue
+            except Exception as e:
+                log(f"[yükselenler] HATA {cid}: {type(e).__name__}: {e}")
+                p, err = {"ok": False, "error": "Sayfa okunamadı."}, "Sayfa okunamadı."
+            with _L:
+                _Q["done"] += 1
+            if not p.get("ok"):
+                err = err or p.get("error") or LAYOUT_ERR
+                save_fail(market, kind, cid, err)
+                empty_row += 1
+                with _L:
+                    _Q["failed"] += 1
+                    _Q["last_error"] = f"{cat_name(market, cid)}: {err}"
+                if empty_row >= 3:
+                    return _finish("layout", f"{LAYOUT_ERR}: art arda 3 listede ürün okunamadı; okuma durdu. Amazon penceresinde sayfayı aç ve bak; "
+                                             "Kaydet (Ctrl+S) ile kaydedip “Kaydedilmiş sayfa yükle”yi de deneyebilirsin.")
+                continue
+            empty_row = 0
+            r = save_read(market, kind, cid, p["rows"], src="window", how=p["how"])
+            n_new = 0
+            if on_rows:
+                try:
+                    n_new = int(on_rows(market, kind, cid, p["rows"]) or 0)
+                except Exception as e:
+                    log(f"[yükselenler] fikir kuyruğu: {type(e).__name__}: {e}")
+            with _L:
+                _Q["ok"] += 1
+                _Q["rows"] += r["n"]
+                _Q["new_ideas"] += n_new
+        with _L:
+            ok, failed, rows_ = _Q["ok"], _Q["failed"], _Q["rows"]
+        return _finish("done", f"{ok} liste okundu, {rows_} ürün" + (f"; {failed} liste okunamadı" if failed else "") + ".")
+    except Exception as e:
+        log(f"[yükselenler] HATA: {type(e).__name__}: {e}")
+        return _finish("error", "Beklenmeyen bir hata oldu; okuma durdu. Yeniden başlatabilirsin.")
+    finally:
+        with _L:
+            if _Q["running"]:
+                _Q.update(running=False, stopping=False, current="", ended_at=time.time())

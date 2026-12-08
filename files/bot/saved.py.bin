@@ -1,0 +1,141 @@
+"""Kayıtlı aramalar ve son ziyaret (2026.12.08-28). Yalnızca bu bilgisayarda: output/saved_searches.json (hiçbir yere gönderilmez).
+
+Kayıtlı arama: {"id", "name", "kind": "ara" (Ürün ara süzgeçleri) | "firsat" (Yeni fırsatlar süzgeçleri), "market", "filters", "created", "seen"}.
+"seen": kullanıcının bu aramayı son açtığı an; "yeni" = o andan sonra ilk kez görülenler.
+Son ziyaret: {"DE": {"last": t, "prev": t}} — "Son ziyaretten beri yeni" süzgeci "prev"i kullanır (sayfa açılınca last -> prev, şimdi -> last).
+Dosya tam yazılır ya da hiç yazılmaz (geçici dosya + değiştir); bozuksa baştan başlanır (bozuk dosya .bozuk-<zaman> adıyla saklanır)."""
+import json
+import os
+import re
+import threading
+import time
+import uuid
+
+PATH = os.path.join("output", "saved_searches.json")
+MAX = 30
+KINDS = ("ara", "firsat")
+_L = threading.RLock()
+
+
+def _load(path=None):
+    p = path or PATH
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+        if not isinstance(d, dict):
+            raise ValueError
+    except FileNotFoundError:
+        d = {}
+    except (OSError, ValueError, UnicodeDecodeError):
+        try:
+            os.replace(p, p + time.strftime(".bozuk-%Y%m%d%H%M%S"))
+        except OSError:
+            pass
+        d = {}
+    d.setdefault("v", 1)
+    d["items"] = [x for x in (d.get("items") or []) if isinstance(x, dict) and x.get("id")]
+    d["visits"] = d.get("visits") if isinstance(d.get("visits"), dict) else {}
+    return d
+
+
+def _save(d, path=None):
+    p = path or PATH
+    dd = os.path.dirname(p)
+    if dd:
+        os.makedirs(dd, exist_ok=True)
+    tmp = f"{p}.{os.getpid()}.{threading.get_ident()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, p)
+
+
+def _clean_filters(f):
+    out = {}
+    for k, v in (f or {}).items() if isinstance(f, dict) else []:
+        k = str(k)[:30]
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,29}", k):
+            continue
+        if isinstance(v, bool) or v is None:
+            out[k] = v
+        elif isinstance(v, (int, float)):
+            out[k] = v
+        elif isinstance(v, str):
+            out[k] = v[:200]
+        elif isinstance(v, list):
+            out[k] = [str(x)[:120] for x in v[:60]]
+    return out
+
+
+def items(market=None, kind=None, path=None):
+    with _L:
+        d = _load(path)
+    return [x for x in d["items"] if (market is None or x.get("market") == market) and (kind is None or x.get("kind") == kind)]
+
+
+def save(name, kind, market, filters, now=None, path=None):
+    name = re.sub(r"\s+", " ", str(name or "")).strip()[:60]
+    if not name:
+        raise ValueError("Aramaya bir ad ver.")
+    if kind not in KINDS:
+        raise ValueError("Arama türü tanınmadı.")
+    if market not in ("DE", "US"):
+        raise ValueError("Pazar tanınmadı.")
+    now = now or time.time()
+    with _L:
+        d = _load(path)
+        old = next((x for x in d["items"] if x["name"].lower() == name.lower() and x["kind"] == kind and x["market"] == market), None)
+        if old:
+            old.update(filters=_clean_filters(filters), updated=now)
+            it = old
+        else:
+            if sum(1 for x in d["items"] if x["market"] == market) >= MAX:
+                raise ValueError(f"En çok {MAX} arama kaydedilir; önce birini sil.")
+            it = {"id": uuid.uuid4().hex[:12], "name": name, "kind": kind, "market": market, "filters": _clean_filters(filters), "created": now, "seen": now}
+            d["items"].append(it)
+        _save(d, path)
+    return it
+
+
+def delete(sid, path=None):
+    with _L:
+        d = _load(path)
+        n = len(d["items"])
+        d["items"] = [x for x in d["items"] if x["id"] != str(sid)]
+        if len(d["items"]) == n:
+            raise ValueError("Kayıtlı arama bulunamadı.")
+        _save(d, path)
+    return True
+
+
+def mark_seen(sid, now=None, path=None):
+    """Kullanıcı aramayı açtı: 'yeni' sayacı sıfırlanır. -> önceki 'seen' zamanı"""
+    now = now or time.time()
+    with _L:
+        d = _load(path)
+        it = next((x for x in d["items"] if x["id"] == str(sid)), None)
+        if not it:
+            raise ValueError("Kayıtlı arama bulunamadı.")
+        prev = it.get("seen") or it.get("created") or now
+        it["seen"] = now
+        _save(d, path)
+    return prev
+
+
+def visit(market, page="firsatlar", now=None, path=None):
+    """Sayfa açıldı: önceki ziyaret 'prev' olur. -> {"prev", "last"} (prev: 'Son ziyaretten beri yeni' bunun sonrasını gösterir)"""
+    now = now or time.time()
+    key = f"{market}:{page}"
+    with _L:
+        d = _load(path)
+        v = d["visits"].get(key) or {}
+        if not v.get("last") or now - float(v["last"]) > 600:     # 10 dakika içinde yeniden açılması yeni ziyaret sayılmaz
+            v = {"prev": v.get("last") or 0.0, "last": now}
+            d["visits"][key] = v
+            _save(d, path)
+    return dict(v)
+
+
+def visits(market, page="firsatlar", path=None):
+    with _L:
+        d = _load(path)
+    return dict(d["visits"].get(f"{market}:{page}") or {"prev": 0.0, "last": 0.0})

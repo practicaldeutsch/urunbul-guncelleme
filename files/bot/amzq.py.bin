@@ -18,7 +18,8 @@ _L = threading.Lock()
 _STOP = threading.Event()
 PAGE_SEC = 14.0                                          # bir sayfanın ortalama süresi (sn): bekleme (5-9) + yükleme; tahmin içindir
 _Q = {"running": False, "stopping": False, "market": "", "done": 0, "total": 0, "ok": 0, "failed": 0, "flagged": 0, "current": "",
-      "last_error": "", "stop_reason": "", "started_at": 0.0, "ended_at": 0.0, "page_sec": [], "round_size": 0, "camp_total": 0, "camp_done": 0, "keys": []}
+      "last_error": "", "stop_reason": "", "started_at": 0.0, "ended_at": 0.0, "page_sec": [], "round_size": 0, "camp_total": 0, "camp_done": 0, "keys": [],
+      "noload": 0, "what": "", "unit": "ürün"}
 _NOTIFY = {"seen_end": 0.0}                              # Telegram bildirimi (sunucu): son bildirilen bitiş
 _T = {"thread": None}
 
@@ -48,6 +49,8 @@ def _amazon_state(market):
 def precheck(market):
     """Okumaya başlamadan önce: pencere son sayfada giriş yapılmamış ya da teslimat adresi pazara uymuyor gördüyse sıra BAŞLAMAZ.
     -> ("", "") ya da (kod, ileti). Bilgi yoksa (pencere bu oturumda hiç sayfa okumadı) engel yok: ilk sayfa (kullanıcının tıklamasının açtığı) denetler."""
+    if market not in ("DE", "US"):                       # v28-A: ek Avrupa siteleri (fiyat okuma): posta kodu ayarı yok; giriş denetimi 3 hatada durmayla
+        return "", ""
     a = _amazon_state(market)
     if not a:
         return "", ""
@@ -166,11 +169,16 @@ def start(market, items, minsim=90, log=None, on_read=None):
     items = [dict(i) for i in items if i.get("akey") and i.get("asin")]
     with _L:
         if _Q["running"]:
-            raise QueueError("Amazon fiyatları zaten okunuyor. Bitmesini bekle ya da Durdur'a bas.", "busy")
+            raise QueueError(bridge.busy_text(_Q.get("what") or "Amazon fiyat okuma"), "busy")
+    other = _other_running()
+    if other:
+        raise QueueError(bridge.busy_text(other), "busy")
     if not items:
         raise QueueError("Fiyatı okunacak ürün yok: bütün ürünlerin Amazon fiyatı son günlerde okundu.", "empty")
     if not bridge.alive():
         raise QueueError("Önce Amazon penceresini aç: “Amazon penceresini aç”a bas, açılan pencerede Amazon'a alıcı hesabınla giriş yap, sonra yeniden bas.", "closed")
+    if bridge.offline():                                 # 2026.12.08-28 (denetim B1): internet yokken sayfa açılmaz; okuma başlamaz
+        raise QueueError("İnternet yok; fiyat okuma bağlantı gelince başlatılabilir.", "offline")
     br = _bridge_brief()
     if br.get("paused"):
         raise QueueError(f"Amazon penceresi {int(br['paused'] // 60) + 1} dakika duraklatıldı: {br.get('pause_why') or 'Amazon doğrulama istedi.'} Süre dolunca yeniden bas.", "paused")
@@ -181,9 +189,13 @@ def start(market, items, minsim=90, log=None, on_read=None):
     code, msg = precheck(market)
     if code:
         raise QueueError(msg, code)
-    with _L:
+    other_mk = any((i.get("mk") or market) != market for i in items)
+    with bridge.START_LOCK, _L:
         if _Q["running"]:
-            raise QueueError("Amazon fiyatları zaten okunuyor. Bitmesini bekle ya da Durdur'a bas.", "busy")
+            raise QueueError(bridge.busy_text(_Q.get("what") or "Amazon fiyat okuma"), "busy")
+        other = _other_running()
+        if other:
+            raise QueueError(bridge.busy_text(other), "busy")
         _STOP.clear()
         prev = dict(_Q)
         rs = nextstep.rounds(len(items), _hits(), time.time(), PAGE_SEC if len(prev.get("page_sec") or []) < 3 else max(6.0, sum(prev["page_sec"][-10:]) / len(prev["page_sec"][-10:])), bridge.HOURLY)
@@ -192,11 +204,24 @@ def start(market, items, minsim=90, log=None, on_read=None):
         _Q.update(running=True, stopping=False, market=market, done=0, total=len(items), ok=0, failed=0, flagged=0, current="", last_error="",
                   stop_reason="", started_at=time.time(), ended_at=0.0, page_sec=[], round_size=(rs[0]["n"] if rs else len(items)),
                   camp_total=(prev.get("camp_total") or 0) if carry else len(items), camp_done=((prev.get("camp_done") or 0) + (prev.get("done") or 0)) if carry else 0,
-                  keys=[i["akey"] for i in items])
+                  keys=[i["akey"] for i in items], noload=0,
+                  what="diğer Avrupa Amazon sitelerinde fiyat okuma" if other_mk else "Amazon fiyat okuma", unit="sayfa" if other_mk else "ürün")
         t = threading.Thread(target=_run, args=(market, items, minsim, log, on_read), name="amazon-fiyat-sirasi", daemon=True)
         _T["thread"] = t
     t.start()
     return status()
+
+
+def _other_running():
+    """Başka bir Amazon okuması (Yeni fırsatlar listeleri) sürüyor mu? -> Türkçe adı ya da ""."""
+    try:
+        from . import risers
+        s = risers.status()
+    except Exception:
+        return ""
+    if not s.get("running"):
+        return ""
+    return "Yeni fırsatlar okuması (" + ("Yükselenler" if s.get("kind") == "ms" else "Yeni çıkanlar") + ")"
 
 
 def stop():
@@ -213,6 +238,17 @@ def _finish(reason, err=""):
         _Q.update(running=False, stopping=False, current="", stop_reason=reason, ended_at=time.time())
         if err:
             _Q["last_error"] = err
+
+
+NOLOAD_ERR = "Amazon sayfası açılmadı (internet yok)."
+
+
+def _not_loaded(r):
+    """Sayfa hiç yüklenmedi mi? Tarayıcı hata sayfası (chrome-error://) ya da Amazon dışı / boş adres."""
+    u = str((r or {}).get("loaded_url") or "")
+    if u.startswith(("chrome-error:", "about:", "data:")) or (u and "amazon" not in u and not __import__("os").environ.get("BOT_BRIDGE_AMAZON")):
+        return True
+    return bridge.offline() if not u else False
 
 
 def _hard_keys(res, pack):
@@ -279,6 +315,7 @@ def _run(market, items, minsim, log, on_read=None):
     log(f"[amazon sırası] başladı: {market}, {len(items)} ürün")
     try:
         for it in items:
+            mk = it.get("mk") or market                    # v28-A: öğe başka bir Avrupa Amazon sitesinde okunabilir (aynı sayaç, aynı pencere)
             if _STOP.is_set():
                 return _finish("user", "")
             if not bridge.alive():                         # pencere kapandıysa sıra durur (lookup da autostart=False ile pencere açmaz)
@@ -287,7 +324,7 @@ def _run(market, items, minsim, log, on_read=None):
                 _Q["current"] = it.get("title") or it.get("stored_title") or it["asin"]
             t0 = time.time()
             try:
-                r = bridge.lookup(market, asin=it["asin"], autostart=False)   # pencere bu arada kapandıysa yeniden AÇMAZ: BridgeError -> "closed"
+                r = bridge.lookup(mk, asin=it["asin"], autostart=False)   # pencere bu arada kapandıysa yeniden AÇMAZ: BridgeError -> "closed"
             except bridge.BridgeError as e:
                 why = _stop_reason_for(e)
                 if why:
@@ -302,11 +339,11 @@ def _run(market, items, minsim, log, on_read=None):
                 _Q["done"] += 1
             # 2026.12.05-25: oturum ve teslimat adresi, kullanıcının tıklamasıyla zaten açılan bu sayfadan denetlenir (ek sayfa açılmaz).
             # Giriş yoksa ya da adres pazara uymuyorsa sıra hemen durur (eskiden art arda 3 sayfa yakıp dururdu).
-            code, msg = precheck(market)
+            code, msg = precheck(mk)
             if code:
                 try:
                     if r.get("error") or not r.get("found"):
-                        amazon.last_err(market, it["asin"], r.get("error") or "Ürün sayfası okunamadı.")
+                        amazon.last_err(mk, it["asin"], r.get("error") or "Ürün sayfası okunamadı.")
                 except Exception:
                     pass
                 with _L:
@@ -317,7 +354,7 @@ def _run(market, items, minsim, log, on_read=None):
                 fails_in_row += 1
                 err = r.get("error") or "Ürün sayfası okunamadı."
                 try:
-                    amazon.last_err(market, it["asin"], err)
+                    amazon.last_err(mk, it["asin"], err)
                 except Exception as e2:
                     log(f"[amazon sırası] kayıt HATA: {e2}")
                 with _L:
@@ -326,23 +363,40 @@ def _run(market, items, minsim, log, on_read=None):
                 if fails_in_row >= 3:
                     return _finish("errors", "Amazon 3 üründe fiyat göstermedi; okuma durdu. Genellikle giriş yapılmadığında ya da teslimat adresi " + ("Almanya" if market == "DE" else "ABD") + " olmadığında olur.")
                 continue
-            fails_in_row = 0
             title = r.get("title") or ""
-            err = "" if title else "Ürün sayfası açıldı ama ürün adı okunamadı (ilan kaldırılmış olabilir)."
-            amazon.store_read(market, dict(r, asin=it["asin"], title=title, err=err))      # fiyatla birlikte sayfanın bütün okunan alanları (satıcı, teklifler, rozet, ölçü)
-            if on_read and r.get("price_num"):
+            if not title:
+                # 2026.12.08-28 (denetim B1): adı okunamayan sayfa BAŞARI sayılmaz. Sayfa hiç yüklenmediyse (internet yok, tarayıcı hata sayfası)
+                # "ilan kaldırılmış olabilir" denmez; sayaçta "okunamadı" olarak görünür. Saatlik sayaçtan düşülmez (açılan sayfa sayılır).
+                noload = _not_loaded(r)
+                err = NOLOAD_ERR if noload else "Ürün sayfası açıldı ama ürün adı okunamadı (ilan kaldırılmış olabilir)."
+                try:
+                    amazon.last_err(mk, it["asin"], err)
+                except Exception as e2:
+                    log(f"[amazon sırası] kayıt HATA: {e2}")
+                fails_in_row = fails_in_row + 1 if noload else 0
+                with _L:
+                    _Q["failed"] += 1
+                    _Q["noload"] = _Q.get("noload", 0) + (1 if noload else 0)
+                    _Q["last_error"] = f"{it['asin']}: {err}"
+                if fails_in_row >= 3:
+                    return _finish("noload", f"{_Q['noload']} ürün okunamadı: Amazon sayfası açılmadı (internet yok). Bağlantı gelince yeniden başlat.")
+                continue
+            fails_in_row = 0
+            err = ""
+            amazon.store_read(mk, dict(r, asin=it["asin"], title=title, err=err))      # fiyatla birlikte sayfanın bütün okunan alanları (satıcı, teklifler, rozet, ölçü)
+            if on_read and r.get("price_num") and mk == market:      # v28-A: başka ülkenin fiyatı Almanya adaylarına yazılmaz
                 try:
                     on_read(market, it["asin"], r.get("price_num"))
                 except Exception as e:
                     log(f"[amazon sırası] aday fiyatı yazılamadı: {type(e).__name__}: {e}")
             flag = ""
             try:
-                flag = "" if str(it["akey"]).startswith(("src:", "stk:")) else conflict(it.get("title"), it.get("brand"), it.get("stored_title"), title, int(it.get("pack") or 1), minsim)
+                flag = "" if str(it["akey"]).startswith(("src:", "stk:", "efn:")) else conflict(it.get("title"), it.get("brand"), it.get("stored_title"), title, int(it.get("pack") or 1), minsim)
             except Exception as e:
                 log(f"[amazon sırası] karşılaştırma HATA: {type(e).__name__}: {e}")
             if flag:
                 catalog.asin_flag(it["akey"], market, flag)
-            elif title and not str(it["akey"]).startswith(("src:", "stk:")):
+            elif title and not str(it["akey"]).startswith(("src:", "stk:", "efn:")):
                 try:                                         # 2026.12.07-27 (denetim §4): okuma temiz -> sıranın KENDİ koyduğu "ad değişmiş" işareti kalkar
                     catalog.asin_flag_clear_auto(it["akey"], market, AUTO_FLAGS)
                 except Exception as e:

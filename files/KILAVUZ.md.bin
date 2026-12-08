@@ -25,12 +25,14 @@ Bu kısa kılavuz işlere göre yazıldı. Her bölüm: ne zaman kullanılır, a
 **Adımlar:**
 1. **Bugün** sayfasını aç. En üstteki **Sıradaki adım** kartı tek bir iş söyler.
 2. Kartın sarı düğmesine bas. Sayfadaki tek sarı düğme odur.
-3. Altındaki üç karta bak: **Sipariş tarihi yaklaşanlar** (Almanya), **Amazon kârı**, **Durum**.
+3. Altındaki üç karta bak: **Sipariş tarihi yaklaşanlar** (Almanya), **Amazon kârı**, **Durum** (tek satır durum + **Sıradaki adım**; gerisi **Ayrıntı**'da).
+4. İnternetten gelen verileri hemen yenilemek için üst şeritteki **Hepsini güncelle**'ye bas. Amazon fiyatlarını okumaz; eski fiyat varsa sayısını söyler, okumayı sen başlatırsın.
 
 **Sık sorulanlar:**
 - *Arama kutusu nerede?* Kartların hemen altında. Katalog özeti ve indirimler kapalı bölümlerdedir.
 - *Kart hep aynı adımda kalıyor.* Kart botun gerçek durumuna bakar; adımı bitirince kendiliğinden ilerler.
-- *Telefonda menü nerede?* Telefonda sol üstteki **Menü** düğmesine bas; pazar seçici de oradadır.
+- *Telefonda menü nerede?* Telefonda sol üstteki **Menü** düğmesine bas.
+- *Pazarı nasıl değiştiririm?* Üst şeritteki pazar düğmesine (**DE** / **US**) bas ve pazarı seç; menüdeki pazar seçici de aynı işi yapar.
 
 ## Ürün bulmak
 
@@ -44,20 +46,42 @@ Bu kısa kılavuz işlere göre yazıldı. Her bölüm: ne zaman kullanılır, a
 
 **Sık sorulanlar:**
 - *Türkçe yazınca sonuç çıkmıyor.* Siteler Almanca ya da İngilizcedir; ürün adını o dilde yaz.
-- *Başka nereden fikir bulurum?* **Almanya trendleri** ve **Amazon çok satanlar** sayfalarından.
+- *Başka nereden fikir bulurum?* **Yeni fırsatlar** (Amazon'da yükselen ve yeni çıkan ürünler, yeni fikirler) ve **Almanya trendleri**. Çok satanlar listesini elle yapıştırmak (5 dk) için **Gelişmiş › Amazon çok satanlar**.
+- *Ürün ara satırında "Amazon 18,90 € · Net kâr 3,10 €" yazıyor.* Ürünün doğrulanmış Amazon eşi ve okunmuş fiyatı varsa Kâr kontrolü ile aynı hesap gösterilir.
+- *Aynı aramayı her gün yapıyorum.* Süzgeçleri ayarla ve **Aramayı kaydet**'e bas; kayıtlı aramanın yanında son açışından beri kaç yeni ürün geldiği yazar.
+
+<!-- v28-firsatlar -->
+## Güncel ve yükselen ürünleri bulmak
+
+**Ne zaman kullanılır:** Amazon'da şu an hızla satmaya başlayan ya da yeni çıkan ürünleri görmek, sabit ürün listesinde olmayan yeni fikir bulmak istediğinde.
+
+**Adımlar:**
+1. Soldaki menüde **Bul › Yeni fırsatlar**'ı aç.
+2. **Amazon penceresini aç**'a bas (açıksa bu adım yok), sonra **Yükselenleri oku (12 sayfa)**'ya bas. Her kategori 1 sayfadır; bot saatte en çok 40 sayfa açar. Okuma sürerken başka sayfaya geçebilirsin.
+3. Satırdaki rozetlere bak: **Hızla yükseliyor**, **Yeni ve satıyor**, **Rakip az**, **Fiyatı oynak**. Nedeni ve hangi sayının Amazon'da yazdığı (ölçüldü), hangisinin botun hesabı olduğu (türetildi) **Ayrıntı**'dadır.
+4. Beğendiğin üründe **Tedarikçide ara** (Ürün ara o terimle açılır) ya da **Kâr kontrolüne ekle** (Alım listem'e ASIN'iyle eklenir; alış fiyatını sen yazarsın).
+5. **Yeni fikirler** sekmesinde iki ayrı kaynakta görülen fikirler “Onaylandı” yazar. **Listeme ekle** (Almanya'da izlenen terimlere katılır) ya da **İlgilenmiyorum** (bir daha gösterilmez).
+6. Süzgeçleri (kategori, fiyat, en çok yorum, **Son ziyaretten beri yeni**) ayarlayıp **Aramayı kaydet**'e bas; kayıtlı aramanın yanında son açışından beri kaç yeni eşleşme olduğu yazar. Ürün ara'da da aynı düğme vardır.
+
+**Sık sorulanlar:**
+- *Bot listeleri kendisi okur mu?* Hayır. Amazon listeleri yalnızca sen düğmeye basınca okunur; zamanlanmış okuma yok, robot doğrulamasını bot çözmez.
+- *"Sayfa okunamadı — düzen değişmiş olabilir" diyor.* Amazon sayfanın yapısını değiştirmiş olabilir. Amazon penceresinde o sayfayı aç ve bak; kendi tarayıcında açıp Ctrl+S ile kaydettiğin sayfayı **Kaydedilmiş sayfa yükle** ile de verebilirsin (0 sayfa).
+- *Bugün kartında "N yeni fırsat var" ne demek?* Son ziyaretinden sonra ilk kez görülen rozetli ürünler ve onaylanan yeni fikirler.
 
 ## Bu ürünü alayım mı? (Kâr kontrolü)
 
 **Ne zaman kullanılır:** Amazon fiyatları okunduktan sonra.
 
 **Adımlar:**
-1. **Kâr kontrolü**'nü aç. Üstteki çiplerden **Al**'ı seç.
-2. Satırda üç sayıya bak: Alış, Amazon, Kâr.
-3. **Kontrol et** diyen satırda **Ayrıntı**'yı aç ve soruyu tek tıkla cevapla (ör. **Evet, aynı ürün**).
-4. **Al** diyen satırda **Alım listeme ekle**'ye bas.
+1. **Kâr kontrolü**'nü aç. Hiç fiyat okunmadıysa sayfa önce bunu söyler: **Kâr görmek için önce Amazon fiyatlarını oku**. Okunduysa üstteki çiplerden **Al**'ı seç.
+2. Satırda üç sayıya bak: Alış, Amazon (altında ne zaman okunduğu), **Net kâr (€)**. Hedef **kâr oranı (%)** başlığın altında yazar; **değiştir** Ayarlar'ı açar.
+3. **Kontrol et — Eşleşme doğrulanmadı** satırında **Aynı ürün** ya da **Farklı**'ya bas (emin değilsen önce **Ayrıntı**'da yan yana bak). Barkodu birebir aynı olanlar için **Barkodu aynı olanları onayla (N)** önce sayıyı gösterir, sonra onaylatır.
+4. Hızlı süzgeçler: **Yeni (dünden beri)**, **Net kâr ≥**, **Aylık satış ≥**, **Kategori**, **Stokta**. Sıralama **Süzgeçler**'de (**Aylık satış** dahil).
+5. **Al** diyen satırda **Alım listeme ekle**'ye bas.
 
 **Sık sorulanlar:**
-- *Kâr neden görünmüyor?* Eşleşme barkodla ya da senin onayınla doğrulanmadıysa bot kâr yazmaz.
+- *Kâr neden görünmüyor?* Eşleşme barkodla ya da senin onayınla doğrulanmadıysa bot kâr yazmaz. Fiyat okunmadıysa satır **Fiyat bekliyor** der.
+- *İki terim:* **Net kâr (€)** = bir satıştan cebine kalan; **Kâr oranı (%)** = net kâr ÷ tanesinin toplam maliyeti. Listelerde yalnızca bu ikisi var.
 - *Hedef nereden geliyor?* **Ayarlar › Kâr hedefi ve maliyetler**'deki kâr oranı (yeni kurulumda hazır değer %30; daha temkinli olmak istersen %40 yaz).
 - *Aynı ürün neden her sayfada aynı kârı gösteriyor?* Ürün ara, Kâr kontrolü, Alım listem, Siparişlerim, Stoğum ve Excel dosyaları TEK kâr hesabını kullanır. Stoğum'da bilerek farklı olanlar Ayrıntı'da yazar: ödediğin gerçek birim fiyat, siparişin kargo / masraf payı ve ürünün depoda gerçekten kaldığı süre.
 - *KDV oranı nereden?* Önce senin yazdığın oran; sonra Amazon sayfasının kategorisi (okunduysa; örn. "Drogerie & Körperpflege" ise %19, tedarikçi "gıda" dese bile); sonra tedarikçinin etiketi ve ürün adı. Sakal balsamı, şampuan, krem gibi drogeri ürünleri %7 olmaz. Ayrıntı'da oranın yanında "(Amazon kategorisinden)", "(sen girdin)" ya da "(varsayım)" yazar.
@@ -79,12 +103,14 @@ Bu kısa kılavuz işlere göre yazıldı. Her bölüm: ne zaman kullanılır, a
 **Adımlar:**
 1. Amazon penceresi kapalıysa **Amazon penceresini aç**'a bas.
 2. **Fiyatları okumaya başla**'ya bas.
-3. Saat sınırı dolunca kart devam saatini yazar. O saatte yeniden bas.
+3. Saat sınırı dolunca kart devam saatini yazar. O saatte kartta **Kalan N'i oku**'ya bas (her turu sen başlatırsın; bot kendisi sürdürmez).
 
 **Sık sorulanlar:**
 - *Neden saatte 40?* Amazon hesabını korumak için. Sayfalar arasında 5–9 saniye beklenir. Bilgisayarın saati geri alınsa ve bot yeniden başlasa da sayaç sıfırlanmaz.
 - *Devam saati nerede yazar?* Kartta ve üstteki **Bot şu an** satırında; ikisi de aynı saati gösterir.
 - *"Robot musun" sorusu çıktı.* Doğrulamayı Amazon penceresinde kendin yap. Bot o sırada sayfa açmaz.
+- *"İnternet yok; fiyat okuma bağlantı gelince başlatılabilir."* İnternet yokken okuma başlamaz. Okuma sırasında bağlantı giderse açılmayan sayfalar "okunamadı: Amazon sayfası açılmadı (internet yok)" diye sayılır, başarı sayılmaz.
+- *"Şu an … zaten sürüyor" diyor.* Fiyat okuma, diğer Avrupa siteleri okuması ve Yeni fırsatlar listeleri aynı anda çalışmaz; biri bitince ötekini başlat. Okumadan önce gösterilen bedel hep aynı cümledir: "N sayfa tutar. Bu saat X/40 sayfa açıldı; Y sayfa hakkın kaldı."
 
 ## Alım listem ve sipariş
 
@@ -128,6 +154,26 @@ Bu kısa kılavuz işlere göre yazıldı. Her bölüm: ne zaman kullanılır, a
 - *Aynı dosyayı iki kez yükledim.* Hiçbir şey iki kez sayılmaz.
 - *Excel dosyası (.xlsx) açılmıyor.* Excel'de **Farklı kaydet › CSV UTF-8** seç.
 - *Tahmin ile gerçek neden farklı?* İkisi de aynı birim maliyeti kullanır (alış + sipariş masrafı payı + depoya nakliye + hazırlık). Tahmin reklam, iade ve depolama payını da düşer; raporda bunlar ürüne bağlı değildir.
+
+## Başka pazar yerlerinde satmak
+
+**Ne zaman kullanılır:** Almanya'daki stoğunu Fransa, İtalya, İspanya, Hollanda ya da Belçika Amazon'unda ya da eBay.de / Kaufland.de'de de satmayı düşünürken (yalnızca Almanya ve Avrupa bölümü).
+
+**Adımlar:**
+1. **Ayarlar › Satış yerleri**'ni aç. Görünecek yerleri işaretle (hazır: Fransa, İtalya, İspanya, Hollanda).
+2. Aynı yerde **EFN ücretleri** tablosuna Seller Central'daki FBA ücret kartından, ürünün boyut basamağı ve ülke için birim ücreti yaz (€, KDV hariç). **Kaydet**'e bas.
+3. **Kâr kontrolü**'nde bir satırın **Ayrıntı**'sını aç. **Başka nerede satılır?** bölümü her yer için fiyatı, net kârı ve tek kelimeyi gösterir: **Kârlı**, **Zarar**, **Fiyat okunmadı** ya da **EFN ücreti girilmedi**.
+4. Fiyat yoksa **Diğer Avrupa Amazon sitelerinde fiyatına bak**'a bas. Bot önce kaç sayfa tutacağını söyler; **N sayfayı oku**'ya basınca okur. Birden çok ürün için: **Süzgeçler › Diğer Avrupa siteleri** (Al ya da Kontrol et diyen ilk 25 ürün).
+5. eBay.de ve Kaufland.de için **Fiyatı kendin yaz**'ı aç: satış fiyatını (alıcının ödediği, kargo dahil) ve kendi kargo ücretini yaz.
+
+**Sık sorulanlar:**
+- *Karar değişir mi?* Hayır. **Al / Kontrol et / Bekle / Alma** amazon.de'ye göre kalır. Başka yer açıkça daha kârlıysa satırda yalnızca bir not çipi çıkar (ör. "İtalya'da daha kârlı: +2,10 €").
+- *Almanya fiyatını neden kullanmıyor?* Fiyat ülkeden ülkeye değişir. Bot yalnızca o ülkenin sitesinden okunan ya da senin yazdığın fiyatı kullanır.
+- *Sayfa sınırı ayrı mı?* Hayır. Bütün Amazon siteleri aynı sayacı kullanır: saatte en çok 40 sayfa. Okuma yalnızca senin tıklamanla başlar; robot doğrulamasında durur.
+- *Hesap nasıl?* Maliyet amazon.de ile aynı hesap (alış + depoya nakliye + hazırlık). KDV alıcının ülkesininki. Komisyon Almanya tablosuyla aynı sayılır; yalnızca Fransa'da bazı kategoriler doğrulandı, gerisi "doğrulanmadı" diye yazar. Almanya FBA ücreti yerine senin yazdığın EFN ücreti girer.
+- *Amazon fiyatı Almanya adresine göre mi?* Pencerede teslimat adresi Almanya ise Amazon fiyatı Alman KDV'siyle gösterebilir. O ülkedeki alıcının gördüğü fiyat biraz farklı olabilir.
+- *Vergi (OSS)?* AB'de başka ülkelerdeki son tüketicilere satış yılda 10.000 € (KDV hariç) altındaysa Alman KDV'si, üstündeyse alıcının ülkesinin KDV'si; tek OSS beyannamesiyle bildirilir. Bot her zaman alıcının ülkesinin KDV'siyle hesaplar. Vergi danışmanına doğrulat.
+- *BigBuy ya da Qogita'dan nasıl alırım?* İkisi de **liste dosyasıyla** çalışır: fiyat listesini kendi hesabından indir, **Alım listem › Fiyat listesi yükle** ile içe aktar. Bot giriş gerektiren sayfaları okumaz; bu iki site taranmaz.
 
 ## Almanya trendleri
 
@@ -201,16 +247,19 @@ Bu kısa kılavuz işlere göre yazıldı. Her bölüm: ne zaman kullanılır, a
 
 ## Bu sürümde değişenler
 
-2026.12.07-27 sürümünde sayfa adları değişmedi. Yeni olanlar:
+2026.12.08-28 sürümünde menüye **Bul › Yeni fırsatlar** geldi; **Amazon çok satanlar** **Gelişmiş**'e taşındı (adresi aynı). Yeni olanlar:
 
 | Ne | Nerede |
 |---|---|
-| Aynı ürüne her sayfada aynı kâr (tek hesap), KDV kuralı, kararlar ürünle taşınır | Kâr kontrolü, Alım listem, Siparişlerim, Stoğum, Excel |
-| Amazon geçmişi (bizim okumalarımız): grafik ve cümleler, "Fiyat oynak" çipi | Ayrıntı (Kâr kontrolü, Alım listem, Stoğum) |
-| Marka listem ("kaçın" → Alma) | Ayrıntı › Riskler |
-| Amazon satış raporu: gerçek satış ve gerçekleşen kâr | Stoğum › Amazon satış raporu yükle |
-| Yedekler ve tek dosya geri yükleme | Bot durumu › Yedekler; bozuk dosya bandı |
-| Bozuk / kilitli veritabanında dosyanın adı ve çözümü | Üstteki bant |
+| Amazon'da yükselen ve yeni çıkan ürünler, rozetler, yeni fikirler, kayıtlı aramalar | Bul › Yeni fırsatlar; Ürün ara › Aramayı kaydet |
+| Başka nerede satılır? (Amazon FR / IT / ES / NL / BE, eBay.de, Kaufland.de) | Kâr kontrolü › Ayrıntı; Ayarlar › Satış yerleri; Yeni fırsatlar › Ayrıntı |
+| AB güvenlik uyarısı (Safety Gate) notu | Kâr kontrolü, Alım listem, Stoğum, Yeni fırsatlar satırları |
+| Hızlı süzgeçler, Aynı ürün / Farklı satırda, barkodu aynı olanları toplu onay, fiyatın yaşı | Kâr kontrolü |
+| "Amazon 18,90 € · Net kâr 3,10 €" | Ürün ara |
+| Pazar seçici ve **Hepsini güncelle** | Üst şerit |
+| İnternet yokken fiyat okuma başlamaz; açılmayan sayfa başarı sayılmaz | Kâr kontrolü, Bot şu an |
+
+**Doğrulanmamış olanlar (bu sürümde canlı denenmedi):** EFN ücret tablosu boş gelir (sen doldurursun); amazon.fr / .it / .es / .nl / .com.be ürün sayfaları ve Amazon liste sayfalarının (Yükselenler, Yeni çıkanlar) yapısı yalnızca sahte sayfalarla denendi; kategori adresleri (Ayarlar'daki liste) doğrulanmadı; mydealz ve Safety Gate akışlarının biçimi varsayıldı. Bunlardan biri tutmazsa bot "okunamadı" der, boş sonucu başarı saymaz.
 
 ## Bu sürümde sadeleşenler
 
@@ -1033,8 +1082,21 @@ Stoğum'daki kâr, Amazon'un okunan fiyatıyla yapılmış bir **tahmindir**. Ge
 
 Bot ayrıca, botun zaten bildiği veriden şu durumlarda bilgi çipi gösterir (`bot/data/brand_risk.json`; karar değişmez): ilanı markanın kendisi satıyor; markalı ilanda 3'ten az satıcı (ikisi aynı satırda "Tek satıcılı ilan: özel marka olabilir" uyarısıyla birlikteyse tek çip görünür; o uyarı da aynı eşiği ve marka listeni kullanır); lüks / saat / mücevher kategorisi; adında lisans geçen oyuncak; kitap, müzik, film, yazılım, oyun; adında başka markanın adı geçen "uyumlu" ürün. Bot hiçbir markayı kendiliğinden "şikâyetçi" diye işaretlemez: bunun için güvenilir, herkese açık bir kaynak gerekir; paketle gelen marka listesi bu yüzden boştur.
 
+<!-- v28-firsatlar-ayrinti -->
+### Yeni fırsatlar: yükselenler, yeni çıkanlar, yeni fikirler (2026.12.08-28)
+- **Kaynaklar:** Amazon “Movers & Shakers” (amazon.de: Aufsteiger) ve “New Releases” (Neuerscheinungen) listeleri, amazon.de ve amazon.com için kategori başına. Liste yalnızca kullanıcının tıklamasıyla, Amazon penceresinden okunur (kategori başına 1 sayfa; saatte en çok 40 sayfa, iki sayfa arasında 5–9 sn). Okuma robot doğrulamasında, saatlik sınırda ya da pencere kapanınca hemen durur ve kendiliğinden sürmez. Amazon fiyat sırası çalışırken liste okuma başlamaz.
+- **Geçmiş:** `output/risers.db` her ürün için sıra, önceki sıra, % artış, yorum, fiyat, ilk ve son görülme ve kaç okumada görüldüğünü saklar. Rozetler bu kayıttan hesaplanır; eşikler `bot/data/find_rules.json` dosyasındadır ve program güncellemesiyle gelir.
+- **Rozetler:** Hızla yükseliyor (sıra %30+ iyileşti ya da Yükselenler'de %100+ artış), Yeni ve satıyor (30 gün içinde ilk kez görüldü, 2+ okumada hâlâ listede, 150 yorumdan az), Rakip az (15–50 €/$, 150 yorumdan az ya da puan 4,2'nin altında, en çok 20 satıcı, Amazon satmıyor; satıcı sayısı yalnızca ürün sayfası okunmuşsa bilinir), Fiyatı oynak (iki okuma arasında %25'ten fazla değişim).
+- **Yeni fikirler:** Yükselenler, Yeni çıkanlar ve mydealz sıcak fırsatlarındaki ürün adlarından kısa terim çıkarılır (marka, model kodu, ölçü atılır). Google'da trend olanlar ve Wikipedia'da çok okunanlar yalnızca var olan fikri doğrular. Sabit 228 ürünlük listede olanlar gösterilmez. Kayıt: `output/ideas.db`.
+- **Hızlı akışlar:** Bot durumu › Güncellik'te “Hızlı akışlar (Google trendleri, mydealz)” 90–120 dakikada bir (Google akışı 2 saat önbellekli, mydealz en sık 90 dakikada bir; mydealz alınamazsa sessizce geçilir, durum satırında yazar) ve “AB güvenlik uyarıları (Safety Gate)” haftada bir çalışır. İkisi de açılışta ve internet gelince eskiyse yenilenir; internet yokken denenmez.
+- **AB güvenlik uyarısı:** Safety Gate haftalık raporundaki ürünler barkod ya da marka + ürün türüyle eşleşirse satırda “AB güvenlik uyarısı: kategori — risk” notu çıkar. Karar yalnızca “Al”dan “Kontrol et”e inebilir; asla “Al”a çıkmaz.
+- **Wikimedia kimliği:** Wikimedia'ya giden her istek proje adı ve iletişim bilgisi taşır (`config.json` içindeki `"wikimedia_contact"`; yoksa güncelleme adresinin sitesi). Wikimedia 429 ya da 403 verirse bot bekler ve Bot durumu › Bağlantılar'da yazar.
+- **Kayıtlı aramalar:** `output/saved_searches.json` (yalnızca bu bilgisayarda). Yedeklere girer; dağıtım kopyasına girmez (`risers.db`, `ideas.db`, `feeds.db` de öyle).
+- **Sorun çözme:** “Sayfa okunamadı — düzen değişmiş olabilir”: Amazon sayfa yapısını değiştirmiş olabilir; kaydettiğin sayfayı **Kaydedilmiş sayfa yükle** ile ver. “Amazon fiyat sırası sürüyor”: fiyat okuması bitince yeniden bas. mydealz satırında “alınamadı (HTTP 403)”: site botları sınırlıyor; bot 90 dakika sonra yeniden dener, başka bir şey yapmana gerek yok.
+
 ## Sürüm notları
 
+- **2026.12.08-28 (yeni pazar yerleri, yeni fırsatlar, denetim düzeltmeleri):** **Başka nerede satılır?** (Kâr kontrolü › Ayrıntı; Amazon FR, IT, ES, NL, BE EFN ile, eBay.de, Kaufland.de; amazon.de ile aynı maliyet hesabı, alıcının ülkesinin KDV'si, senin yazdığın EFN ücreti; karar amazon.de'ye göre kalır, yalnızca not çipi; **Ayarlar › Satış yerleri**; Excel'e iki sütun; BigBuy ve Qogita "liste dosyasıyla"). **Bul › Yeni fırsatlar**: Amazon Yükselenler ve Yeni çıkanlar (yalnızca senin tıklamanla, kategori başına 1 sayfa), rozetler (Hızla yükseliyor, Yeni ve satıyor, Rakip az, Fiyatı oynak), yeni fikirler (mydealz, Google, Wikipedia doğrulaması), AB güvenlik uyarıları (Safety Gate), kayıtlı aramalar; satırlarda "Başka nerede satılır?" fiyatları. Bütün Amazon okumaları (fiyat sırası, diğer Avrupa siteleri, listeler) aynı saatlik 40 sayfa ve 5–9 sn aralıkla, aynı anda yalnızca biri; bedel hep aynı cümle. **Denetim düzeltmeleri:** internet yokken fiyat okuma başlamaz, açılmayan sayfa başarı sayılmaz ("Amazon sayfası açılmadı (internet yok)"); Amazon penceresinin giriş durumu her sayfada aynı; Almanya trendleri verinin kendi tarihlerini yazar; geçmiş sipariş tarihi "geçti" der, kalan gün son şans tarihine göre; "ab" fiyatlı satırda düz cümle; Bot durumu ücret tablosunun ve kurun kendi tarihini, eski işte "Yapılacak iş yok" yazar. Kâr kontrolü: fiyat yoksa önce "Kâr görmek için önce Amazon fiyatlarını oku", **Fiyat bekliyor**, yalnızca **Net kâr (€)** ve **Kâr oranı (%)**, hedef satırı, **Aynı ürün / Farklı** satırda, barkodu aynı olanları toplu onay, hızlı süzgeçler (Yeni, Net kâr, Aylık satış, Kategori, Stokta), fiyatın yaşı (Alım listem'de de). Ürün ara'da net kâr; "Giriş gerektiren toptan fiyat" çipi; üst şeritte pazar seçici ve Hepsini güncelle; dar ekranda kısa üst şerit ve kısa trend kartı; Bugün'de tek satır durum. Wikimedia isteklerinde iletişim yalnızca site adı ya da senin yazdığın "wikimedia_contact". Yedek, sağlık listesi ve kopya / güncelleme paketi dışlaması yeni dosyaları kapsar (sales_places.json, risers.db, ideas.db, feeds.db, saved_searches.json). Doğrulanmayanlar: EFN ücretleri boş, gerçek amazon.fr/.it/.es/.nl/.com.be ve liste sayfası yapısı, kategori adresleri, canlı mydealz / Safety Gate biçimi.
 - **2026.12.07-27 (bağımsız denetim düzeltmeleri ve yeni özellikler):** **Tek kâr hesabı**: Ürün ara, Kâr kontrolü, Alım listem, Siparişlerim, Stoğum, Excel dosyaları ve fırsat puanı aynı işlevi kullanır (aynı ürün, aynı fiyat → aynı kâr, kâr oranı, marj, zarar etmeme ve hedef fiyatı); Stoğum'un bilerek farklı girdileri (ödenen fiyat, sipariş masrafı payı, gerçek depolama süresi) Ayrıntı'da yazar. Paketli ilanda nakliye alt sınırı ilan başına bir kez (MARABOU 3'lü: kâr oranı %39,1 → %43,3). **KDV**: senin oranın > Amazon sayfasının kategorisi > tedarikçinin etiketi; drogeri / kozmetik ürünü %7 olmaz (Bartbalsam %7 → %19). **Kararlar ürünle taşınır** (aynı ürün / farklı, alış fiyatı, KDV, koli, belge, izin: Kâr kontrolü, Alım listem, Siparişlerim, Stoğum ortak; eski işaretler kayıpsız taşındı); "başka ürün" eşleşmesi Alım listem'de de Alma. "Ad değişmiş" işareti temiz okumada ve "Evet, aynı ürün"de kalkar. "N kârlı ürüne bak" yalnızca **Al** satırlarını sayar. **Onay gerekli** → Kontrol et + **Onaya başvur**; Stoğum'da Satamazsın uyarısı. Bozuk / kilitli veritabanı: hangi dosya ve ne yapmalı yazan bant, panel 5 sn / 30 sn / 2 dk arayla dener ve durur (eskiden saniyede ~180 istek), aynı hata günlüğe dakikada bir satır. **Son başarılı tarama** ile **son deneme** ayrı (çevrimdışı deneme "güncel" yapmaz). Almanya ücret tablosuna 14 Ocak 2027 sonu + 15 Ocak 2027 duyurusu (doğrulanmadı, uygulanmaz). Excel / CSV'de formül enjeksiyonu bütün dışa aktarımlarda engellendi. 20.000 satırlık listede Alım listem ilk açılış ~40 sn → ~5 sn (sonra 0,1–0,3 sn), Sıradaki adım < 0,3 sn; Almanca başlıkta ürün adı "Bezeichnung"dan. Kılavuzdaki hedef %30 (kodla aynı); devam saati tek kaynaktan; fırsat puanı Amazon kategorisinden gelen KDV'yi ölçülmüş sayar; "fiyat düşerse al" yerine iki eşik; saat geri alınınca saatlik sayaç sıfırlanmaz; yedek kur "güncel değil" diye yazar; eksi alış fiyatı reddedilir. Rakip karşılaştırmasından: rozet sayısı olduğu gibi (çeşit iddiası kaldırıldı), Ayrıntı'da reklam + iade karşılaştırma satırı, 3'ten az satıcılı ilanda özel marka uyarısı. **Yeni:** **Amazon geçmişi (bizim okumalarımız)** (her başarılı okuma bir nokta; Ayrıntı'da grafik ve okuma sayısıyla cümleler; "Fiyat oynak", "Amazon okumaların %N'inde" çipleri; ilk açılışta eski okumalar bir kez aktarılır; bot bunun için Amazon'u açmaz); **Yedekler** (günde bir kez, her güncellemeden önce ve elle; tek dosya geri yükleme iki adımlı onayla; bozuk dosya bandında **Yedekten geri yükle**; kilitli dosyanın adı dosya dosya denenerek bulunur); **Amazon satış raporu** (Seller Central işlem / sipariş raporu, Almanca ve İngilizce; önizleme, sütun ve SKU → ASIN eşlemesi; aynı dosya iki kez sayılmaz; Stoğum ve Siparişlerim'de gerçekleşen kâr, tahminle aynı birim maliyetle; Siparişlerim Excel'inde sütun); **Marka listem** ("kaçın" → her sayfada Alma / Dikkat; marka riski kuralları, özel marka uyarısıyla tek çip). Stoğum'da girilen satışların kârı ortak KDV kararını ve ürünün satış gününe dek depoda kaldığı süreyi kullanır; elle eklenen stokta ("birim toplam maliyet") nakliye ikinci kez eklenmez. Bozuk veritabanında Fiyat takibi sayfası artık donmaz; Ürün ara alım listesi okunamasa da çalışır. KDV: "Nuss-Nougat-Creme", "Schoko-Creme", "Erdnusscreme" gıda (%7), bakım kremleri %19. Kopya hazırlarken veritabanı kopyası süre sınırlı (kilitli dosyada beklemez); yedekler, Amazon geçmişi, satış raporları ve marka listesi kopyaya ve güncelleme paketine girmez.
 
 - **2026.12.06-26 (sadeleştirme):** Menü pazar başına 8 günlük sayfa + Gelişmiş; Ayarlar 4 bölüm; Almanya trendleri 3 görünüm; uzun açıklamalar kısaldı, ağır sayfalarda sayfa başında en çok 5 düğme; kılavuz işlere göre yeniden yazıldı. Ayrıntı: **Bu sürümde sadeleşenler**.

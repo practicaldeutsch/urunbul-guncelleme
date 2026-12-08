@@ -56,7 +56,10 @@ DB_TR = {"asins.db": "Kâr kontrolü eşleşmeleri", "amazon.db": "Amazon okumal
          "sourcing.db": "Alım listem", "catalog.db": "tedarikçi ürün kataloğu", "history.db": "tedarikçi fiyat geçmişi ve Fiyat takibi",
          "germany.db": "Almanya trendleri", "radar.db": "talep radarı", "net.db": "bağlantı durumu", "security.db": "giriş kayıtları",
          "spapi.db": "satış izni sonuçları", "match.db": "eşleşme kararların", "bestsellers.db": "çok satanlar listeleri",
-         "amzhist.db": "Amazon geçmişi (bizim okumalarımız)", "sales.db": "Amazon satış raporları", "config.json": "ayarlar"}
+         "amzhist.db": "Amazon geçmişi (bizim okumalarımız)", "sales.db": "Amazon satış raporları", "config.json": "ayarlar",
+         "risers.db": "Yeni fırsatlar: yükselenler ve yeni çıkanlar", "ideas.db": "yeni ürün fikirleri", "feeds.db": "mydealz ve AB güvenlik uyarıları",
+         "saved_searches.json": "kayıtlı aramalar", "sales_places.json": "satış yerleri: EFN ücretleri ve yazdığın fiyatlar"}   # v28-B, v28-A
+JSON_HEALTH = ("sales_places.json", "saved_searches.json")      # 2026.12.08-28: sağlık listesinde okunabilirliği denetlenen kullanıcı JSON dosyaları
 _LOCK = threading.Lock()
 _PLANS = {}                                              # onay belirteci -> (son geçerlilik, plan)
 _DIAG = {"key": None, "at": 0.0, "data": None}
@@ -872,6 +875,25 @@ def diagnose(cache_s=20):
             text = f"{r}{wtxt} bozuk: bu dosyadaki kayıtlar okunamıyor." + (" Yedekten geri yükle." if bk else " Sağlam bir yedeği yok.")
         out.append({"file": r, "state": st, "what": what, "text": text, "error": chk.get("error") or (chk.get("integrity") if st == "bozuk" else ""),
                     "backup": bk, "backup_tr": when_tr(bkm["created"]) if bkm else ""})
+    for r in JSON_HEALTH:                                # 2026.12.08-28: kullanıcı verisi olan JSON dosyaları da sağlık listesinde (okunabiliyor mu)
+        p = _target(r)
+        what = DB_TR.get(r, "")
+        wtxt = f" ({what})" if what else ""
+        if not os.path.isfile(p):
+            continue                                     # henüz oluşturulmadı (o özellik kullanılmadı): sorun değil
+        try:
+            with open(p, encoding="utf-8") as f:
+                json.load(f)
+            st, err = "ok", ""
+        except (OSError, ValueError) as e:
+            st, err = "bozuk", str(e)[:200]
+        try:
+            bk, _ent = newest_healthy(r) if st != "ok" else (None, None)
+        except Exception:
+            bk = None
+        bkm = next((m for x, _d, m in sn if x == bk), None)
+        out.append({"file": r, "state": st, "what": what, "error": err, "backup": bk, "backup_tr": when_tr(bkm["created"]) if bkm else "",
+                    "text": f"{r}{wtxt} sağlam." if st == "ok" else f"{r}{wtxt} bozuk: okunamıyor." + (" Yedekten geri yükle." if bk else " Sağlam bir yedeği yok.")})
     _DIAG.update(key=key, at=time.time(), data=out)
     return out
 

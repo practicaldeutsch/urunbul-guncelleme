@@ -68,13 +68,14 @@ class Task:
     gate:         bağlantı denetimi: başarısızsa plandaki internet gerektiren görevler atlanır."""
 
     def __init__(self, name, run, label=None, max_age_s=3600, last_ok=None, cost=LIGHT, needs_online=True, min_gap_s=60, on_event=False,
-                 enabled=None, busy=None, stale=None, gate=False, max_run_s=1800, what=""):
+                 enabled=None, busy=None, stale=None, gate=False, max_run_s=1800, what="", data_at=None):
         if cost not in (LIGHT, HEAVY):
             raise ValueError("cost light ya da heavy olmalı")
         self.name, self.run, self.label, self.max_age_s, self.last_ok = name, run, label or name, max_age_s, last_ok
         ev = ("start", "online", "wake") if on_event is True else tuple(on_event or ())
         self.cost, self.needs_online, self.min_gap_s, self.on_event = cost, bool(needs_online), float(min_gap_s), ev
         self.enabled, self.busy, self.stale, self.gate, self.max_run_s, self.what = enabled, busy, stale, bool(gate), float(max_run_s), what
+        self.data_at = data_at                           # 2026.12.08-28: verinin KENDİ tarihi (ör. ücret tablosunun tarihi) -> (zaman, söz)
 
     def max_age(self):
         try:
@@ -553,8 +554,17 @@ class Coordinator:
                 st, txt = "error", "alınamadı; bot yeniden deneyecek"
             elif stale:
                 st, txt = "stale", "eski: sırada"
+            elif age is not None and age >= t.max_age() and t.max_age() > 0:
+                # 2026.12.08-28 (denetim B6): görev "yapılacak iş yok" diyor ama son çalışma eski: "güncel" denmez
+                st, txt = "idle", "yapılacak iş yok"
             else:
                 st, txt = "ok", "güncel"
+            dat, dtxt = None, ""
+            if t.data_at:
+                try:
+                    dat, dtxt = t.data_at()
+                except Exception:
+                    dat, dtxt = None, ""
             if st in ("error",) or (st == "offline" and s["fails"]):
                 behind.append(t.label)
             elif st in ("stale", "busy"):
@@ -563,7 +573,7 @@ class Coordinator:
                           "age_s": round(age) if age is not None else None, "age_text": ago(age) if age is not None else "henüz alınmadı",
                           "max_age_s": round(t.max_age()), "next_due": nxt, "next_text": until(nxt - now) if nxt else "",
                           "last_try": s["try_at"] or None, "last_error": plain(s["err"]) if s["fails"] else "", "fails": s["fails"], "note": s.get("skip") or "",
-                          "msg": plain(s["msg"])})
+                          "msg": plain(s["msg"]), "data_at": dat, "data_text": dtxt})
         if known is False:
             state = "offline"
         elif plan["running"] or catching or queued:
@@ -618,10 +628,10 @@ def default_tasks(h):
                       what="Sağ üstteki gram altın, dolar ve euro."))
     if g("fx_run"):
         T.append(Task("doviz", h["fx_run"], "Döviz kurları", max_age_s=g("fx_every") or 6 * 3600, last_ok=g("fx_last_ok"), min_gap_s=600,
-                      what="Tedarik hesabındaki EUR, USD, CNY, GBP kurları."))
+                      what="Tedarik hesabındaki EUR, USD, CNY, GBP kurları.", data_at=g("fx_date")))
     if g("fees_reload"):
         T.append(Task("ucretler", h["fees_reload"], "Amazon ücret tablosu", max_age_s=86400, needs_online=False, min_gap_s=3600, enabled=g("fees_enabled"),
-                      what="Komisyon ve FBA ücretleri; yeni tablo program güncellemesiyle gelir, burada diskten yeniden okunur."))
+                      what="Komisyon ve FBA ücretleri; yeni tablo program güncellemesiyle gelir, burada diskten yeniden okunur.", data_at=g("fees_date")))
     if g("trends_run"):
         T.append(Task("trendler", h["trends_run"], "Almanya trend işaretleri", max_age_s=g("trends_every") or 6 * 3600, last_ok=g("trends_last_ok"),
                       stale=(lambda: bool(h["trends_overdue"]())) if g("trends_overdue") else None, cost=HEAVY, min_gap_s=600, enabled=g("trends_enabled"),

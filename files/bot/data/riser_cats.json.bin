@@ -1,0 +1,37 @@
+{
+  "_doc": "Yeni fırsatlar: Amazon 'Movers & Shakers' (Aufsteiger) ve 'New Releases' (Neuerscheinungen) kategori yolları. Adres: https://<alan adı>/gp/movers-and-shakers/<id> ve /gp/new-releases/<id>. Her kategori 1 sayfa (ilk 50 ürün). 'verified': false = yol bu ortamda Amazon'dan doğrulanamadı; açılmazsa kullanıcı listeden kaldırabilir (bot okuma hatasını gösterir). Varsayılan seçim: 'default': true olanlar.",
+  "updated": "2026-12-08",
+  "DE": [
+    {"id": "kitchen", "name": "Küche, Haushalt & Wohnen", "tr": "Mutfak ve ev", "default": true, "verified": false},
+    {"id": "drugstore", "name": "Drogerie & Körperpflege", "tr": "Drogeri ve bakım", "default": true, "verified": false},
+    {"id": "toys", "name": "Spielzeug", "tr": "Oyuncak", "default": true, "verified": false},
+    {"id": "baby", "name": "Baby", "tr": "Bebek", "default": true, "verified": false},
+    {"id": "diy", "name": "Baumarkt", "tr": "Yapı market", "default": true, "verified": false},
+    {"id": "garden", "name": "Garten", "tr": "Bahçe", "default": true, "verified": false},
+    {"id": "sports", "name": "Sport & Freizeit", "tr": "Spor ve boş zaman", "default": true, "verified": false},
+    {"id": "pet-supplies", "name": "Haustier", "tr": "Evcil hayvan", "default": true, "verified": false},
+    {"id": "beauty", "name": "Beauty", "tr": "Güzellik", "default": true, "verified": false},
+    {"id": "automotive", "name": "Auto & Motorrad", "tr": "Oto ve motosiklet", "default": true, "verified": false},
+    {"id": "officeproduct", "name": "Bürobedarf & Schreibwaren", "tr": "Ofis ve kırtasiye", "default": true, "verified": false},
+    {"id": "lighting", "name": "Beleuchtung", "tr": "Aydınlatma", "default": true, "verified": false},
+    {"id": "ce-de", "name": "Elektronik & Foto", "tr": "Elektronik", "default": false, "verified": false},
+    {"id": "computers", "name": "Computer & Zubehör", "tr": "Bilgisayar ve aksesuar", "default": false, "verified": false},
+    {"id": "grocery", "name": "Lebensmittel & Getränke", "tr": "Gıda ve içecek", "default": false, "verified": false}
+  ],
+  "US": [
+    {"id": "kitchen", "name": "Kitchen & Dining", "tr": "Mutfak", "default": true, "verified": false},
+    {"id": "home-garden", "name": "Home & Kitchen", "tr": "Ev ve mutfak", "default": true, "verified": false},
+    {"id": "hpc", "name": "Health & Household", "tr": "Sağlık ve ev bakımı", "default": true, "verified": false},
+    {"id": "beauty", "name": "Beauty & Personal Care", "tr": "Güzellik ve bakım", "default": true, "verified": false},
+    {"id": "toys-and-games", "name": "Toys & Games", "tr": "Oyuncak", "default": true, "verified": false},
+    {"id": "baby-products", "name": "Baby", "tr": "Bebek", "default": true, "verified": false},
+    {"id": "pet-supplies", "name": "Pet Supplies", "tr": "Evcil hayvan", "default": true, "verified": false},
+    {"id": "sporting-goods", "name": "Sports & Outdoors", "tr": "Spor ve doğa", "default": true, "verified": false},
+    {"id": "lawn-garden", "name": "Patio, Lawn & Garden", "tr": "Bahçe", "default": true, "verified": false},
+    {"id": "hi", "name": "Tools & Home Improvement", "tr": "Alet ve tadilat", "default": true, "verified": false},
+    {"id": "office-products", "name": "Office Products", "tr": "Ofis", "default": true, "verified": false},
+    {"id": "arts-crafts", "name": "Arts, Crafts & Sewing", "tr": "Hobi ve el işi", "default": true, "verified": false},
+    {"id": "automotive", "name": "Automotive", "tr": "Oto", "default": false, "verified": false},
+    {"id": "electronics", "name": "Electronics", "tr": "Elektronik", "default": false, "verified": false}
+  ]
+}

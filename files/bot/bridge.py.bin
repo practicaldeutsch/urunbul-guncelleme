@@ -36,9 +36,47 @@ _L = threading.RLock()
 _NAV = threading.Lock()                                      # aynı anda tek sayfa
 _S = {"proc": None, "port": 0, "guid": "", "attached": False, "err": "", "last": 0.0, "hits": [], "paused_until": 0.0, "pause_why": "", "amazon": {}, "browser": ""}
 DOMAIN = {"DE": "www.amazon.de", "US": "www.amazon.com"}
+# v28-A (2026.12.08-28): "diğer Avrupa Amazon sitelerinde fiyatına bak" — aynı pencere, aynı saatlik sayaç (HOURLY), aynı bekleme (GAP),
+# yalnızca kullanıcının tıklamasıyla (bot/markets.py queue_items -> amzq.start). Zamanlanmış okuma yok.
+DOMAIN.update({"FR": "www.amazon.fr", "IT": "www.amazon.it", "ES": "www.amazon.es", "NL": "www.amazon.nl", "BE": "www.amazon.com.be"})
 if os.environ.get("BOT_BRIDGE_AMAZON"):                      # testlerde sahte sayfa sunucusu
-    DOMAIN = {"DE": os.environ["BOT_BRIDGE_AMAZON"], "US": os.environ["BOT_BRIDGE_AMAZON"]}
+    DOMAIN = {k: os.environ["BOT_BRIDGE_AMAZON"] for k in DOMAIN}
 SCHEME = "http" if os.environ.get("BOT_BRIDGE_AMAZON") else "https"
+
+
+# 2026.12.08-28 (entegrasyon): Amazon okumaları (fiyat sırası, diğer Avrupa siteleri, Yeni fırsatlar listeleri) AYNI ANDA çalışmaz.
+# Başlatan iş bu kilidin içinde "başka okuma sürüyor mu" bakar ve kendini çalışıyor diye işaretler (iki tıklama arasında yarış olmaz).
+START_LOCK = threading.Lock()
+
+
+def cost(pages, hour=None):
+    """Okumadan ÖNCE gösterilen bedel: bütün Amazon okumaları için aynı söz ve aynı kalan hak (bu saatte açılan sayfa köprünün kaydından)."""
+    if hour is None:
+        try:
+            hour = int(status().get("hour") or 0)
+        except Exception:
+            hour = 0
+    pages, hour = max(0, int(pages or 0)), max(0, int(hour or 0))
+    room = max(0, HOURLY - hour)
+    text = f"{pages} sayfa tutar. Bu saat {hour}/{HOURLY} sayfa açıldı; {room} sayfa hakkın kaldı."
+    if pages > room:
+        text += f" Okuma {room}. sayfadan sonra durur; kalanı için sonra sen yeniden başlatırsın."
+    return {"pages": pages, "hour": hour, "hourly": HOURLY, "room": room, "fits": pages <= room, "text": text}
+
+
+def offline():
+    """İnternet yok mu (Amazon sayfası açılamaz)? Testlerin sahte Amazon sunucusunda (BOT_BRIDGE_AMAZON) bakılmaz."""
+    if os.environ.get("BOT_BRIDGE_AMAZON"):
+        return False
+    try:
+        from . import net
+        return not net.online()
+    except Exception:
+        return False
+
+
+def busy_text(label):
+    return f"Şu an {label} zaten sürüyor. Aynı anda tek Amazon okuması çalışır: bitmesini bekle ya da Durdur'a bas."
 
 
 class BridgeError(ValueError):
@@ -668,7 +706,7 @@ def lookup(market, asin="", ean="", q="", brand="", min_sim=90, autostart=True):
     _note_amazon(market, d)
     out.update(found=True, asin=asin, title=d.get("title"), price=d.get("price"), price_num=_price(market, d.get("price")), avail=d.get("avail"), seller=d.get("seller"),
                ships=d.get("ships"), offers=d.get("offers"), rating=d.get("rating"), reviews=d.get("reviews"), bought=d.get("bought"), bsr=d.get("bsr"),
-               dims=d.get("dims"), pdims=d.get("pdims"), weight=d.get("weight"), brand=d.get("brand"), loc=d.get("loc"), signed=d.get("signed"), url=f"https://{DOMAIN[market]}/dp/{asin}")
+               dims=d.get("dims"), pdims=d.get("pdims"), weight=d.get("weight"), brand=d.get("brand"), loc=d.get("loc"), signed=d.get("signed"), url=f"https://{DOMAIN[market]}/dp/{asin}", loaded_url=str(d.get("url") or "")[:300])
     if q and d.get("title"):                                 # bulunan sayfa aynı ürün mü? (adlar karar işlevinden geçer)
         res = similar.compare(similar.features(q, brand), similar.features(d.get("title"), ""), min_sim)
         out["sim"] = {k: res[k] for k in ("score", "verdict", "label", "reasons", "agree", "diff", "ok")}

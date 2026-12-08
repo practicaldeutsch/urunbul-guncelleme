@@ -1,0 +1,187 @@
+"""Yeni fırsatlar rozetleri (2026.12.08-28): "Hızla yükseliyor", "Yeni ve satıyor", "Rakip az", "Fiyatı oynak".
+
+Eşikler bot/data/find_rules.json içindedir (program güncellemesiyle gelir; dosya değişince yeniden okunur). Kurallar araştırma
+dosyasındaki ölçütlerdir (urunler.md "Rules other tools use") ve YALNIZCA botun zaten okuduğu verilerle hesaplanır:
+Amazon liste sayfası (sıra, önceki sıra, % artış, fiyat, yorum, puan), botun kendi okumaları (ilk görülme, kaç okumada görüldü,
+önceki okumadaki sıra / fiyat) ve varsa Amazon ürün sayfası okuması (teklif sayısı, satıcı).
+
+Her rozet: {"k", "label", "tone", "why" (düz Türkçe cümle), "measured" [Amazon'un sayfasında yazan sayılar], "derived" [botun hesapladığı sayılar]}.
+Saf işlevlerdir: disk okuması yalnızca kurallar dosyası (mtime önbellekli); saat dışarıdan verilir."""
+import json
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PATH = os.path.join(HERE, "data", "find_rules.json")
+DEFAULTS = {"rising": {"rank_gain_pct": 30, "ms_gain_pct": 100},
+            "new_selling": {"max_age_days": 30, "min_sightings": 2, "max_reviews": 150, "sighting_gap_minutes": 60},
+            "beatable": {"price_min": 15, "price_max": 50, "max_reviews": 150, "max_rating": 4.2, "max_offers": 20},
+            "volatile": {"change_pct": 25},
+            "ideas": {"confirm_sources": 2, "keep_days": 60, "max_items": 600},
+            "feeds": {"mydealz_min_minutes": 90, "light_task_minutes": 100, "safety_days": 7, "gtrss_cache_hours": 2},
+            "safety": {"downgrade_al": True, "min_word_len": 4}}
+LABELS = {"rising": "Hızla yükseliyor", "new": "Yeni ve satıyor", "beatable": "Rakip az", "volatile": "Fiyatı oynak"}
+TONE = {"rising": "ok", "new": "info", "beatable": "ok", "volatile": "warn"}
+_C = {"mt": None, "d": None}
+
+
+def rules(path=None):
+    """Kurallar (dosya + eksik anahtarlar için varsayılanlar). Dosya bozuksa varsayılanlar; asla hata vermez."""
+    p = path or PATH
+    try:
+        mt = os.stat(p).st_mtime_ns
+    except OSError:
+        mt = None
+    if path is None and _C["d"] is not None and _C["mt"] == mt:
+        return _C["d"]
+    raw = {}
+    if mt is not None:
+        try:
+            with open(p, encoding="utf-8") as f:
+                raw = json.load(f)
+        except (OSError, ValueError):
+            raw = {}
+    out = {}
+    for k, dv in DEFAULTS.items():
+        sec = raw.get(k) if isinstance(raw, dict) and isinstance(raw.get(k), dict) else {}
+        out[k] = {}
+        for kk, v in dv.items():
+            x = sec.get(kk, v)
+            if isinstance(v, bool):
+                x = bool(x)
+            elif isinstance(v, (int, float)):
+                try:
+                    x = float(x)
+                    x = int(x) if isinstance(v, int) and x == int(x) else x
+                except (TypeError, ValueError):
+                    x = v
+            out[k][kk] = x
+    out["updated"] = str((raw or {}).get("updated") or "") if isinstance(raw, dict) else ""
+    if path is None:
+        _C.update(mt=mt, d=out)
+    return out
+
+
+# ---------------------------------------------------------------- biçim
+def nf(n):
+    try:
+        n = float(n)
+    except (TypeError, ValueError):
+        return "—"
+    if n == int(n):
+        return f"{int(n):,}".replace(",", ".")
+    return f"{n:,.1f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def money(v, sym="€"):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return "—"
+    s = f"{abs(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return ("−" if v < 0 else "") + s + " " + sym
+
+
+def pct_txt(v):
+    try:
+        return "%" + nf(round(float(v)))
+    except (TypeError, ValueError):
+        return "—"
+
+
+def days_txt(sec):
+    d = max(0, int(sec // 86400))
+    return "bugün" if d == 0 else "dün" if d == 1 else f"{d} gün önce"
+
+
+# ---------------------------------------------------------------- kurallar
+def rank_gain(rank, prev):
+    """Sıra iyileşmesi (kesir): önceki 2.100, şimdi 310 -> 0.852. Sayılar yoksa None."""
+    try:
+        rank, prev = float(rank), float(prev)
+    except (TypeError, ValueError):
+        return None
+    if rank <= 0 or prev <= 0:
+        return None
+    return (prev - rank) / prev
+
+
+def price_change(a, b):
+    """İki fiyat arasındaki değişim (kesir, büyük olanın küçüğe göre): 24 -> 16 = 0.5. Eksikse None."""
+    try:
+        a, b = float(a), float(b)
+    except (TypeError, ValueError):
+        return None
+    if a <= 0 or b <= 0:
+        return None
+    return abs(a - b) / min(a, b)
+
+
+def badges(row, now, sym="€", R=None):
+    """row alanları (eksik olan rozeti vermez; uydurma yapılmaz):
+      rank, prev_page (Amazon'un yazdığı önceki sıra), pct (Amazon'un yazdığı % artış), prev_read_rank (bizim önceki okumamızdaki sıra),
+      prev_read_at, first_seen, sightings, reviews, rating, price, prev_price, offers_n, amazon_on (True/False/None), offers_at.
+    -> [{"k", "label", "tone", "why", "measured", "derived"}]"""
+    R = R or rules()
+    out = []
+    # 1) Hızla yükseliyor
+    ri = R["rising"]
+    pct = row.get("pct")
+    g_page = rank_gain(row.get("rank"), row.get("prev_page"))
+    g_read = rank_gain(row.get("rank"), row.get("prev_read_rank"))
+    if pct is not None and float(pct) >= ri["ms_gain_pct"]:
+        why = f"Amazon'un “Yükselenler” listesinde satış sırası {pct_txt(pct)} yükseldi"
+        meas = [f"artış {pct_txt(pct)}"]
+        if row.get("prev_page") and row.get("rank"):
+            why += f" (sıra {nf(row['prev_page'])} → {nf(row['rank'])})"
+            meas += [f"sıra {nf(row['rank'])}", f"önceki sıra {nf(row['prev_page'])}"]
+        out.append(_b("rising", why + ".", meas, []))
+    elif g_page is not None and g_page * 100 >= ri["rank_gain_pct"]:
+        out.append(_b("rising", f"Satış sırası yükseliyor: {nf(row['prev_page'])} → {nf(row['rank'])} (%{nf(round(g_page * 100))} iyileşme).",
+                      [f"sıra {nf(row['rank'])}", f"önceki sıra {nf(row['prev_page'])}"], [f"iyileşme %{nf(round(g_page * 100))}"]))
+    elif g_read is not None and g_read * 100 >= ri["rank_gain_pct"]:
+        when = f" ({days_txt(now - row['prev_read_at'])})" if row.get("prev_read_at") else ""
+        out.append(_b("rising", f"Bizim iki okumamız arasında listedeki sırası yükseldi: {nf(row['prev_read_rank'])} → {nf(row['rank'])} (%{nf(round(g_read * 100))} iyileşme).",
+                      [f"sıra {nf(row['rank'])} (son okuma)", f"sıra {nf(row['prev_read_rank'])} (önceki okuma{when})"], [f"iyileşme %{nf(round(g_read * 100))}"]))
+    # 2) Yeni ve satıyor
+    ns = R["new_selling"]
+    fs, n, rv = row.get("first_seen"), int(row.get("sightings") or 0), row.get("reviews")
+    if fs and now - fs <= ns["max_age_days"] * 86400 and n >= ns["min_sightings"] and rv is not None and int(rv) < ns["max_reviews"]:
+        out.append(_b("new", f"İlk kez {days_txt(now - fs)} gördük, {n} okumada hâlâ listede, {nf(rv)} yorum (sınır: {nf(ns['max_reviews'])} yorumdan az).",
+                      [f"{nf(rv)} yorum"], [f"ilk görülme {days_txt(now - fs)}", f"{n} okumada görüldü"]))
+    # 3) Rakip az
+    be = R["beatable"]
+    pr, rt, of, am = row.get("price"), row.get("rating"), row.get("offers_n"), row.get("amazon_on")
+    if pr is not None and be["price_min"] <= float(pr) <= be["price_max"]:
+        weak = (rv is not None and int(rv) < be["max_reviews"]) or (rt is not None and float(rt) < be["max_rating"])
+        if weak and of is not None and int(of) <= be["max_offers"] and am is False:
+            bits = [f"fiyat {money(pr, sym)}"]
+            if rv is not None and int(rv) < be["max_reviews"]:
+                bits.append(f"{nf(rv)} yorum")
+            if rt is not None and float(rt) < be["max_rating"]:
+                bits.append(f"puan {nf(rt)}")
+            bits += [f"{nf(of)} satıcı", "Amazon satmıyor"]
+            out.append(_b("beatable", ", ".join(bits)[:1].upper() + ", ".join(bits)[1:] + ".", bits, []))
+    # 4) Fiyatı oynak
+    vo = R["volatile"]
+    ch = price_change(row.get("price"), row.get("prev_price"))
+    if ch is not None and ch * 100 > vo["change_pct"]:
+        out.append(_b("volatile", f"İki okuma arasında fiyat %{nf(round(ch * 100))} değişti ({money(row['prev_price'], sym)} → {money(row['price'], sym)}).",
+                      [f"{money(row['prev_price'], sym)} (önceki okuma)", f"{money(row['price'], sym)} (son okuma)"], [f"değişim %{nf(round(ch * 100))}"]))
+    return out
+
+
+def beatable_missing(row, sym="€", R=None):
+    """Rakip az olabilir ama teklif sayısı / satıcı bilinmiyor: kullanıcıya ne yapacağını söyleyen cümle ya da ''."""
+    R = R or rules()
+    be = R["beatable"]
+    pr, rv, rt = row.get("price"), row.get("reviews"), row.get("rating")
+    if pr is None or not (be["price_min"] <= float(pr) <= be["price_max"]):
+        return ""
+    weak = (rv is not None and int(rv) < be["max_reviews"]) or (rt is not None and float(rt) < be["max_rating"])
+    if weak and (row.get("offers_n") is None or row.get("amazon_on") is None):
+        return "Rakip az olabilir: satıcı sayısını görmek için Kâr kontrolüne ekle ve fiyatını oku."
+    return ""
+
+
+def _b(k, why, measured, derived):
+    return {"k": k, "label": LABELS[k], "tone": TONE[k], "why": why, "measured": list(measured), "derived": list(derived)}

@@ -1,0 +1,11 @@
+{
+  "_doc": "Yeni fırsatlar rozetlerinin eşikleri (bot/rules2.py okur). Program güncellemesiyle gelir; dosya değişince bot yeniden başlatmadan yeni eşikleri kullanır. Kaynak: /tmp/v28/urunler.md 'Rules other tools use'. Para eşikleri pazarın para birimindedir (amazon.de: €, amazon.com: $).",
+  "updated": "2026-12-08",
+  "rising": {"rank_gain_pct": 30, "ms_gain_pct": 100},
+  "new_selling": {"max_age_days": 30, "min_sightings": 2, "max_reviews": 150, "sighting_gap_minutes": 60},
+  "beatable": {"price_min": 15, "price_max": 50, "max_reviews": 150, "max_rating": 4.2, "max_offers": 20},
+  "volatile": {"change_pct": 25},
+  "ideas": {"confirm_sources": 2, "keep_days": 60, "max_items": 600},
+  "feeds": {"mydealz_min_minutes": 90, "light_task_minutes": 100, "safety_days": 7, "gtrss_cache_hours": 2},
+  "safety": {"downgrade_al": true, "min_word_len": 4}
+}

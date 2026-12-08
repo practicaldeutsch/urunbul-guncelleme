@@ -12,7 +12,7 @@ Kâr kontrolü çipleri ve satırlar hep bu alandan okur. Kural tablosu (ilk tut
   3c kâr hesaplanamaz (fiyat bir adet için    -> Kontrol et  "Kâr hesaplanamaz: en az 10 000 adet, birim fiyat 'ab'."  [Alış fiyatını gir]
      değil: "ab", kg, lot; 2026.12.05-25)        (Amazon fiyatı beklenmez: sıraya da alınmaz)
   4  fiyat yok, son okumada hata var          -> Bekle  "Amazon sayfası okunamadı: {hata}."                 [Yeniden oku]
-  5  fiyat yok                                -> Bekle  "Amazon fiyatı okunmadı." (sıradaysa "Sırada {n}.") [Fiyatını oku]
+  5  fiyat yok                                -> Bekle  "Amazon fiyatı henüz okunmadı." (panelde "Fiyat bekliyor") (sıradaysa "Sırada {n}.") [Fiyatını oku]
   6  kâr ≤ 0                                  -> Alma   "Zarar: bu fiyatta tanesinde −0,40 €."
   7  kâr oranı hedefin altında                -> Alma   "Kâr oranı %18, hedefin (%40) altında. Amazon fiyatı en az 12,90 € olursa hedefi tutar." (komisyon basamağında: "Bu fiyatta komisyon basamağı yüzünden kâr hedefin altında; 9,84 €'da ya da 11,20 € ve üstünde hedefi tutar.")
   8  hedefi tutuyor ama kontrol edilecek var  -> Kontrol et  ilk maddenin düz cümlesi                         [ilk maddenin düğmesi]
@@ -132,11 +132,16 @@ def decide(row, target_roi=0.4, sym="€", now=0.0, queue_pos=None, stale_days=S
     if not price:
         if not row.get("has_asin", True):
             return out("bekle", "Amazon eşi bulunmadı. 'Amazon'da bul' barkod ya da adla arar.", _act("find", "Amazon'da bul"), 5)
+        # 2026.12.08-28 (denetim 2): yalnızca fiyat okunmadığı için bekleyen satır "Fiyat bekliyor" diye görünür (wait="price"); karar kodu yine "bekle"
         if row.get("read_err"):
-            return out("bekle", f"Amazon sayfası okunamadı: {str(row['read_err']).rstrip('.')}.", _act("reread"), 4)
+            r = out("bekle", f"Amazon sayfası okunamadı: {str(row['read_err']).rstrip('.')}.", _act("reread"), 4)
+            r["wait"] = "price"
+            return r
         cc = next((g for g in row.get("gates") or () if g.get("k") == "cost_chg"), None)      # (kural 5)
         extra = (" " + cc["q"][:1].upper() + cc["q"][1:] + ".") if cc else ""        # alış fiyatı değişti: kâr okununca yeni fiyatla hesaplansın diye önce "Güncelle"
-        return out("bekle", "Amazon fiyatı okunmadı." + (f" Sırada {queue_pos}." if queue_pos else "") + extra, None if queue_pos else _act("read"), 5)
+        r = out("bekle", "Amazon fiyatı henüz okunmadı." + (f" Sırada {queue_pos}." if queue_pos else "") + extra, None if queue_pos else _act("read"), 5)
+        r["wait"] = "price"
+        return r
     if c.get("profit") is None:                               # fiyat var ama kâr hesaplanamadı (alış fiyatı yok / ürün katalogdan çıkmış)
         return out("bekle", "Kâr hesaplanamadı: tedarikçi alış fiyatı yok.", None, 5)
     profit = c.get("profit")
@@ -270,11 +275,13 @@ def for_stock(o, sym="€"):
 
 def counts(items):
     """Çip sayıları: {"all", "al", "kontrol", "bekle", "alma"} (verdict alanından)."""
-    out = {"all": len(items), "al": 0, "kontrol": 0, "bekle": 0, "alma": 0}
+    out = {"all": len(items), "al": 0, "kontrol": 0, "bekle": 0, "alma": 0, "bekle_price": 0}
     for x in items:
         k = (x.get("verdict") or {}).get("code")
         if k in out:
             out[k] += 1
+        if k == "bekle" and (x.get("verdict") or {}).get("wait") == "price":
+            out["bekle_price"] += 1                      # 2026.12.08-28: yalnızca fiyatı okunmadığı için bekleyenler
     return out
 
 
@@ -283,3 +290,15 @@ def sort_key(x):
     v = (x.get("verdict") or {}).get("code") or "bekle"
     p = (x.get("calc") or {}).get("profit")
     return (RANK.get(v, 2), -(p if isinstance(p, (int, float)) else -1e9))
+
+
+def with_market_note(v, note):
+    """v28-A (2026.12.08-28): başka satış yeri açıkça daha kârlıysa karara YALNIZCA not çipi eklenir ("İtalya'da daha kârlı: +2,10 €").
+    Karar kodu, metni, nedeni ve düğmesi DEĞİŞMEZ (karar amazon.de'ye göre kalır; doğrulanmamış ücretten "Al" çıkmaz)."""
+    if not v or not note:
+        return v
+    out = dict(v)
+    out["notes"] = [n for n in (v.get("notes") or []) if n.get("k") != "market"] + [
+        {"k": "market", "lvl": "info", "short": str(note)[:120],
+         "tip": "Başka satış yeri (Ayrıntı › Başka nerede satılır?). Karar amazon.de'ye göre kalır; bu yalnızca not."}]
+    return out

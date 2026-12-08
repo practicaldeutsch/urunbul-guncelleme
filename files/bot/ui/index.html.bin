@@ -1073,6 +1073,29 @@ body:has(#odlg){overflow:hidden}
 .kvq{max-width:560px;margin:var(--s4) 0 var(--s2)}.guide .kref{border-top:1px solid var(--line);padding:var(--s2) 0}.guide .kref>summary{cursor:pointer;list-style-position:outside}.guide .kref>summary h3{display:inline;margin:0}.guide h5{font-size:15px;margin:var(--s4) 0 var(--s2)}
 @media (min-width:421px){#nettxt{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 .arow .grow input{width:100%;min-width:0}
+/* ---------- 2026.12.08-28 entegrasyon: pazar seçici (üst şerit), Hepsini güncelle, dar ekran üst şeridi, Kâr kontrolü hızlı süzgeçleri ---------- */
+button.mktchip{border:0;cursor:pointer;font:inherit;font-size:var(--fs-sm);font-weight:600;min-height:32px}
+button.mktchip .ic{width:14px;height:14px}
+.mkpop{position:absolute;top:52px;right:var(--s4);z-index:50;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:0 8px 24px rgba(21,33,43,.18);padding:6px;min-width:240px;display:flex;flex-direction:column;gap:2px}
+.mkpop[hidden]{display:none}
+.mkpop a{display:flex;flex-direction:column;padding:8px 12px;border-radius:var(--r-sm);color:var(--ink);text-decoration:none;font-weight:600;min-height:44px;justify-content:center}
+.mkpop a .hint{font-weight:400}
+.mkpop a[aria-current="true"]{background:var(--neutral-bg)}
+.mkpop a:hover,.mkpop a:focus-visible{background:var(--surface-2);outline:2px solid var(--accent)}
+.btn.hupd{background:transparent;color:var(--on-dark);border-color:#5D6E7C}
+#botnows{display:none}
+.tag.pubtag,.atbl .tag.pubtag{white-space:normal;height:auto;align-items:flex-start}.tag.pubtag .tl,.atbl .tag.pubtag .tl{white-space:normal;overflow:visible;text-overflow:clip}   /* denetim 8: 1366'da kesilmesin */
+.sdpair{display:inline-flex;gap:6px;flex-wrap:nowrap}.amktgt{margin:2px 0 0}.amktgt .ic{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
+.amkqf{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 var(--s3);align-items:center}.amkqf .chip{min-height:34px}
+.amkqf .qfin input{height:28px;min-height:0;width:64px;padding:2px 6px;margin:0 4px}.amkqf .qfin select{height:28px;min-height:0;max-width:150px;padding:0 4px;margin-left:4px}
+.amkpre{flex-wrap:nowrap;align-items:flex-start}.amkpre .ic{flex:0 0 auto;margin-top:2px}
+@media (max-width:767px){.amkqf{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}.amkqf>*{flex:0 0 auto}}
+.vnums small.page{font-size:11px;color:var(--ink-2);font-weight:400;white-space:nowrap}.vnums .vl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stl1{display:flex;flex-direction:column;gap:6px}
+@media (max-width:1599px){.btn.hupd span{display:none}.btn.hupd{width:var(--ctl);padding:0;justify-content:center}}   /* kur şeridi açıkken üst şerit 1366'da tek satır kalsın */
+@media (max-width:1023px){button.mktchip{display:inline-flex!important}button.mktchip .lg{display:none}}
+@media (max-width:599px){table.radt td.radwhy,table.radt td[data-l="Katalog"]{display:none}table.radt td[data-l="Sıra"]{display:inline-block;width:auto}table.radt td .radbar{max-width:120px}}   /* denetim 13: dar ekranda trend kartı kısa (ad, puan, tarih); ayrıntı “Ayrıntıyı aç”ta */
+@media (max-width:399px){.shell>header h1{display:none}#botnow .bl,#botnowt{display:none}#botnows{display:inline;font-variant-numeric:tabular-nums}#botnow.idle{display:none}}
 </style>
 </head>
 <body>
@@ -1157,8 +1180,9 @@ body:has(#odlg){overflow:hidden}
   <h1>Ürün Bul</h1>
   <div class="tick" id="tick" hidden aria-label="Canlı kurlar, Türk lirası"></div>
   <a class="netpill" id="netpill" href="#baglanti" title="Veri kaynakları ve bağlantı sayfasını aç"><svg class="ic" id="neticon" aria-hidden="true" focusable="false"><use href="#i-online"></use></svg><span id="nettxt">Bağlantıya bakılıyor…</span></a>
-  <a class="botnow idle" id="botnow" href="#baglanti" title="Bot şu an ne yapıyor"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg><span class="bl">Bot şu an:</span> <span id="botnowt" role="status" aria-live="polite">bekliyor</span></a>
-  <span class="mktchip" id="mktchip"></span><select id="mkt" hidden aria-hidden="true" tabindex="-1"></select>
+  <a class="botnow idle" id="botnow" href="#baglanti" title="Bot şu an ne yapıyor"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg><span class="bl">Bot şu an:</span> <span id="botnowt" role="status" aria-live="polite">bekliyor</span><span id="botnows" aria-hidden="true"></span></a>
+  <button type="button" class="btn hupd" id="hupd" data-act="freshkick" aria-label="Hepsini güncelle" title="İnternetten gelen verileri şimdi yenile (Amazon fiyatlarını okumaz)"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-refresh"></use></svg><span>Hepsini güncelle</span></button>
+  <button type="button" class="mktchip" id="mktchip" aria-haspopup="true" aria-expanded="false" aria-controls="mkpop" title="Pazarı değiştir"></button><div class="mkpop" id="mkpop" hidden role="menu" aria-label="Pazar seç"></div><select id="mkt" hidden aria-hidden="true" tabindex="-1"></select>
   <button class="btn" id="logout" type="button" aria-label="Çıkış" title="Çıkış"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-logout"></use></svg><span>Çıkış</span></button>
   <div class="run" hidden><span id="runtxt" class="hint">Tarama hazır</span><div class="bar" aria-hidden="true"><i id="runbar"></i></div>
   <button class="btn primary" id="runbtn"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-play"></use></svg><span>Amazon taramasını başlat</span></button></div>
@@ -1170,7 +1194,7 @@ body:has(#odlg){overflow:hidden}
 <div class="navscrim" id="navscrim"></div>
 
 <script>
-const TOKEN="__TOKEN__",UI_VERSION="2026.12.07-27";let stale=false;
+const TOKEN="__TOKEN__",UI_VERSION="2026.12.08-28";let stale=false;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 /* ---------- sade görünüm (2026.12.01-22): ikonlar, "Diğer" menüsü, katlanır açıklama, menü çekmecesi ---------- */
@@ -1204,7 +1228,7 @@ const ACT_IC={amksame:"check",amkdiff:"close",amkundo:"refresh",vcase:"check",vs
  sealchg:"key",sealdel:"trash",sealok:"check",sealset:"lock",sfdel:"trash",sfload:"filter",sfsave:"download",siteadd:"plus",sitetest:"check",srcancel:"close",srcsv:"file-down",srdel:"trash",srdellist:"trash",
  sredit:"edit",srimpcancel:"close",srimport:"upload",srkeepa:"tag",srlchk:"link",srlchkall:"link",sropen:"plus",srpage:"",srparams:"check",srprev:"",srsave:"check",sruselink:"link",supmore:"chevron-down",
  supselnone:"minus",supselvis:"check",suptrack:"plus",testamz:"check",tgtsave:"check",tkgo:"plus",trackset:"target",untrack:"eye-off",updapply:"download",updcheck:"download",updgo:"download",updsave:"check",upload:"upload",lstexport2:"file-down"};
-const PAGE_IC={ana:"home",ara:"search",avrupa:"box",karsiliklar:"match",siparisler:"cart",stogum:"stack",karsilastir:"scale",takip:"bell",coksatan:"trophy",almanya:"trend",siteler:"store",hesaplar:"sliders",gelismis:"more",bulucu:"window",bul:"percent",satis:"tag",baglanti:"plug",guvenlik:"shield",yonetici:"users",kilavuz:"book"};
+const PAGE_IC={ana:"home",ara:"search",firsatlar:"bulb",avrupa:"box",karsiliklar:"match",siparisler:"cart",stogum:"stack",karsilastir:"scale",takip:"bell",coksatan:"trophy",almanya:"trend",siteler:"store",hesaplar:"sliders",gelismis:"more",bulucu:"window",bul:"percent",satis:"tag",baglanti:"plug",guvenlik:"shield",yonetici:"users",kilavuz:"book"};
 const TAG_IC={ok:"ok",down:"ok",warn:"warning",yakin:"warning",mid:"warning",err:"error",kritik:"error",up:"error",info:"info",bilgi:"info",new:"info",no:"clock",wait:"clock"};
 function icOf(b){if(b.dataset.ic!==undefined)return b.dataset.ic;const a=b.dataset.act;if(a&&ACT_IC[a]!==undefined)return ACT_IC[a];
   if(b.target==="_blank")return "external";const h=b.getAttribute&&b.getAttribute("href");if(h&&h[0]==="#"){const p=h.slice(1).split("/").pop().split("=")[0];return PAGE_IC[p]||""}return ""}
@@ -1407,7 +1431,7 @@ function boardView(){
       ${gh(mhref("karsiliklar"),"Kâr kontrolüne git",'data-act="ngo" data-page="karsiliklar" data-filter=""')}${cd.n?" "+gh(mhref("avrupa"),"Alım listem"):""}`;
   const net=NET?(NET.online===false?["err","Çevrimdışı"]:NET.summary.bad?["warn",NET.summary.bad+" kaynak alınamıyor"]:["ok","Veriler güncel"]):["wait","Bağlantıya bakılıyor"];
   const ba=brAmz(),bz=BR&&BR.zip?BR.zip[MK()]:"";
-  const br=BR&&!BR.error?(BR.running?(ba?(ba.signed===false?["warn","Amazon penceresi açık · giriş yapılmamış"]:bz&&ba.zip_ok===false?["warn","Amazon penceresi açık · teslimat adresi uymuyor"]:["ok",`Amazon penceresi açık · giriş yapıldı · teslimat ${esc(bz||ba.loc||"")}`]):["ok","Amazon penceresi açık"]):BR.found?["wait","Amazon penceresi kapalı"]:["err","Chrome bulunamadı"]):["wait","Amazon penceresine bakılıyor"];
+  const br=BR&&!BR.error?(BR.running?(ba?(ba.signed===false?["warn","Amazon penceresi açık · giriş yapılmamış"]:bz&&ba.zip_ok===false?["warn","Amazon penceresi açık · teslimat adresi uymuyor"]:["ok",winSay(ba,bz)]):["ok","Amazon penceresi açık"]):BR.found?["wait","Amazon penceresi kapalı"]:["err","Chrome bulunamadı"]):["wait","Amazon penceresine bakılıyor"];
   const seal=NET?(NET.seal==="ok"?["ok","Dosya mührü sağlam"]:NET.seal==="none"?["warn","Dosya mührü kurulmadı"]:["err","Dosyalar değişmiş"]):["wait",""];
   const fx=Object.entries(b.fx||{}).filter(([k])=>["USD","EUR"].includes(k)).map(([k,v])=>`1 ${curSym(k)} = ${trn(v,2)} ${sym}`).join(" · ");
   if(!BR)brLoad();
@@ -1416,8 +1440,15 @@ function boardView(){
   return `<div class="cols homecols">
     <section class="panel"><h3>${ic(b.market==="DE"?"calendar":"check")}${b.market==="DE"?"Sipariş tarihi yaklaşanlar":"Bugünün işleri"}</h3>${tasks}</section>
     <section class="panel akar"><h3>${ic("match")}Amazon kârı <span class="hint">hedef ${term("roi")} ${pct(b.target_roi)}</span></h3>${cands}</section>
-    <section class="panel"><h3>${ic("info")}Durum</h3><ul class="stl">${L(net,`<a href="#baglanti">Bot durumu</a>`)}${L(br,`<a href="#baglanti">Bot durumu</a>`)}${NET&&NET.seal==="none"?"":L(seal,`<a href="#guvenlik">Güvenlik</a>`)}${b.default_login?L(["warn","Giriş parolan hâlâ 1234"],`<a href="${mhref("hesaplar")}">Şimdi değiştir</a>`):""}
-     ${b.peak?`<li>${stx("info","Amazon yoğun sezon ücreti alıyor (15 Ekim – 14 Ocak).")}</li>`:""}${fx?`<li class="sub">Kur${b.fx_at?" ("+esc(dDate(String(b.fx_at).slice(0,10)))+")":b.fx_auto?" (yedek kur, güncel değil; internet gelince güncellenir)":" (elle girdiğin kur)"}: ${fx}</li>`:""}${cov}</ul></section></div>${ordHome(b)}`}
+    <section class="panel"><h3>${ic("info")}Durum</h3>${stOne([net,br,NET&&NET.seal==="none"?null:seal,b.default_login?["warn","Giriş parolan hâlâ 1234"]:null])}
+     <details class="more stdet"><summary>${ic("chevron-down")}Ayrıntı</summary><ul class="stl">${L(net,`<a href="#baglanti">Bot durumu</a>`)}${L(br,`<a href="#baglanti">Bot durumu</a>`)}${NET&&NET.seal==="none"?"":L(seal,`<a href="#guvenlik">Güvenlik</a>`)}${b.default_login?L(["warn","Giriş parolan hâlâ 1234"],`<a href="${mhref("hesaplar")}">Şimdi değiştir</a>`):""}
+     ${b.peak?`<li>${stx("info","Amazon yoğun sezon ücreti alıyor (15 Ekim – 14 Ocak).")}</li>`:""}${fx?`<li class="sub">Kur${b.fx_at?" ("+esc(dDate(String(b.fx_at).slice(0,10)))+")":b.fx_auto?" (yedek kur, güncel değil; internet gelince güncellenir)":" (elle girdiğin kur)"}: ${fx}</li>`:""}${cov}</ul></details></section></div>${ordHome(b)}`}
+/* 2026.12.08-28 (denetim 11): Durum = tek satır (en önemli durum) + tek "Sıradaki adım"; geri kalanı Ayrıntı'da */
+function stOne(L){const R={err:0,warn:1,wait:2,info:3,ok:4},A=L.filter(x=>x&&x[1]);const w=A.slice().sort((a,b)=>(R[a[0]]??5)-(R[b[0]]??5))[0]||["ok","Her şey yolunda"];
+  const one=w[0]==="ok"?["ok","Her şey yolunda: "+A.filter(x=>x[0]==="ok").map(x=>x[1]).slice(0,2).join(" · ")]:w;
+  const n=NX.d&&NX.mk===MK()&&!NX.d.error?NX.d:null,p=n&&n.primary;
+  const nx=p?(p.go?`<a href="${mhref(p.go)}" data-act="ngo" data-page="${esc(p.go)}" data-filter="${esc(p.filter||"")}">${esc(p.label)}</a>`:p.href?`<a href="${esc(p.href)}" target="_blank" rel="noopener noreferrer">${esc(p.label)}</a>`:`<a href="${mhref(p.act==="amkstart"||p.act==="brstart"||p.act==="brcheck"?"karsiliklar":"ana")}">${esc(p.label)}</a>`):"";
+  return `<div class="stl1"><div>${stx(one[0],one[1])}</div>${nx?`<div><b>Sıradaki adım:</b> ${nx}</div>`:""}</div>`}
 /* ---------- Amazon penceresi (botun açtığı ayrı Chrome penceresi; kodda "bridge") ---------- */
 let BR=null,brBusy=false;
 async function brLoad(){try{BR=await api("bridge")}catch(e){BR={error:e.message}}if(route()==="baglanti"&&!$("#main").querySelector("input:focus,select:focus"))render()}
@@ -1465,6 +1496,178 @@ async function brAct(act,t){
     if(STK.data&&!STK.data.error&&BR&&!BR.error)STK.data.bridge={...(STK.data.bridge||{}),...BR};
     render();if(route()==="karsiliklar")amkLoad(true);else if(route()===SRR.eu)srReload("eu",true);else if(route()==="stogum"){STK.loading=false;stkLoad(true)}NX.at=0;nextLoad();botPoll();return true}
   return false}
+/* ---------- v28-B (2026.12.08-28): Yeni fırsatlar (#firsatlar) — Yükselenler, Yeni çıkanlar, Yeni fikirler; kayıtlı aramalar; Bugün satırı.
+   Amazon listesi YALNIZCA “… oku (N sayfa)” düğmesiyle ve Amazon penceresinden okunur (kategori başına 1 sayfa, saatte en çok 40). ---------- */
+document.head.insertAdjacentHTML("beforeend",`<style>
+.fsr{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:var(--s2) var(--s3);align-items:start;padding:var(--s3) var(--s4);border-bottom:1px solid var(--line)}
+.fsr:last-child{border-bottom:0}.fsr.noimg{grid-template-columns:minmax(0,1fr) auto}.fslist{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);margin:0 0 var(--s4)}
+.fsr .thumb{width:56px;height:56px}.fsr .fst{font-weight:600;line-height:1.35;color:var(--ink);text-decoration:none;overflow-wrap:anywhere}.fsr .fst:hover{text-decoration:underline}
+.fsb{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}.fsn{font-size:var(--fs-sm);color:var(--ink-2);overflow-wrap:anywhere}.fsn b{color:var(--ink);font-weight:600}
+.fsa{display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:0}.fsa .btn{white-space:nowrap}
+.fsd{margin-top:6px}.fsd>summary{cursor:pointer;color:var(--accent);font-size:13px;list-style:none;display:inline-flex;gap:4px;align-items:center;min-height:28px}.fsd>summary::-webkit-details-marker{display:none}
+.fsd ul{margin:4px 0 0 18px;padding:0;font-size:13px;color:var(--ink-2)}.fsd li{margin:3px 0}.fsd .ms{color:var(--ok)}.fsd .dv{color:var(--info)}
+.fsf{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3);align-items:flex-end}.fsf label.f{min-width:0;flex:1 1 130px;max-width:200px}.fsf label.f input,.fsf label.f select{width:100%}
+.fsf .chk{flex:1 1 200px}.fscats{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:2px 12px;margin:var(--s2) 0}
+.fscats label{display:flex;gap:8px;align-items:center;min-height:32px;font-size:14px;min-width:0}.fscats .hint{font-size:12px}
+.fsst{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:var(--fs-sm);color:var(--ink-2);margin:0 0 var(--s3)}.fsst span{display:inline-flex;gap:5px;align-items:center}.fsst .ic{width:16px;height:16px}
+.svbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:var(--s2) 0 var(--s3)}.svbar .chip .n{background:var(--err);color:#fff;border-radius:var(--r-pill);padding:0 6px;font-size:11px}
+.svbar input{flex:1 1 140px;max-width:220px;min-width:0}.svbar .sx{border:0;background:none;cursor:pointer;color:var(--ink-2);min-height:28px;padding:0 4px}
+.fsq{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3);align-items:center}.fsq progress{flex:1 1 160px;height:10px}
+.mseg{display:inline-flex;gap:2px;padding:3px;background:var(--neutral-bg);border-radius:var(--r-sm)}.mseg a{padding:4px 10px;border-radius:4px;color:var(--ink-2);text-decoration:none;font-size:13px;font-weight:600}.mseg a[aria-current=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(21,33,43,.14)}
+@media(max-width:640px){.fsr{grid-template-columns:44px minmax(0,1fr);padding:var(--s3)}.fsr.noimg{grid-template-columns:minmax(0,1fr)}.fsr .thumb{width:44px;height:44px}.fsa{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}.fsa .btn{flex:1 1 140px}.fsf label.f{max-width:none;flex-basis:calc(50% - 8px)}}
+</style>`);
+const FS={d:null,loading:false,mk:"",at:0,view:"ms",f:{cat:"",pmin:"",pmax:"",maxrev:"",new:false,badge:""},sel:{},visited:{},t:0,busy:false,sv:null,svAt:0,svMk:"",araN:{},araAt:0};
+const FS_V={ms:"Yükselenler",nr:"Yeni çıkanlar",ideas:"Yeni fikirler"},FS_B={rising:"Hızla yükseliyor",new:"Yeni ve satıyor",beatable:"Rakip az",volatile:"Fiyatı oynak"};
+const fsNum=v=>{const s=String(v??"").trim().replace(",",".");return s&&/^\d+(\.\d+)?$/.test(s)?s:""};
+function fsQS(){const f=FS.f;return new URLSearchParams({view:FS.view,cat:f.cat||"",pmin:fsNum(f.pmin),pmax:fsNum(f.pmax),maxrev:fsNum(f.maxrev),new:f.new?"1":"",badge:f.badge||""}).toString()}
+async function fsLoad(soft){if(FS.loading)return;FS.loading=true;const mk=MK();
+  try{if(!FS.visited[mk]){FS.visited[mk]=1;try{await api("firsat_visit","POST",{});if(typeof NX==="object"&&NX)NX.at=0}catch(e){}}
+    const j=await api("firsat?"+fsQS());if(mk===MK()){FS.d=j;FS.mk=mk;FS.at=Date.now();if(!FS.sel[mk])FS.sel[mk]=new Set(j.defaults||[])}}
+  catch(e){if(mk===MK()){FS.d={error:e.message,rows:[],cats:[],counts:{},queue:{},bridge:{},feeds:[]};FS.mk=mk;FS.at=Date.now()}}
+  FS.loading=false;clearTimeout(FS.t);
+  if(FS.d&&FS.d.queue&&FS.d.queue.running&&route()==="firsatlar")FS.t=setTimeout(()=>fsLoad(true),2500);
+  if(route()==="firsatlar"&&!(soft&&typeof typingInMain==="function"&&typingInMain()))render(undefined,true);
+  svLoad()}
+async function svLoad(force){const mk=MK();if(!force&&FS.sv&&FS.svMk===mk&&Date.now()-FS.svAt<30000)return;FS.svAt=Date.now();FS.svMk=mk;
+  try{const j=await api("saved");FS.sv=j.items||[]}catch(e){FS.sv=[]}
+  const ara=(FS.sv||[]).filter(x=>x.kind==="ara");
+  if(ara.length&&typeof araQS==="function"&&typeof AD==="object"){await Promise.all(ara.map(async x=>{try{const f={...AD,...(x.filters||{}),cats:(x.filters||{}).cats||[],sites:(x.filters||{}).sites||[]};
+    const p=araQS(f,0,1);p.set("newdays",String(Math.max(0.0007,x.seen_days||0)));const r=await api("search?"+p.toString());FS.araN[x.id]=r.total||0}catch(e){FS.araN[x.id]=null}}))}
+  if((route()==="firsatlar"||route()==="ara")&&!(typeof typingInMain==="function"&&typingInMain()))render(undefined,true)}
+const fsAge=t=>{if(!t)return "henüz okunmadı";const s=Date.now()/1000-t;return s<90?"az önce":s<3600?Math.round(s/60)+" dk önce":s<172800?Math.round(s/3600)+" saat önce":Math.round(s/86400)+" gün önce"};
+const fsTone={ok:"ok",info:"info",warn:"warn"};
+function fsBadges(x){return (x.badges||[]).map(b=>`<span class="tag ${fsTone[b.tone]||"info"}" title="${esc(b.why)}">${esc(b.label)}</span>`).join("")+(x.safety?`<span class="tag warn" title="${esc(x.safety.tip)}">AB güvenlik uyarısı</span>`:"")+(x.in_src?`<span class="tag no">Alım listende</span>`:"")}
+function fsDet(x){const L=[];(x.badges||[]).forEach(b=>{L.push(`<li><b>${esc(b.label)}:</b> ${esc(b.why)}${b.measured.length?`<br><span class="ms">Amazon'un sayfasında yazan (ölçüldü):</span> ${esc(b.measured.join(" · "))}`:""}${b.derived.length?`<br><span class="dv">Botun hesapladığı (türetildi):</span> ${esc(b.derived.join(" · "))}`:""}</li>`)});
+  if(!L.length)L.push(`<li>Rozet yok: eşikleri tutmuyor (yükselme %${FS.d.rules.rising.rank_gain_pct}+ ya da Yükselenler'de %${FS.d.rules.rising.ms_gain_pct}+, yeni: ${FS.d.rules.new_selling.max_age_days} gün içinde ve ${FS.d.rules.new_selling.min_sightings}+ okuma, ${FS.d.rules.new_selling.max_reviews} yorumdan az).</li>`);
+  if(x.hint)L.push(`<li>${esc(x.hint)}</li>`);if(x.safety)L.push(`<li>${ic("warning")} ${esc(x.safety.tip)}</li>`);
+  if(MK()==="DE"&&x.asin)L.push(x.other&&x.other.length?`<li>${ic("globe")}<b>Başka nerede satılır?</b> ${x.other.map(o=>`${esc(o.name)} ${money(o.price,"€")}${o.src==="user"?" (sen yazdın)":` (${esc(fsAge(o.at))} okundu)`}`).join(" · ")} <span class="hint">Alış fiyatı olmadığı için kâr hesaplanmaz; kârı Kâr kontrolü › Ayrıntı'da görürsün.</span></li>`
+    :`<li>${ic("globe")}<b>Başka nerede satılır?</b> Diğer Avrupa Amazon sitelerinde fiyatı henüz okunmadı. <button class="btn sm ghost" data-act="mkread" data-asin="${esc(x.asin)}">Diğer Avrupa sitelerinde fiyatına bak</button></li>`);
+  L.push(`<li>İlk görülme ${esc(fsAge(x.first_seen))} · ${x.sightings} okumada görüldü · son okuma ${esc(x.age_text||fsAge(x.last_seen))}${x.prev_price!=null&&x.price!=null?` · önceki fiyat ${money(x.prev_price,FS.d.sym)}`:""}${x.offers_n!=null?` · ${x.offers_n} satıcı${x.amazon_on?" (Amazon da satıyor)":x.amazon_on===false?", Amazon satmıyor":""} (ürün sayfası okumasından)`:""}</li>`);
+  return `<details class="fsd"><summary>${ic("chevron-down")}Ayrıntı</summary><ul>${L.join("")}</ul></details>`}
+function fsRow(x){const sym=FS.d.sym,mv=x.prev_page&&x.sales_rank?`sıra <b>${nf(x.sales_rank)}</b> (önceki ${nf(x.prev_page)})`:`listede <b>#${x.rank}</b>`+(x.prev_read_rank&&x.prev_read_rank!==x.rank?` (önceki okumada #${x.prev_read_rank})`:"");
+  const nums=[`${esc(x.cat_tr)} #${x.rank}`+((x.also||[]).length?` (ayrıca: ${esc(x.also.slice(0,3).join(", "))})`:""),mv,x.pct!=null?`<b>+%${nf(x.pct)}</b>`:"",x.price!=null?`<b>${money(x.price,sym)}</b>`:"fiyat yok",x.reviews!=null?`${nf(x.reviews)} yorum`:"",x.rating!=null?`${String(x.rating).replace(".",",")} ★`:"",`${esc(x.age_text)} okundu`].filter(Boolean).join(" · ");
+  const q=x.term||shortT(x.title,40);
+  const a1=`<button class="btn sm" data-act="fsara" data-q="${esc(q)}" data-ic="search" title="Tedarikçi sitelerinde “${esc(q)}” ara">Tedarikçide ara</button>`;
+  const a2=x.in_src?`<a class="btn sm ghost" href="${mhref("avrupa")}" data-ic="box">Alım listende</a>`:`<button class="btn sm" data-act="fssrc" data-asin="${esc(x.asin)}" data-price="${x.price??""}" data-title="${esc(x.title)}" data-ic="list-plus">Kâr kontrolüne ekle</button>`;
+  return `<article class="fsr${x.image?"":" noimg"}">${x.image?`<img class="thumb" src="${esc(x.image)}" alt="" loading="lazy">`:""}
+   <div><a class="fst" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" lang="${LANGP()}">${esc(x.title||x.asin)}</a><div class="fsb">${fsBadges(x)}</div><div class="fsn">${nums}</div>${fsDet(x)}</div>
+   <div class="fsa">${a1}${a2}</div></article>`}
+function fsIdea(x){const pr=x.price_min!=null?(x.price_max!=null&&x.price_max!==x.price_min?`${money(x.price_min,FS.d.sym)}–${money(x.price_max,FS.d.sym)}`:money(x.price_min,FS.d.sym)):"";
+  const st=x.state==="listed"?`<span class="tag ok">Listende</span>`:"";
+  const conf=x.confirmed?`<span class="tag ok" title="${esc(x.sources_tr.join(", "))}">Onaylandı: ${x.sources.length}+ kaynakta görüldü</span>`:`<span class="tag no" title="${esc(x.sources_tr.join(", "))}">Tek kaynakta: ${esc(x.sources_tr[0]||"")}</span>`;
+  const ex=(x.examples||[]).map(e=>`<li lang="${LANGP()}">${esc(e)}</li>`).join("");
+  return `<article class="fsr"><span class="thumb" aria-hidden="true" style="display:grid;place-items:center">${ic("bulb")}</span>
+   <div><b class="fst" lang="${LANGP()}">${esc(x.term)}</b><div class="fsb">${conf}${st}${x.safety?`<span class="tag warn" title="${esc(x.safety.tip)}">AB güvenlik uyarısı</span>`:""}</div>
+   <div class="fsn">Kaynaklar: ${esc(x.sources_tr.join(", "))} · ilk görülme ${esc(x.first_text)} · ${x.sightings} kez görüldü${pr?" · "+pr:""}</div>
+   <details class="fsd"><summary>${ic("chevron-down")}Ayrıntı</summary><ul>${ex}${x.asins.length?`<li>Amazon: ${x.asins.slice(0,4).map(a=>`<a href="${esc(amzDp(a))}" target="_blank" rel="noopener noreferrer">${esc(a)} ↗</a>`).join(" ")}</li>`:""}<li>Kısa terim bot tarafından ürün adından çıkarıldı (marka, model kodu ve ölçüler atıldı); aramadan önce düzeltebilirsin.</li></ul></details></div>
+   <div class="fsa"><button class="btn sm" data-act="fsara" data-q="${esc(x.term)}" data-ic="search">Tedarikçide ara</button>${x.state==="listed"?`<button class="btn sm ghost" data-act="fsidea" data-a="undo" data-k="${esc(x.key)}" data-ic="refresh">Listeden çıkar</button>`:`<button class="btn sm" data-act="fsidea" data-a="add" data-k="${esc(x.key)}" data-ic="list-plus">Listeme ekle</button>`}
+   <button class="btn sm ghost" data-act="fsidea" data-a="dismiss" data-k="${esc(x.key)}" data-ic="eye-off">İlgilenmiyorum</button></div></article>`}
+function fsSel(){const s=FS.sel[MK()]||new Set();return (FS.d.cats||[]).map(c=>c.id).filter(id=>s.has(id))}
+/* 2026.12.08-28: bütün Amazon okumalarının bedel sözü tek yerde (sunucudaki bridge.cost ile aynı cümle, aynı kalan hak) */
+function pageCost(n,hour,hourly){n=Number(n)||0;hour=Number(hour)||0;hourly=Number(hourly)||40;const room=Math.max(0,hourly-hour);
+  return `${n} sayfa tutar. Bu saat ${hour}/${hourly} sayfa açıldı; ${room} sayfa hakkın kaldı.`+(n>room?` Okuma ${room}. sayfadan sonra durur; kalanı için sonra sen yeniden başlatırsın.`:"")}
+function fsCost(kind){const d=FS.d,b=d.bridge||{},n=fsSel().length;return "Kategori başına 1 sayfa. "+pageCost(n,b.hour,b.hourly)}
+function fsReadBtn(kind,primary){const n=fsSel().length,b=FS.d.bridge||{};
+  if(!b.running)return primary?`<button class="btn primary" data-act="brstart" ${brBusy?"disabled":""}>Amazon penceresini aç</button>`:"";
+  return `<button class="btn${primary?" primary":""}" data-act="fsread" data-kind="${kind}" data-ic="refresh" ${n?"":"disabled"} data-fsl="${kind}">${kind==="ms"?"Yükselenleri oku":"Yeni çıkanları oku"} (${n} sayfa)</button>`}
+function fsQueue(){const q=FS.d.queue||{};if(!q.running&&q.other_busy)return `<div class="notice info" role="status">${ic("clock")}<div><b>Şu an ${esc(q.other_busy)} sürüyor.</b> Aynı anda tek Amazon okuması çalışır; bitince listeyi okuyabilirsin. <a href="${mhref("karsiliklar")}">Kâr kontrolü</a>'nde ilerlemesi görünür.</div></div>`;if(q.running)return `<div class="notice info" role="status">${ic("refresh","spin")}<div class="grow fsq"><span><b>${esc(FS_V[q.kind]||"")} okunuyor: ${q.done} / ${q.total}</b>${q.current?" · "+esc(q.current):""} · yaklaşık ${Math.max(1,Math.round((q.eta_sec||0)/60))} dk</span><progress max="${q.total||1}" value="${q.done}" aria-label="Okuma ilerlemesi">${q.done} / ${q.total}</progress><button class="btn sm" data-act="fsstop" ${q.stopping?"disabled":""}>${q.stopping?"Duruyor…":"Durdur"}</button></div></div>`;
+  if(q.stop_reason&&q.ended_at&&Date.now()/1000-q.ended_at<1800){const ok=q.stop_reason==="done";return `<div class="notice ${ok?"ok":"warn"}" role="status">${ic(ok?"ok":"warning")}<div><b>${esc(FS_V[q.kind]||"")}:</b> ${esc(q.msg||"")}${q.last_error&&!ok?`<br><span class="hint">${esc(q.last_error)}</span>`:""}</div></div>`}return ""}
+function fsLayoutErr(kind){const bad=(FS.d.cats||[]).map(c=>[c,(c.reads||{})[kind]]).filter(([c,r])=>r&&r.err&&(!r.ok_at||r.at>r.ok_at));
+  return bad.length?`<div class="notice warn" role="status">${ic("warning")}<div><b>${esc(bad.length>1?bad.length+" liste okunamadı":"Liste okunamadı")}:</b> ${bad.slice(0,4).map(([c,r])=>`${esc(c.tr)}: ${esc(r.err)}`).join("; ")}</div></div>`:""}
+function fsReadPanel(kind,hasRows){const d=FS.d,s=FS.sel[MK()]||new Set(),last=Math.max(0,...(d.cats||[]).map(c=>((c.reads||{})[kind]||{}).ok_at||0));
+  const cats=(d.cats||[]).map(c=>{const r=(c.reads||{})[kind];return `<label><input type="checkbox" data-fscat="${esc(c.id)}" ${s.has(c.id)?"checked":""}><span>${esc(c.tr)} <span class="hint">${r&&r.ok_at?esc(r.age_text):"okunmadı"}</span></span></label>`}).join("");
+  return `<details class="sect" id="fsrp" ${hasRows?"":"open"}><summary>${ic("refresh")}<b>${kind==="ms"?"Yükselenleri oku":"Yeni çıkanları oku"}</b> <span class="hint">son okuma ${esc(fsAge(last||0))}</span></summary><div>
+   <p class="hint">Bot listeyi yalnızca sen basınca, Amazon penceresinden okur. Her kategori 1 sayfa; Amazon hesabını korumak için saatte en çok ${d.bridge.hourly||40} sayfa. Okuma sürerken başka sayfaya geçebilirsin.</p>
+   <div class="fscats" role="group" aria-label="Kategoriler">${cats}</div>
+   <p class="hint" id="fscost">${esc(fsCost(kind))}</p>
+   <div class="row">${hasRows?fsReadBtn(kind,true):fsReadBtn(kind,false)}<button class="btn ghost sm" data-act="fscatall">Hepsini seç</button><button class="btn ghost sm" data-act="fscatdef">Önerilenler</button></div>
+   <details class="catdet"><summary>Amazon penceresi olmadan: kaydedilmiş sayfa yükle <span class="hint">(0 sayfa)</span></summary><div class="row"><input type="file" id="fsfile" accept=".html,.htm,text/html" aria-label="Kaydedilmiş Amazon liste sayfası"><button class="btn sm" data-act="fsimp" data-ic="upload">Sayfayı yükle</button></div><p class="hint">Amazon'da Yükselenler (Movers &amp; Shakers) ya da Yeni çıkanlar (New Releases) sayfasını kendi tarayıcında aç, sonuna kadar kaydır, Ctrl+S ile “yalnızca HTML” kaydet.</p></details></div></details>`}
+function fsFilters(){const f=FS.f,d=FS.d,mk=MK(),ideasV=FS.view==="ideas";
+  const seg=`<span class="mseg" role="group" aria-label="Pazar">${["DE","US"].map(m=>`<a href="#${m.toLowerCase()}/firsatlar" aria-current="${m===mk}">${m==="DE"?"amazon.de":"amazon.com"}</a>`).join("")}</span>`;
+  const inp=(k,l,ph)=>`<label class="f">${l}<input data-fsf="${k}" inputmode="decimal" maxlength="9" value="${esc(f[k])}" placeholder="${esc(ph||"")}"></label>`;
+  return `<div class="panel"><div class="fsf"><div><span class="hint" style="display:block;margin-bottom:6px">Pazar</span>${seg}</div>
+   ${ideasV?"":`<label class="f">Kategori<select data-fsf="cat"><option value="">Hepsi</option>${(d.cats||[]).map(c=>`<option value="${esc(c.id)}" ${f.cat===c.id?"selected":""}>${esc(c.tr)}</option>`).join("")}</select></label>`}
+   ${inp("pmin","Fiyat en az ("+d.sym+")","örn: 15")}${inp("pmax","Fiyat en çok ("+d.sym+")","örn: 50")}${ideasV?"":inp("maxrev","En çok yorum","örn: 150")}
+   ${ideasV?"":`<label class="f">Rozet<select data-fsf="badge"><option value="">Hepsi</option>${Object.entries(FS_B).map(([k,l])=>`<option value="${k}" ${f.badge===k?"selected":""}>${l}</option>`).join("")}</select></label>`}
+   <label class="chk"><input type="checkbox" data-fsf="new" ${f.new?"checked":""}> Son ziyaretten beri yeni</label>
+   <button class="btn sm" data-act="fsgo" data-ic="filter">Süz</button>${f.cat||f.pmin||f.pmax||f.maxrev||f.new||f.badge?`<button class="btn sm ghost" data-act="fsclr">Temizle</button>`:""}</div>
+   ${svBar("firsat")}</div>`}
+/* kayıtlı aramalar: Ürün ara ve Yeni fırsatlar (yalnızca bu bilgisayarda: output/saved_searches.json) */
+function svBar(kind){if(!FS.sv||FS.svMk!==MK()){svLoad();return `<div class="svbar"><span class="hint">Kayıtlı aramalar yükleniyor…</span></div>`}
+  const L=FS.sv.filter(x=>x.kind===kind),cnt=x=>kind==="ara"?FS.araN[x.id]:x.new_n;
+  return `<div class="svbar" role="group" aria-label="Kayıtlı aramalar"><span class="hint">Kayıtlı aramalar:</span>${L.length?L.map(x=>{const n=cnt(x);return `<span class="chip"><button class="sx" data-act="svopen" data-id="${esc(x.id)}" title="Bu aramayı uygula">${esc(x.name)}</button>${n?`<span class="n" title="Son açışından beri ${n} yeni eşleşme">${n} yeni</span>`:""}<button class="sx" data-act="svdel" data-id="${esc(x.id)}" aria-label="${esc(x.name)} aramasını sil" title="Sil">×</button></span>`}).join(""):`<span class="hint">henüz yok</span>`}
+   <input id="svname_${kind}" maxlength="60" placeholder="Bu aramaya ad ver" aria-label="Arama adı"><button class="btn sm" data-act="svsave" data-kind="${kind}" data-ic="download">Aramayı kaydet</button></div>`}
+function fsEmpty(kind){const d=FS.d,b=d.bridge||{},n=fsSel().length,read=(d.cats||[]).some(c=>((c.reads||{})[kind]||{}).ok_at);
+  if(kind==="ideas")return `<div class="empty">${ic("bulb")}<b>Henüz yeni fikir yok</b><p>Fikirler Yükselenler, Yeni çıkanlar ve mydealz sıcak fırsatlarından gelir. Yükselenleri oku ya da bot mydealz'a baksın (en sık 90 dakikada bir, kendiliğinden).</p>${b.running?`<button class="btn primary" data-act="fsread" data-kind="ms" data-ic="refresh" ${n?"":"disabled"}>Yükselenleri oku (${n} sayfa)</button>`:`<button class="btn primary" data-act="brstart">Amazon penceresini aç</button>`}</div>`;
+  if(read)return `<div class="empty">${ic("filter")}<b>Bu süzgece uyan ürün yok</b><p>Süzgeçleri gevşet ya da temizle.</p><button class="btn" data-act="fsclr">Süzgeçleri temizle</button></div>`;
+  const what=kind==="ms"?"Yükselenleri":"Yeni çıkanları";
+  return `<div class="empty">${ic(kind==="ms"?"trend":"star")}<b>Henüz ${kind==="ms"?"yükselen":"yeni çıkan"} ürün okunmadı</b><p>${b.running?"":"<b>Amazon penceresini aç</b> → "}<b>${what} oku (${n} sayfa)</b>. Bot listeyi yalnızca sen basınca okur; her kategori 1 sayfa.</p>${b.running?`<button class="btn primary" data-act="fsread" data-kind="${kind}" data-ic="refresh" ${n?"":"disabled"} data-fsl="${kind}">${what} oku (${n} sayfa)</button>`:`<button class="btn primary" data-act="brstart" ${brBusy?"disabled":""}>Amazon penceresini aç</button>`}</div>`}
+function fsFeeds(){const F=(FS.d.feeds||[]);if(!F.length)return "";const I={ok:"ok",warn:"warning",wait:"clock"};
+  return `<div class="fsst" role="status">${F.map(x=>`<span class="stx ${x.state==="ok"?"ok":x.state==="warn"?"warn":"wait"}">${ic(I[x.state]||"info")}${esc(x.line)}</span>`).join("")}</div>`}
+V.firsatlar=()=>{const t=`<h2>Yeni fırsatlar <span class="hint">${esc(typeof mkDom==="function"?mkDom():"")}</span></h2>`;
+  if(!FS.d||FS.mk!==MK()){if(!FS.loading)fsLoad();return t+`<div class="panel"><span class="skel" style="width:40%"></span><br><span class="skel"></span></div>`}
+  const d=FS.d;if(d.error)return t+`<div class="notice err" role="alert">${ic("error")}<div>${esc(d.error)}</div></div><button class="btn" data-act="fsreload">Yeniden dene</button>`;
+  const c=d.counts||{},v=FS.view,rows=d.rows||[];
+  const tabs=`<div class="tabs" role="tablist" aria-label="Yeni fırsatlar görünümleri">${Object.entries(FS_V).map(([k,l])=>`<button class="tab" role="tab" data-act="fsview" data-v="${k}" aria-selected="${v===k}" data-ic="${k==="ms"?"trend":k==="nr"?"star":"bulb"}">${l} <span class="hint">${nf(c[k]||0)}</span></button>`).join("")}</div>`;
+  const lead=`<p class="lead">Amazon'da şu an hızla yükselen ve yeni çıkan ürünler; sabit ürün listesinde olmayan yeni fikirler.${c.new_since?` Son ziyaretinden beri <b>${nf(c.new_since)} yeni</b>.`:""}</p>`;
+  const help=how(`<p><b>Yükselenler</b> Amazon'un “Movers &amp; Shakers” (Aufsteiger) listesidir: satış sırası son 24 saatte en çok yükselenler. <b>Yeni çıkanlar</b> “New Releases” (Neuerscheinungen) listesidir. Bot bu listeleri yalnızca sen basınca, Amazon penceresinden okur (kategori başına 1 sayfa, saatte en çok ${d.bridge.hourly||40}); her okumayı saklar ve sonraki okumada kıyaslar.</p>
+   <p>Rozetler: <b>Hızla yükseliyor</b> (sıra %${d.rules.rising.rank_gain_pct}+ iyileşti ya da Yükselenler'de %${d.rules.rising.ms_gain_pct}+), <b>Yeni ve satıyor</b> (${d.rules.new_selling.max_age_days} gün içinde ilk kez görüldü, ${d.rules.new_selling.min_sightings}+ okumada hâlâ listede, ${d.rules.new_selling.max_reviews} yorumdan az), <b>Rakip az</b> (${d.rules.beatable.price_min}–${d.rules.beatable.price_max} ${d.sym}, az yorum ya da düşük puan, en çok ${d.rules.beatable.max_offers} satıcı, Amazon satmıyor; satıcı sayısı ürün sayfası okumasından gelir), <b>Fiyatı oynak</b> (iki okuma arasında %${d.rules.volatile.change_pct}'ten fazla). Ayrıntı'da hangi sayının Amazon'un sayfasında yazdığı (ölçüldü), hangisinin botun hesabı olduğu (türetildi) yazar.</p>
+   <p><b>Yeni fikirler</b>: Yükselenler, Yeni çıkanlar ve mydealz sıcak fırsatlarındaki ürün adlarından çıkarılan kısa terimler; Google ve Wikipedia yalnızca doğrular. İki ayrı kaynakta görülen fikir “Onaylandı” olur.</p>`);
+  let body;
+  if(v==="ideas"){body=(rows.length?`<div class="fslist">${rows.map(fsIdea).join("")}</div>`:fsEmpty("ideas"))+fsFeeds()}
+  else{const has=rows.length>0||(d.cats||[]).some(x=>((x.reads||{})[v]||{}).ok_at);
+    body=fsLayoutErr(v)+(rows.length?`<p class="hint">${nf(d.total)} ürün${d.total>rows.length?`, ilk ${rows.length}`:""} · rozetliler önce.</p><div class="fslist">${rows.map(fsRow).join("")}</div>`:fsEmpty(v))+fsReadPanel(v,has&&rows.length>0)}
+  return t+lead+help+tabs+fsQueue()+fsFilters()+body};
+function fsRefreshCost(){const s=new Set([...document.querySelectorAll("[data-fscat]:checked")].map(e=>e.dataset.fscat));FS.sel[MK()]=s;const el=$("#fscost");if(el)el.textContent=fsCost(FS.view);
+  document.querySelectorAll("[data-fsl]").forEach(b=>{b.textContent=(b.dataset.fsl==="ms"?"Yükselenleri oku":"Yeni çıkanları oku")+` (${s.size} sayfa)`;b.disabled=!s.size;const n=icOf(b);if(n)b.insertAdjacentHTML("afterbegin",ic(n))})}
+function fsReadF(){document.querySelectorAll("[data-fsf]").forEach(e=>{const k=e.dataset.fsf;FS.f[k]=e.type==="checkbox"?e.checked:e.value.trim()})}
+document.addEventListener("change",e=>{const t=e.target;if(!t||!t.dataset)return;if(t.dataset.fscat!==undefined){fsRefreshCost();return}
+  if(t.dataset.fsf!==undefined&&(t.tagName==="SELECT"||t.type==="checkbox")){fsReadF();fsLoad()}});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target&&e.target.dataset&&e.target.dataset.fsf!==undefined){e.preventDefault();fsReadF();fsLoad()}
+  if(e.key==="Enter"&&e.target&&/^svname_/.test(e.target.id||"")){e.preventDefault();e.target.parentElement.querySelector('[data-act="svsave"]')?.click()}});
+document.addEventListener("error",e=>{const i=e.target;if(i&&i.matches&&i.matches(".fsr img.thumb")){const r=i.closest(".fsr");if(r)r.classList.add("noimg");i.remove()}},true);      /* görsel gelmezse boş sütun kalmasın */
+window.addEventListener("hashchange",()=>{if(route()==="firsatlar"&&FS.d&&Date.now()-FS.at>15000)fsLoad(true)});
+function fsLine(n){const f=n&&n.firsat;const b=$("#fsn");if(b){b.hidden=!(f&&f.n);if(f&&f.n&&typeof badgeTxt==="function")badgeTxt(b,f.n,"yeni fırsat")}
+  return f&&f.n?`<p class="nplan">${ic("trend")} <a href="${mhref("firsatlar")}">${esc(f.text)}</a> <span class="hint">· Yeni fırsatlar</span></p>`:""}
+const V28BACT=new Set(["fsview","fsread","fsstop","fsara","fssrc","fsidea","fsgo","fsclr","fscatall","fscatdef","fsimp","fsreload","svsave","svdel","svopen"]);
+document.addEventListener("click",async e=>{const t=e.target&&e.target.closest?e.target.closest("[data-act]"):null;if(!t||!V28BACT.has(t.dataset.act))return;e.preventDefault();e.stopImmediatePropagation();const act=t.dataset.act;
+  if(act==="fsview"){FS.view=t.dataset.v;FS.d=null;render();fsLoad();return}
+  if(act==="fsreload"){FS.d=null;render();fsLoad();return}
+  if(act==="fsgo"){fsReadF();fsLoad();return}
+  if(act==="fsclr"){FS.f={cat:"",pmin:"",pmax:"",maxrev:"",new:false,badge:""};fsLoad();return}
+  if(act==="fscatall"||act==="fscatdef"){document.querySelectorAll("[data-fscat]").forEach(x=>{x.checked=act==="fscatall"||(FS.d.defaults||[]).includes(x.dataset.fscat)});fsRefreshCost();return}
+  if(act==="fsread"){const cats=fsSel();if(!cats.length){toast("Önce en az bir kategori seç.");return}t.disabled=true;
+    try{const q=await api("firsat_read","POST",{kind:t.dataset.kind,cats});FS.d.queue=q;FS.view=t.dataset.kind;toast(`${cats.length} sayfa okunacak; başka sayfaya geçebilirsin.`,"info");setTimeout(()=>fsLoad(true),1500)}
+    catch(x){toast(x.message,"warn");t.disabled=false}render(undefined,true);return}
+  if(act==="fsstop"){t.disabled=true;try{FS.d.queue=await api("firsat_stop","POST",{})}catch(x){toast(x.message)}render(undefined,true);return}
+  if(act==="fsara"){const q=t.dataset.q||"";if(typeof AR==="function"&&typeof AD==="object"){AR().f={...AD,q,cats:[],sites:[]};location.hash=mhref("ara");setTimeout(()=>{try{araGo(0)}catch(x){}},80)}else location.hash=mhref("ara");return}
+  if(act==="fssrc"){t.disabled=true;try{const r=await api("firsat_src","POST",{asin:t.dataset.asin,title:t.dataset.title,price:t.dataset.price});
+      if(typeof toastAct==="function")toastAct(r.msg,"ok","Alım listem'e git",mhref("avrupa"));else toast(r.msg,"ok");if(typeof SR==="object"&&SR.eu)SR.eu.data=null;fsLoad(true)}catch(x){toast(x.message,"warn");t.disabled=false}return}
+  if(act==="fsidea"){t.disabled=true;try{const r=await api("firsat_idea","POST",{key:t.dataset.k,action:t.dataset.a});toast(r.msg,"ok");fsLoad(true)}catch(x){toast(x.message,"warn");t.disabled=false}return}
+  if(act==="fsimp"){const f=$("#fsfile")&&$("#fsfile").files[0];if(!f){toast("Önce kaydedilmiş sayfa dosyasını seç (.html).");return}if(f.size>8e6){toast("Dosya çok büyük (en çok 8 MB).","warn");return}t.disabled=true;
+    try{const txt=await f.text();const r=await api("firsat_import?name="+encodeURIComponent(f.name.slice(0,80)),"POST",new Blob([txt],{type:"text/html"}));toast(r.msg,"ok");FS.view=r.kind;fsLoad(true)}catch(x){toast(x.message,"warn")}t.disabled=false;return}
+  if(act==="svsave"){const kind=t.dataset.kind,el=$("#svname_"+kind),name=(el&&el.value||"").trim();if(!name){toast("Aramaya bir ad ver.");el&&el.focus();return}
+    let filters;if(kind==="ara"){if(typeof araRead==="function")try{araRead()}catch(x){}const f=AR().f;filters={...f,cats:[...(f.cats||[])],sites:[...(f.sites||[])]}}else{fsReadF();filters={...FS.f,view:FS.view}}
+    try{const r=await api("saved","POST",{action:"save",kind,name,filters});toast(r.msg,"ok");FS.svAt=0;svLoad(true)}catch(x){toast(x.message,"warn")}return}
+  if(act==="svdel"){try{await api("saved","POST",{action:"del",id:t.dataset.id});toast("Kayıtlı arama silindi","ok");FS.svAt=0;svLoad(true)}catch(x){toast(x.message,"warn")}return}
+  if(act==="svopen"){const x=(FS.sv||[]).find(s=>s.id===t.dataset.id);if(!x)return;try{await api("saved","POST",{action:"seen",id:x.id})}catch(_){}
+    if(x.kind==="ara"){AR().f={...AD,...x.filters,cats:x.filters.cats||[],sites:x.filters.sites||[]};FS.svAt=0;location.hash=mhref("ara");setTimeout(()=>{try{araGo(0)}catch(_){}},80);svLoad(true)}
+    else{const f=x.filters||{};FS.view=f.view||"ms";FS.f={cat:f.cat||"",pmin:f.pmin??"",pmax:f.pmax??"",maxrev:f.maxrev??"",new:!!f.new,badge:f.badge||""};FS.svAt=0;if(route()!=="firsatlar")location.hash=mhref("firsatlar");fsLoad();svLoad(true)}return}
+},true);
+/* ---------- v28-B sonu ---------- */
+/* Aynı ürün / Farklı ikilisi tek odak durağı: ok tuşlarıyla aralarında geçilir */
+document.addEventListener("keydown",e=>{const b=e.target;if(!b||!b.closest||!b.closest(".sdpair")||!["ArrowRight","ArrowLeft"].includes(e.key))return;const P=[...b.closest(".sdpair").querySelectorAll("button")],i=P.indexOf(b),n=P[(i+(e.key==="ArrowRight"?1:P.length-1))%P.length];
+  e.preventDefault();P.forEach(x=>x.tabIndex=x===n?0:-1);n.focus()});
+/* ---------- 2026.12.08-28 entegrasyon: üst şeritte pazar seçici ve "Hepsini güncelle" (Amazon okumasını BAŞLATMAZ) ---------- */
+function mkPop(open){const p=$("#mkpop"),c=$("#mktchip");if(!p||!c)return;p.hidden=!open;c.setAttribute("aria-expanded",String(!!open));if(open)(p.querySelector('[aria-current="true"]')||p.querySelector("a"))?.focus()}
+document.addEventListener("click",e=>{const c=e.target&&e.target.closest?e.target.closest("#mktchip"):null;if(c){e.preventDefault();mkPop($("#mkpop").hidden);return}
+  const p=$("#mkpop");if(p&&!p.hidden&&!(e.target.closest&&e.target.closest("#mkpop")))mkPop(false);else if(p&&!p.hidden&&e.target.closest("#mkpop a"))setTimeout(()=>mkPop(false),0)});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#mkpop")&&!$("#mkpop").hidden){mkPop(false);$("#mktchip")?.focus()}});
+document.addEventListener("click",async e=>{const t=e.target&&e.target.closest?e.target.closest("#hupd"):null;if(!t)return;e.preventDefault();e.stopImmediatePropagation();t.disabled=true;
+  try{const r=await api("fresh_kick","POST",{});FRESH=r.status||FRESH;const n=NX.d&&NX.mk===MK()&&NX.d.summary?NX.d.summary.need||0:0;
+    if(n)toastAct(`${r.msg||"İnternet verileri yenileniyor."} Amazon fiyatları: ${nf(n)} eski ya da okunmadı. Bot Amazon'u kendisi okumaz.`,"info","Okumayı başlat",mhref("karsiliklar"));
+    else toast(r.msg||"İnternet verileri yenileniyor. Amazon fiyatlarını bot kendisi okumaz.")}catch(err){toast(err.message)}
+  setTimeout(()=>{t.disabled=false},5000);try{await netLoad();netSchedule()}catch(x){}},true);
 /* ---------- canlı kur şeridi ---------- */
 let TICK=null,tickTimer=null;const tickPrev={};
 const tl=(v,k)=>Number(v).toLocaleString("tr-TR",{minimumFractionDigits:2,maximumFractionDigits:2});       // kur şeridi: iki hane (50,80 ₺)
@@ -1516,7 +1719,7 @@ function netRow(x){
     ${x.can_run&&x.state!=="setup"?`<button class="btn" data-act="netrun" data-id="${esc(x.id)}" ${x.running||NET.online===false&&!x.local?"disabled":""}>${x.running?"Yenileniyor…":"Şimdi yenile"}</button>`:""}
     ${x.id==="update"||x.id==="fees"||x.id==="keepa"?`<a class="btn ghost" href="#hesaplar" ${x.id==="update"?"":`data-act="advopen"`}>Ayarlar'da aç</a>`:x.id==="sites"?`<a class="btn ghost" href="#siteler">Tedarikçi siteleri'nde aç</a>`:""}</div></div>`}
 let FRESH=null;
-const FST={ok:"Güncel",busy:"Yenileniyor",stale:"Sırada",error:"Alınamadı",offline:"İnternet yok",off:"Kapalı"},FSI={ok:"check",busy:"refresh",stale:"clock",error:"warning",offline:"offline",off:"clock"};
+const FST={ok:"Güncel",busy:"Yenileniyor",stale:"Sırada",error:"Alınamadı",offline:"İnternet yok",off:"Kapalı",idle:"Yapılacak iş yok"},FSI={ok:"check",busy:"refresh",stale:"clock",error:"warning",offline:"offline",off:"clock",idle:"clock"};
 function freshPanel(){
   if(!FRESH&&!freshPanel.l){freshPanel.l=1;api("fresh").then(j=>{FRESH=j;freshPanel.l=0;if(route()==="baglanti"&&!typingInMain())render(undefined,true)}).catch(()=>{setTimeout(()=>{freshPanel.l=0},30000)})}   /* 2026.12.07-27: sayfa açılınca hemen (eskiden bir sonraki bağlantı yoklamasını bekliyordu) */
   if(!FRESH||FRESH.disabled||!FRESH.items)return "";
@@ -1530,7 +1733,7 @@ function freshPanel(){
    <div class="tablewrap" tabindex="0" role="region" aria-label="Verilerin güncelliği"><table class="atbl legt"><thead><tr><th>Veri</th><th>Durum</th><th>Ne kadar eski</th><th>Sıradaki yenileme</th></tr></thead><tbody>
    ${F.items.map(x=>`<tr><td class="prodcell"><b>${esc(x.label)}</b>${x.what?`<div class="hint">${esc(x.what)}</div>`:""}</td>
     <td data-l="Durum">${ic(FSI[x.state]||"info")}${FST[x.state]||esc(x.text)}${x.last_error?`<div class="err">${esc(x.last_error)}</div>`:x.state==="off"?`<div class="hint">${esc(x.text)}</div>`:x.note&&x.state!=="ok"?`<div class="hint">${esc(x.note)}</div>`:""}</td>
-    <td data-l="Ne kadar eski">${x.last_ok?`<b>${esc(x.age_text)}</b> <span class="hint">${fmtT(x.last_ok)}</span>`:"henüz alınmadı"}</td>
+    <td data-l="Ne kadar eski">${x.data_text?`<b>${esc(x.data_text)}</b>${x.data_at?` <span class="hint">(${netAgo(x.data_at)})</span>`:""}${x.last_ok?`<div class="hint">son yeniden okuma ${esc(x.age_text)}</div>`:""}`:x.last_ok?`<b>${esc(x.age_text)}</b> <span class="hint">${fmtT(x.last_ok)}</span>`:"henüz alınmadı"}</td>
     <td class="hint" data-l="Sıradaki yenileme">${x.state==="off"?"—":esc(x.next_text||"")}</td></tr>`).join("")}</tbody></table></div></section>`}
 /* "Şu an": iş başına tek satır (2026.12.05-25) */
 function nowPanel(){if(!BOT.d)setTimeout(botPoll,0);const b=BOT.d||{},q=b.queue||{},br=q.bridge||{},c=b.crawl||{},rows=[];
@@ -1612,7 +1815,7 @@ V.kesif=()=>{
     <label class="f">En düşük satış fiyatı ($)<input data-k="discover.price_min" data-n="1" inputmode="decimal" value="${esc(d.price_min)}"></label>
     <label class="f">En yüksek satış fiyatı ($)<input data-k="discover.price_max" data-n="1" inputmode="decimal" value="${esc(d.price_max)}"></label>
     <label class="f">Anahtar kelimeler (${LANG()}, virgülle, isteğe bağlı)<input data-k="discover.extra_keywords" value="${esc(d.extra_keywords)}" placeholder="örn: dog toy, yoga mat"></label>
-    <label class="f">Hedef ROI (0.30 = %30)<input data-k="discover.target_roi" data-n="1" inputmode="decimal" value="${esc(d.target_roi)}"></label>
+    <label class="f">Hedef kâr oranı (0.30 = %30)<input data-k="discover.target_roi" data-n="1" inputmode="decimal" value="${esc(d.target_roi)}"></label>
     <label class="f">Kelime başına en çok ürün (en çok 20)<input data-k="discover.per_keyword" data-n="1" inputmode="numeric" value="${esc(d.per_keyword)}"></label>
     <label class="f">Ayrıntılı doğrulanacak ürün sayısı<input data-k="discover.verify_top" data-n="1" inputmode="numeric" value="${esc(d.verify_top)}"></label>
   </div>
@@ -1691,7 +1894,7 @@ document.addEventListener("keydown",e=>{const t=e.target;if(!t.matches||!t.match
 /* 2026.12.06-26: Gelişmiş: menüden çıkan seyrek ve eski araçlar tek yerde (her biri eski adresinde açılır) */
 V.gelismis=()=>{const us=MK()==="US",amz=window.__navamz,I=(p,t,d,x="")=>`<li><a href="${mhref(p)}">${ic(PAGE_IC[p]||"more")}<span><b>${t}</b>${x}<span class="hint">${d}</span></span></a></li>`;
   return `<h2>Gelişmiş</h2><p class="lead">Her gün gerekmeyen araçlar.</p>
-  <section class="panel"><h3>Ara sıra</h3><ul class="glist">${I("siteler","Tedarikçi siteleri","Botun taradığı siteler; site ekle ya da yeniden tara.")+I("takip","Fiyat takibi","Hedef fiyata inen ürünler.",`<span class="badge" id="altn2" ${altLast?"":"hidden"}>${altLast||""}</span>`)+(amz?I("bulucu","Amazon'da ürün ara","Amazon'da arayıp ilanları getirir."):"")}</ul></section>
+  <section class="panel"><h3>Ara sıra</h3><ul class="glist">${I("coksatan","Amazon çok satanlar","Çok satanlar listesini yapıştırırsın (elle, 5 dk); bot aynısını tedarikçide arar. Yükselen ve yeni çıkanlar için Yeni fırsatlar'ı kullan.")+I("siteler","Tedarikçi siteleri","Botun taradığı siteler; site ekle ya da yeniden tara.")+I("takip","Fiyat takibi","Hedef fiyata inen ürünler.",`<span class="badge" id="altn2" ${altLast?"":"hidden"}>${altLast||""}</span>`)+(amz?I("bulucu","Amazon'da ürün ara","Amazon'da arayıp ilanları getirir."):"")}</ul></section>
   <section class="panel"><h3>Eski araçlar</h3><ul class="glist">${I("karsilastir","Karşılaştırma listem","Eski liste; ürünleri Alım listene taşı.")+(us&&amz?I("bul","Kâr analizi","Amazon hesabı bağlıyken yapılan eski tarama.")+I("satis","Satışa hazırla","Seller Central'a yükleme dosyası."):"")+(us?I("kesif","Amazon'dan ürün keşfi","Kategoriye göre Amazon.com ürünleri.")+I("kategoriler","Kategoriler","Eski taramanın kategorileri.")+I("tedarik","Tedarikçi rehberi","Illinois tedarikçi listesi.")+I("kaynaklar","Araştırma siteleri","Eski taramanın site ayarları.")+I("denetim","Denetim","Eski taramanın eksik ayarları.")+I("genel","Genel bakış","Eski taramanın özeti ve günlüğü."):"")}</ul></section>`};
 V.hesaplar=()=>{
   const s=cfg.sp_api,a=cfg.alerts,fd=FEE.data||{},advOpen=(DEU.open&&DEU.open.adv)||fd.builtin||(fd.age_days!=null&&fd.age_days>60)||FEE.file;
@@ -1706,6 +1909,7 @@ V.hesaplar=()=>{
    <div class="row"><button class="btn" data-act="authchange">Giriş bilgilerini değiştir</button></div></div></details>
   ${(()=>{const S=SR.eu;if(!S.data||S.mk!==MK()||S.data.error){if(!S.loading&&!(S.data&&S.data.error))srLoad("eu");return `<details class="panel sect"><summary>${ic("target")}<b>Kâr hedefi ve maliyetler</b> <span class="hint">${S.data&&S.data.error?esc(S.data.error):"yükleniyor…"}</span></summary><div></div></details>`}
    return srParams("eu",S.data)})()}
+  ${mkSettings()/* v28-A: Satış yerleri (yalnızca Almanya ve Avrupa) */}
   ${updPanel()}
   <details class="panel sect" data-keep="adv" id="advset" ${advOpen?"open":""}><summary>${ic("sliders")}<b>Gelişmiş ayarlar</b> <span class="hint">eşleştirme, ücret tablosu, Telegram, Keepa, satıcı hesabı, kendi markan</span></summary>
   <div class="panel"><h3>Ürün eşleştirme</h3><p class="mute">İki ürünün aynı sayılması için adları en az bu kadar benzemeli. Önerilen: %90.</p>
@@ -1734,15 +1938,15 @@ V.hesaplar=()=>{
   <div class="panel"><h3>Kendi markan (private label) ölçütleri: ${isDE()?"Almanya":"Amerika"}</h3>
    <p class="mute">Yalnızca Ürün ara, Amazon çok satanlar ve eski araçlardaki “kendi markana uygun” işaretini değiştirir. Kâr hedefi yukarıda.</p>
    ${(()=>{const k="pl."+MK()+".",P=(cfg.pl||{})[MK()]||{},n=(key,l,pc)=>`<label class="f">${l}<input data-k="${k+key}" ${pc?'data-pc="1"':'data-n="1"'} inputmode="decimal" value="${esc(pc?Math.round((P[key]??0)*100):(P[key]??""))}"></label>`,c=(key,l)=>`<label class="chk"><input type="checkbox" data-k="${k+key}" ${P[key]?"checked":""}> ${l}</label>`;
-     return `<fieldset class="fg"><legend>Fiyat ve kâr hedefi</legend><div class="fgrid">${n("price_min","Hedef Amazon satış fiyatı en az ("+CS()+")")+n("price_max","Hedef Amazon satış fiyatı en çok ("+CS()+")")+n("min_margin","En az net marj (%)",1)+n("min_roi","En az ROI (kâr ÷ maliyet, %)",1)}</div></fieldset>
+     return `<fieldset class="fg"><legend>Fiyat ve kâr hedefi</legend><div class="fgrid">${n("price_min","Hedef Amazon satış fiyatı en az ("+CS()+")")+n("price_max","Hedef Amazon satış fiyatı en çok ("+CS()+")")+n("min_margin","En az satışa göre kâr (%)",1)+n("min_roi","En az kâr oranı (kâr ÷ maliyet, %)",1)}</div></fieldset>
      <fieldset class="fg"><legend>Amazon giderleri</legend><div class="fgrid">${n("fee_pct","Amazon komisyonu (%)",1)+n("fee_fixed","Ürün başına FBA ücreti (Amazon deposu, "+CS()+")")+n("ads_pct","Reklam payı (satış fiyatının %'si)",1)+n("return_pct","İade payı (satış fiyatının %'si)",1)+n("ship_per_unit","Ürün başına nakliye + hazırlık ("+CS()+")")}</div></fieldset>
      <fieldset class="fg"><legend>Ürün sınırları</legend><div class="fgrid">${n("max_weight_g","En çok ağırlık (gram, 0 = sınır yok)")}</div><div class="chk2">${c("generic_only","Başka firmanın markalı ürünlerini ele")+c("skip_hazmat","Tehlikeli maddeyi ele (pil, sprey, yanıcı)")+c("skip_fragile","Kırılabilir ürünleri ele")+c("skip_regulated","Düzenlemeye tabi kategorileri ele (gıda, kozmetik, oyuncak, bebek, takviye)")+c("skip_electronics","Elektroniği ele")+c("skip_seasonal","Mevsimlik ürünleri ele")+c("skip_sizes","Beden/numara çeşitli ürünleri ele")}</div></fieldset>`})()}
    <div class="row"><button class="btn" data-act="saveacc">Kaydet</button></div></div>
   <div class="panel" ${isDE()?"hidden":""}><h3>Kâr ve risk eşikleri (Amazon bağlantılı eski araçlar)</h3><p class="hint">Bu ayarlar yalnızca Amazon hesabı bağlıyken çalışan eski tarama araçlarını etkiler (oranlar ondalık yazılır: 0.30 = %30). Ürün ara ve Karşılaştırma listem yukarıdaki <b>Kendi markan için ölçütler</b>i ve “Hedef kâr” ayarını kullanır.</p>
    <div class="grid2">
     <label class="f">En az net kâr ($)<input data-k="profit.min_profit" data-n="1" value="${esc(cfg.profit.min_profit)}"></label>
-    <label class="f">En az ROI (0.30 = %30)<input data-k="profit.min_roi" data-n="1" value="${esc(cfg.profit.min_roi)}"></label>
-    <label class="f">En az marj<input data-k="profit.min_margin" data-n="1" value="${esc(cfg.profit.min_margin)}"></label>
+    <label class="f">En az kâr oranı (0.30 = %30)<input data-k="profit.min_roi" data-n="1" value="${esc(cfg.profit.min_roi)}"></label>
+    <label class="f">En az satışa göre kâr<input data-k="profit.min_margin" data-n="1" value="${esc(cfg.profit.min_margin)}"></label>
     <label class="f">Birim başı depoya nakliye ($)<input data-k="profit.inbound_shipping_per_unit" data-n="1" value="${esc(cfg.profit.inbound_shipping_per_unit)}"></label>
     <label class="f">Birim başı hazırlık ($)<input data-k="profit.prep_cost_per_unit" data-n="1" value="${esc(cfg.profit.prep_cost_per_unit)}"></label>
     <label class="f">En yüksek satış sırası (BSR)<input data-k="risk.max_sales_rank" data-n="1" value="${esc(cfg.risk.max_sales_rank)}"></label>
@@ -1811,7 +2015,7 @@ V.kaynaklar=()=>{
       <label class="f">En yüksek Amazon satış fiyatı ($)<input data-k="discover.price_max" data-n="1" inputmode="decimal" value="${esc(d.price_max)}"></label>
       <label class="f">Sitedeki ürün adında geçen kelimeler (${LANG()}, virgülle, isteğe bağlı)<input data-k="discover.site_keywords" value="${esc(d.site_keywords)}" placeholder="örn: dog, pet, yoga"></label>
       <label class="f">En az net kâr ($)<input data-k="profit.min_profit" data-n="1" inputmode="decimal" value="${esc(cfg.profit.min_profit)}"></label>
-      <label class="f">En az ROI (0.30 = %30)<input data-k="profit.min_roi" data-n="1" inputmode="decimal" value="${esc(cfg.profit.min_roi)}"></label>
+      <label class="f">En az kâr oranı (0.30 = %30)<input data-k="profit.min_roi" data-n="1" inputmode="decimal" value="${esc(cfg.profit.min_roi)}"></label>
     </div>
     <h3 style="margin-top:14px">Amazon kategorileri <span class="hint" id="catn">${sel.size} seçili</span></h3>
     <div class="cats">${cats.map(c=>`<label><input type="checkbox" data-cat="${esc(c)}" ${sel.has(c)?"checked":""} title="${esc(c)}">${esc(catTR(c))}</label>`).join("")}</div>
@@ -1825,7 +2029,7 @@ function siteTestHtml(s){
   const smp=(t.sample||[]).map(x=>`<li>${esc(x.title)} — ${x.price!=null&&x.price!==""?"$"+esc(x.price):"fiyat yok"}${x.gtin?` — UPC ${esc(x.gtin)}`:""}</li>`).join("");
   return `<div class="hint" role="status"><b>Son test (${esc(t.at)}): ${esc(TV[t.verdict]||t.verdict)}.</b> ${esc(t.msg)}${smp?`<ul>${smp}</ul>`:""}</div>`;
 }
-const COLS=[["verdict","Karar"],["score","Skor","n"],["title","Ürün"],["links","Bağlantılar"],["cost","Alış (USD)","n"],["landed_cost","Toplam maliyet","n"],["amazon_price","Amazon fiyatı","n"],["net_profit","Net kâr","n"],["roi_pct","ROI %","n"],["bsr","BSR","n"],["offers","Teklif","n"],["est_sales_mo","Aylık satış~","n"],["match","Eşleşme"],["flags","Uyarılar"]];
+const COLS=[["verdict","Karar"],["score","Skor","n"],["title","Ürün"],["links","Bağlantılar"],["cost","Alış (USD)","n"],["landed_cost","Toplam maliyet","n"],["amazon_price","Amazon fiyatı","n"],["net_profit","Net kâr","n"],["roi_pct","Kâr oranı (%)","n"],["bsr","BSR","n"],["offers","Teklif","n"],["est_sales_mo","Aylık satış~","n"],["match","Eşleşme"],["flags","Uyarılar"]];
 const VL={BUY:"Al",MAYBE:"Kontrol et",SKIP:"Atla"};
 /* 2026.12.03-24: eski Amerika sayfalarında durum = ikon + kelime (tasarım sistemi .tag) */
 const VTAG={BUY:["ok","ok","Al"],MAYBE:["warn","warning","Kontrol et"],SKIP:["wait","close","Atla"],"Aday":["ok","ok","Aday"],"İncele":["warn","warning","İncele"],"Ele":["wait","close","Ele"]};
@@ -1915,7 +2119,7 @@ function lstHtml(){
   const mk=cfg.marketplace,dr=lst.drafts.filter(d=>d.market===mk),have=new Set(lst.drafts.map(d=>d.key));
   const cand=rows.filter(r=>(r.verdict==="BUY"||r.verdict==="MAYBE")&&r.asin&&(r.market||"US")===mk&&!have.has(LK(r)));
   const sym=symOf(cfg.currency);
-  const candT=cand.length?`<div class="tablewrap" tabindex="0" role="region" aria-label="Taslağa eklenebilecek fırsatlar"><table class="atbl legt"><thead><tr><th><span class="sr">Seç</span></th><th>Karar</th><th>Ürün</th><th>Bağlantılar</th><th>Alış (USD)</th><th>Amazon fiyatı</th><th>Net kâr</th><th>ROI %</th></tr></thead><tbody>${cand.map(r=>`<tr><td><label class="lsel"><input type="checkbox" data-lsel="${esc(LK(r))}" aria-label="${esc(r.title)} seç" ${lsel.has(LK(r))?"checked":""}><span class="hint lsel-t">Seç</span></label></td><td data-l="Karar">${vTag(r.verdict)}</td><td class="prodcell"><b>${esc(r.title)}</b></td><td class="links" data-l="Bağlantılar">${prodLinks(r)}</td><td class="n" data-l="Alış (USD)">${money(r.cost,"$")}</td><td class="n" data-l="Amazon fiyatı">${money(r.amazon_price,sym)}</td><td class="n" data-l="Net kâr">${money(r.net_profit,sym)}</td><td class="n" data-l="ROI">%${esc(String(r.roi_pct??"").replace(".",","))}</td></tr>`).join("")}</tbody></table></div><div class="row"><button class="btn primary" data-act="lstbuild">Seçilenleri taslağa ekle</button></div>`
+  const candT=cand.length?`<div class="tablewrap" tabindex="0" role="region" aria-label="Taslağa eklenebilecek fırsatlar"><table class="atbl legt"><thead><tr><th><span class="sr">Seç</span></th><th>Karar</th><th>Ürün</th><th>Bağlantılar</th><th>Alış (USD)</th><th>Amazon fiyatı</th><th>Net kâr (€)</th><th>Kâr oranı (%)</th></tr></thead><tbody>${cand.map(r=>`<tr><td><label class="lsel"><input type="checkbox" data-lsel="${esc(LK(r))}" aria-label="${esc(r.title)} seç" ${lsel.has(LK(r))?"checked":""}><span class="hint lsel-t">Seç</span></label></td><td data-l="Karar">${vTag(r.verdict)}</td><td class="prodcell"><b>${esc(r.title)}</b></td><td class="links" data-l="Bağlantılar">${prodLinks(r)}</td><td class="n" data-l="Alış (USD)">${money(r.cost,"$")}</td><td class="n" data-l="Amazon fiyatı">${money(r.amazon_price,sym)}</td><td class="n" data-l="Net kâr">${money(r.net_profit,sym)}</td><td class="n" data-l="Kâr oranı">%${esc(String(r.roi_pct??"").replace(".",","))}</td></tr>`).join("")}</tbody></table></div><div class="row"><button class="btn primary" data-act="lstbuild">Seçilenleri taslağa ekle</button></div>`
    :`<p class="hint">${rows.length?"Bu pazar için taslağa eklenecek Al/Kontrol et fırsatı yok. Pazarı değiştirdiysen tarama yapmalısın.":"Henüz fırsat yok. Araştırma siteleri sayfasında tarama yap."}</p>`;
   const dT=dr.length?`<div class="tablewrap" tabindex="0" role="region" aria-label="Satış taslakları"><table class="atbl legt"><thead><tr><th>Ürün</th><th>SKU</th><th>ASIN</th><th>Buy Box</th><th>Satış fiyatı</th><th>En düşük kârlı fiyat</th><th>Adet</th><th>Net kâr</th><th>Uyarılar</th><th>Durum</th><th><span class="sr">Sil</span></th></tr></thead><tbody>${dr.map(d=>`<tr data-dk="${esc(d.key)}"><td class="prodcell"><b>${esc(d.title)}</b></td><td data-l="SKU"><input data-lf="sku" value="${esc(d.sku)}" aria-label="SKU" size="18"></td><td data-l="ASIN"><a class="plink" target="_blank" rel="noopener noreferrer" href="https://www.${esc((markets.find(m=>m.code===d.market)||{domain:"amazon.com"}).domain)}/dp/${esc(d.asin)}">${esc(d.asin)}<span class="sr"> (yeni sekme)</span></a></td><td class="n" data-l="Buy Box">${money(d.buybox,sym)}</td><td data-l="Satış fiyatı"><input data-lf="price" inputmode="decimal" value="${esc(d.price)}" aria-label="Satış fiyatı" size="7"></td><td class="n" data-l="En düşük kârlı fiyat">${money(d.min_price,sym)}</td><td data-l="Adet"><input data-lf="quantity" inputmode="numeric" value="${esc(d.quantity)}" aria-label="Adet" size="4"></td><td class="n" data-l="Net kâr">${money(d.net_profit,sym)}</td><td class="flags" data-l="Uyarılar">${esc((d.warnings||[]).join(" "))}</td><td data-l="Durum"><select data-lf="status" aria-label="Durum">${Object.entries(ST).map(([k,l])=>`<option value="${k}" ${d.status===k?"selected":""}>${l}</option>`).join("")}</select> ${{ready:stx("ok","Hazır","ok"),skip:stx("wait","Atlanacak","close"),draft:stx("info","Taslak","edit")}[d.status]||""}</td><td class="act"><button class="btn sm danger" data-act="lstdel" data-lk="${esc(d.key)}">${ic("trash")}Sil</button></td></tr>`).join("")}</tbody></table></div>
    <div class="row"><button class="btn" data-act="lstexport" data-fmt="json">JSON yükleme dosyası indir (${dr.filter(d=>d.status==="ready").length} hazır)</button><button class="btn" data-act="lstexport" data-fmt="tab">Eski tablo biçimi indir</button></div><p class="hint">JSON dosyası Amazon'un güncel yöntemi içindir (Feeds API, JSON_LISTINGS_FEED). Amazon eski tablo biçimini API üzerinden artık kabul etmiyor; o dosya yalnızca Seller Central şablonunla uyuşuyorsa kullan. İkisi de doğrulanmadı: önce tek ürünle dene ve Amazon'un işlem raporunu oku.</p>`
@@ -1966,7 +2170,7 @@ function bulTable(){
     return `<tr class="${esc(x.verdict)}"><td><b>${esc(x.title)}</b>${x.brand?`<br><span class="hint">${esc(x.brand)}</span>`:""}</td>
     <td class="buy"><span class="big">${money(x.cost,CS())}</span> ${x.wh?`<span class="chip" title="Toptancı / distribütör sitesi: fiyat toptan, KDV hariç">Toptan (KDV hariç)</span>`:`<span class="chip" title="Sitede yazan perakende fiyat; toptan hesabı açınca daha düşük olabilir">Perakende fiyat</span>`}<br><span class="shop">${esc(x.source||"Mağaza adı yok")}</span> ${src}${alts}</td>
     <td class="sell"><span class="big">${x.amazon_price?money(x.amazon_price,s):"Amazon'da bulunamadı"}</span><br>${real?a("https://www."+dom+"/dp/"+x.asin,"Amazon ↗","Amazon ürün sayfası"):a("https://www."+dom+"/s?k="+q,"Amazon'da ara ↗",x.demo?"Demo verisi: ürün numarası sahte":"Amazon'da ara")}</td>
-    <td class="n">${x.amazon_price?`<b>${money(x.net_profit,s)}</b><br><span class="hint">ROI %${esc(String(x.roi_pct).replace(".",","))}</span>`:`<span class="hint">veri yok</span>`}</td>
+    <td class="n">${x.amazon_price?`<b>${money(x.net_profit,s)}</b><br><span class="hint">kâr oranı %${esc(String(x.roi_pct).replace(".",","))}</span>`:`<span class="hint">veri yok</span>`}</td>
     <td>${vTag(x.verdict)}<br><span class="hint">${match}</span>
      <details><summary>Detay</summary><div class="hint">Sıra ${esc(x.bsr||"—")} · ${esc(x.offers||"—")} teklif · ~${esc(x.est_sales_mo||0)}/ay${x.flags?`<br>${esc(x.flags)}`:""}</div></details></td></tr>`}).join("")}</tbody></table></div>`;
 }
@@ -1986,7 +2190,7 @@ V.bul=()=>{
    <details class="catdet"><summary>Kategoriler <span class="hint" id="catn">${sel.size?sel.size+" seçili":"hepsi"}</span></summary>
     <div class="row"><button class="btn" data-act="catall">Hepsini seç</button><button class="btn" data-act="catnone">Temizle</button></div>
     <div class="cats">${cats.map(c=>`<label><input type="checkbox" data-cat="${esc(c)}" ${sel.has(c)?"checked":""} title="${esc(c)}">${esc(catTR(c))}</label>`).join("")}</div></details></div>
-  <div class="row"><label>Sırala <select id="bsort" aria-label="Sıralama"><option value="best" ${bf.sort==="best"?"selected":""}>En iyi fırsat</option><option value="cheap" ${bf.sort==="cheap"?"selected":""}>En ucuz alış</option><option value="profit" ${bf.sort==="profit"?"selected":""}>En çok kâr</option><option value="roi" ${bf.sort==="roi"?"selected":""}>En yüksek ROI</option></select></label>
+  <div class="row"><label>Sırala <select id="bsort" aria-label="Sıralama"><option value="best" ${bf.sort==="best"?"selected":""}>En iyi fırsat</option><option value="cheap" ${bf.sort==="cheap"?"selected":""}>En ucuz alış</option><option value="profit" ${bf.sort==="profit"?"selected":""}>En çok kâr</option><option value="roi" ${bf.sort==="roi"?"selected":""}>En yüksek kâr oranı</option></select></label>
    <label><input type="checkbox" id="bonly" ${bf.only?"checked":""}> Atla kararlı ürünleri gizle</label><input id="bq" aria-label="Sonuçlarda ara" placeholder="Sonuçlarda ara" value="${esc(bf.q)}" style="padding:6px 8px;border:1px solid var(--rule)"><span class="hint">${bulRows().length} ürün${bf.only&&rows.length>bulRows().length?`, ${rows.filter(x=>x.verdict==="SKIP").length} ürün gizli (Atla)`:""}</span></div>
   <div id="btbl">${bulTable()}</div>`;
 };
@@ -2022,7 +2226,7 @@ let home={min:0.5,max:3,data:null,loading:false,q:"",cat:"",res:null,open:false}
 const PLP=()=>window.__plp||{price_min:15,price_max:50,min_margin:.3,min_roi:1};
 const CS=()=>symOf((window.__calc||{}).currency||cfg.currency||"USD");
 const LANG=()=>isDE()?"Almanca":"İngilizce";
-const ROI=`<button type="button" class="term" data-term="roi" aria-describedby="td_roi" title="Kâr oranı (ROI): net kâr ÷ tanesinin toplam maliyeti.">kâr oranı (ROI)</button>`;
+const ROI=`<button type="button" class="term" data-term="roi" aria-describedby="td_roi" title="Kâr oranı (%): net kâr ÷ tanesinin toplam maliyeti.">kâr oranı</button>`;
 const langHint=()=>isDE()?"Almanca yaz; Türkçe ya da İngilizce yazarsan sonuç çıkmaz. Örn: Kerze, Bürste, Hundespielzeug.":"İngilizce yaz; Türkçe yazarsan sonuç çıkmaz. Örn: candle, brush, dog toy.";
 const langRule=()=>`<p class="hint langrule">${langHint()}</p>`;
 const isDE=()=>(cfg.marketplace||"US")==="DE";
@@ -2082,7 +2286,7 @@ function parseNum(v){let t=String(v??"").trim().replace(/[€$£\s]/g,"");if(!t)
   const lc=t.lastIndexOf(","),ld=t.lastIndexOf(".");if(lc>-1&&ld>-1){const dec=lc>ld?",":".";t=t.split(dec===","?".":",").join("").replace(dec,".")}else if(lc>-1){t=/^\d{1,3}(,\d{3})+$/.test(t)?t.replace(/,/g,""):t.replace(",",".")}else if(/^\d{1,3}(\.\d{3})+$/.test(t)){t=t.replace(/\./g,"")}
   return parseFloat(t)}
 function tgtOf(k){k=k||window.__calc||{};const m=+k.min_margin||0,r=+k.min_roi||0;return m>0&&!(r>0)?{kind:"margin",pct:Math.round(m*100)}:r>0&&!(m>0)?{kind:"roi",pct:Math.round(r*100)}:(m>0&&r>0)?{kind:"both",pct:Math.round(r*100),pct2:Math.round(m*100)}:{kind:"none",pct:0}}
-const tgtLabel=()=>{const t=tgtOf();return t.kind==="roi"?`%${t.pct} ROI`:t.kind==="margin"?`%${t.pct} marj`:t.kind==="both"?`%${t.pct} ROI ve %${t.pct2} marj`:"başabaş"};
+const tgtLabel=()=>{const t=tgtOf();return t.kind==="roi"?`%${t.pct} kâr oranı`:t.kind==="margin"?`%${t.pct} satışa göre kâr`:t.kind==="both"?`%${t.pct} kâr oranı ve %${t.pct2} satışa göre kâr`:"başabaş"};
 function needPrice(landed,k){ /* hedef kârı (ROI ve/veya marj) sağlayan en düşük Amazon satış fiyatı */
   const den=1/(1+k.vat)-k.fee_pct,ff=k.fee_fixed*k.fx,r=+k.min_roi||0,m=+k.min_margin||0;if(!(den>0))return null;
   const a=(ff+landed*(1+r))/den,dm=den-m/(1+k.vat),b=m>0?(dm>0?(ff+landed)/dm:Infinity):0;const v=Math.max(a,b);return isFinite(v)?v:null}
@@ -2106,7 +2310,7 @@ function amzLine(x){if(x.asin&&x.amazon_price){
   if(x.asin)return `<div class="need">Amazon'da eşi var, fiyatı okunmadı</div>`;
   return needLine(x)}
 function tgtCtl(){const t=tgtOf(),kind=t.kind==="margin"?"margin":"roi";
-  return `<div class="row tgt"><label>${route()==="coksatan"?"Hedef kâr (%)":"Karşılaştırma listem için hedef kâr (%)"} <input id="tgtpct" inputmode="numeric" maxlength="4" value="${t.kind==="none"?"":t.pct}" style="width:70px"></label><label>Hesap <select id="tgtkind"><option value="roi" ${kind==="roi"?"selected":""}>ROI: kâr ÷ maliyet</option><option value="margin" ${kind==="margin"?"selected":""}>Marj: kâr ÷ satış fiyatı${isDE()?" (KDV hariç)":""}</option></select></label><button class="btn" data-act="tgtsave">Hedefi kaydet</button><span class="hint">Şu an: <b>${tgtLabel()}</b>.${route()==="coksatan"?" Kâr sütunu bu hedefe göre işaretlenir.":" Ürün ara sonuçlarındaki “Amazon'da en az” fiyatı bu hedefi değil, tedarik sayfasındaki hedefi kullanır."}</span></div>`}
+  return `<div class="row tgt"><label>${route()==="coksatan"?"Hedef kâr (%)":"Karşılaştırma listem için hedef kâr (%)"} <input id="tgtpct" inputmode="numeric" maxlength="4" value="${t.kind==="none"?"":t.pct}" style="width:70px"></label><label>Hesap <select id="tgtkind"><option value="roi" ${kind==="roi"?"selected":""}>Kâr oranı: kâr ÷ maliyet</option><option value="margin" ${kind==="margin"?"selected":""}>Satışa göre kâr: kâr ÷ satış fiyatı${isDE()?" (KDV hariç)":""}</option></select></label><button class="btn" data-act="tgtsave">Hedefi kaydet</button><span class="hint">Şu an: <b>${tgtLabel()}</b>.${route()==="coksatan"?" Kâr sütunu bu hedefe göre işaretlenir.":" Ürün ara sonuçlarındaki “Amazon'da en az” fiyatı bu hedefi değil, tedarik sayfasındaki hedefi kullanır."}</span></div>`}
 function bandHint(lo,hi){const k=window.__calc;if(!k||!(hi>0))return "";const sym=symOf(k.currency),f=c=>{const l=c*k.fx+k.extra*k.fx;return [(k.fee_fixed*k.fx+l)/(1/(1+k.vat)-k.fee_pct),needPrice(l,k)]},a=f(lo>0?lo:hi),b=f(hi);
   return `<p class="hint">Bu alış bandında (${lo>0?trn(lo)+"–":""}${money(hi,sym)}) ürünün Amazon'da başabaş fiyatı yaklaşık <b>${money(a[0],sym)}–${money(b[0],sym)}</b>${tgtOf().kind!=="none"&&b[1]?`, ${tgtLabel()} için <b>${money(a[1],sym)}–${money(b[1],sym)}</b>`:""}. Ürün başına sabit ücret (${money(k.fee_fixed*k.fx,sym)} FBA + ${money(k.extra*k.fx,sym)} nakliye) ucuz üründe kârı belirler.</p>`}
 function plCell(x){const p=x.pl;if(!p)return "";const L={ok:["Aday","pos"],check:["İncele","sus"],no:["Uygun değil","neg"]}[p.verdict];
@@ -2147,10 +2351,10 @@ function cmpCells(c,sym){ /* -> [alış+maliyet, gereken Amazon fiyatı, sonuç]
   const r=CMPC[cmpKeyC(c)];if(!r){cmpNeed();return [`<span class="hint">hesaplanıyor…</span>`,"—","—"]}if(r.error)return [`<span class="neg">${esc(r.error)}</span>`,"—","—"];
   const gross=isDE()&&c.cost_net!=null&&c.cost_net<c.cost-0.004,L=r.land||{};
   const buy=`<span class="pr">${money(c.cost,CS())}</span>${isDE()?` <span class="tag ${gross?"mid":"new"}">${gross?"KDV dahil":"KDV hariç"}</span>`:""}<br><span class="hint">${esc(c.source||"")}</span>${r.landed!=null?`<div class="hint">Maliyet <b>${money(r.landed,sym)}</b> = ürün ${money(L.unit,sym)}${gross?" (KDV düşüldü)":""} + depoya nakliye ${money(L.ship,sym)}${L.ship_est?" (tahmini)":""} + hazırlık ${money(L.prep,sym)}</div>`:""}`;
-  const need=`<div>Başabaş <b>${r.break_even?money(r.break_even,sym):"—"}</b></div><div>Hedef ROI için <b class="pos">${r.need_price?money(r.need_price,sym):"ulaşılamaz"}</b></div>`;
+  const need=`<div>Başabaş <b>${r.break_even?money(r.break_even,sym):"—"}</b></div><div>Hedef kâr oranı için <b class="pos">${r.need_price?money(r.need_price,sym):"ulaşılamaz"}</b></div>`;
   const sm=cmpS(c),bad=sm&&!simOk(sm),p=parseNum(cmpP(c)),warn=bad?(simMan(sm)==="different"?`<div class="neg"><b>Aynı ürün değil (elle reddettin).</b> Bu kâr hesabı geçersiz.</div>`:simMid(sm)?`<div class="sus"><b>Emin değil (%${sm.score}).</b> İlanı açıp aynı ürün olduğunu kontrol et; hesap ancak ürün aynıysa geçerli.</div>`:`<div class="neg"><b>Aynı ürün görünmüyor (%${sm.score})${(sm.reasons||[]).length?": "+esc(sm.reasons[0]):""}.</b> Bu kâr hesabı geçersiz. İlan doğruysa "yine de aynı ürün" de.</div>`):simMan(sm)==="same"?`<div class="hint"><b>Elle doğrulandı:</b> aynı ürün olduğunu sen onayladın.</div>`:(!sm&&p>0?`<div class="hint">Aynı ürün mü, bakılmadı: Amazon'daki ürün adını yapıştır.</div>`:"");
   const S=r.sale||{};
-  const res=r.profit!=null?warn+`<div class="hint">Satış ${money(p,sym)}${S.vat?` − KDV ${money(S.vat,sym)}`:""} − Amazon ücretleri ${money(r.fees,sym)} − reklam, iade ${money(S.ads,sym)} − maliyet ${money(r.landed,sym)}</div><b class="${r.profit<=0?"neg":r.hit?"pos":"sus"}">Net kâr ${money(r.profit,sym)}</b><br><span class="hint">ROI ${pct(r.roi)} · marj ${pct(r.margin)}</span> ${feeLine(r,sym)}<div>${verdictCell(r)}</div>${riskTags(r.flags)}`
+  const res=r.profit!=null?warn+`<div class="hint">Satış ${money(p,sym)}${S.vat?` − KDV ${money(S.vat,sym)}`:""} − Amazon ücretleri ${money(r.fees,sym)} − reklam, iade ${money(S.ads,sym)} − maliyet ${money(r.landed,sym)}</div><b class="${r.profit<=0?"neg":r.hit?"pos":"sus"}">Net kâr ${money(r.profit,sym)}</b><br><span class="hint">kâr oranı ${pct(r.roi)}</span> ${feeLine(r,sym)}<div>${verdictCell(r)}</div>${riskTags(r.flags)}`
    :String(cmpP(c)).trim()&&!(p>0)?`<span class="neg">Yalnızca sayı yaz (örn: 12,99)</span>`:`<span class="hint">Kâr hesaplanamaz: Amazon fiyatı yok. Fiyatı yaz${window.__keepa?" ya da Keepa ile getir":""}.</span>${riskTags(r.flags)}`;
   return [buy,need,res];
 }
@@ -2170,6 +2374,11 @@ document.addEventListener("change",async e=>{const i=e.target.dataset&&e.target.
 document.addEventListener("change",async e=>{if(e.target.id==="bscat"){bs.data=null;bsLoad(e.target.value);return}if(e.target.id==="bsauto"){try{await api("bs_cat","POST",{cat:bs.cat,auto:e.target.checked,market:MK()});toast(e.target.checked?"Bu liste her gün kendiliğinden yenilenecek":"Günlük yenileme kapatıldı")}catch(err){toast(err.message)}return}});
 document.addEventListener("change",e=>{const i=e.target.dataset&&e.target.dataset.ct;if(i===undefined)return;cmpSim(i,e.target.value.trim())});
 document.addEventListener("input",e=>{const i=e.target.dataset&&e.target.dataset.cp;if(i===undefined)return;(cmp[i].p=cmp[i].p||{})[MK()]=e.target.value.trim();cmpSave();const [buy,need,res]=cmpCells(cmp[i],CS());$("#cn"+i).innerHTML=res});
+/* 2026.12.08-28 (denetim B3): verinin tarihi = kaynakların en eski ve en yeni verisi; hesaplama anı ayrı söylenir */
+function radSpan(d){const S=(d.sources||[]).filter(x=>x.at&&x.state!=="off"),D=t=>new Date(t*1000).toLocaleDateString("tr-TR",{day:"numeric",month:"short"}),sh=n=>String(n||"").split(/[ (]/)[0];
+  if(!S.length)return `Sayfa <b>${fmtT(d.built_at)}</b>'te hesaplandı; kaynak verisi yok.`;
+  const a=S.reduce((m,x)=>x.at<m.at?x:m),b=S.reduce((m,x)=>x.at>m.at?x:m);
+  return `Veriler: <b>${D(a.at)}</b> (${esc(sh(a.name_tr))})${a!==b&&D(a.at)!==D(b.at)?` – <b>${D(b.at)}</b> (${esc(sh(b.name_tr))})`:""}; sayfa ${fmtT(d.built_at)}'te yeniden hesaplandı.`}
 const fmtT=t=>t?new Date(t*1000).toLocaleString("tr-TR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"—";       // 29 Kas 21:43
 function discLine(x){
   return `<div class="pcard">${pimg(x)}<div class="pt">${esc(x.title)}${vtag(x)}</div><div class="hint">${esc(x.brand)}</div>
@@ -2284,7 +2493,7 @@ function srRow(x,mode){const sym=CS(),c=x.calc,L=c.landed,s=c.sale,m=v=>money(v,
     :a.code==="cost_upd"?`<button class="btn sm" data-act="costupd" data-id="${x.id}">Güncelle</button>`
     :a.code==="cost_ok"?`<button class="btn sm" data-act="costopen" data-costkind="src" data-costref="${x.id}">${esc(a.label)}</button>`:"";
   const kar=c.profit!=null?m(c.profit)+(v.code==="kontrol"?"?":""):L?"—":"—";
-  const nums=`<span>Alış<b>${x.cost!=null?money(x.cost,curSym(x.cur)):"—"}</b></span><span><label for="srp_${x.id}">Amazon</label><input id="srp_${x.id}" class="srpr" type="text" inputmode="decimal" size="6" value="${srM(x.amazon_price)}" data-srprice="${x.id}" data-mode="${mode}" aria-label="Amazon satış fiyatı: ${esc(shortT(x.title,50))}" placeholder="${sym}"></span><span>Kâr<b>${kar}</b></span>`;
+  const nums=`<span>Alış<b>${x.cost!=null?money(x.cost,curSym(x.cur)):"—"}</b></span><span><label for="srp_${x.id}">Amazon${x.amazon_price?` <small class="page" title="${x.price_at?"Amazon fiyatı "+esc(amkAge(x.price_at))+" okundu":"Amazon fiyatını sen yazdın"}">${x.price_at?esc(ageS(x.price_at)):"sen yazdın"}</small>`:""}</label><input id="srp_${x.id}" class="srpr" type="text" inputmode="decimal" size="6" value="${srM(x.amazon_price)}" data-srprice="${x.id}" data-mode="${mode}" aria-label="Amazon satış fiyatı: ${esc(shortT(x.title,50))}" placeholder="${sym}"></span><span>Net kâr<b>${kar}</b></span>`;
   const menu=[a.code!=="order"?`<button class="btn" data-act="ordnew" data-id="${x.id}">${ic("cart")}Sipariş ver</button>`:"",!ctx.includes('"brlook"')?`<button class="btn" data-act="brlook" data-mode="${mode}" data-id="${x.id}">${x.amazon_price?"Fiyatı yenile":"Fiyatını oku"}</button>`:"",
     `<a class="btn" href="${esc(amz)}" target="_blank" rel="noopener noreferrer">${x.asin?"Amazon'da aç":"Amazon'da ara"}</a>`,`<button class="btn" data-act="sredit" data-mode="${mode}" data-id="${x.id}">Düzenle</button>`,(srLink(x,mode),srLink.chk),
     /^https?:/i.test(x.url||"")?`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Siteye git</a>`:"",aliA(x)?aliA(x).replace("<a ",'<a data-ic="search" ').replace(" ↗",""):"",x.sc_url?`<a class="btn" href="${esc(x.sc_url)}" target="_blank" rel="noopener noreferrer">Satış iznini Seller Central'da aç</a>`:"","-",`<button class="btn danger" data-act="srdel" data-mode="${mode}" data-id="${x.id}">Sil</button>`];
@@ -2338,7 +2547,7 @@ function srView(mode){const S=SR[mode],name=SRN[mode];
   const tools=`<div class="toolbar aztools"><div class="search grow">${ic("search")}<input id="srq" data-mode="${mode}" type="search" placeholder="Ara: ad, marka, EAN, tedarikçi" value="${esc(S.q)}" aria-label="Adaylarda ara"></div><details class="flt" ${S.fopen?"open":""} id="srflt"><summary class="btn">${ic("filter")}Süzgeçler${(S.list||S.only||S.maxsel?1:0)?" (1+)":""}</summary><div class="fltbox" role="group" aria-label="Süzgeçler"><div class="row">${d.lists.length?`<select id="srlist" data-mode="${mode}" aria-label="Liste"><option value="">Tüm listeler</option>${d.lists.map(l=>`<option value="${esc(l.name)}" ${S.list===l.name?"selected":""}>${esc(l.name)} (${l.n})</option>`).join("")}</select>`:""}
    <select id="sronly" data-mode="${mode}" aria-label="Süzgeç">${[["","Tüm ürünler"],["hit","Al diyenler"],["priced","Amazon fiyatı olanlar"],["unpriced","Amazon fiyatı olmayanlar"],["noamz","Amazon satmıyor"],["pick","İşaretlediklerim"],["v_kontrol","Kontrol et diyenler"],["v_bekle","Bekle diyenler"],["v_alma","Alma diyenler"]].map(([v,l])=>`<option value="${v}" ${S.only===v?"selected":""}>${l}</option>`).join("")}</select>
    <label class="minm" title="Teklif kutusunda okunan satıcı sayısı en çok bu kadar olanlar (sayfası okunmamışlar gizlenir)">Satıcı en çok <input id="srmaxsel" data-mode="${mode}" inputmode="numeric" maxlength="3" size="3" value="${esc(S.maxsel||"")}"></label>
-   <label class="minm">Sırala <select id="srsort" data-mode="${mode}" aria-label="Sıralama">${[["v","Karar (Al önce, kâra göre)"],["roi","Kâr oranı (yüksekten)"],["profit","Net kâr"],["need","En az satış fiyatı (düşükten)"],["cost","Toplam maliyet (düşükten)"],["rrp","Tavsiye fiyata ("+LISTE_FIYAT()+") göre ROI"],["new","Son eklenen"]].map(([v,l])=>`<option value="${v}" ${S.sort===v?"selected":""}>${l}</option>`).join("")}</select></label></div>
+   <label class="minm">Sırala <select id="srsort" data-mode="${mode}" aria-label="Sıralama">${[["v","Karar (Al önce, kâra göre)"],["roi","Kâr oranı (yüksekten)"],["profit","Net kâr"],["need","En az satış fiyatı (düşükten)"],["cost","Toplam maliyet (düşükten)"],["rrp","Tavsiye fiyata ("+LISTE_FIYAT()+") göre kâr oranı"],["new","Son eklenen"]].map(([v,l])=>`<option value="${v}" ${S.sort===v?"selected":""}>${l}</option>`).join("")}</select></label></div>
    <div class="row">${d.items.some(x=>/^https?:/i.test(x.url||""))?`<button class="btn" data-act="srlchkall" data-mode="${mode}" title="Seç ile işaretlediğin adayların (hiçbiri işaretli değilse bu sayfadakilerin) tedarikçi linkini sırayla kontrol eder">Linkleri kontrol et</button>`:""}<button class="btn" data-act="srcsv" data-mode="${mode}">İşaretlediklerimi indir (Excel)</button>${S.list?`<button class="btn danger" data-act="srdellist" data-mode="${mode}">Bu listeyi sil</button>`:""}${kp?`<button class="btn" data-act="srkeepa" data-mode="${mode}" title="Bu sayfadaki fiyatsız ilk 20 ürün için Keepa'dan Amazon fiyatı getirir (jeton harcar)">Amazon fiyatlarını getir (Keepa)</button>`:""}</div><p class="hint" id="srsum">${esc(srSum(d))}</p>${cmpn?`<p class="hint"><a href="${mhref("karsilastir")}">Eski karşılaştırma listen (${cmpn})</a></p>`:""}</div></details>${addm}</div>`;
   const table=d.items.length?`<div class="vrows srt" id="srrows" role="list" aria-label="${name}" tabindex="-1">${d.items.map(x=>srRow(x,mode)).join("")}</div>
    ${d.pages>1?`<div class="row"><button class="btn" data-act="srpage" data-ic="chevron-left" data-mode="${mode}" data-d="-1" ${d.page<=1?"disabled":""}>Önceki</button><span>Sayfa ${d.page} / ${d.pages} · ${nf(d.total)} aday</span><button class="btn" data-act="srpage" data-ic="" data-mode="${mode}" data-d="1" ${d.page>=d.pages?"disabled":""}>Sonraki ${ic("chevron-right")}</button></div>`:""}
@@ -2513,7 +2722,7 @@ function depDetail(r){const c=r.catalog,v=r.volume,b=r.bestseller,w=r.wiki,h=c&&
      ${b?`<div>Amazon çok satanlar: <b>#${b.best_rank}</b> (${esc(b.list)}) ${esc(b.title)}${b.price?" · "+money(b.price,"€"):""}${b.asin?` <a href="${esc(amzDp(b.asin))}" target="_blank" rel="noopener noreferrer">aç ↗</a>`:""}</div>`:""}
      ${w&&w.signal?`<div>Wikipedia ilgisi (${esc(r.wiki_de||"")}): haftalık ${dPct(w.week)}, aylık ${dPct(w.month)}, yıllık ${dPct(w.year)}${w.signal==="low"?" · okunma az, güvenilmez":""}</div>${S?deLine(S.weekly,"Haftalık ilgi"):""}`:""}</div>
    <div><b>Katalogdaki örnekler:</b> ${c&&c.n?`${c.n} ürün, ${c.sources} site, en ucuz ${money(c.min,"€")}, ortanca ${money(c.median,"€")}<ul>${c.examples.map(e=>`<li>${esc(e.title)} · <b>${money(e.cost,"€")}</b> · ${e.url?`<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.source)} ↗</a>`:esc(e.source)}</li>`).join("")}</ul>
-     ${h?`<div class="hint">Kaba kâr işareti: tipik Amazon fiyatı ${money(h.price,"€")} (tahmini bant ${r.price_band_eur.map(x=>"€"+x).join("–")}) ve en ucuz katalog fiyatıyla ROI ${h.roi!=null?pct(h.roi):"—"}. Katalog fiyatları perakendedir; gerçek hesap için ürünü Alım listeme ekle ile Alım listem'e ekle.</div>`:""}`:"Taranan Alman sitelerinde bu ürün bulunamadı."}</div>
+     ${h?`<div class="hint">Kaba kâr işareti: tipik Amazon fiyatı ${money(h.price,"€")} (tahmini bant ${r.price_band_eur.map(x=>"€"+x).join("–")}) ve en ucuz katalog fiyatıyla kâr oranı ${h.roi!=null?pct(h.roi):"—"}. Katalog fiyatları perakendedir; gerçek hesap için ürünü Alım listeme ekle ile Alım listem'e ekle.</div>`:""}`:"Taranan Alman sitelerinde bu ürün bulunamadı."}</div>
    <div><b>Uyum:</b> ${esc(r.compliance_tr)} <span class="hint">· boyut: ${SIZ[r.size]}${r.weight_g_est?" (~"+Math.round(r.weight_g_est)+" g)":""} · önerilen kaynak: ${{cn:"Çin",eu:"Avrupa",both:"Çin ya da Avrupa"}[r.source_hint]}</span></div></div>`}
 const MON=["","Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
 function depList(){const d=DEU.prods,w=DEP.q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -2665,7 +2874,10 @@ function radSeen(){const A=RAD.al;if(!A||!rOnTab())return;const ids=A.alerts.fil
   A.alerts.forEach(a=>{if(a.user&&a.user.state==="new"){a.user.state="seen";RAD.fresh.add(a.id)}});
   api("de_alert_set","POST",{ids,action:"seen",...(RAD.state?{state:RAD.state}:{})}).then(j=>{if(j&&j.counts&&RAD.al){RAD.al.counts=j.counts;if(RAD.nat&&RAD.nat!==RAD.al)RAD.nat.alerts.forEach(a=>{if(a.user&&a.user.state==="new"&&ids.includes(a.id))a.user.state="seen"});radBadgePaint()}}).catch(()=>{})}
 function radStatesOf(e){return !e.states||e.states[0]==="ALL"?"":`yalnızca: ${e.states.join(", ")}${e.pop_share!=null&&e.pop_share<100?` (nüfusun ${rPctOf(e.pop_share)})`:""}`}
-function radRoute(r,lab){if(!r)return "";const w={ok:"zaman var",soon:"yaklaşıyor",now:"şimdi sipariş ver",last_chance:"son şans: "+(r.last_chance?dDate(r.last_chance):"—"),missed:"geç kaldın"}[r.status]||"",c={now:"pos",last_chance:"sus",missed:"hint"}[r.status]||"";
+/* 2026.12.08-28 (denetim B4): geçmiş sipariş tarihi "geçti" diye yazılır; kalan gün son şans tarihine göre */
+const dLeft=s=>{if(!s)return null;const a=new Date(String(s).slice(0,10)+"T12:00:00"),b=new Date();b.setHours(12,0,0,0);return Math.round((a-b)/86400000)};
+function radRoute(r,lab){if(!r)return "";const ob=dLeft(r.order_by);
+  if(r.order_by&&ob!=null&&ob<0){const lc=dLeft(r.last_chance);return r.last_chance&&lc!=null&&lc>=0?`<span class="sus">${lab}: ${dDate(r.order_by)} geçti · son şans <b>${dDate(r.last_chance)}</b> (${rLeft(lc)})</span>`:`<span class="hint">${lab}: ${dDate(r.order_by)} geçti${r.last_chance?` · son şans ${dDate(r.last_chance)} de geçti`:""}</span>`}const w={ok:"zaman var",soon:"yaklaşıyor",now:"şimdi sipariş ver",last_chance:"son şans: "+(r.last_chance?dDate(r.last_chance):"—"),missed:"geç kaldın"}[r.status]||"",c={now:"pos",last_chance:"sus",missed:"hint"}[r.status]||"";
   return `<span class="${c}">${r.status==="now"?"<b>":""}${lab}: ${r.order_by?dDate(r.order_by):"—"}${w?" ("+w+")":""}${r.status==="now"?"</b>":""}${r.cny&&r.status!=="missed"?` <span class="hint">· Çin Yeni Yılı tatili hesaba katıldı</span>`:""}</span>`}
 function radShelfOf(a){const S=(RAD.d&&RAD.d.shelves)||[],ids=[a.event,...(a.also||[]).map(x=>x.event)];return S.find(s=>ids.includes(s.event))}
 function radAlert(a,i){const sv=RSEV[a.severity]?a.severity:"bilgi",sh=radShelfOf(a),cny=a.kind==="cny",when=a.days_to_event==null?"":a.days_to_event>0?`${a.days_to_event} gün sonra`:a.days_to_event===0?"bugün":"sürüyor";
@@ -2726,7 +2938,7 @@ function radView(){
   const c=d.coverage||{},hist=rHist(d),S=d.shelves||[];
   const srcs=(d.sources||[]).map(s=>{const k=RSRC[s.state]||RSRC.off;if(s.id==="volume"&&s.state==="off")return `<span class="tag no" role="listitem">Arama hacmi raporu: <b>yüklenmedi</b></span>`;const nt=rNote(s.note_tr);return `<span class="tag ${k[0]}" role="listitem" title="${esc(nt+(s.at?" · son alınış "+fmtT(s.at):""))}">${esc(s.id==="volume"?"Arama hacmi raporu":s.name_tr)}: <b>${s.state==="stale"&&s.note_tr==="henüz veri yok"?"henüz veri yok":k[1]}</b>${s.state!=="ok"&&nt&&nt!=="henüz veri yok"&&nt!=="kaynak kapalı"?" ("+esc(nt)+")":""}</span>`}),nbad=(d.sources||[]).filter(s=>s.state!=="ok"&&!(s.id==="volume"&&s.state==="off")).length;
   const top=`${off?`<div class="notice warn" role="status">${ic("offline")}<div><b>İnternet yok.</b> ${fmtT(d.built_at)} tarihli veriler gösteriliyor.</div></div>`:""}${RAD.err?`<p class="hint sus" role="status">Veriler şu an yenilenemedi (${esc(RAD.err)}); son alınanlar gösteriliyor.</p>`:""}
-   <div class="row radtop"><span>Son yenileme: <b>${fmtT(d.built_at)}</b></span><button class="btn" id="radref" data-act="deradrefresh" ${rf.running?"disabled":""}>${rf.running?`Yenileniyor… (${esc(RSTEP[rf.step]||"başlıyor")})`:"Şimdi yenile"}</button>
+   <div class="row radtop"><span>${radSpan(d)}</span><button class="btn" id="radref" data-act="deradrefresh" ${rf.running?"disabled":""}>${rf.running?`Yenileniyor… (${esc(RSTEP[rf.step]||"başlıyor")})`:"Şimdi yenile"}</button>
     <label>Eyalet <select id="radstate"><option value="">Tüm Almanya</option>${states.map(s=>`<option value="${s.code}" ${RAD.state===s.code?"selected":""}>${esc(s.name_tr||s.name_de)} (${s.code})</option>`).join("")}${RAD.state&&!states.length?`<option value="${esc(RAD.state)}" selected>${esc(RAD.state)}</option>`:""}</select></label></div>
    ${rf.error&&!rf.running?`<p class="hint sus">Son yenileme tamamlanamadı: ${esc(String(rf.error).replace(/[.\s]+$/,""))}. Aşağıda son alınan veriler var.</p>`:""}
    ${nbad?`<div class="notice warn">${ic("warning")}<div class="grow"><b>${nbad} kaynaktan veri alınamadı.</b> <a href="#baglanti">Veri kaynakları</a><details class="srcdet"><summary>Hangileri?</summary><div class="radsrc" role="list" aria-label="Veri kaynakları">${srcs.join("")}</div></details></div></div>`:""}
@@ -2793,13 +3005,13 @@ function bsRow(x,d){const sym=CS(),m=x.match,min=d.min_sim,ok=m&&simOk(m),mid=m&
   const prod=`<div class="trow">${x.image?`<img class="pimg" src="${esc(x.image)}" alt="" loading="lazy">`:""}<div><b>${esc(x.title)}</b><br><span class="hint">${[esc(x.brand||""),x.asin?esc(x.asin):"",x.rating?x.rating+" ★":"",x.reviews!=null?Number(x.reviews).toLocaleString("tr-TR")+" yorum":"",x.monthly_sold?"ayda "+x.monthly_sold+"+ satış":""].filter(Boolean).join(" · ")}</span><div class="row"><a class="btn sm" href="${esc(amz)}" target="_blank" rel="noopener noreferrer">Amazon'da aç ↗</a></div></div></div>`;
   let mt,pr;
   if(m&&(ok||mid)){mt=`${simBadge({...m,min})}<div><b>${esc(m.title)}</b></div><div class="hint">${esc(m.source)}${m.n_same>1?` · aynısı ${m.n_same} sitede, en ucuzu`:""}</div><div><span class="pr">${money(m.cost,sym)}</span>${x.price&&m.cheaper!=null?` <span class="tag ${m.cheaper>0?"down":"up"}">Amazon'dan %${Math.abs(m.cheaper)} ${m.cheaper>0?"ucuz":"pahalı"}</span>`:""}</div><div class="row">${/^https?:\/\//i.test(m.url||"")?`<a class="btn sm" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">Siteye git ↗</a>`:""}<button class="btn sm" data-act="histhk" data-hk="${esc(m.hk)}">Geçmiş</button></div>${simBtns(m,"bs:"+(x.asin||x.title))}`;
-    pr=x.price&&m.net!=null?(mid?`<div class="sus"><b>Emin değil: aynı ürün olduğu doğrulanmadı.</b> Aşağıdaki hesap yalnızca ürün gerçekten aynıysa geçerlidir; kontrol edip soldaki düğmeyle karar ver.</div><div class="hint">Doğrulanırsa: net kâr ${money(m.net,sym)} · ROI ${pct(m.roi)} · marj ${pct(m.margin)}</div>`:`<b class="${m.net<=0?"neg":m.hit?"pos":"sus"}">Net kâr ${money(m.net,sym)}</b><br><span class="hint">ROI ${pct(m.roi)} · marj ${pct(m.margin)}</span><div class="hint">Maliyet ${money(m.landed,sym)} · başabaş ${x.be?money(x.be,sym):"—"}</div>${m.roi>5?`<div class="sus">Olağan dışı yüksek: Amazon ilanı çoklu paket ya da farklı ürün olabilir, fiyatları kontrol et.</div>`:tgtOf().kind!=="none"?`<div class="${m.hit?"pos":"sus"}">${m.hit?"Hedefi tutuyor":"Hedefin altında"} (${tgtLabel()})</div>`:""}`):`<span class="hint">Amazon fiyatı listede yok; kâr hesaplanamadı.</span>`}
+    pr=x.price&&m.net!=null?(mid?`<div class="sus"><b>Emin değil: aynı ürün olduğu doğrulanmadı.</b> Aşağıdaki hesap yalnızca ürün gerçekten aynıysa geçerlidir; kontrol edip soldaki düğmeyle karar ver.</div><div class="hint">Doğrulanırsa: net kâr ${money(m.net,sym)} · kâr oranı ${pct(m.roi)}</div>`:`<b class="${m.net<=0?"neg":m.hit?"pos":"sus"}">Net kâr ${money(m.net,sym)}</b><br><span class="hint">kâr oranı ${pct(m.roi)}</span><div class="hint">Maliyet ${money(m.landed,sym)} · başabaş ${x.be?money(x.be,sym):"—"}</div>${m.roi>5?`<div class="sus">Olağan dışı yüksek: Amazon ilanı çoklu paket ya da farklı ürün olabilir, fiyatları kontrol et.</div>`:tgtOf().kind!=="none"?`<div class="${m.hit?"pos":"sus"}">${m.hit?"Hedefi tutuyor":"Hedefin altında"} (${tgtLabel()})</div>`:""}`):`<span class="hint">Amazon fiyatı listede yok; kâr hesaplanamadı.</span>`}
   else{mt=`<span class="hint">${m?(simMan(m)==="different"?`Elle reddettin: aynı ürün değil (${esc(m.source)}: ${esc(m.title.slice(0,70))}).`:`Tedarikçi sitelerinde aynısı yok. En yakın ürün %${m.score} (${esc(m.label||"farklı")}), ${esc(m.source)}: ${esc(m.title.slice(0,70))}`):"Tedarikçi sitelerinde bu ürün yok."}</span>${m&&simMan(m)?simBtns(m,"bs:"+(x.asin||x.title)):""}<div class="row">${bsExt(((x.brand&&!x.title.toLowerCase().includes(x.brand.toLowerCase())?x.brand+" ":"")+x.title).slice(0,90))}</div>`;pr=`<span class="hint">—</span>`}
   return `<tr><td class="n"><b>#${x.rank}</b><br>${chg}<br>${aliA({title:x.title,brand:x.brand},"btn sm")}</td><td>${prod}</td><td>${x.price?`<span class="pr">${money(x.price,sym)}</span>`:`<span class="hint">yok</span>`}</td><td>${mt}</td><td>${pr}</td></tr>`}
 V.coksatan=()=>{
   if(!bs.data||bs.mk!==MK()){if(!bs.loading)bsLoad("");return `<h2>Amazon çok satanlar</h2><div class="panel"><span class="skel" style="width:40%"></span><br><span class="skel"></span></div>`}
-  const d=bs.data,dom=mkDom(),head=`<h2>Amazon çok satanlar <span class="hint">${esc(dom)}</span></h2><p class="lead">Amazon'un çok satanlarının aynısını tedarikçi sitelerinde arar ve kârını hesaplar.</p>`;
-  const imp=`<details class="sect" ${d.cats.length?"":"open"}><summary>${ic("upload")}<b>Liste ekle ya da yenile</b></summary><div>
+  const d=bs.data,dom=mkDom(),head=`<h2>Amazon çok satanlar <span class="hint">${esc(dom)}</span></h2><p class="lead">Amazon'un çok satanlarının aynısını tedarikçi sitelerinde arar ve kârını hesaplar. Listeyi elle yapıştırırsın (5 dk); Amazon penceresiyle tek tıkla okumak için <a href="${mhref("firsatlar")}">Yeni fırsatlar</a>'ı kullan.</p>`;
+  const imp=`<details class="sect" ${d.cats.length?"":"open"}><summary>${ic("upload")}<b>Liste ekle ya da yenile</b> <span class="hint">elle (5 dk)</span></summary><div>
    <ol class="hint"><li><a href="${bsRoot()}" target="_blank" rel="noopener noreferrer">${esc(dom)} çok satanlar (Best Sellers) sayfasını aç ↗</a> ve soldan bir kategori seç.</li><li>Sayfanın en altına kadar in (ürünler indikçe yüklenir), sonra tümünü seç ve kopyala (Ctrl+A, Ctrl+C).</li><li>Aşağıdaki kutuya yapıştır, kategori adını yaz ve <b>Listeyi ekle</b>'ye bas. 51–100 arası için 2. sayfayı da aynı adla yapıştırabilirsin.</li></ol>
    <p class="hint">ASIN'ler için sayfayı Ctrl+S ile kaydedip içeriğini yapıştır. Bot Amazon listelerini kendisi taramaz.</p>
    <div class="grid2"><label class="f">Kategori adı<input id="bsname" maxlength="120" placeholder="${isDE()?"örn: Küche, Haushalt & Wohnen":"örn: Kitchen & Dining"}"></label><label class="f chk"><input type="checkbox" id="bsappend"> Aynı adlı listenin devamı (2. sayfa)</label></div>
@@ -3008,7 +3220,7 @@ function araTable(){
   const pages=Math.ceil(r.total/r.per),hasId=false,hasPl=r.items.some(x=>x.pl),ncol=5+(hasPl?1:0)+(hasId?1:0);
   const pager=pages>1?`<div class="row"><button class="btn" data-act="arapage" data-ic="chevron-left" data-p="${r.page-1}" ${r.page<=0?"disabled":""}>Önceki</button><span class="hint">Sayfa ${r.page+1} / ${pages}</span><button class="btn" data-act="arapage" data-ic="" data-p="${r.page+1}" ${r.page>=pages-1?"disabled":""}>Sonraki ${ic("chevron-right")}</button></div>`:"";
   const f_=AR().f,lo_=parseNum(f_.min),hi_=parseNum(f_.max),open=AR().open;
-  return `${srchNote(r,"ara")}${hi_>0?bandHint(lo_,hi_):""}${araBar(r)}<div class="tablewrap" role="region" aria-label="Arama sonuçları"><table class="atbl wide arat${araDense()?" dense":""}"><thead><tr><th class="c-prod">Ürün</th><th class="c-cat">Kategori</th><th class="c-price">Fiyat</th>${hasPl?`<th class="c-pl">Kendi markana uygunluk</th>`:""}<th class="c-site">Site</th>${hasId?`<th class="c-id">Barkod / ASIN</th>`:""}<th class="c-act">İşlemler</th></tr></thead><tbody>${r.items.map((x,i)=>`<tr class="rrow" tabindex="-1" data-ri="${i}"><td><div class="trow">${pimg(x)}<div class="tcell"><b class="rt" title="${esc(x.title)}">${esc(x.title)}</b>${x.vl?`<span class="vlab">${esc(x.vl)}</span>`:""}<span class="hint">${esc(x.brand)}</span>${(x.flags||[]).length||x.inv?`<span class="tags btags">${riskTags(x.flags)}${invTag(x.inv)}</span>`:""}${varBtn(x,i)}</div></div></td><td title="${esc(x.cat)}">${esc(catTR(x.cat))}</td><td><span class="pr">${money(x.cost,CS())}</span>${x.seen?`<br><span class="hint seen">fiyat ${seenAgo(x.seen)} görüldü</span>`:""}${x.pub===false?`<br><span class="tag warn" title="Fiyat yalnızca giriş yapan iş müşterilerine görünüyor; tedarikçiden doğrula.">${ic("lock")}<span class="tl">Fiyat herkese açık değil</span></span>`:""}${x.pct?`<br><s class="hint">${money(x.was,CS())}</s> <b class="disc">-%${x.pct}</b>`:""}${x.pct>=80?`<br><span class="sus">İndirim çok yüksek: sitede kontrol et</span>`:""}${chgTag(x)}${amzLine(x)}</td>${hasPl?`<td>${plCell(x)}</td>`:""}<td>${esc(x.source)} ${priceTag(x)}${snoteH(x.snote)}${x.alts&&x.alts.length?`<details><summary>${x.alts.length} başka site${altKind(x.alts)}</summary>${x.alts.map(a=>`<div class="hint">${esc(a.source)} ${money(a.cost,CS())} ${/^https?:\/\//i.test(a.url||"")?`<a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">aç ↗</a>`:""}</div>`).join("")}</details>`:""}</td>${hasId?`<td class="hint">${esc(x.upc||"")}${x.asin?`<br><b>${esc(x.asin)}</b>${x.asin_exact?"":" (benzer, kontrol et)"}${amkMini(x)}`:""}</td>`:""}<td class="act">${(p=>acts([p.cand,p.site],p.menu))(prodParts(x))}</td></tr>${x.g&&open.has(x.hk)?varRow(x,i,ncol):""}`).join("")}</tbody></table></div>${pager}<p class="hint kbdhint">Klavye: <kbd>/</kbd> arama kutusu · <kbd>↓</kbd> <kbd>↑</kbd> sonuçlar arasında · <kbd>→</kbd> çeşitleri aç, <kbd>←</kbd> kapat</p>${goneBox()}`;
+  return `${srchNote(r,"ara")}${hi_>0?bandHint(lo_,hi_):""}${araBar(r)}<div class="tablewrap" role="region" aria-label="Arama sonuçları"><table class="atbl wide arat${araDense()?" dense":""}"><thead><tr><th class="c-prod">Ürün</th><th class="c-cat">Kategori</th><th class="c-price">Fiyat</th>${hasPl?`<th class="c-pl">Kendi markana uygunluk</th>`:""}<th class="c-site">Site</th>${hasId?`<th class="c-id">Barkod / ASIN</th>`:""}<th class="c-act">İşlemler</th></tr></thead><tbody>${r.items.map((x,i)=>`<tr class="rrow" tabindex="-1" data-ri="${i}"><td><div class="trow">${pimg(x)}<div class="tcell"><b class="rt" title="${esc(x.title)}">${esc(x.title)}</b>${x.vl?`<span class="vlab">${esc(x.vl)}</span>`:""}<span class="hint">${esc(x.brand)}</span>${(x.flags||[]).length||x.inv?`<span class="tags btags">${riskTags(x.flags)}${invTag(x.inv)}</span>`:""}${varBtn(x,i)}</div></div></td><td title="${esc(x.cat)}">${esc(catTR(x.cat))}</td><td><span class="pr">${money(x.cost,CS())}</span>${x.seen?`<br><span class="hint seen">fiyat ${seenAgo(x.seen)} görüldü</span>`:""}${x.pub===false?`<br><span class="tag warn pubtag" title="Fiyat yalnızca giriş yapan iş müşterilerine görünüyor; tedarikçiden doğrula.">${ic("lock")}<span class="tl">Giriş gerektiren toptan fiyat</span></span>`:""}${x.pct?`<br><s class="hint">${money(x.was,CS())}</s> <b class="disc">-%${x.pct}</b>`:""}${x.pct>=80?`<br><span class="sus">İndirim çok yüksek: sitede kontrol et</span>`:""}${chgTag(x)}${amzLine(x)}</td>${hasPl?`<td>${plCell(x)}</td>`:""}<td>${esc(x.source)} ${priceTag(x)}${snoteH(x.snote)}${x.alts&&x.alts.length?`<details><summary>${x.alts.length} başka site${altKind(x.alts)}</summary>${x.alts.map(a=>`<div class="hint">${esc(a.source)} ${money(a.cost,CS())} ${/^https?:\/\//i.test(a.url||"")?`<a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">aç ↗</a>`:""}</div>`).join("")}</details>`:""}</td>${hasId?`<td class="hint">${esc(x.upc||"")}${x.asin?`<br><b>${esc(x.asin)}</b>${x.asin_exact?"":" (benzer, kontrol et)"}${amkMini(x)}`:""}</td>`:""}<td class="act">${(p=>acts([p.cand,p.site],p.menu))(prodParts(x))}</td></tr>${x.g&&open.has(x.hk)?varRow(x,i,ncol):""}`).join("")}</tbody></table></div>${pager}<p class="hint kbdhint">Klavye: <kbd>/</kbd> arama kutusu · <kbd>↓</kbd> <kbd>↑</kbd> sonuçlar arasında · <kbd>→</kbd> çeşitleri aç, <kbd>←</kbd> kapat</p>${goneBox()}`;
 }
 /* çeşit listesini yeniden çizmeden aç / kapat (odak ve kaydırma yerinde kalır) */
 function varToggle(i,want){const r=AR().res,x=r&&r.items&&r.items[i];if(!x||!x.g)return;const open=AR().open,is=open.has(x.hk),to=want===undefined?!is:want;if(to===is)return;
@@ -3037,7 +3249,7 @@ V.ara=()=>{
    ${inp("min","Alış fiyatı en az ("+CS()+")","",1)}${inp("max","Alış fiyatı en çok ("+CS()+")","",1)}
    ${inp("not",`Şu kelimeler geçmesin (${LANG()})`,isDE()?"örn: set":"örn: kit")}${inp("brand","Marka","")}${inp("disc","İndirim en az (%)","örn: 30",1)}
    <label class="f">Kendi markana uygunluk (private label)<select data-a="pl">${[["","Gösterme"],["1","Her üründe göster"],["okcheck","Uygun olmayanları gizle"],["ok","Yalnızca uygun olanlar"]].map(([v,l])=>`<option value="${v}" ${f.pl===v?"selected":""}>${l}</option>`).join("")}</select></label></div>
-   <p class="hint">Ölçüt: satış fiyatı ${PLP().price_min}–${PLP().price_max} ${CS()}, marj en az %${Math.round(PLP().min_margin*100)}, ${ROI} en az %${Math.round(PLP().min_roi*100)}. <a href="${mhref("hesaplar")}">Ayarlar'da değiştir</a>.</p>
+   <p class="hint">Ölçüt: satış fiyatı ${PLP().price_min}–${PLP().price_max} ${CS()}, ${ROI} en az %${Math.round(PLP().min_roi*100)}. <a href="${mhref("hesaplar")}">Ayarlar'da değiştir</a>.</p>
    <div class="row"><label><input type="checkbox" data-a="own" ${f.own?"checked":""}> Yalnızca markalı ürünler (al-sat için)</label><label><input type="checkbox" data-a="multi" ${f.multi?"checked":""}> Yalnızca birden çok sitede satılanlar</label></div>
    <details class="catdet" ${f.cats.length?"open":""}><summary>Kategoriler <span class="hint">${f.cats.length?f.cats.length+" seçili":"hepsi"}</span></summary><div class="cats">${[...cats,"Diğer"].map(c=>`<label><input type="checkbox" data-acat="${esc(c)}" ${f.cats.includes(c)?"checked":""} title="${esc(c)}">${esc(catTR(c))}</label>`).join("")}</div></details>
    <details class="catdet" ${f.sites.length?"open":""}><summary>Tedarikçi siteleri <span class="hint">${f.sites.length?f.sites.length+" seçili":"hepsi"}</span></summary><div class="cats">${okSites.length?okSites.map(c=>`<label><input type="checkbox" data-asite="${esc(c)}" ${f.sites.includes(c)?"checked":""}>${esc(c)}</label>`).join(""):`<span class="hint">Henüz ürünü olan site yok.</span>`}</div></details>
@@ -3051,7 +3263,7 @@ V.ara=()=>{
     <input id="sfname" maxlength="40" placeholder="Bu süzgece ad ver" aria-label="Süzgeç adı" size="16"><button class="btn" data-act="sfsave">Süzgeci kaydet</button></div>
    <div class="row"><button class="btn ghost" data-act="arareset">Süzgeçleri temizle</button></div>
    </div></details></div>
-  <div id="ares">${araTable()}</div>`;
+  ${svBar("ara")}<div id="ares">${araTable()}</div>`;
 };
 
 let fk=false;
@@ -3101,7 +3313,7 @@ function fndLocal(){
   return `<p class="hint">Tedarikçi kataloğu: ${r.total} ürün, ilk ${r.items.length} tanesi en ucuzdan. Fiyat ve Amazon süzgeçleri (satış sırası, aylık satış vb.) Keepa anahtarı gerektirir.</p><div class="pgrid">${r.items.map(prodLine).join("")}</div>`;
 }
 /* ---------- Amazon karşılıkları: tedarikçi ürünü ↔ Amazon ilanı eşleşmeleri, Amazon penceresinden okunan fiyat ve kâr ---------- */
-const AMK={data:null,mk:"",at:0,loading:false,only:false,minm:"",nop:false,hit:false,chk:false,noamz:false,maxsel:"",q:"",sort:"v",v:"",edit:"",del:"",ask:"",pollT:0,show:50,open:new Set()};   /* show: tabloda gösterilen satır (Daha fazla göster ile 50 artar) */
+const AMK={data:null,mk:"",at:0,loading:false,only:false,minm:"",newd:false,minp:"",minsale:"",cat:"",stock:false,nop:false,hit:false,chk:false,noamz:false,maxsel:"",q:"",sort:"v",v:"",edit:"",del:"",ask:"",pollT:0,show:50,open:new Set()};   /* show: tabloda gösterilen satır (Daha fazla göster ile 50 artar) */
 async function amkLoad(soft){if(AMK.loading)return;AMK.loading=true;const mk=MK();
   try{const j=await api("amz_matches");if(mk===MK()){AMK.data=j;AMK.mk=mk;AMK.at=Date.now()}}catch(e){AMK.at=Date.now();if(!soft||!AMK.data||e.db){AMK.data={error:e.message,items:[],db_error:e.db||null};AMK.mk=mk}}
   AMK.loading=false;if(route()==="karsiliklar"&&!(soft&&typingInMain()))render(undefined,!!soft);amkPoll();if(AMK.data&&AMK.data.counts)navAlBadge({al:AMK.data.counts.al})}
@@ -3109,16 +3321,21 @@ function amkPoll(){clearTimeout(AMK.pollT);const q=AMK.data&&AMK.data.queue;if(!
   AMK.pollT=setTimeout(async()=>{if(route()!=="karsiliklar"||AMK.mk!==MK())return;
     try{const s=await api("amzq"),prev=AMK.data.queue||{};AMK.data.queue=s;if(BOT.d)BOT.d.queue=s;if(prev.running&&!s.running){qDoneToast(s);NX.at=0;nextLoad();botPoll()}if(s.done!==prev.done||!s.running){await amkLoad(true);return}}catch(e){}
     if(!typingInMain())render(undefined,true);amkPoll()},2000)}
+/* 2026.12.08-28: fiyatın yaşı tek kelimeyle (satır yüksekliği artmasın): bugün / dün / 5 gün */
+const ageS=t=>{if(!t)return "";const d=Math.floor(Math.max(0,Date.now()/1000-t)/86400);return d<1?"bugün":d<2?"dün":d+" gün"};
 const amkAge=t=>{if(!t)return "";const d=Math.max(0,Date.now()/1000-t);return d<3600?"az önce":d<86400?Math.round(d/3600)+" saat önce":Math.round(d/86400)+" gün önce"};
 function amkMini(x){       /* Ürün ara satırında küçük not: kayıtlı Amazon fiyatı ve kâr oranı */
   if(!x.asin||!x.amazon_price)return "";
   if(x.asin_conf===false)return `<span class="amkmini">Amazon ${money(x.amazon_price,CS())} · eşleşme doğrulanmadı</span>`;
-  return `<span class="amkmini">Amazon ${money(x.amazon_price,CS())}${x.asin_pack>1?` (${x.asin_pack}'li)`:""}${x.amazon_margin!=null?` · kâr oranı <b class="${x.amazon_margin>0?"pos":"neg"}">${pct(x.amazon_margin)}</b>${x.amazon_est?" (tahmini)":""}`:""}</span>`}
+  /* 2026.12.08-28 (denetim 7): Kâr kontrolü ile AYNI sayı (sunucuda sourcing.evaluate): "Amazon 18,90 € · Net kâr 3,10 €" */
+  return `<span class="amkmini">Amazon ${money(x.amazon_price,CS())}${x.asin_pack>1?` (${x.asin_pack}'li)`:""}${x.amazon_profit!=null?` · Net kâr <b class="${x.amazon_profit>0?"pos":"neg"}">${money(x.amazon_profit,CS())}</b>${x.amazon_roi!=null?` <span class="hint" title="Kâr oranı: net kâr ÷ tanesinin toplam maliyeti">(kâr oranı ${pct(x.amazon_roi)})</span>`:""}${x.amazon_est?" (tahmini)":""}`:x.amazon_refused?` · kâr hesaplanamaz`:""}</span>`}
 const amkKey=x=>[x.title,x.asin,x.source,x.upc,x.amazon_title,x.page_title].join(" ").toLocaleLowerCase("tr-TR");
 const MSHORT={"barkod aynı, ölçü farklı: kontrol et":"ölçü farklı: kontrol et","barkod aynı: adı kontrol et":"adı kontrol et","adlar aynı görünüyor: kontrol et":"benzer: kontrol et"};
 const amkChk=x=>(x.match||{}).kind!=="same"||!!x.flag;
 const VRANK={al:0,kontrol:1,bekle:2,alma:3};
 const amkNoAmz=x=>!!(x.comp&&x.comp.known&&!x.comp.amazon_on);
+const amkSales=x=>{const q=(x.calc||{}).qty||{},v=q.bought??(x.amz||{}).bought;return v==null||v===""||isNaN(Number(v))?null:Number(v)};
+const amkCat=x=>String((x.amz&&x.amz.bsr_cat)||x.cat||"").trim();
 function amkList(d){let a=d.items.slice();
   if(AMK.v)a=a.filter(x=>(x.verdict||{}).code===AMK.v);
   if(AMK.only)a=a.filter(x=>(x.match||{}).kind==="same"&&!x.flag);
@@ -3126,11 +3343,17 @@ function amkList(d){let a=d.items.slice();
   const ms=AMK.maxsel===""?NaN:Number(AMK.maxsel);if(!isNaN(ms))a=a.filter(x=>x.comp&&x.comp.offers!=null&&x.comp.offers<=ms);
   if(AMK.hit)a=a.filter(x=>x.calc&&x.calc.hit);
   if(AMK.chk)a=a.filter(amkChk);
-  const mm=AMK.minm===""?NaN:Number(String(AMK.minm).replace("%","").replace(",","."));if(!isNaN(mm))a=a.filter(x=>x.calc&&x.calc.margin!=null&&x.calc.margin*100>=mm);
+  const mm=AMK.minm===""?NaN:Number(String(AMK.minm).replace("%","").replace(",","."));if(!isNaN(mm))a=a.filter(x=>x.calc&&x.calc.roi!=null&&x.calc.roi*100>=mm);
   if(AMK.nop)a=a.filter(x=>!x.price);
+  /* 2026.12.08-28 (denetim, ürün bulma): Yeni (dünden beri), Net kâr ≥, Aylık satış ≥, Kategori, Stokta */
+  if(AMK.newd){const t0=Date.now()/1000-86400;a=a.filter(x=>(x.matched_at||0)>=t0||(x.price_at||0)>=t0&&(x.hist_reads||0)<=1)}
+  const mp=AMK.minp===""?NaN:parseNum(AMK.minp);if(!isNaN(mp))a=a.filter(x=>x.calc&&x.calc.profit!=null&&x.calc.profit>=mp);
+  const msl=AMK.minsale===""?NaN:Number(AMK.minsale);if(!isNaN(msl))a=a.filter(x=>amkSales(x)!=null&&amkSales(x)>=msl);
+  if(AMK.cat)a=a.filter(x=>amkCat(x)===AMK.cat);
+  if(AMK.stock)a=a.filter(x=>x.in_stock!==false&&x.in_stock!==0);
   const w=AMK.q.toLocaleLowerCase("tr-TR").split(/\s+/).filter(Boolean);if(w.length)a=a.filter(x=>{const h=amkKey(x);return w.every(k=>h.includes(k))});
   const M=x=>x.calc&&x.calc.margin!=null?x.calc.margin:null,P=x=>x.calc&&x.calc.profit!=null?x.calc.profit:null;
-  const R=x=>x.calc&&x.calc.roi!=null?x.calc.roi:null;const by={r_desc:(a,b)=>(R(b)??-1e9)-(R(a)??-1e9),m_desc:(a,b)=>(M(b)??-1e9)-(M(a)??-1e9),m_asc:(a,b)=>(M(a)??1e9)-(M(b)??1e9),p_desc:(a,b)=>(P(b)??-1e9)-(P(a)??-1e9),old:(a,b)=>(a.price_at||0)-(b.price_at||0),v:(a,b)=>(VRANK[(a.verdict||{}).code]??2)-(VRANK[(b.verdict||{}).code]??2)||(P(b)??-1e9)-(P(a)??-1e9)}[AMK.sort];
+  const R=x=>x.calc&&x.calc.roi!=null?x.calc.roi:null;const by={r_desc:(a,b)=>(R(b)??-1e9)-(R(a)??-1e9),m_desc:(a,b)=>(M(b)??-1e9)-(M(a)??-1e9),m_asc:(a,b)=>(M(a)??1e9)-(M(b)??1e9),p_desc:(a,b)=>(P(b)??-1e9)-(P(a)??-1e9),old:(a,b)=>(a.price_at||0)-(b.price_at||0),s_desc:(a,b)=>(amkSales(b)??-1)-(amkSales(a)??-1),v:(a,b)=>(VRANK[(a.verdict||{}).code]??2)-(VRANK[(b.verdict||{}).code]??2)||(P(b)??-1e9)-(P(a)??-1e9)}[AMK.sort];
   return by?a.sort(by):a}
 /* üstteki durum alanı: çalışırken ilerleme kutusu (/api/amzq alanlarıyla), değilken pencere / saat sınırı / son çalıştırma bildirimi */
 /* Amazon penceresi kuralı (Amazon karşılıkları ve tedarik sayfası aynı): pencere kapalıyken sayfanın tek sarı düğmesi "Amazon penceresini aç",
@@ -3234,7 +3457,7 @@ function asmChip(x){const L=(x.labels||[]).filter(l=>l.lab==="varsayım");if(!L.
 const shortSrc=s=>String(s||"").replace(/\s*\([^)]*\)\s*$/,"").trim()||String(s||"");      /* satırda tedarikçi adının parantezli şirket eki gösterilmez (tam ad title'da) */
 /* 2026.12.07-27 (rakipler §D): 3'ten az satıcı + marka satıcının kendisi / markasız -> özel marka uyarısı (yalnızca uyarı; kararı değiştirmez) */
 const plTag=x=>x.comp&&x.comp.few_pl?`<span class="tag warn fewpl" title="Bu ilanda 3'ten az satıcı var ve marka satıcının kendisi ya da markasız görünüyor: özel marka (private label) ilanı olabilir. Satış izni gerekebilir; marka sahibi şikâyet edebilir.">${ic("warning")}<span class="tl">Tek satıcılı ilan: özel marka olabilir, satış izni ve marka şikâyeti riski</span></span>`:"";
-function trustTags(x){const o=[],why=((x.verdict||{}).reason||"");if(x.pub===false&&!x.cost_ok&&x.conf!==""&&!/herkese açık/.test(why))o.push(`<span class="tag warn" title="Bu tedarikçinin fiyatı yalnızca giriş yapan iş müşterilerine görünüyor; bot onu sitenin veri akışından okudu. Tedarikçiden doğrulayıp Ayrıntı'ya yaz.">${ic("lock")}<span class="tl">Fiyat herkese açık değil: tedarikçiden doğrula</span></span>`);
+function trustTags(x){const o=[],why=((x.verdict||{}).reason||"");if(x.pub===false&&!x.cost_ok&&x.conf!==""&&!/herkese açık/.test(why))o.push(`<span class="tag warn" title="Bu tedarikçinin fiyatı yalnızca giriş yapan iş müşterilerine görünüyor; bot onu sitenin veri akışından okudu. Tedarikçiden doğrulayıp Ayrıntı'ya yaz.">${ic("lock")}<span class="tl">Giriş gerektiren toptan fiyat: tedarikçiden doğrula</span></span>`);
   if(x.cost_chg&&!/Alış fiyatı değişti/.test(why))o.push(`<span class="tag warn costchg" title="Adaydaki alış fiyatı, tedarikçi sitesinde bugün görülen fiyattan farklı.">${ic("warning")}<span class="tl">Alış fiyatı değişti: ${money(x.cost_chg[0],CS())} → ${money(x.cost_chg[1],CS())}</span></span>`);
   return o.length?` ${o.join(" ")}`:""}
 function costForm(x,kind,ref){const id="cf_"+hk(kind+ref),v=x.cost_ok??(kind==="src"?x.cost:(x.cost_net||x.cost)),vov=x.vat_ov??x.vat??"";
@@ -3265,7 +3488,7 @@ function amkCtx(x){const v=x.verdict||{},a=v.action,ak=esc(x.akey);if(!a)return 
   if(a.code==="same")return `<button class="btn sm" data-act="amksame" data-akey="${ak}">${esc(a.label)}</button>`;
   if(a.code==="case")return `<button class="btn sm" data-act="vcase" data-casekind="akey" data-caseref="${ak}" data-n="${a.n||x.case_n||1}">${esc(a.label)}</button>`;
   if(a.code==="sds")return `<button class="btn sm" data-act="vsds" data-asin="${esc(x.asin)}">${esc(a.label)}</button>`;
-  if(a.code==="compare")return AMK.open.has(x.akey)?"":`<button class="btn sm" data-act="amkdet" data-akey="${ak}" aria-expanded="false" aria-controls="amkd_${hk(x.akey)}">${esc(a.label)}</button>`;
+  if(a.code==="compare")return `<span class="sdpair" role="group" aria-label="Aynı ürün mü?"><button class="btn sm" data-act="amksame" data-akey="${ak}" title="Tedarikçi ürünü ile Amazon ilanı aynı ürün (ok tuşlarıyla Farklı'ya geç)">${ic("check")}Aynı ürün</button><button class="btn sm" data-act="amkdiff" data-akey="${ak}" tabindex="-1" title="Amazon ilanı başka ürün">${ic("close")}Farklı</button></span>`;
   if(a.code==="cost_ok")return `<button class="btn sm" data-act="costopen" data-costkind="akey" data-costref="${ak}">${esc(a.label)}</button>`;
   if(a.code==="edit_match")return `<button class="btn sm" data-act="amkedit" data-akey="${ak}">${esc(a.label)}</button>`;
   if(a.code==="apply")return `<a class="btn sm" href="${esc(a.href||x.sc_url||"#")}" target="_blank" rel="noopener noreferrer" data-ic="external">${esc(a.label)}</a>`;
@@ -3276,7 +3499,7 @@ function amkRow(x){const sym=CS(),c=x.calc||{},v=x.verdict||{},hasUrl=/^https?:\
     :`${x.cand?"alım listende · ":""}${mt.kind==="diff"?"başka ürün gibi · ":mt.kind==="check"?"ölçü ya da ad farklı · ":"Amazon: "}“<span lang="${LANGP()}" title="Amazon ilanı: ${esc(atl)}">${esc(shortT(atl,30))}</span>”`;
   const u1=(x.cost_net||x.cost)/(x.case_n||1),buy=x.cost?money(u1*(x.pack||1),sym):"—";
   const kar=c.profit!=null?money(c.profit,sym)+(v.code==="kontrol"?"?":""):"—";
-  const nums=`<span>Alış<b>${buy}</b></span><span>Amazon<b>${x.price?money(x.price,sym):"—"}</b></span><span>Kâr<b>${kar}</b></span>`;
+  const nums=`<span>Alış<b>${buy}</b></span><span><span class="vl">Amazon${x.price&&x.price_at?` <small class="page" title="Amazon fiyatı ${esc(amkAge(x.price_at))} okundu">${esc(ageS(x.price_at))}</small>`:""}</span><b>${x.price?money(x.price,sym):"—"}</b></span><span>Net kâr<b>${kar}</b></span>`;
   const ctx=amkCtx(x);
   const menu=[`<button class="btn" data-act="amkedit" data-akey="${ak}">Karşılığı değiştir</button>`,!ctx.includes('"amkadd"')&&x.in_catalog&&!x.cand?`<button class="btn" data-act="amkadd" data-akey="${ak}">Alım listeme ekle</button>`:"",
     !ctx.includes('"amkone"')?`<button class="btn" data-act="amkone" data-akey="${ak}">${x.price?"Fiyatı yenile":"Fiyatını oku"}</button>`:"",`<a class="btn" href="${esc(amzDp(x.asin))}" target="_blank" rel="noopener noreferrer">Amazon'da aç</a>`,
@@ -3292,45 +3515,63 @@ function amkRow(x){const sym=CS(),c=x.calc||{},v=x.verdict||{},hasUrl=/^https?:\
 function amkDet(x){const sym=CS(),c=x.calc||{},ak=esc(x.akey),pk=x.pack>1,fl=c.flags||x.flags||[];
   const tags=[riskTags(fl),x.inv?invTag(x.inv):"",caseTag(x),permTag(x),plTag(x),x.cand?`<span class="tag ok">Alım listende</span>`:""].join("");
   const price=x.price?`<p>Amazon fiyatı <b>${money(x.price,sym)}</b> <span class="hint">${amkAge(x.price_at)} okundu${x.avail?" · "+esc(availTR(x.avail)):""}</span>${x.read_err?` <span class="hint warn-t">son deneme: ${esc(x.read_err)}</span>`:""}</p>`
-    :`<p>${stx("wait","Fiyatı okunmadı")}${x.read_err?` <span class="hint">son deneme: ${esc(x.read_err)}</span>`:x.price_at?` <span class="hint">sayfa açıldı ama fiyat görünmedi (${amkAge(x.price_at)})${x.avail?" · "+esc(availTR(x.avail)):""}</span>`:""}</p>`;
+    :`<p>${stx("wait","Fiyatı okunmadı")}${(x.verdict||{}).wait==="price"?` <span class="hint">Fiyat okununca ve kâr hedefi tutarsa karar Al olur.</span>`:""}${x.read_err?` <span class="hint">son deneme: ${esc(x.read_err)}</span>`:x.price_at?` <span class="hint">sayfa açıldı ama fiyat görünmedi (${amkAge(x.price_at)})${x.avail?" · "+esc(availTR(x.avail)):""}</span>`:""}</p>`;
   const amz=`<h4>Amazon ilanı</h4><p><a href="${esc(amzDp(x.asin))}" target="_blank" rel="noopener noreferrer" lang="${LANGP()}">${esc(x.page_title||x.amazon_title||x.asin)} ↗</a> <span class="asin">${esc(x.asin)}</span></p>${price}
    <p class="detpk"><label class="detpkl" title="Paket: Amazon ilanında kaç tedarikçi ürünü var">${term("paket")} <input class="amkpack" type="number" min="1" max="999" step="1" inputmode="numeric" value="${x.pack}" data-amkpack="${ak}" aria-label="Paket adedi: Amazon ilanında kaç tedarikçi ürünü var"> <span class="hint">${pk?`${x.pack}'li paket: alış ${x.pack} ile çarpılır`:"1 adet"}</span></label></p>
    <div>${compTags(x.comp,sym)}</div>${c.profit!=null?`<p>${feeLine(c,sym)}</p>`:""}${tags?`<div class="tags btags">${tags}</div>`:""}`;
-  return `<div class="detbox det25"><div class="detcol">${chkList(x,"akey")}${sameBox(x)}</div><div class="detcol">${amz}</div></div>${detBox(x,c,"akey",x.akey,sym)}`}
+  return `<div class="detbox det25"><div class="detcol">${chkList(x,"akey")}${sameBox(x)}</div><div class="detcol">${amz}</div></div>${mkBox(x)/* v28-A */}${detBox(x,c,"akey",x.akey,sym)}`}
 V.karsiliklar=()=>{const t=`<h2>Kâr kontrolü</h2>`,lead=`<p class="lead">Tedarikçi ürünlerinin ${term("esi","Amazon'daki eşi")} ve her biri için tek karar.</p>`;
   if(!AMK.data||AMK.mk!==MK()){if(!AMK.loading)amkLoad();return t+lead+`<div class="panel"><span class="skel" style="width:50%"></span><br><span class="skel"></span><br><span class="skel" style="width:75%"></span></div>`}
   if(Date.now()-AMK.at>30000&&!AMK.loading)setTimeout(()=>amkLoad(true),0);else if(AMK.data.queue&&AMK.data.queue.running)amkPoll();
   nxFresh();if(!BR||Date.now()-(brLoad.at||0)>30000){brLoad.at=Date.now();brLoad()}
   const d=AMK.data;if(d.error)return t+`<div class="notice err" role="alert">${ic("error")}<div>${esc(d.error)}</div></div>`;
   if(!d.items.length)return t+lead+`<div class="empty">${ic("match")}<b>Henüz Amazon eşi bulunan ürün yok</b><p>Ürün ara'da beğendiğin ürünü alım listene ekle; bot Amazon'daki eşini barkodla arar.</p><a class="btn primary" href="${mhref("ara")}">Ürün ara'ya git</a></div>`;
-  const list=amkList(d),sym=CS(),q=d.queue||{},run=q.running&&q.market===MK(),tgt=Math.round((d.target_roi??0.4)*100),cn=d.counts||{};
+  const list=amkList(d),sym=CS(),q=d.queue||{},run=q.running&&q.market===MK(),tgt=Math.round((d.target_roi??0.4)*100),cn=amkCounts(d.items);
   const n=NX.d&&NX.mk===MK()?NX.d:null,READ=new Set(["S0","S1","S3","S4","S5","S6","S8","S8b","S9","S10","S16"]);
   /* sayfanın tek sarı düğmesi: okuma aşamasındaysa kartınki; değilse yok (satırlardaki düğmeler ikincil) */
   const card=run?qCard(q,true):n&&READ.has(n.state)&&!(n.state==="S8"&&false)?nextCard(n,true):"";
-  const last=!run&&q.ended_at&&q.market===MK()?({done:`Son okuma bitti: ${q.ok} ürünün fiyatı okundu${q.failed?`, ${q.failed} ürünün sayfası okunamadı`:""}${q.flagged?`, ${q.flagged} eşleşme “Aynı ürün mü?” sorusuna düştü`:""}.`,user:`Durduruldu: ${q.done} / ${q.total} ürüne bakıldı. Kalanlar için yeniden başlat.`}[q.stop_reason]||""):"";
-  const head=`<div class="pagehead"><div>${t}${lead}</div></div>${preLine()}${card}${last?`<p class="hint amklast">${esc(last)}</p>`:""}`;
+  const qu=q.unit==="sayfa"?"sayfa":"ürün",last=!run&&q.ended_at&&q.market===MK()?({noload:`${q.noload||q.failed} ${qu} okunamadı: Amazon sayfası açılmadı (internet yok).${q.ok?` ${q.ok} ${qu} okundu.`:""}`,done:`Son okuma bitti${q.unit==="sayfa"?" (diğer Avrupa siteleri)":""}: ${q.ok} ${q.unit==="sayfa"?"sayfada":"ürünün"} fiyatı okundu${q.failed?`, ${q.failed} ${q.unit==="sayfa"?"sayfa":"ürünün sayfası"} okunamadı${q.noload?` (${q.noload} sayfa hiç açılmadı: internet yok)`:""}`:""}${q.flagged?`, ${q.flagged} eşleşme “Aynı ürün mü?” sorusuna düştü`:""}.`,user:`Durduruldu: ${q.done} / ${q.total} ${qu}${q.unit==="sayfa"?"":"e"} bakıldı. Kalanlar için yeniden başlat.`}[q.stop_reason]||""):"";
+  /* 2026.12.08-28 (denetim 1, 5): fiyatı okunan ürün yoksa sayfa önce bunu söyler; hedef ve değiştirme yeri tek satırda */
+  const priced=d.items.filter(x=>x.price).length,needN=d.need||d.items.filter(x=>!x.price).length,room=Math.max(0,(d.hourly||40)-((BR&&BR.hour)||0)),firstN=Math.min(needN,room||d.hourly||40),mins=Math.max(1,Math.round(firstN*14/60));
+  const first=!run&&!priced&&needN?`<div class="notice info amkfirst" role="status">${ic("clock")}<div class="grow"><b>Kâr görmek için önce Amazon fiyatlarını oku (yaklaşık ${mins} dk).</b> Bot ${nf(needN)} ürünün fiyatını Amazon penceresinden okur${firstN<needN?`; ilk turda ${firstN} ürün`:""}. Her turu sen başlatırsın.</div>${card?"":`<button class="btn primary" data-act="amkstart">Fiyatları okumaya başla</button>`}</div>`:"";
+  const tgtl=`<p class="hint amktgt">${ic("target")}Hedef ${term("roi","kâr oranı")} <b>%${tgt}</b> (${isDE()?"Almanya":"Amerika"} ayarı) · <a href="${mhref("hesaplar")}">değiştir</a></p>`;
+  const head=`<div class="pagehead"><div>${t}${lead}${tgtl}</div></div>${first}${preLine()}${card}${last?`<p class="hint amklast">${esc(last)}</p>`:""}`;
   const intro=how(`<ol><li><b>Eşleştirme.</b> Bot tedarikçi ürününü Amazon'da önce ${term("barkod")}la arar. Barkod ve adlar uyuşuyorsa “aynı ürün”; barkod aynı ama boy farklıysa ya da adlar yalnızca benziyorsa satır <b>Kontrol et</b> olur (Ayrıntı › “Aynı ürün mü?”); adlar çok farklıysa <b>Alma</b> olur ve fiyat sırasına alınmaz (eşleşme silinmez, “Doğru ilanı bul” ile düzeltebilirsin).</li>
    <li><b>Fiyat.</b> Bot her ürünün Amazon fiyatını ${term("pencere")}ndan okur; aynı sayfadan satıcı (Amazon mı), satıcı sayısı, ${term("buybox")}, Amazon'un satış yazısı, ölçü ve ağırlık da okunur. Kâr Alım listem ile aynı hesapla çıkar.</li>
    <li><b>Karar.</b> Her satırda tek karar: <b>Al</b> (${term("roi")} %${tgt}'in üstünde, kontrol edilecek bir şey yok) · <b>Kontrol et</b> (kâr iyi ama aynı ürün mü, koli kaç adet, belge gibi bir onayın gerek) · <b>Bekle</b> (fiyat okunmadı) · <b>Alma</b> (zarar, hedefin altında, Amazon kendisi satıyor ya da ilan başka ürün).</li>
    <li><b>${term("paket")}.</b> Amazon ilanı çoklu paketse (ör. 12'li) Ayrıntı'daki Paket kutusuna adedi yaz: alış fiyatı o kadarla çarpılır.</li></ol>
    <p>Bot Amazon'u yavaş okur: sayfalar arasında birkaç saniye bekler ve saatte en çok ${d.hourly||40} sayfa açar; böylece Amazon hesabın korunur. Sınır dolunca okuma durur ve sana saati söyler; o saatte sen yeniden başlatırsın (okunanlar tekrar okunmaz). Amazon “robot musun” diye sorarsa bot durur ve 30 dakika sayfa açmaz.</p>`,"Kâr kontrolü nasıl çalışır?");
   const chip=(v,l,k,i,tip)=>`<button class="chip" data-act="amkv" data-v="${v}" aria-pressed="${AMK.v===v}"${tip?` title="${esc(tip)}"`:""}>${i?ic(i):""}${l} <span class="n">${k??0}</span></button>`;
-  const chips=`<div class="vchips" role="group" aria-label="Karara göre göster">${chip("","Tümü",cn.all??d.items.length)}${chip("al","Al",cn.al,"ok",`Kâr oranı %${tgt}'in üstünde, kontrol edilecek bir şey yok`)}${chip("kontrol","Kontrol et",cn.kontrol,"warning","Kâr iyi görünüyor; senin onaylaman gereken bir şey var")}${chip("bekle","Bekle",cn.bekle,"clock","Amazon fiyatı okunmadı")}${chip("alma","Alma",cn.alma,"error","Zarar, hedefin altında, Amazon satıyor ya da ilan başka ürün")}</div>`;
+  const chips=`<div class="vchips" role="group" aria-label="Karara göre göster">${chip("","Tümü",cn.all??d.items.length)}${chip("al","Al",cn.al,"ok",`Kâr oranı %${tgt}'in üstünde, kontrol edilecek bir şey yok`)}${chip("kontrol","Kontrol et",cn.kontrol,"warning","Kâr iyi görünüyor; senin onaylaman gereken bir şey var")}${chip("bekle",cn.bekle&&cn.bekle===cn.bekle_price?"Fiyat bekliyor":"Bekle",cn.bekle,"clock",cn.bekle&&cn.bekle===cn.bekle_price?"Amazon fiyatı henüz okunmadı":"Amazon fiyatı okunmadı ya da kâr için bir bilgi eksik")}${chip("alma","Alma",cn.alma,"error","Zarar, hedefin altında, Amazon satıyor ya da ilan başka ürün")}</div>`;
   const ck=(id,on,icn,l,k)=>`<label class="chip"><input type="checkbox" id="${id}" ${on?"checked":""}>${icn?ic(icn):""}${l} <span class="n">${k}</span></label>`,cnt=f=>d.items.filter(f).length;
-  const fon=[AMK.only,AMK.nop,AMK.hit,AMK.chk,AMK.noamz,AMK.maxsel!=="",AMK.minm!==""].filter(Boolean).length;
+  const fon=[AMK.only,AMK.nop,AMK.hit,AMK.chk,AMK.noamz,AMK.maxsel!=="",AMK.minm!==""].filter(Boolean).length,qon=[AMK.newd,AMK.stock,AMK.minp!=="",AMK.minsale!=="",AMK.cat].filter(Boolean).length;
+  const cats=[...new Set(d.items.map(amkCat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"tr"));
+  const qf=`<div class="row amkqf" role="group" aria-label="Hızlı süzgeçler">${ck("amknewd",AMK.newd,"star","Yeni (dünden beri)",cnt(x=>(x.matched_at||0)>=Date.now()/1000-86400||(x.price_at||0)>=Date.now()/1000-86400&&(x.hist_reads||0)<=1))}
+   <label class="chip qfin">Net kâr ≥ <input id="amkminp" class="amkmin" inputmode="decimal" maxlength="7" size="4" value="${esc(AMK.minp)}" aria-label="Net kâr en az (${sym})"> ${sym}</label>
+   <label class="chip qfin">Aylık satış ≥ <input id="amkminsale" class="amkmin" inputmode="numeric" maxlength="6" size="4" value="${esc(AMK.minsale)}" aria-label="Aylık satış en az (Amazon'un yazdığı)"></label>
+   ${cats.length?`<label class="chip qfin">Kategori <select id="amkcat" aria-label="Kategori"><option value="">Hepsi</option>${cats.map(c=>`<option value="${esc(c)}" ${AMK.cat===c?"selected":""}>${esc(shortT(c,28))}</option>`).join("")}</select></label>`:""}
+   ${ck("amkstock",AMK.stock,"box","Stokta",cnt(x=>x.in_stock!==false&&x.in_stock!==0))}${qon?`<button class="btn sm ghost" data-act="amkall">Temizle</button>`:""}</div>`;
   const tools=`<div class="toolbar amkfilters"><div class="search grow">${ic("search")}<input id="amkq" type="search" aria-label="Ara: ürün adı, barkod, Amazon kodu, tedarikçi" placeholder="Ara: ürün adı, barkod, ASIN, tedarikçi" value="${esc(AMK.q)}" maxlength="80"></div>
-   <details class="flt" ${AMK.fopen?"open":""} id="amkflt"><summary class="btn">${ic("filter")}Süzgeçler${fon?` (${fon})`:""}</summary><div class="fltbox" role="group" aria-label="Süzgeçler">
+   <details class="flt" ${AMK.fopen?"open":""} id="amkflt"><summary class="btn">${ic("filter")}Süzgeçler${fon+qon?` (${fon+qon})`:""}</summary><div class="fltbox" role="group" aria-label="Süzgeçler"><!--qf-->
     <div class="row amkchips">${ck("amkonly",AMK.only,"","Yalnızca aynı ürün",cnt(x=>(x.match||{}).kind==="same"&&!x.flag))}${ck("amkhit",AMK.hit,"ok","Al",cnt(x=>x.calc&&x.calc.hit))}${ck("amknop",AMK.nop,"clock","Fiyatı okunmadı",cnt(x=>!x.price))}${ck("amkchk",AMK.chk,"warning","Aynı ürün mü? sorusu olan",cnt(amkChk))}${ck("amknoamz",AMK.noamz,"","Amazon satmıyor",cnt(amkNoAmz))}</div>
-    <div class="row"><label class="minm">Satıştan kalan pay en az % <input id="amkminm" class="amkmin" inputmode="decimal" maxlength="5" size="4" value="${esc(AMK.minm)}"></label><label class="minm" title="Teklif kutusunda okunan satıcı sayısı en çok bu kadar olanlar (sayfası okunmamışlar gizlenir)">Satıcı en çok <input id="amkmaxsel" class="amkmin" inputmode="numeric" maxlength="3" size="3" value="${esc(AMK.maxsel)}"></label></div>
-    <div class="row"><label class="minm">Sırala <select id="amksort" aria-label="Sırala">${[["v","Karar (Al önce, kâra göre)"],["r_desc","Kâr oranı (yüksekten)"],["p_desc","Net kâr (yüksekten)"],["m_desc","Satıştan kalan pay (yüksekten)"],["m_asc","Satıştan kalan pay (düşükten)"],["old","Fiyatı en eski olan"]].map(([v,l])=>`<option value="${v}" ${AMK.sort===v?"selected":""}>${l}</option>`).join("")}</select></label></div>
-    <div class="row"><button class="btn sm" data-act="amkall">Süzgeçleri temizle</button><button class="btn sm" data-act="amkcsv" data-ic="file-down">Excel indir</button></div></div></details></div>`;
+    <div class="row"><label class="minm" title="Kâr oranı: net kâr ÷ tanesinin toplam maliyeti">Kâr oranı en az % <input id="amkminm" class="amkmin" inputmode="decimal" maxlength="5" size="4" value="${esc(AMK.minm)}"></label><label class="minm" title="Teklif kutusunda okunan satıcı sayısı en çok bu kadar olanlar (sayfası okunmamışlar gizlenir)">Satıcı en çok <input id="amkmaxsel" class="amkmin" inputmode="numeric" maxlength="3" size="3" value="${esc(AMK.maxsel)}"></label></div>
+    <div class="row"><label class="minm">Sırala <select id="amksort" aria-label="Sırala">${[["v","Karar (Al önce, kâra göre)"],["r_desc","Kâr oranı % (yüksekten)"],["p_desc","Net kâr € (yüksekten)"],["s_desc","Aylık satış (yüksekten)"],["old","Fiyatı en eski olan"]].map(([v,l])=>`<option value="${v}" ${AMK.sort===v?"selected":""}>${l}</option>`).join("")}</select></label></div>
+    <div class="row"><button class="btn sm" data-act="amkall">Süzgeçleri temizle</button><button class="btn sm" data-act="amkcsv" data-ic="file-down">Excel indir</button>${MK()==="DE"?`<button class="btn sm" data-act="mkreadlist" title="Al ya da Kontrol et diyen ilk 25 ürünün fiyatını diğer Avrupa Amazon sitelerinde okur (önce kaç sayfa tutacağını gösterir)">${ic("globe")}Diğer Avrupa siteleri</button>`:""}</div></div></details></div>`;
   const shown=list.slice(0,AMK.show),rest=list.length-shown.length;
   const skip=`<div class="skiplinks"><button class="linkbtn" data-act="skipto" data-t="amkrows">Satırlara geç</button>${rest?`<button class="linkbtn" data-act="skipto" data-t="amkmore">Sayfalamaya geç</button>`:""}</div>`;
   const table=list.length?`<p class="hint amkcount">${list.length} üründen 1–${shown.length} gösteriliyor${list.length<d.items.length?` (süzgeçsiz toplam ${d.items.length})`:""}</p>${skip}<div class="vrows amkt" id="amkrows" role="list" aria-label="Kâr kontrolü: ürünler" tabindex="-1">${shown.map(amkRow).join("")}</div>${rest?`<div class="row amkmore" id="amkmore"><button class="btn" data-act="amkmore">Daha fazla göster (${Math.min(50,rest)} daha, kalan ${rest})</button></div>`:""}
    <p class="hint">Kâr tek bir satış içindir; ${isDE()?"KDV, ":""}Amazon ücretleri ve ${term("maliyet")} düşülür. Hedef ${term("roi","kâr oranı")} en az %${tgt}; <a href="${mhref("hesaplar")}">Ayarlar</a>'da değişir.</p>`
    :AMK.v&&!fon&&!AMK.q?`<div class="empty">${ic(VD_IC[AMK.v]||"filter")}<b>“${VWORD[AMK.v]}” diyen ürün yok</b><p>${AMK.v==="al"||AMK.v==="kontrol"?(cn.bekle?`${cn.bekle} ürünün fiyatı henüz okunmadı; okununca kârlı olanlar burada görünür.`:"Okunan ürünlerden hiçbiri hedefi tutmuyor."):""}</p><button class="btn" data-act="amkv" data-v="">Tümünü göster</button></div>`
    :`<div class="empty">${ic("filter")}<b>Bu süzgeçlere uyan ürün yok</b><button class="btn" data-act="amkall">Süzgeçleri temizle</button></div>`;
-  return head+(d.fees_warn?`<div class="notice warn" role="status">${ic("warning")}<div>${esc(d.fees_warn)}</div></div>`:"")+intro+chips+tools+amkSkip(d)+table+amkOrph(d)};
+  return head+(d.fees_warn?`<div class="notice warn" role="status">${ic("warning")}<div>${esc(d.fees_warn)}</div></div>`:"")+intro+chips+(amkNarrow()?"":qf)+amkBulk(d)+tools.replace("<!--qf-->",amkNarrow()?qf:"")+amkSkip(d)+table+amkOrph(d)};
+/* 2026.12.08-28 (denetim 6): toplu onay YALNIZCA barkodu birebir aynı olan, doğrulanmamış eşleşmeler; önce sayıyı gösteren onay adımı */
+/* 2026.12.08-28: çip sayıları listeyi süzen AYNI satırlardan sayılır (çip sayısı = o çipte görünen satır sayısı, her çizimde) */
+function amkCounts(items){const o={all:items.length,al:0,kontrol:0,bekle:0,alma:0,bekle_price:0};items.forEach(x=>{const v=x.verdict||{};if(v.code in o&&v.code!=="all")o[v.code]++;if(v.code==="bekle"&&v.wait==="price")o.bekle_price++});return o}
+const amkNarrow=()=>matchMedia("(max-width:767px)").matches;      /* dar ekranda hızlı süzgeçler Süzgeçler'in içinde (ilk satır ilk ekranda kalsın) */
+const amkBx=x=>(x.verdict||{}).rule==="3b"&&x.bexact&&!(x.match||{}).manual&&(x.match||{}).kind!=="check"&&(x.match||{}).kind!=="diff";
+function amkBulk(d){const E=d.items.filter(amkBx);if(!E.length)return "";
+  return AMK.bulk?`<div class="notice warn amkbulk" role="group" aria-label="Toplu onay">${ic("warning")}<div class="grow"><b>${E.length} eşleşme “aynı ürün” olarak kaydedilsin mi?</b> Yalnızca barkodu birebir aynı olanlar; ölçüsü ya da adı farklı görünenler dahil değil. Sonra tek tek geri alabilirsin (Ayrıntı › Kararımı geri al).</div><button class="btn sm" data-act="amkbulkok">Evet, ${E.length} eşleşmeyi onayla</button><button class="btn sm ghost" data-act="amkcancel">Vazgeç</button></div>`
+   :`<div class="row amkbulkr"><button class="btn sm" data-act="amkbulk">${ic("check")}Barkodu aynı olanları onayla (${E.length})</button></div>`}
 /* 2026.12.05-25: sıraya alınmayanların sayısı ve nedeni; tedarikçi ürünü katalogda kalmamış eşleşmeler (karar ve sıraya girmez) */
 function amkSkip(d){const k=d.skip||{},n=(k.diff||0)+(k.stale||0)+(k.unit||0)+(k.dup||0);if(!n)return "";
   const b=[k.diff?`${k.diff} başka ürün gibi`:"",k.stale?`${k.stale} tedarikçi fiyatı 7 günden eski`:"",k.unit?`${k.unit} fiyatı tek ürün için değil`:"",k.dup?`${k.dup} aynı Amazon ilanı (bir kez okunur)`:""].filter(Boolean).join(", ");
@@ -3340,13 +3581,13 @@ function amkOrph(d){const L=d.orphans||[];if(!L.length)return "";
    <ul class="orphl">${L.map(x=>`<li><a href="${esc(amzDp(x.asin))}" target="_blank" rel="noopener noreferrer" lang="${LANGP()}">${esc(shortT(x.page_title||x.amazon_title||x.asin,70))}</a> <span class="asin">${esc(x.asin)}</span> ${AMK.del===x.akey?`<button class="btn sm danger" data-act="amkdelok" data-akey="${esc(x.akey)}">Evet, kaldır</button><button class="btn sm ghost" data-act="amkcancel">Vazgeç</button>`:`<button class="btn sm ghost" data-act="amkdel" data-akey="${esc(x.akey)}">Karşılığı kaldır</button>`}</li>`).join("")}</ul></div></details>`}
 
 async function amkAct(act,t){const ak=t.dataset.akey;
-  if(act==="amkall"){Object.assign(AMK,{only:false,nop:false,hit:false,chk:false,noamz:false,maxsel:"",minm:"",q:"",show:50,v:""});render();return true}
+  if(act==="amkall"){Object.assign(AMK,{only:false,nop:false,hit:false,chk:false,noamz:false,maxsel:"",minm:"",q:"",show:50,v:"",newd:false,stock:false,minp:"",minsale:"",cat:""});render();return true}
   if(act==="amkdet"){const k=t.dataset.akey;if(AMK.open.has(k))AMK.open.delete(k);else AMK.open.add(k);render();return true}
   if(act==="caseok"){await caseSave(t.dataset.casekind,t.dataset.caseref,true);return true}
   if(act==="amkmore"){const i=AMK.show;AMK.show+=50;render();document.querySelectorAll("#amkrows>.krow")[i]?.querySelector("a,button,input")?.focus();return true}
   if(act==="amkcsv"){const L=amkList(AMK.data),c=v=>{v=xlCell(String(v??""));return /[;"\n\r\t]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v},n=v=>v==null?"":String(v).replace(".",",");
-    const rows=[["Karar","Neden","Tedarikçi ürünü","Tedarikçi","EAN","ASIN","Amazon ilanı","Eşleşme","Paket","Koli içi","Alış","Amazon fiyatı","Net kâr","Marj %","ROI %","Başa baş fiyatı","Rekabet","Aylık satış (Amazon rozeti, en az)","Önerilen ilk sipariş","Satış süresi (gün)","Bağlanan para","Riskler","Satış izni","Amazon geçmişi (bizim okumalarımız)"]].concat(L.map(x=>{const k=x.calc||{},cp=x.comp||{},q=k.qty||{};return [(x.verdict||{}).text||"",(x.verdict||{}).reason||"",x.title,x.source,x.upc,x.asin,x.page_title||x.amazon_title,(x.match||{}).label||"",x.pack,(x.case_n||1)+(x.case_n>1&&!x.case_ok?" (doğrula)":""),n(k.unit_cost!=null?Math.round(k.unit_cost/(x.case_n||1)*(x.pack||1)*100)/100:x.cost?Math.round((x.cost_net||x.cost)/(x.case_n||1)*(x.pack||1)*100)/100:null),n(x.price),n(k.profit),n(k.margin!=null?Math.round(k.margin*1000)/10:null),n(k.roi!=null?Math.round(k.roi*1000)/10:null),n(k.break_even),
-      [cp.amazon_on?"Amazon satıyor":"",cp.offers!=null?cp.offers+" satıcı":"",cp.bb?"Sepet kutusu: "+(cp.bb==="fba"?"Amazon deposundan":"satıcının kendi kargosu"):"",cp.brand_sells?"Marka kendisi satıyor":""].filter(Boolean).join("; ")||(x.comp?"":"okunmadı"),q.bought||(q.source?"satış verisi yok":""),q.order??"",q.days||"",n(q.tied),(k.flags||x.flags||[]).map(f=>f.label).join("; "),x.sp&&x.sp.state?x.sp.label:x.perm?"kontrol edildi":"izin kontrol edilmedi",histCell(x)]}));
+    const rows=[["Karar","Neden","Tedarikçi ürünü","Tedarikçi","EAN","ASIN","Amazon ilanı","Eşleşme","Paket","Koli içi","Alış","Amazon fiyatı","Net kâr (€)","Kâr oranı (%)","Başa baş fiyatı","Rekabet","Aylık satış (Amazon rozeti, en az)","Önerilen ilk sipariş","Satış süresi (gün)","Bağlanan para","Riskler","Satış izni","Amazon geçmişi (bizim okumalarımız)","En iyi diğer pazar","Diğer pazarda net kâr (birim)"]].concat(L.map(x=>{const k=x.calc||{},cp=x.comp||{},q=k.qty||{},ob=(x.other||{}).best;return [(x.verdict||{}).text||"",(x.verdict||{}).reason||"",x.title,x.source,x.upc,x.asin,x.page_title||x.amazon_title,(x.match||{}).label||"",x.pack,(x.case_n||1)+(x.case_n>1&&!x.case_ok?" (doğrula)":""),n(k.unit_cost!=null?Math.round(k.unit_cost/(x.case_n||1)*(x.pack||1)*100)/100:x.cost?Math.round((x.cost_net||x.cost)/(x.case_n||1)*(x.pack||1)*100)/100:null),n(x.price),n(k.profit),n(k.margin!=null?Math.round(k.margin*1000)/10:null),n(k.roi!=null?Math.round(k.roi*1000)/10:null),n(k.break_even),
+      [cp.amazon_on?"Amazon satıyor":"",cp.offers!=null?cp.offers+" satıcı":"",cp.bb?"Sepet kutusu: "+(cp.bb==="fba"?"Amazon deposundan":"satıcının kendi kargosu"):"",cp.brand_sells?"Marka kendisi satıyor":""].filter(Boolean).join("; ")||(x.comp?"":"okunmadı"),q.bought||(q.source?"satış verisi yok":""),q.order??"",q.days||"",n(q.tied),(k.flags||x.flags||[]).map(f=>f.label).join("; "),x.sp&&x.sp.state?x.sp.label:x.perm?"kontrol edildi":"izin kontrol edilmedi",histCell(x),/* v28-A */ob?ob.name+((ob.unverified||[]).length?" (ücret doğrulanmadı)":""):"",n(ob?ob.profit:null)]}));
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(c).join(";")).join("\r\n")],{type:"text/csv;charset=utf-8"}));a.download="amazon-karsiliklari-"+MK().toLowerCase()+".csv";document.body.appendChild(a);a.click();a.remove();return true}
   if(act==="amkstart"||act==="amkone"){t.disabled=true;const old=t.innerHTML;if(act==="amkstart"){t.classList.add("busy");t.textContent="Başlatılıyor…"}
     try{const q=await api("amzq_start","POST",act==="amkone"?{akeys:[ak]}:{days:AMK.data?AMK.data.days:7});if(AMK.data)AMK.data.queue=q;if(BOT.d)BOT.d.queue=q;
@@ -3355,7 +3596,11 @@ async function amkAct(act,t){const ak=t.dataset.akey;
     catch(e){toast(e.message);t.disabled=false;t.classList.remove("busy");t.innerHTML=old;if(e.code==="signin"||e.code==="zip"||e.code==="closed"){brLoad.at=0;try{BR=await api("bridge")}catch(x){}NX.at=0;nextLoad();render(undefined,true)}}return true}
   if(act==="amkstop"){t.disabled=true;try{const q=await api("amzq_stop","POST",{});if(AMK.data)AMK.data.queue=q;if(SR.eu&&SR.eu.data)SR.eu.data.queue=q;toast("Açık sayfa bitince duracak.")}catch(e){toast(e.message)}render();return true}
   if(act==="amkedit"){AMK.edit=ak;AMK.del="";render();$("#amkasin")?.focus();return true}
-  if(act==="amkcancel"){AMK.edit="";AMK.del="";AMK.ask="";render();return true}
+  if(act==="amkcancel"){AMK.edit="";AMK.del="";AMK.ask="";AMK.bulk=false;render();return true}
+  if(act==="amkbulk"){AMK.bulk=true;render();$('[data-act="amkbulkok"]')?.focus();return true}
+  if(act==="amkbulkok"){const E=(AMK.data&&AMK.data.items||[]).filter(amkBx);t.disabled=true;let n=0;
+    for(const x of E){try{await api("match_decide","POST",{a:{id:"c:"+x.hk,title:x.title,brand:x.brand},b:{asin:x.asin,title:x.page_title||x.amazon_title},decision:"same",akey:x.akey});n++}catch(e){}}
+    AMK.bulk=false;toast(`${n} eşleşme “aynı ürün” olarak kaydedildi.`,"ok");await amkLoad(true);nextLoad();return true}
   if(act==="amkdel"){AMK.del=ak;AMK.edit="";render();$(`[data-act="amkdelok"]`)?.focus();return true}
   if(act==="amksave"){const v=(($("#amkasin")||{}).value||"").trim().toUpperCase();if(!/^[A-Z0-9]{10}$/.test(v)){toast("ASIN 10 karakter olmalı (harf ve rakam), örn: B08N5WRWNW.");return true}
     try{await api("asin_set","POST",{akey:ak,asin:v,title:""});AMK.edit="";toast("Karşılık değişti: "+v+". Fiyatını görmek için Fiyatı getir'e bas.");await amkLoad()}catch(e){toast(e.message)}return true}
@@ -3364,7 +3609,9 @@ async function amkAct(act,t){const ak=t.dataset.akey;
   if(act==="amkadd"||act==="amkaddok"){AMK.ask="";t.disabled=true;try{const j=await api("amz_match_add","POST",{akey:ak});SR.eu.data=null;BOARD=null;t.textContent=j.existed?"Alım listende ✓":"Alım listene eklendi ✓";toast(j.existed?"Bu ürün zaten alım listendeydi; Amazon kodu ve fiyatı güncellendi.":"Alım listene eklendi. Alım listem'de işaretleyip sipariş verebilirsin.","ok");NX.at=0;await amkLoad(true);nextLoad()}catch(e){toast(e.message);t.disabled=false}return true}
   return false}
 document.addEventListener("change",async e=>{const el=e.target;if(!el||!el.id&&!el.dataset.amkpack)return;
-  if(/^amk(only|nop|hit|chk|noamz|sort|minm|maxsel)$/.test(el.id))AMK.show=50;     /* süzgeç / sıralama değişince yeniden ilk 50 satır */
+  if(/^amk(only|nop|hit|chk|noamz|sort|minm|maxsel|newd|stock|minp|minsale|cat)$/.test(el.id))AMK.show=50;
+  if(el.id==="amknewd"){AMK.newd=el.checked;render();return}if(el.id==="amkstock"){AMK.stock=el.checked;render();return}if(el.id==="amkcat"){AMK.cat=el.value;render();return}
+  if(el.id==="amkminp"||el.id==="amkminsale"){const v=el.value.trim();if(v&&isNaN(el.id==="amkminp"?parseNum(v):Number(v))){el.setAttribute("aria-invalid","true");toast(el.id==="amkminp"?"Net kâr için bir sayı yaz (örn: 3,50).":"Aylık satış için bir tam sayı yaz (örn: 50).");return}AMK[el.id==="amkminp"?"minp":"minsale"]=v;render();return}     /* süzgeç / sıralama değişince yeniden ilk 50 satır */
   if(el.id==="amkonly"){AMK.only=el.checked;render();return}if(el.id==="amknop"){AMK.nop=el.checked;render();return}if(el.id==="amkhit"){AMK.hit=el.checked;render();return}if(el.id==="amkchk"){AMK.chk=el.checked;render();return}if(el.id==="amknoamz"){AMK.noamz=el.checked;render();return}
   if(el.id==="amkmaxsel"){const v=el.value.trim();if(v&&!/^\d{1,3}$/.test(v)){el.setAttribute("aria-invalid","true");toast("Satıcı sayısı için bir tam sayı yaz (örn: 5).");return}AMK.maxsel=v;render();return}
   if(el.id==="amksort"){AMK.sort=el.value;render();return}if(el.id==="amkminm"){amkMinm(el);return}
@@ -3372,8 +3619,8 @@ document.addEventListener("change",async e=>{const el=e.target;if(!el||!el.id&&!
   if(!Number.isInteger(n)||n<1||n>999){toast("Paket adedi 1 ile 999 arasında bir tam sayı olmalı.");el.value=(AMK.data.items.find(x=>x.akey===ak)||{}).pack||1;return}
   try{await api("asin_set","POST",{akey:ak,pack:n});toast(n>1?`Paket adedi ${n}: alış fiyatı ${n} ile çarpılıyor.`:"Paket adedi 1.");await amkLoad(true)}catch(err){toast(err.message)}});
 document.addEventListener("input",e=>{if(e.target.id!=="amkq")return;AMK.q=e.target.value;AMK.show=50;clearTimeout(AMK.qt);AMK.qt=setTimeout(()=>{render();const i=$("#amkq");if(i){const n=i.value.length;i.setSelectionRange(n,n)}},250)});
-document.addEventListener("keydown",e=>{if(e.key!=="Enter")return;if(e.target.id==="amkasin"){e.preventDefault();$(`[data-act="amksave"]`)?.click()}else if(e.target.id==="amkminm"){e.preventDefault();AMK.show=50;amkMinm(e.target)}});
-function amkMinm(el){const v=el.value.trim().replace("%","");if(v&&!/^-?\d+([.,]\d+)?$/.test(v)){el.setAttribute("aria-invalid","true");toast("Marj için bir sayı yaz (örn: 20).");return}AMK.minm=v;render()}
+document.addEventListener("keydown",e=>{if(e.key!=="Enter")return;if(e.target.id==="amkasin"){e.preventDefault();$(`[data-act="amksave"]`)?.click()}else if(e.target.id==="amkminm"){e.preventDefault();AMK.show=50;amkMinm(e.target)}else if(e.target.id==="amkminp"||e.target.id==="amkminsale"){e.preventDefault();e.target.dispatchEvent(new Event("change",{bubbles:true}))}});
+function amkMinm(el){const v=el.value.trim().replace("%","");if(v&&!/^-?\d+([.,]\d+)?$/.test(v)){el.setAttribute("aria-invalid","true");toast("Kâr oranı için bir sayı yaz (örn: 40).");return}AMK.minm=v;render()}
 /* ======================= 2026.12.05-25: kâr döngüsü (eşleşme → Amazon fiyatı → kâr → karar) =======================
    Sıradaki adım kartı (/api/next, sunucuda hesaplanır), satır başına tek karar (verdict, sunucuda), üst şeritte "Bot şu an",
    saat sınırının turları ve saatleri, hatırlatma (yalnızca haber verir; okuma başlatmaz), sözlük. */
@@ -3463,7 +3710,74 @@ document.addEventListener("click",async e=>{const t=e.target&&e.target.closest?e
   if(act==="bradok"||act==="brdel"){t.disabled=true;try{const r=await api("brand_set","POST",act==="brdel"?{name:t.dataset.name,remove:true}:{name:t.dataset.name,note:($("#br_note")||{}).value||"",kind:($("#br_kind")||{}).value||"check"});BRL.L=r.brands;if(act==="bradok")odlgClose();toast(act==="brdel"?"Marka listeden çıkarıldı.":"Marka listene eklendi.","ok");sellerReload()}catch(x){toast(x.message);t.disabled=false}return}
   if(act==="brlist"){await brLoadList();const L=BRL.L||[];odlgOpen("Marka listem",L.length?`<ul>${L.map(b=>`<li><b>${esc(b.name)}</b> · ${b.kind==="avoid"?"kaçın":"iki kez bak"} · <span class="hint">${esc(b.note||"not yok")} (${esc(b.added||"")})</span> <button class="btn sm ghost" data-act="brdel" data-name="${esc(b.name)}">Çıkar</button></li>`).join("")}</ul>`:`<p class="hint">Listen boş. Bir satırın Ayrıntı › Riskler bölümünden markayı ekleyebilirsin.</p>`,`<button class="btn" data-act="odlgx">Kapat</button>`,t);return}
 },true);
-const vdTag=v=>v&&v.code?`<span class="vd ${esc(v.code)}">${ic(VD_IC[v.code]||"info")}${esc(v.text)}</span>`+vdNotes(v):"";
+/* ---------- v28-A (2026.12.08-28): başka satış yerleri — Kâr kontrolü › Ayrıntı › "Başka nerede satılır?" ve Ayarlar › Satış yerleri.
+   Yalnızca Almanya ve Avrupa bölümünde. Hesap sunucuda (bot/markets.py); fiyat yalnızca o ülkenin Amazon sitesinden senin tıklamanla okunduysa
+   ya da sen yazdıysan vardır (Almanya fiyatı varsayılmaz). Okuma var olan Amazon sırasıyla (saatte en çok 40 sayfa, bütün siteler aynı sayaç). ---------- */
+const MKS={d:null,at:0,loading:false,err:""};
+async function mksLoad(force){if(MKS.loading||(!force&&MKS.d&&Date.now()-MKS.at<60000))return;MKS.loading=true;
+  try{MKS.d=await api("mk_settings");MKS.err=""}catch(e){MKS.err=e.message}MKS.at=Date.now();MKS.loading=false;
+  if(["karsiliklar","hesaplar"].includes(route())&&!typingInMain())render(undefined,true)}
+const MKST={ok:["ok","Kârlı"],loss:["err","Zarar"],noprice:["wait","Fiyat okunmadı"],noefn:["warn","EFN ücreti girilmedi"],nofx:["warn","Kur yok"],nocost:["wait","Alış yok"]};
+const mkLab=r=>(r.labels||[]).map(l=>`${esc(l.k)}: <span class="mklab ${LABT[l.lab]||"info"}" title="${esc(l.src||"")}">${esc(l.lab)}</span>`).join(" · ");
+function mkBox(x){if(MK()!=="DE"||!x.asin)return "";const h=`<h4>${ic("globe")}Başka nerede satılır?</h4>`;
+  if(!MKS.d){mksLoad();return `<div class="mkbox">${h}<p class="hint">${MKS.err?esc(MKS.err):"yükleniyor…"}</p></div>`}
+  const S=MKS.d,M=Object.fromEntries((S.markets||[]).map(m=>[m.id,m])),o=x.other||{},sym="€",ak=hk(x.akey||x.asin);
+  const rows=(o.rows&&o.rows.length?o.rows:(S.show||[]).filter(id=>M[id]).map(id=>({id,name:M[id].name,kind:M[id].kind,state:"noprice"})));
+  if(!rows.length)return `<div class="mkbox">${h}<p class="hint">Hiç satış yeri seçilmedi: <a href="${mhref("hesaplar")}">Ayarlar › Satış yerleri</a>.</p></div>`;
+  const li=rows.map(r=>{const st=MKST[r.state]||MKST.noprice,unv=(r.unverified||[]).length?` <span class="hint warn-t">doğrulanmadı: ${esc(r.unverified.join(", "))}</span>`:"";
+    const pr=r.price!=null?money(r.price,r.currency==="EUR"?sym:r.currency)+(r.price_src==="user"?` <span class="hint">(sen yazdın)</span>`:""):"—";
+    const pf=r.profit!=null?`<b>${money(r.profit,sym)}</b>${r.roi!=null?` <span class="hint">${pct(r.roi)}</span>`:""}`:"—";
+    const sub=r.state==="ok"||r.state==="loss"?mkLab(r)+unv:(r.note?esc(r.note):"")+(r.labels&&r.labels.length?" · "+mkLab(r):"")+unv;
+    return `<li><span class="mkn">${esc(r.name)}</span><span class="mkv"><span class="mkk">Fiyat</span>${pr}</span><span class="mkv"><span class="mkk">Net kâr</span>${pf}</span>${stx(st[0],st[1])}${sub?`<span class="mks hint">${sub}</span>`:""}</li>`}).join("");
+  const efn=rows.some(r=>r.kind==="amazon_efn"),opts=(S.show||[]).filter(id=>M[id]).map(id=>`<option value="${esc(id)}">${esc(M[id].name)}</option>`).join("");
+  const read=efn?`<button class="btn sm" data-act="mkread" data-asin="${esc(x.asin)}">${ic("refresh")}Diğer Avrupa Amazon sitelerinde fiyatına bak</button>`:"";
+  const form=opts?`<details class="mkform"><summary>${ic("edit")}Fiyatı kendin yaz</summary><div class="row">
+    <label class="f">Satış yeri<select id="mkm_${ak}">${opts}</select></label><label class="f">Satış fiyatı (€, KDV dahil)<input id="mkp_${ak}" inputmode="decimal" maxlength="9" placeholder="örn: 19,90"></label>
+    <label class="f">Kargo ücretin (€, eBay / Kaufland)<input id="mks_${ak}" inputmode="decimal" maxlength="7" placeholder="örn: 4,50"></label></div>
+    <div class="row"><button class="btn sm" data-act="mkpsave" data-asin="${esc(x.asin)}" data-k="${ak}">Kaydet</button><span class="hint">Boş fiyatla kaydedersen yazdığın fiyat silinir. eBay ve Kaufland'ı bot okumaz.</span></div></details>`:"";
+  return `<div class="mkbox">${h}<ul class="mkl">${li}</ul>${o.note&&!((x.verdict||{}).notes||[]).some(n=>n.k==="market")?`<p>${vdNotes({notes:[{lvl:"info",short:o.note,tip:"Karar amazon.de'ye göre kalır; bu yalnızca not."}]})}</p>`:""}
+   <p class="hint">Karar amazon.de'ye göre kalır. Fiyat yalnızca o ülkenin sitesinden okunur ya da sen yazarsın; Almanya fiyatı varsayılmaz. Maliyet amazon.de ile aynı hesap; KDV alıcının ülkesininki. EFN ücretini <a href="${mhref("hesaplar")}">Ayarlar › Satış yerleri</a>'ne sen yazarsın.</p>${acts([read])}${form}</div>`}
+function mkSettings(){if(MK()!=="DE")return "";
+  if(!MKS.d){mksLoad();return `<details class="panel sect" id="mksec"><summary>${ic("globe")}<b>Satış yerleri</b> <span class="hint">${MKS.err?esc(MKS.err):"yükleniyor…"}</span></summary><div></div></details>`}
+  const S=MKS.d,ms=S.markets||[],efnM=ms.filter(m=>m.kind==="amazon_efn"),tr=S.tiers_tr||{},E=S.efn||{},on=new Set(S.show||[]),oss=S.oss||{};
+  const ck=ms.map(m=>`<label class="ck"><input type="checkbox" data-mkshow="${esc(m.id)}" ${on.has(m.id)?"checked":""}> ${esc(m.name)} <span class="hint">${m.kind==="amazon_efn"?"Amazon, Almanya stoğundan (EFN)":"fiyatı ve kargoyu sen yazarsın"}${m.monthly_fee?` · aylık ${money(m.monthly_fee,"€")}`:""}</span></label>`).join("");
+  const n=efnM.reduce((a,m)=>a+Object.keys(E[m.id]||{}).length,0);
+  const tbl=`<div class="tablewrap mkefn"><table><caption class="sr">EFN birim ücretleri (€, KDV hariç)</caption><thead><tr><th scope="col">Boyut basamağı</th>${efnM.map(m=>`<th scope="col">${esc(m.name.replace("Amazon ",""))}</th>`).join("")}</tr></thead><tbody>
+   ${(S.tiers||[]).map(t=>`<tr><th scope="row">${esc(tr[t]||t)}</th>${efnM.map(m=>{const v=(E[m.id]||{})[t];return `<td><input data-efn="${esc(m.id)}" data-tier="${esc(t)}" inputmode="decimal" maxlength="7" size="5" value="${v!=null?String(v).replace(".",","):""}" aria-label="${esc((tr[t]||t)+", "+m.name)}" placeholder="—"></td>`}).join("")}</tr>`).join("")}</tbody></table></div>`;
+  return `<details class="panel sect" id="mksec"><summary>${ic("globe")}<b>Satış yerleri</b> <span class="hint">${on.size} yer seçili · EFN tablosunda ${n} ücret</span></summary><div>
+   <p class="mute">Kâr kontrolü › Ayrıntı › “Başka nerede satılır?” bölümünde hangi yerler görünsün? Karar amazon.de'ye göre kalır.</p><div class="mkck">${ck}</div>
+   <h4>EFN ücretleri (birim başına, €, KDV hariç)</h4><p class="hint">${esc(S.efn_note||"")} Boş kalan ülkede kâr hesaplanmaz: “EFN ücreti girilmedi” yazar.</p>${tbl}
+   <div class="notice info" role="note">${ic("info")}<div><b>Vergi (OSS) notu.</b> ${esc(oss.text||"")} <span class="hint">Eşik: ${Number(oss.threshold_eur||10000).toLocaleString("tr-TR")} €.</span></div></div>
+   <div class="row"><button class="btn" data-act="mksave">Kaydet</button><span class="hint">Rakamların tarihi: ${esc(dDate(S.valid||""))}. Doğrulanmamış rakamlar Ayrıntı'da “doğrulanmadı” diye yazılır.</span></div></div></details>`}
+async function mkReadAsk(asins,t){try{const j=await api("mk_read","POST",{asins});const e=j.estimate||{},nm=(j.markets||[]).map(id=>((MKS.d&&MKS.d.markets||[]).find(m=>m.id===id)||{name:id}).name.replace("Amazon ","")).join(", ");
+    odlgOpen("Diğer Avrupa Amazon sitelerinde fiyata bak",`<p><b>${e.pages} sayfa</b> tutar: ${asins.length} ürün × ${(j.markets||[]).length} site (${esc(nm)}).</p><p class="hint">${pageCost(e.pages,e.hour,e.hourly)} Bütün Amazon siteleri aynı sayacı kullanır. Okuma yalnızca şimdi, senin onayınla başlar; robot doğrulamasında durur.</p>`,
+      `<button class="btn" data-act="mkreadgo" data-asins="${esc(asins.join(","))}">${ic("refresh")}${e.pages} sayfayı oku</button><button class="btn ghost" data-act="odlgx">Vazgeç</button>`,t)}catch(x){toast(x.message)}}
+const V28ACT=new Set(["mkread","mkreadgo","mkreadlist","mkpsave","mksave"]);Object.assign(ACT_IC,{mksave:"check",mkpsave:"check"});
+document.addEventListener("click",async e=>{const t=e.target&&e.target.closest?e.target.closest("[data-act]"):null;if(!t||!V28ACT.has(t.dataset.act))return;e.preventDefault();e.stopImmediatePropagation();const act=t.dataset.act;
+  if(act==="mkread"){if(!MKS.d)await mksLoad(true);await mkReadAsk([t.dataset.asin],t);return}
+  if(act==="mkreadlist"){const L=amkList(AMK.data||{items:[]}).filter(x=>x.asin&&["al","kontrol"].includes((x.verdict||{}).code)),A=[...new Set(L.map(x=>x.asin))].slice(0,25);
+    if(!A.length){toast("Listede Al ya da Kontrol et diyen ürün yok.");return}if(!MKS.d)await mksLoad(true);await mkReadAsk(A,t);return}
+  if(act==="mkreadgo"){t.disabled=true;try{const j=await api("mk_read","POST",{asins:t.dataset.asins.split(","),go:true});odlgClose();if(AMK.data)AMK.data.queue=j.queue;if(BOT.d)BOT.d.queue=j.queue;toast(`Okuma başladı: ${j.estimate.pages} sayfa. Başka sayfaya geçebilirsin.`,"ok");render();amkPoll()}catch(x){toast(x.message);t.disabled=false}return}
+  if(act==="mkpsave"){const k=t.dataset.k,m=$("#mkm_"+k),p=$("#mkp_"+k),s=$("#mks_"+k);t.disabled=true;
+    try{await api("mk_price","POST",{asin:t.dataset.asin,market:m?m.value:"",price:p?p.value.trim():"",ship:s?s.value.trim():""});toast(p&&p.value.trim()?"Fiyat kaydedildi.":"Yazdığın fiyat silindi.","ok");await amkLoad(true)}catch(x){toast(x.message)}t.disabled=false;return}
+  if(act==="mksave"){const show=[...document.querySelectorAll("[data-mkshow]")].filter(i=>i.checked).map(i=>i.dataset.mkshow),efn={};
+    document.querySelectorAll("[data-efn]").forEach(i=>{const v=i.value.trim();if(v)(efn[i.dataset.efn]=efn[i.dataset.efn]||{})[i.dataset.tier]=v.replace(",",".")});
+    t.disabled=true;try{MKS.d=await api("mk_settings","POST",{show,efn});MKS.at=Date.now();AMK.at=0;toast("Satış yerleri kaydedildi.","ok");render()}catch(x){toast(x.message)}t.disabled=false;return}
+},true);
+document.head.insertAdjacentHTML("beforeend",`<style>
+.mkbox{margin:10px 2px 4px;padding-top:8px;border-top:1px solid var(--line)}.mkbox h4{display:flex;align-items:center;gap:6px;margin:4px 0 6px;font-size:13px}.mkbox h4 .ic{width:16px;height:16px}
+.mkl{list-style:none;margin:0 0 6px;padding:0;font-size:13px}
+.mkl li{display:grid;grid-template-columns:minmax(8em,1.3fr) minmax(6em,1fr) minmax(7em,1fr) minmax(9em,1.2fr);gap:2px 12px;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--line)}
+.mkl .mkn{font-weight:600}.mkl .mkk{color:var(--ink-2);margin-right:6px;font-size:var(--fs-xs)}.mkl .mks{grid-column:1/-1;white-space:normal}
+.mklab{font-weight:600}.mklab.ok{color:var(--ok)}.mklab.info{color:var(--info)}.mklab.warn{color:var(--warn)}
+.mkform{margin-top:6px}.mkform summary{cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--accent)}.mkform .row{flex-wrap:wrap;align-items:flex-end}
+.mkck{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}.mkck .ck{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.mkefn{margin:6px 0 10px}.mkefn table{border-collapse:collapse;font-size:13px;min-width:100%}.mkefn th,.mkefn td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.mkefn input{width:5.5em;min-height:32px}.mkefn th[scope=row]{position:sticky;left:0;background:var(--surface);z-index:1;white-space:normal;min-width:7.5em}
+.krow .vline .hnote{white-space:normal}
+@media (max-width:640px){.mkl li{grid-template-columns:1fr 1fr}.mkl .mkn{grid-column:1/-1}}
+</style>`);
+/* ---------- v28-A sonu ---------- */
+const vdTag=v=>v&&v.code?`<span class="vd ${esc(v.code)}">${ic(VD_IC[v.code]||"info")}${esc(v.wait==="price"?"Fiyat bekliyor":v.text)}</span>`+vdNotes(v):"";
 const VWORD={al:"Al",kontrol:"Kontrol et",bekle:"Bekle",alma:"Alma"};
 /* saat + Türkçe ek: 14:20'de, 15:30'da, 14:04'te (sunucudaki nextstep.clock_ek ile aynı kural) */
 function numEnd(n){n=Math.abs(n|0);const W=["ır","ir","i!","üç","öt","eş","ı!","i!","iz","uz"],T=["","on","i!","uz","ık","i!","ış","iş","en","an"];return n===0?W[0]:n%10?W[n%10]:n%100?T[(n%100)/10|0]:n%1000?"üz":"in"}
@@ -3477,8 +3791,8 @@ function availTR(a){a=String(a||"").trim();if(!a)return "";if(/auf lager|in stoc
 const GLOSS={asin:["Amazon kodu (ASIN)","Amazon'un her ilana verdiği 10 karakterlik kod (B0…)."],barkod:["barkod","Ürünün paketindeki çizgili kodun numarası; iki sitede aynıysa ürün büyük olasılıkla aynıdır."],
   esi:["Amazon eşi","Tedarikçi ürününün Amazon'daki aynısı olduğu düşünülen ilan."],alim:["alım listesi","Almayı düşündüğün ürünler; kâr ve adet orada hesaplanır."],
   isaret:["işaretli","Bu siparişe girecek ürünleri işaretlersin."],al:["Al","Kâr oranı hedefinin üstünde ve kontrol edilecek bir şey kalmamış."],
-  kontrol:["Kontrol et","Kâr iyi görünüyor ama senin onaylaman gereken bir şey var (aynı ürün mü, koli, belge)."],roi:["kâr oranı","Kâr oranı (ROI): net kâr ÷ tanesinin toplam maliyeti."],
-  marj:["satıştan kalan pay","Net kârın, KDV hariç satış fiyatına oranı."],buybox:["sepet kutusu","Amazon sayfasındaki “Sepete ekle” düğmesi; satışların çoğu o satıcıya gider."],
+  kontrol:["Kontrol et","Kâr iyi görünüyor ama senin onaylaman gereken bir şey var (aynı ürün mü, koli, belge)."],roi:["kâr oranı","Kâr oranı (%): net kâr ÷ tanesinin toplam maliyeti."],
+  marj:["satışa göre kâr","Net kârın, KDV hariç satış fiyatına oranı (yalnızca Ayarlar’daki hedefte kullanılır; listelerde kâr oranı ve net kâr gösterilir)."],buybox:["sepet kutusu","Amazon sayfasındaki “Sepete ekle” düğmesi; satışların çoğu o satıcıya gider."],
   fba:["Amazon deposu (FBA)","Ürünü Amazon deposuna gönderirsin; paketleme ve kargoyu Amazon yapar, ücret alır."],paket:["Amazon paketi","Amazon ilanındaki adet (ör. 12'li paket)."],
   koli:["koli","Tedarikçinin fiyatı kaç adetlik koli için."],basabas:["zarar etmeme fiyatı","Amazon'da bu fiyatın altına inersen zarar edersin."],
   maliyet:["tanesinin toplam maliyeti","Alış + nakliye + hazırlık + depoya gönderim."],sds:["güvenlik belgesi","Sprey, parfüm, pil gibi ürünler için Amazon'un istediği belge."],
@@ -3504,7 +3818,9 @@ function preLine(){if(!BR){brLoad();return ""}if(BR.error||!BR.found)return "";c
   if(!a)return note+`<p class="amkpre">${ic("window")}<span>Amazon penceresi açık · giriş ve teslimat adresi ilk okunan sayfada denetlenir.</span></p>`;
   if(a.signed===false)return note+`<div class="notice warn amkmsg" role="status">${ic("warning")}<div class="grow"><b>Amazon penceresinde giriş yapılmamış; Amazon bu durumda fiyat göstermez.</b> Görev çubuğundaki Chrome penceresinde Amazon'a alıcı hesabınla giriş yap. Okuma bu durumda başlamaz.</div><button class="btn sm" data-act="brcheck">Giriş yaptım, yeniden bak</button><span class="dis-why">1 sayfa kullanır</span></div>`;
   if(z&&a.zip_ok===false)return note+`<div class="notice warn amkmsg" role="status">${ic("warning")}<div class="grow"><b>Teslimat adresi ${ctry} değil (${esc(a.loc||"okunamadı")}).</b> Amazon bu adreste fiyat göstermez; okuma bu durumda başlamaz.</div><button class="btn sm" data-act="brzipapply">${esc(z)}'${z==="47279"?"u":"i"} Amazon'a uygula</button><span class="dis-why">1 sayfa kullanır</span></div>`;
-  return note+`<p class="amkpre">${ic("ok")}<span>Amazon penceresi açık · giriş: <b>${a.signed?"yapıldı":"bilinmiyor"}</b> · teslimat: <b>${esc(a.loc||z||"okunamadı")}</b></span></p>`}
+  return note+`<p class="amkpre">${ic("ok")}<span>${winSay(a,z)}</span></p>`}
+/* 2026.12.08-28 (denetim B2): Amazon penceresinin durumu her sayfada AYNI sözle (tek kaynak: köprünün son okuduğu sayfa) */
+function winSay(a,z){return `Amazon penceresi açık · ${a.signed===true?"giriş yapıldı":a.signed===false?"giriş yapılmamış":"giriş henüz görülmedi (ilk okunan sayfada bakılır)"} · teslimat ${esc(a.loc||z||"okunamadı")}`}
 /* ---------- Sıradaki adım ---------- */
 let NX={d:null,mk:"",busy:false,at:0};
 async function nextLoad(){if(NX.busy)return;NX.busy=true;const mk=MK();try{const j=await api("next");if(j.pending){NX.busy=false;clearTimeout(nextLoad.t);nextLoad.t=setTimeout(nextLoad,2500);return}if(mk===MK()){NX.d=j;NX.mk=mk;NX.at=Date.now();if(j.bridge&&BR&&!BR.error){/* pencere durumu kartla aynı kaynaktan */}navAlBadge(j.summary)}}catch(e){NX.at=Date.now();if(!NX.d||NX.mk!==mk||e.db){NX.d={error:e.message,db_error:e.db||null};NX.mk=mk}}
@@ -3533,12 +3849,12 @@ function nextCard(n,short){if(!n||n.error)return n&&n.error?`<div class="notice 
   const pnote=n.primary&&n.primary.note?`<span class="note">${esc(n.primary.note)}</span>`:"";
   return `<section class="next${short?" short":""}" id="nextcard" aria-labelledby="nx_h" data-state="${esc(n.state)}">${short?"":nxSteps(n.steps)}${note}
    <div><p class="say" id="nx_h">${esc(n.title)}</p><p class="nwhy">${esc(n.why)}</p></div>
-   <div class="nacts">${nxBtn(n.primary,true)}${nxBtn(sec,false)}${pnote}${rem}</div>${plan}
+   <div class="nacts">${nxBtn(n.primary,true)}${nxBtn(sec,false)}${pnote}${rem}</div>${plan}${fsLine(n)}
    ${short?"":`<p class="nbg">${ic("clock")}<span>Bot şu an: ${esc(botLine())}</span></p>`}</section>`}
 /* fiyat okunurken: bu turun ilerlemesi ve süresi; canlı bölge yalnızca "23 / 40" (ürün adı canlı bölgenin dışında) */
 function qCard(q,short){const rd=q.round_done??q.done,rs=q.round_size||q.total,eta=q.round_eta_sec||0,et=eta<90?"yaklaşık 1 dk":`yaklaşık ${Math.round(eta/60)} dk`;
   const ct=q.camp_total||q.total,cd=(q.camp_done||0)+(q.done||0);
-  return `<section class="next amkq${short?" short":""}" id="nextcard" aria-labelledby="nx_h" data-state="S7"><div><p class="say" id="nx_h">${ic("refresh","spin")} Fiyatlar okunuyor: <span role="status" class="qnum">${rd} / ${rs}</span></p>
+  return `<section class="next amkq${short?" short":""}" id="nextcard" aria-labelledby="nx_h" data-state="S7"><div><p class="say" id="nx_h">${ic("refresh","spin")} ${q.unit==="sayfa"?"Diğer Avrupa sitelerinde fiyatlar okunuyor":"Fiyatlar okunuyor"}: <span role="status" class="qnum">${rd} / ${rs}${q.unit==="sayfa"?" sayfa":""}</span></p>
    <p class="nwhy">Bu tur ${rd} / ${rs} · ${q.stopping?"açık sayfa bitince duracak":et+" kaldı"}${ct>rs?` · toplam ${cd} / ${ct}`:""}${q.ok?` · ${q.ok} fiyat okundu`:""}${q.failed?` · ${q.failed} sayfa okunamadı`:""}. Başka sayfaya geçebilirsin; bitince haber veririm.</p>
    ${q.current?`<p class="hint">Şimdi: <span lang="${LANGP()}">${esc(shortT(q.current,70))}</span></p>`:""}</div>
    <div class="nacts">${route()!=="karsiliklar"&&!short?`<a class="btn primary" href="${mhref("karsiliklar")}" data-act="ngo" data-page="karsiliklar" data-ic="match">Okunanlara bak</a>`:""}<button class="btn" data-act="amkstop" ${q.stopping?"disabled aria-disabled=\"true\"":""}>${q.stopping?"Duruyor…":"Durdur"}</button></div>
@@ -3548,6 +3864,7 @@ const BOT={d:null,t:0};
 function botPaint(){const el=$("#botnow");if(!el)return;const b=BOT.d,q=(b&&b.queue)||{};
   const lvl=!b?"idle":q.running?"busy":b.lvl==="warn"?"warn":b.lvl==="wait"||b.lvl==="ok"?"wait":b.lvl==="busy"?"busy":"idle";
   el.className="botnow "+lvl;const txt=b?b.line:"bekliyor";const t=$("#botnowt");if(t&&t.textContent!==txt)t.textContent=txt;
+  const sh=q.running?`${q.round_done??q.done}/${q.round_size||q.total}`:"",ss=$("#botnows");if(ss&&ss.textContent!==sh)ss.textContent=sh;     /* 2026.12.08-28: dar ekranda simge + "12/39" */
   const page=b&&b.page?b.page:"baglanti";el.setAttribute("href",mhref(page));el.title="Bot şu an: "+txt+" · ayrıntı için tıkla";
   const i=el.querySelector("use");if(i)i.setAttribute("href","#i-"+(q.running?"refresh":lvl==="warn"?"warning":lvl==="wait"?"clock":"check"))}
 function qDoneToast(s){if(!s||s.running||!s.ended_at||qDoneToast.seen===s.ended_at)return;qDoneToast.seen=s.ended_at;
@@ -3880,7 +4197,7 @@ function ordHome(b){const o=b&&b.orders;if(!o||o.error||!o.has)return "";const s
 const GLOBAL_ROUTES=new Set(["baglanti","kilavuz","guvenlik","yonetici"]),DE_ONLY=new Set(["almanya"]),US_ONLY=new Set(["bul","kesif","satis","tedarik","kaynaklar","genel"]);
 /* 2026.12.05-25: yeni sayfa adlarının adresleri eski adreslere yönlenir (eski adresler değişmedi) */
 const ALIAS={bugun:"ana","kar-kontrolu":"karsiliklar",karkontrolu:"karsiliklar",kar:"karsiliklar","alim-listem":"avrupa",alimlistem:"avrupa",alim:"avrupa","fiyat-takibi":"takip",fiyattakibi:"takip",
-  "bot-durumu":"baglanti",botdurumu:"baglanti",durum:"baglanti",ayarlar:"hesaplar","tedarikci-siteleri":"siteler","cok-satanlar":"coksatan",trendler:"almanya",siparislerim:"siparisler",stok:"stogum",karsilastirma:"karsilastir",sozluk:"kilavuz",firsatlar:"bul",gelismisler:"gelismis"};   /* 2026.12.06-26: kaldırılan Fırsatlar sayfası Kâr analizi'ne */
+  "bot-durumu":"baglanti",botdurumu:"baglanti",durum:"baglanti",ayarlar:"hesaplar","tedarikci-siteleri":"siteler","cok-satanlar":"coksatan",trendler:"almanya",siparislerim:"siparisler",stok:"stogum",karsilastirma:"karsilastir",sozluk:"kilavuz","yeni-firsatlar":"firsatlar",yukselenler:"firsatlar",gelismisler:"gelismis"};   /* 2026.12.06-26: kaldırılan Fırsatlar sayfası Kâr analizi'ne */
 function hashParts(){const h=(location.hash||"#ana").slice(1),m=h.match(/^(us|de)(?:\/(.*))?$/i);const al=p=>ALIAS[p]||p;return m?[m[1].toUpperCase(),al(m[2]||"ana")]:[null,al(h||"ana")]}
 function route(){return hashParts()[1]}
 function mhref(page,mk){return GLOBAL_ROUTES.has(page)?"#"+page:"#"+(mk||cfg.marketplace||"US").toLowerCase()+"/"+page}
@@ -3896,14 +4213,15 @@ function navPaint(){
     const G=(id,h,body)=>`<div class="ngrp" role="group" aria-labelledby="ngh_${id}"><span class="ngh" id="ngh_${id}">${h}</span>${body}</div>`;
     /* 2026.12.06-26: her pazarda en çok 8 günlük sayfa + "Gelişmiş"; seyrek ve eski araçlar Gelişmiş sayfasında (adresleri aynı) */
     const links=L("ana","Bugün")
-      +G("bul","Bul",L("ara","Ürün ara")+(mk==="DE"?L("almanya","Almanya trendleri",'<span class="badge" id="den" hidden></span>'):"")+L("coksatan","Amazon çok satanlar"))
+      +G("bul","Bul",L("ara","Ürün ara")+L("firsatlar","Yeni fırsatlar",'<span class="badge" id="fsn" hidden></span>')+(mk==="DE"?L("almanya","Almanya trendleri",'<span class="badge" id="den" hidden></span>'):""))
       +G("karar","Karar ver",L("karsiliklar","Kâr kontrolü",`<span class="badge" id="aln" hidden></span>`)+L("avrupa","Alım listem"))
       +G("sat","Sat",L("siparisler","Siparişlerim")+L("stogum","Stoğum",`<span class="badge" id="stkn" hidden></span>`))
       +L("gelismis","Gelişmiş",`<span class="badge" id="altn" hidden></span>`);
     nav.innerHTML=`<div class="mkseg" role="group" aria-label="Pazar">${["US","DE"].map(m=>`<a class="mhead ${m.toLowerCase()}" href="#${m.toLowerCase()}/ana" aria-current="${m===mk}" ${m===mk?"":`title="${NAVP[m][0]}na geç"`}>${NAVP[m][2]}</a>`).join("")}</div><span class="mksub">${NAVP[mk][1]}</span>`
       +`<div class="mgrp ${mk.toLowerCase()} on"><div class="mlinks">${links}</div></div><div class="navgrp" role="group" aria-label="Genel"><span class="navh">Genel</span>${L("hesaplar","Ayarlar")}${L("baglanti","Bot durumu",'<span class="badge" id="netn" hidden></span>',1)}${L("guvenlik","Güvenlik",'<span class="badge" id="secn" hidden></span>',1)}${NET&&NET.client?"":L("yonetici","Yönetici","",1)}${L("kilavuz","Kılavuz","",1)}</div>`;
     cmpBadge();altBadge(altLast);radBadgePaint();if(NX.d&&NX.mk===mk)navAlBadge(NX.d.summary);stkBadge(OBRIEF&&OBRIEF.mk_===mk?OBRIEF.alerts:0);if(typeof netPaint==="function")netPaint();if(NET)secBadge(NET.sec_unseen||0);
-    const c=$("#mktchip");c.innerHTML=`<span class="lg">${NAVP[mk][0]}</span><span class="sh" title="${NAVP[mk][0]}">${mk}</span>`;c.className="mktchip "+mk.toLowerCase();document.title=NAVP[mk][0]+" · Ürün Bul"}
+    const c=$("#mktchip");c.innerHTML=`<span class="lg">${NAVP[mk][0]}</span><span class="sh" title="${NAVP[mk][0]}">${mk}</span>${ic("chevron-down")}`;c.className="mktchip "+mk.toLowerCase();c.setAttribute("aria-label","Pazar: "+NAVP[mk][0]+". Değiştir");
+    $("#mkpop").innerHTML=["US","DE"].map(m=>`<a role="menuitem" class="mhead ${m.toLowerCase()}" href="#${m.toLowerCase()}/ana" aria-current="${m===mk}">${NAVP[m][0]}<span class="hint">${NAVP[m][1]}</span></a>`).join("");document.title=NAVP[mk][0]+" · Ürün Bul"}
   document.querySelector("header .run").hidden=!linked||mk!=="US";       // Amazon taraması hattı yalnızca Amerika pazarının aracıdır
   const cur=location.hash;nav.querySelectorAll("a:not(.mhead)").forEach(a=>{if(a.getAttribute("href")===cur)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
   navPaint.cur=cur;
@@ -3932,7 +4250,7 @@ function render(focusEl,soft){
 }
 function setPath(o,path,v){const p=path.split(".");let t=o;p.slice(0,-1).forEach(k=>t=t[k]);t[p.at(-1)]=v}
 /* Ayarlar sayı alanları: sayı değilse ya da aralık dışındaysa kaydedilmez, alan işaretlenir (sunucu da aynı aralıkları denetler). */
-const FRANGE={price_min:[0,100000,"Hedef satış fiyatı (en az)"],price_max:[0,100000,"Hedef satış fiyatı (en çok)"],min_margin:[0,100,"En az net marj"],min_roi:[0,1000,"En az ROI"],
+const FRANGE={price_min:[0,100000,"Hedef satış fiyatı (en az)"],price_max:[0,100000,"Hedef satış fiyatı (en çok)"],min_margin:[0,100,"En az satışa göre kâr"],min_roi:[0,1000,"En az kâr oranı"],
   fee_pct:[0,50,"Amazon komisyonu"],fee_fixed:[0,1000,"FBA ücreti"],ads_pct:[0,50,"Reklam payı"],return_pct:[0,50,"İade payı"],ship_per_unit:[0,1000,"Nakliye + hazırlık"],max_weight_g:[0,100000,"En çok ağırlık"],min_similarity:[50,100,"En az benzerlik"]};
 function checkFields(root){let first=null;
   root.querySelectorAll("input[data-n],input[data-pc]").forEach(el=>{el.removeAttribute("aria-invalid");const raw=String(el.value).trim().replace(",","."),k=el.dataset.k.split(".").pop(),R=FRANGE[k];
@@ -4035,8 +4353,8 @@ document.addEventListener("click",async e=>{
     else if(kind==="alt"){const [h1,h2]=key.split("||");sm={score:+t.dataset.sc||0};a={id:"c:"+h1};b={id:"c:"+h2};after=()=>simBox(h1)}
     else return;
     t.disabled=true;try{await api("match_decide","POST",{a,b,decision:dec,score:sm&&sm.score});await after();toast(dec==="same"?"Kaydedildi: aynı ürün (elle doğrulandı)":dec==="different"?"Kaydedildi: aynı ürün değil":"Kararın geri alındı")}catch(e){toast(e.message);t.disabled=false}return}
-  if(act==="tgtsave"){if(route()==="ara")araRead();const v=($("#tgtpct").value||"").trim().replace(",","."),kind=$("#tgtkind").value;if(v&&!/^\d+(\.\d+)?$/.test(v)){toast("Hedef kâr için sayı yaz (örn: 50)");return}const x=(parseFloat(v)||0)/100;if(kind==="margin"&&x>=0.6){toast("Bu ücretlerle %60 ve üstü marj mümkün değil; daha düşük yaz ya da ROI seç");return}
-    const mk=MK();cfg.pl=cfg.pl||{};cfg.pl[mk]={...(cfg.pl[mk]||{}),min_roi:kind==="roi"?x:0,min_margin:kind==="margin"?x:0};await saveCfg("Hedef kâr: %"+Math.round(x*100)+(kind==="roi"?" ROI":" marj"));home.data=null;if(route()==="coksatan"){const c_=bs.cat;bs.data=null;bsLoad(c_);return}if(route()==="amazon"){amz.data=null;render();return}if(route()==="ara"&&AR().res&&!AR().res.error)araGo(AR().page);else render();return}
+  if(act==="tgtsave"){if(route()==="ara")araRead();const v=($("#tgtpct").value||"").trim().replace(",","."),kind=$("#tgtkind").value;if(v&&!/^\d+(\.\d+)?$/.test(v)){toast("Hedef kâr için sayı yaz (örn: 50)");return}const x=(parseFloat(v)||0)/100;if(kind==="margin"&&x>=0.6){toast("Bu ücretlerle satışa göre %60 ve üstü kâr mümkün değil; daha düşük yaz ya da kâr oranı seç");return}
+    const mk=MK();cfg.pl=cfg.pl||{};cfg.pl[mk]={...(cfg.pl[mk]||{}),min_roi:kind==="roi"?x:0,min_margin:kind==="margin"?x:0};await saveCfg("Hedef kâr: %"+Math.round(x*100)+(kind==="roi"?" kâr oranı":" satışa göre kâr"));home.data=null;if(route()==="coksatan"){const c_=bs.cat;bs.data=null;bsLoad(c_);return}if(route()==="amazon"){amz.data=null;render();return}if(route()==="ara"&&AR().res&&!AR().res.error)araGo(AR().page);else render();return}
   if(act==="histrange"){hist.range=t.dataset.r;histRender();return}
   if(act==="amzhist"){const asin=(hist.j&&hist.j.row&&hist.j.row.asin)||"";hist.amzBusy=true;hist.amzErr="";histRender();try{hist.amz=await api("amazon_history?asin="+encodeURIComponent(asin));if(!hist.amz.found)hist.amzErr="Keepa bu ASIN için veri döndürmedi."}catch(e){hist.amzErr=e.message}hist.amzBusy=false;histRender();return}
   if(act==="sfsave"){const n=($("#sfname").value||"").trim();if(!n){toast("Süzgece bir ad yaz");return}araRead();const o=sfAll();if(Object.keys(o).length>=30&&!o[n]){toast("En çok 30 süzgeç kaydedilir; birini sil");return}o[n]={...AR().f};sfPut(o);toast("Süzgeç kaydedildi: "+n);render();return}

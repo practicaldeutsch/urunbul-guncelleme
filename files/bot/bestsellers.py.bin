@@ -158,6 +158,16 @@ def parse_html(html):
                     "image": img.group(1) if img else ""})
     for n, it in enumerate(out, 1):
         it["rank"] = it["rank"] or n
+    try:                                                 # v28-B: Yükselenler sayfasında önceki sıra ve % artış da okunur (bot/risers.py ayrıştırıcısı)
+        from . import risers as _rs28
+        if _rs28.kind_of(html) == "ms":
+            ex = {r["asin"]: r for r in _rs28.parse_list(html)["rows"]}
+            for it in out:
+                e = ex.get(it.get("asin"))
+                if e:
+                    it.update(pct=e.get("pct"), prev_page=e.get("prev_page"), sales_rank=e.get("sales_rank"))
+    except Exception:
+        pass
     return out
 
 

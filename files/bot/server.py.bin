@@ -23,7 +23,7 @@ from .agents.audit import audit, apply_fix
 from .log import log, plain, tail
 from .orchestrator import Orchestrator
 
-VERSION = "2026.12.07-27"
+VERSION = "2026.12.08-28"
 TOKEN = secrets.token_urlsafe(24)
 SESS = auth.Sessions()
 HERE = os.path.dirname(__file__)
@@ -1430,6 +1430,7 @@ def _amz_items(cfg, with_orphans=False):
             _MIGRATED[mk] = len(m)
         except Exception as e:
             log(f"[kararlar] taşıma atlandı: {type(e).__name__}: {e}")
+    v28 = _v28a_ctx(mk)                                     # v28-A: başka satış yerleri
     for akey, a in m.items():
         r = byk.get(akey) or {}
         lr = last.get(a["asin"]) or {}
@@ -1471,6 +1472,8 @@ def _amz_items(cfg, with_orphans=False):
             elif dec == "different":
                 x["match"] = {"kind": "diff", "label": "farklı (sen işaretledin)", "why": "elle işaretlendi", "verdict": "different", "score": x["match"].get("score"), "manual": True}
         x["conf"] = _conf_of(akey, a, x["match"])
+        x["bexact"] = bexact                                # 2026.12.08-28: barkodla birebir bulunan eşleşme (toplu "Barkodu aynı olanları onayla" yalnızca bunlar)
+        x["in_stock"] = r.get("in_stock")                   # 2026.12.08-28: Kâr kontrolü "Stokta" süzgeci (tedarikçide)
         if len(shared.get(a["asin"]) or ()) > 1:
             x["shared"] = len(shared[a["asin"]])               # aynı Amazon ilanı katalogdaki başka bir tedarikçi ürününe de bağlı
         x["refused"] = "" if km.get("cost_ok") else trust.unit_refusal(r.get("unit"), r.get("moq"))     # fiyat tek ürün için değil: kâr yok, sıraya da girmez
@@ -1482,11 +1485,48 @@ def _amz_items(cfg, with_orphans=False):
             x["calc"] = dict(x["calc"], hit=False, block=list(x["calc"].get("block") or []) + ["eşleşme farklı ürün gösteriyor"])
         if not x["calc"]:                                # fiyat yokken de riskler ve ilk sipariş satırı görünsün
             x["flags"] = seller.risks(x["title"], x["cat"], (x["amz"] or {}).get("fee_cat") or "", today)
+        if mk == "DE":                                   # v28-A: başka satış yerleri (okunmuş / yazılmış fiyat varsa)
+            _v28a_other(x, r, pack, lr, ctx, case, am, km, v28)
         out.append(x)
     _sp_decorate(cfg, mk, out)                              # satış izni (SP-API) bağlıysa rozet + 'Satamazsın' engeli
     _amz_trust(mk, out, now)
     _amz_verdicts(mk, out)
+    if mk == "DE":                                          # v28-A: yalnızca not çipi; karar amazon.de'ye göre kalır
+        from . import verdict as _vd
+        for x in out:
+            if (x.get("other") or {}).get("note"):
+                x["verdict"] = _vd.with_market_note(x.get("verdict"), x["other"]["note"])
     return (out, orphans) if with_orphans else out
+
+
+def _v28a_ctx(mk):
+    """v28-A: ek pazarların son okumaları + elle yazılan fiyatlar + ayarlar (liste başına bir kez; ağ yok)."""
+    if mk != "DE":
+        return None
+    try:
+        from . import markets
+        return {"reads": markets.reads_for(None), "typed": markets.typed_all(), "st": markets.settings()}
+    except Exception as e:
+        log(f"[satış yerleri] okunamadı: {type(e).__name__}: {e}")
+        return None
+
+
+def _v28a_other(x, r, pack, lr, ctx, case, am, km, v28):
+    """v28-A: Kâr kontrolü satırı için "Başka nerede satılır?" özeti (bot/markets.py; maliyet tarafı sourcing.evaluate ile TEK).
+    Yalnızca eşleşme doğrulanmışsa, kâr reddedilmemişse ve bu ASIN için ek pazarda okunmuş ya da yazılmış fiyat varsa hesaplanır."""
+    if not v28 or not x.get("conf") or x.get("refused") or not x.get("asin"):
+        return
+    from . import markets
+    if not markets.has_data(x["asin"], v28["reads"], v28["typed"]):
+        return
+    unit = km.get("cost_ok") or r.get("cost_net") or r.get("cost")
+    if not unit or unit <= 0:
+        return
+    try:
+        inp = _match_input("DE", r, pack, unit, lr.get("price"), ctx, lr, case, am, km)
+        x["other"] = markets.brief(markets.compute(inp, ctx["P"], x["asin"], v28["reads"], v28["typed"].get(x["asin"]) or {}, v28["st"]))
+    except Exception as e:
+        log(f"[satış yerleri] {x.get('asin')}: {type(e).__name__}: {e}")
 
 
 def _dec_mirror(cfg, mk, kind, ref, kw):
@@ -2384,6 +2424,15 @@ def _tr_dt(ts):
     return f"{t.tm_mday} {('Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara')[t.tm_mon - 1]} {t.tm_hour:02d}:{t.tm_min:02d}"
 
 
+def _v28_firsat(mk):
+    """v28-B: Bugün kartının 'N yeni fırsat var' satırı (bot/firsat.py; hata olursa satır yok)."""
+    try:
+        from . import firsat
+        return firsat.brief(mk)
+    except Exception:
+        return {"n": 0, "text": ""}
+
+
 def _next_inputs(cfg):
     """/api/next için girdiler: yalnızca var olan durumdan (bridge.status, Kâr kontrolü özeti, amzq.status, alım listesi, orders.brief)."""
     from . import amzq, bridge, sourcing, orders
@@ -2395,6 +2444,11 @@ def _next_inputs(cfg):
     br = {"found": st.get("found"), "running": st.get("running"), "old_window": st.get("old_window"), "paused": st.get("paused") or 0, "hour": st.get("hour"),
           "seen": bool(a), "signed": (a.get("signed") if a else None), "zip_ok": (a.get("zip_ok") if (a and z) else None), "loc": a.get("loc") or "", "zip": z}
     items = _amz_items(cfg)
+    try:                                                 # 2026.12.08-28: Bugün sayıları Kâr kontrolü ile aynı (AB güvenlik uyarısı Al'ı Kontrol et'e indirebilir)
+        from . import feeds2
+        feeds2.annotate(mk, items)
+    except Exception as e:
+        log(f"[akışlar] güvenlik notu (Bugün): {type(e).__name__}: {e}")
     summ = _amz_summary(items)
     try:                                                     # 2026.12.07-27 (denetim §11): yalnızca sayılar + seçilenlerin sepeti (20 000 satır hesaplanmaz)
         cand = dict(sourcing.brief(mk, "eu"), need=len(_cand_queue_items(cfg)))
@@ -2408,7 +2462,7 @@ def _next_inputs(cfg):
     need = summ["need"] if summ["n"] else cand.get("need", 0)
     return {"market": mk, "now": time.time(), "target_roi": P.get("target_roi"), "hourly": bridge.HOURLY, "bridge": br, "matches": summ, "cands": cand,
             "queue": dict(q, last_round_ok=q.get("ok")), "rounds": amzq.plan(need) if need else [], "reminder": _remind_get(mk), "orders": ob,
-            "reviewed": bool(summ.get("al_listed")) or bool(cand.get("picked")), "sym": "€" if mk == "DE" else "$"}
+            "reviewed": bool(summ.get("al_listed")) or bool(cand.get("picked")), "sym": "€" if mk == "DE" else "$", "firsat": _v28_firsat(mk)}
 
 
 def _next(cfg):
@@ -2825,7 +2879,11 @@ def _net_setup():
     # Wikimedia'ya giden bütün istekler (terimler, ürün serileri, radar maddeleri, en çok okunanlar, madde araması) tek bütçeden ve aynı kimlikle gider.
     # Wikimedia kimlik başlığında iletişim bilgisi ister: config.json içine "wikimedia_contact" (e-posta ya da web adresi) yazılırsa başlığa eklenir; yazılmazsa kişisel bilgi gönderilmez.
     radar_contact = re.sub(r"[^\x20-\x7e]|[()]", "", str(config.load().get("wikimedia_contact") or os.environ.get("BOT_WIKI_CONTACT") or ""))[:120].strip()
-    de_radar.UA[0] = f"UrunKesfiBot/{VERSION} ({radar_contact or 'yerel masaustu araci; kisisel kullanim; sirali ve aralikli istek'}) python-urllib"
+    try:                                                     # v28-B: Wikimedia her zaman proje / iletişim bilgisi taşıyan kimlikle (iletişim yoksa proje adı + nasıl verileceği)
+        from . import feeds2 as _fd28u
+        de_radar.UA[0] = _fd28u.contact_ua(VERSION, dict(config.load(), wikimedia_contact=radar_contact or config.load().get("wikimedia_contact")))
+    except Exception:
+        de_radar.UA[0] = f"UrunKesfiBot/{VERSION} ({radar_contact or 'yerel masaustu araci; kisisel kullanim; sirali ve aralikli istek'}) python-urllib"
     germany.wiki_budget(ua=de_radar.UA[0])
     de_radar.keeper_start()                                  # radar hesabını zamanlayıcıdan bağımsız taze tutan bekçi (en geç 3 saatte bir ve yeni veri gelince)
     # Aynı akış, aynı aralık; tek fark her başlığın yayın saatinin de saklanması (akıştaki 72 saatten eski başlıklar radar puanına girmesin diye).
@@ -2839,6 +2897,24 @@ def _net_setup():
     R("deradar", "Talep radarı", "Almanya trendleri", "Eldeki işaretlerle sezon raflarını ve tarih uyarılarını yeniden hesaplar.",
       every=3 * 3600, fn=radar_run, provider="botun kendi hesabı", min_every=3600, market="DE", local=True)
     # --- de_radar end
+    # --- v28-B: hafif akışlar (mydealz, Safety Gate) + bütün dış isteklerde proje / iletişim kimliği
+    try:
+        from . import feeds2 as _fd28
+
+        def _mydealz_run():
+            r = _fd28.pull_mydealz()
+            if not r.get("ok"):
+                if r.get("offline"):
+                    raise net.Offline()
+                raise ValueError(r.get("error") or "mydealz alınamadı")
+            return r.get("msg") or "güncel"
+        _fd28.set_ua(_fd28.contact_ua(VERSION, config.load()))
+        R("mydealz", "mydealz sıcak fırsatlar", "Almanya trendleri", "mydealz.de'nin sıcak fırsatlar akışı (RSS); yeni ürün fikirleri ve Amazon fırsatları. En sık 90 dakikada bir; "
+          "alınamazsa sessizce geçilir, durum burada görünür.", every=90 * 60, fn=_mydealz_run, provider="mydealz.de (RSS, resmî olmayan)", min_every=90 * 60, market="DE")
+        R("safetygate", "AB güvenlik uyarıları (Safety Gate)", "Almanya trendleri", "AB'nin haftalık tehlikeli ürün raporu; eşleşen ürünlerde “AB güvenlik uyarısı” notu çıkar.",
+          every=7 * DAY, fn=_fd28.pull_safety, provider="Avrupa Komisyonu (Safety Gate)", min_every=6 * 3600, market="DE")
+    except Exception as e:
+        log(f"[akışlar] kurulamadı: {type(e).__name__}: {e}")
     R("keepa", "Amazon çok satanlar (Keepa)", "Amazon", "Keepa anahtarın varsa çok satanlar listeleri günde bir yenilenir.", needs=keepa_need,
       probe=lambda: {"msg": "listeler günde bir yenilenir"}, provider="Keepa (ücretli)")
 
@@ -2847,7 +2923,7 @@ def _net_setup():
 # Bot açıldığında, internet geri geldiğinde ve bilgisayar uykudan uyandığında eskiyen her şeyi sırayla yeniler.
 # Var olan işlevleri çağırır; mevcut zamanlayıcılar (_scheduler, _net_loop, lic.loop, de_radar bekçisi) olduğu gibi çalışmaya devam eder.
 FRESH = [None]
-DE_SIDS = ("holidays", "weather", "gtrss", "wikitop", "wiki", "eurostat", "delist", "deradar_wiki", "deradar_eurostat", "deradar")
+DE_SIDS = ("holidays", "weather", "wikitop", "wiki", "eurostat", "delist", "deradar_wiki", "deradar_eurostat", "deradar")   # v28-B: gtrss -> hafif görev
 
 
 def _fresh_brief():
@@ -2920,6 +2996,24 @@ def _fresh_setup():
         except Exception:
             return None
 
+    def _fees_date():                                    # 2026.12.08-28 (B6): Bot durumu ücret tablosunun KENDİ tarihini gösterir (Ayarlar ile aynı)
+        f = sourcing.fees_info()
+        if f.get("builtin"):
+            return None, "hazır gelen yaklaşık değerler"
+        u = str(f.get("updated") or "")
+        try:
+            ts = time.mktime(time.strptime(u[:10], "%Y-%m-%d"))
+        except Exception:
+            ts = None
+        return ts, f"tablo tarihi {u[:10]}" if u else ""
+
+    def _fx_date():                                      # 2026.12.08-28: Bot durumu kurun KENDİ tarihini gösterir (Bugün kartıyla aynı)
+        try:
+            u = str(sourcing.params(config.load().get("marketplace", "US")).get("fx_at") or "")
+            return (time.mktime(time.strptime(u[:10], "%Y-%m-%d")) if u else None), (f"kur tarihi {u[:10]}" if u else "")
+        except Exception:
+            return None, ""
+
     def fees_reload():
         sourcing._FEES["data"] = None
         f = sourcing.fees_info()
@@ -2952,6 +3046,8 @@ def _fresh_setup():
         "fx_last_ok": lambda: net.last_run_ok("fx"),
         "fx_every": lambda: net._every("fx"),
         "fees_reload": fees_reload,
+        "fees_date": _fees_date,
+        "fx_date": _fx_date,
         "trends_run": trends_run,
         "trends_overdue": lambda: net.overdue(de_ids(), include_wait=True),
         "trends_last_ok": lambda: min((net.last_run_ok(s) for s in de_ids() if net.enabled(s)), default=0),
@@ -2974,7 +3070,13 @@ def _fresh_setup():
     except Exception as e:
         log(f"[yedek] görev kurulamadı: {e}")
         _v27t = []
-    c = fresh.Coordinator(fresh.default_tasks(h) + _v27t, online=net.online_state, probe=net.online, subscribe=net.subscribe, errtext=net.errtext, log=log,
+    try:                                                 # v28-B: hızlı akışlar (Google trendleri + mydealz, 90-120 dk) ve haftalık Safety Gate
+        from . import firsat as _fs28
+        _v28t = _fs28.fresh_tasks(fresh, {"net": net, "enabled": lambda: None if "DE" in marketplaces.ENABLED else "Almanya pazarı kapalı."})
+    except Exception as e:
+        log(f"[akışlar] görev kurulamadı: {e}")
+        _v28t = []
+    c = fresh.Coordinator(fresh.default_tasks(h) + _v27t + _v28t, online=net.online_state, probe=net.online, subscribe=net.subscribe, errtext=net.errtext, log=log,
                           start_gate=perf.bg_wait, on_plan=lambda on: net.hold_tick(600 if on else 0))
     FRESH[0] = c
     c.start()
@@ -3277,10 +3379,17 @@ class H(BaseHTTPRequestHandler):
             from . import salesimp
             code_, body_ = salesimp.api_get(u.path, {k: v[0][:200] for k, v in urllib.parse.parse_qs(u.query).items()}, cfg)
             return self._send(code_, body_)
+        if u.path == "/api/mk_settings":                            # v28-A: Ayarlar › Satış yerleri (gösterilecek pazarlar, EFN tablosu, OSS notu)
+            from . import markets
+            return self._send(200, markets.settings())
         if u.path == "/api/brand_list":                             # v27: marka listem + paketle gelen kurallar
             from . import seller
             return self._send(200, {"brands": seller.brand_list(), "rules": [{k: r_.get(k) for k in ("id", "short", "label", "tip")}
                                                                               for r_ in (seller._load("brand_risk.json").get("rules") or [])]})
+        if u.path in ("/api/firsat", "/api/firsat_plan", "/api/firsat_brief", "/api/saved"):     # v28-B: Yeni fırsatlar + kayıtlı aramalar (yalnızca okunur; Amazon açılmaz)
+            from . import firsat
+            code_, body_ = firsat.api_get(u.path, {k: v[0][:400] for k, v in urllib.parse.parse_qs(u.query).items()}, cfg)
+            return self._send(code_, body_)
         if u.path == "/api/bs":
             from . import bestsellers
             mk = cfg.get("marketplace", "US")
@@ -3318,6 +3427,11 @@ class H(BaseHTTPRequestHandler):
                 amzhist.annotate(cfg.get("marketplace", "US"), v.get("items"), getattr(seller, "brand_flags", None))
             except Exception as e:
                 log(f"[amazon geçmişi] notlar: {type(e).__name__}: {e}")
+            try:                                             # v28-B: AB güvenlik uyarısı notu (karar yalnızca Al -> Kontrol et olabilir)
+                from . import feeds2
+                feeds2.annotate(cfg.get("marketplace", "US"), v.get("items"))
+            except Exception as e:
+                log(f"[akışlar] güvenlik notu: {type(e).__name__}: {e}")
             try:                                             # Amazon penceresi, fiyat sırası ve ASIN'in son okuması (Amazon karşılıklarıyla aynı kayıt)
                 from . import amzq, amazon
                 v["queue"] = amzq.status()
@@ -3483,6 +3597,11 @@ class H(BaseHTTPRequestHandler):
                     amzhist.annotate(mk, v.get("items"), getattr(seller, "brand_flags", None))
                 except Exception as e:
                     log(f"[amazon geçmişi] notlar: {type(e).__name__}: {e}")
+                try:                                         # v28-B: AB güvenlik uyarısı notu
+                    from . import feeds2
+                    feeds2.annotate(mk, v.get("items"))
+                except Exception as e:
+                    log(f"[akışlar] güvenlik notu: {type(e).__name__}: {e}")
                 try:
                     from . import amzq
                     v["queue"] = amzq.status()
@@ -3559,6 +3678,11 @@ class H(BaseHTTPRequestHandler):
                 amzhist.annotate(mk_, items, getattr(seller, "brand_flags", None))
             except Exception as e:
                 log(f"[amazon geçmişi] notlar: {type(e).__name__}: {e}")
+            try:                                             # v28-B: AB güvenlik uyarısı notu (sıralamadan önce: Al -> Kontrol et olabilir)
+                from . import feeds2
+                feeds2.annotate(mk_, items)
+            except Exception as e:
+                log(f"[akışlar] güvenlik notu: {type(e).__name__}: {e}")
             items.sort(key=verdict.sort_key)                 # varsayılan sıra: Al › Kontrol et › Bekle › Alma (kâra göre)
             plan, skip = _amz_plan(items, days)
             need = len(plan)
@@ -3907,6 +4031,14 @@ class H(BaseHTTPRequestHandler):
                 its = [dict(x, asin=x["asin"] if not x["asin"].startswith("t:") else "") for x in old
                        if x["asin"] not in have and x["title"].lower()[:120] not in have] + its
             n = bestsellers.save_list(mk, bestsellers.slug(name), name, "html" if is_html else "text", its)
+            try:                                             # v28-B: kaydedilen sayfa Yükselenler / Yeni çıkanlar ise Yeni fırsatlar geçmişine de yazılır (0 sayfa)
+                from . import risers as _rs28, ideas as _id28
+                if is_html and _rs28.kind_of(raw) in ("ms", "nr"):
+                    _r28 = _rs28.import_html(mk, raw, src="html")
+                    if _r28.get("ok"):
+                        _id28.from_rows(mk, _r28["kind"], _r28.get("rows") or [])
+            except Exception as e:
+                log(f"[yükselenler] çok satanlardan: {type(e).__name__}: {e}")
             warn = "Sayfada 50'den az ürün bulundu: Amazon ürünleri sayfa aşağı kaydırıldıkça yükler. Sayfanın sonuna kadar inip yeniden kopyala." if 3 <= len(parsed_n) < 45 else ""
             return self._send(200, {"ok": True, "n": n, "warn": warn, "cat": bestsellers.slug(name), "name": name, "with_asin": sum(1 for x in its if x["asin"]),
                                     "with_price": sum(1 for x in its if x["price"]), "currency": cur})
@@ -4692,6 +4824,37 @@ class H(BaseHTTPRequestHandler):
             from . import salesimp
             code_, body_ = salesimp.api_post(u.path, {k: v[0][:200] for k, v in urllib.parse.parse_qs(u.query).items()}, raw, body, cfg)
             return self._send(code_, body_)
+        if u.path in ("/api/mk_settings", "/api/mk_price", "/api/mk_read"):     # v28-A: başka satış yerleri (yalnızca Almanya ve Avrupa bölümü)
+            from . import markets
+            b_ = body()
+            if cfg.get("marketplace") != "DE":
+                return self._send(400, {"error": "Başka satış yerleri yalnızca Almanya ve Avrupa bölümünde var."})
+            try:
+                if u.path == "/api/mk_settings":
+                    return self._send(200, markets.settings_set(b_))
+                if u.path == "/api/mk_price":
+                    return self._send(200, {"ok": True, "prices": markets.price_set(b_.get("asin"), str(b_.get("market") or ""), b_.get("price"), b_.get("ship"))})
+                # mk_read: "diğer Avrupa Amazon sitelerinde fiyatına bak". go yoksa yalnızca kaç sayfa tutacağı söylenir (sayfa AÇILMAZ);
+                # go:true -> var olan sıra (amzq), aynı pencere, aynı saatlik sayaç (bridge.HOURLY) — yalnızca bu tıklamayla.
+                from . import amzq, bridge
+                asins = b_.get("asins") if isinstance(b_.get("asins"), list) else []
+                if len(asins) > 25:
+                    return self._send(400, {"error": "En çok 25 ürün seçilebilir."})
+                mids = b_.get("markets") if isinstance(b_.get("markets"), list) else None
+                its = markets.queue_items(asins, [str(m_)[:12] for m_ in mids] if mids else markets.settings()["show"])
+                br_ = bridge.status()
+                est = markets.page_estimate(len({i["asin"] for i in its}), len({i["mk"] for i in its}), br_.get("hour") or 0)
+                if not its:
+                    return self._send(400, {"error": "Okunacak sayfa yok: Ayarlar › Satış yerleri'nde en az bir Amazon ülkesi seç.", "estimate": est})
+                if not b_.get("go"):
+                    return self._send(200, {"estimate": est, "markets": list(dict.fromkeys(i["mk"] for i in its))})
+                try:
+                    q_ = amzq.start("DE", its, _minsim(cfg), log, _amz_on_read)
+                except amzq.QueueError as e:
+                    return self._send(400, {"error": str(e), "code": getattr(e, "code", ""), "queue": amzq.status(), "estimate": est})
+                return self._send(200, {"queue": q_, "estimate": est})
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
         if u.path == "/api/brand_set":                              # v27: marka listem (ekle / not / çıkar)
             from . import seller
             b_ = body()
@@ -4700,6 +4863,10 @@ class H(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
             return self._send(200, {"ok": True, "brands": L_})
+        if u.path in ("/api/firsat_read", "/api/firsat_stop", "/api/firsat_import", "/api/firsat_idea", "/api/firsat_src", "/api/firsat_visit", "/api/saved"):   # v28-B
+            from . import firsat
+            code_, body_ = firsat.api_post(u.path, {k: v[0][:200] for k, v in urllib.parse.parse_qs(u.query).items()}, raw, body, cfg, log)
+            return self._send(code_, body_)
         if u.path == "/api/src_from_catalog":
             # Katalogdaki bir ürünü tek tıkla yerel tedarik adayı yapar (DE: Avrupa'dan, US: ABD'den).
             from . import sourcing
