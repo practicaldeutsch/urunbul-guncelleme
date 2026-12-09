@@ -622,7 +622,7 @@
   },
   {
    "id": "umre_donemi",
-   "name_tr": "Umre dönemi (sömestir)",
+   "name_tr": "Umre dönemi (sömestr)",
    "type": "season",
    "when": {
     "kind": "relative",
@@ -649,7 +649,7 @@
   },
   {
    "id": "yariyil_tatili",
-   "name_tr": "Yarıyıl (sömestir) tatili",
+   "name_tr": "Yarıyıl (sömestr) tatili",
    "type": "school",
    "when": {
     "kind": "dated"

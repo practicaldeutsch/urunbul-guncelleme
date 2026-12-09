@@ -256,6 +256,13 @@ def view(market, now=None, include=("new", "listed"), confirm_n=2, path=None):
     return out
 
 
+def dismissed(market, limit=30, path=None):
+    """v30 (B11): "İlgilenmiyorum" denen fikirler (en yenisi önce) — geri almak için (set_state(..., "new"))."""
+    with _L, _conn(path) as c:
+        rows = c.execute("SELECT key, term, state_at FROM ideas WHERE market=? AND state='dismissed' ORDER BY state_at DESC LIMIT ?", (market, int(limit))).fetchall()
+    return [{"key": r["key"], "term": r["term"], "at": r["state_at"]} for r in rows]
+
+
 def count_new(market, since, path=None):
     with _L, _conn(path) as c:
         return c.execute("SELECT COUNT(*) FROM ideas WHERE market=? AND state='new' AND first_seen > ?", (market, float(since or 0))).fetchone()[0]

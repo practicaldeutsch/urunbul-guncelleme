@@ -432,7 +432,7 @@ def plan(market, kind, cats):
     except Exception:
         hour = 0
     c = bridge.cost(len(cats), hour)                   # 2026.12.08-28: bütün okuma pencerelerinde aynı söz, aynı kalan hak
-    return {"pages": c["pages"], "hour": c["hour"], "hourly": c["hourly"], "room": c["room"], "fits": c["fits"], "text": c["text"]}
+    return {k: c.get(k) for k in ("pages", "hour", "hourly", "room", "fits", "text", "next_at", "next_txt", "free_text", "rounds", "hours") if k in c}
 
 
 def status():
@@ -467,7 +467,7 @@ def start(market, kind, cats, log=None, on_rows=None):
     if st.get("paused"):
         raise RiserError(f"Amazon penceresi {int(st['paused'] // 60) + 1} dakika duraklatıldı: {st.get('pause_why') or 'Amazon doğrulama istedi.'} Süre dolunca yeniden bas.", "paused")
     if int(st.get("hour") or 0) >= bridge.HOURLY:
-        raise RiserError(f"Bu saatin {bridge.HOURLY} sayfası doldu. Biraz sonra yeniden bas; bot kendisi başlatmaz.", "hourly")
+        raise RiserError(bridge.limit_text("Liste okumayı"), "hourly")
     with bridge.START_LOCK, _L:                          # 2026.12.08-28: fiyat sırasıyla aynı anda başlayamaz (aynı kilit)
         if _Q["running"]:
             raise RiserError("Liste zaten okunuyor. Bitmesini bekle ya da Durdur'a bas.", "busy")
@@ -512,6 +512,8 @@ def _finish(reason, msg=""):
 def _stop_reason(e):
     from . import bridge
     msg = str(e) or ""
+    if getattr(e, "kind", "") in ("address", "currency"):   # v30: yanlış ülke / para birimi: okuma durur, liste kaydedilmez
+        return e.kind, msg + " Okuma durdu."
     try:
         st = bridge.status()
     except Exception:
@@ -521,7 +523,9 @@ def _stop_reason(e):
     if "Saatlik" in msg or "sınırına ulaşıldı" in msg:
         with _L:
             ok, left = _Q["ok"], max(0, _Q["total"] - _Q["done"])
-        return "hourly", f"Bu saatin {bridge.HOURLY} sayfası doldu: {ok} liste okundu, {left} liste kaldı. Biraz sonra yeniden bas; okunanlar tekrar okunmaz diye seçimini daralt."
+        fs = bridge.free_slots()
+        return "hourly", (f"Bu saatin {bridge.HOURLY} sayfası doldu: {ok} liste okundu, {left} liste kaldı. {fs['next_txt']} yeniden basabilirsin "
+                          f"(sayfa hakkı kayan bir saatle boşalır: {fs['text']}); okunan listeleri seçimden çıkar.")
     if not bridge.alive():
         return "closed", "Amazon penceresi kapandı; okuma durdu. Pencereyi yeniden açıp tekrar başlatabilirsin."
     return None
@@ -545,6 +549,9 @@ def _run(market, kind, cats, log, on_rows):
             try:
                 d = bridge.read_page(url, JS_LIST, settle=1.5, timeout=35, autostart=False)
                 bridge._note_amazon(market, d)               # oturum / konum / robot doğrulaması: robot sayfasında köprü 30 dk durur ve hata verir
+                cp = bridge.page_currency_problem(market, _text((d or {}).get("html") or "")[:200000])
+                if cp:                                       # v30: listenin fiyatları başka para biriminde (yanlış ülke): kaydedilmez
+                    raise bridge.BridgeError(cp, kind="currency")
                 p = parse_list((d or {}).get("html") or "", (d or {}).get("url") or url)
             except bridge.BridgeError as e:
                 why = _stop_reason(e)

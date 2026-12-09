@@ -292,6 +292,14 @@ def ago(ts, now):
 
 
 # ------------------------------------------------------------------------------------------------ "Al" için altı koşul
+def amz_max_hours(mk=None):
+    """v30 (TR#5): Amazon fiyatı kaç saatten eskiyse "Al" yerine "Kontrol et · Fiyatı yenile". Türkiye: KILAVUZ'daki gibi 7 gün (3–7 gün arası
+    fiyat kullanılır, yaşı yazılır; 14 günden sonra verdict.tr_adjust "Bekle"). Almanya / ABD değişmedi (AMZ_MAX_HOURS)."""
+    if str(mk or "").upper() == "TR":
+        return STALE["TR"]["warn"] * 24
+    return AMZ_MAX_HOURS
+
+
 def gates(x, now):
     """Kâr hesaplanmış bir satırda "Al"ı engelleyen koşullar (sırayla; ilki karar cümlesi olur). x alanları:
     amz_at (Amazon okuma anı; elle girilen fiyatta 0), sup_at (tedarikçi fiyatının görüldüğü an), basis_ok (KDV temeli doğrulandı ya da
@@ -312,7 +320,7 @@ def gates(x, now):
     aa = x.get("amz_at") or 0
     if not aa:
         out.append({"k": "amz_manual", "q": "Amazon fiyatı okunmadı, elle yazıldı", "act": "read"})
-    elif now - aa > AMZ_MAX_HOURS * 3600:
+    elif now - aa > amz_max_hours(x.get("mk")) * 3600:
         out.append({"k": "amz_old", "q": f"Amazon fiyatı {ago(aa, now)} okundu", "act": "refresh"})
     return out
 
@@ -326,9 +334,12 @@ def _fnum(v, d=0.0):
 
 def _m(v, mk=None):
     from .verdict import money
-    if str(mk or "").upper() == "TR":                    # v29: Türkiye ₺ (ABD ve Almanya: eski davranış değişmedi)
-        return money(v, "₺")
-    return money(v)
+    return money(v, _sym(mk))
+
+
+def _sym(mk=None):
+    """v30 (US#10): pazarın para simgesi — ABD $, Türkiye ₺, Almanya (ve bilinmeyen) €. Hiçbir metinde sabit € yok."""
+    return {"US": "$", "TR": "₺"}.get(str(mk or "").upper(), "€")
 
 
 # ------------------------------------------------------------------------------------------------ güven etiketleri
@@ -342,26 +353,39 @@ def labels(mk, x, P, now, fwarn=""):
     M, D, A = MEASURED, DERIVED, ASSUMED
     out = []
     if x.get("price"):
-        out.append({"k": "Amazon fiyatı", "lab": M if x.get("price_at") else A, "src": ("Amazon sayfası, " + ago(x.get("price_at"), now)) if x.get("price_at") else "elle yazıldı"})
+        if x.get("price_at"):
+            out.append({"k": "Amazon fiyatı", "lab": M, "src": "Amazon sayfası, " + ago(x.get("price_at"), now)})
+        elif x.get("price_src") == "list":                # v30 (US#4): Yeni fırsatlar'daki Amazon listesinden; kullanıcı yazmadı
+            out.append({"k": "Amazon fiyatı", "lab": M, "src": "Amazon listesinden (Yeni fırsatlar)" + (", " + ago(x.get("aprice_at"), now) if x.get("aprice_at") else "") + " · ürün sayfası okunmadı"})
+        else:
+            out.append({"k": "Amazon fiyatı", "lab": A, "src": "elle yazıldı"})
     if c.get("cost_ok"):
-        out.append({"k": "Alış fiyatı", "lab": "sen girdin", "src": "tedarikçiden doğruladığın KDV hariç fiyat"})
+        out.append({"k": "Alış fiyatı", "lab": "sen girdin", "src": "tedarikçiden doğruladığın " + ("KDV hariç " if mk in ("DE", "TR") else "") + "fiyat"})
     else:
         pub = x.get("pub", True)
         out.append({"k": "Alış fiyatı", "lab": M if pub else A, "src": (x.get("source") or "tedarikçi") + (", " + ago(x.get("seen"), now) if x.get("seen") else "")
                     + ("" if pub else " · fiyat herkese açık değil")})
-        out.append({"k": "KDV hariç mi", "lab": M if x.get("bsrc") == "doğrulandı" else A,
+        if mk in ("DE", "TR"):                           # v30 (US#10): ABD'de KDV yok -> bu satır gösterilmez
+          out.append({"k": "KDV hariç mi", "lab": M if x.get("bsrc") == "doğrulandı" else A,
                     "src": ("KDV dahil" if x.get("basis") == "gross" else "KDV hariç") + (" (sitede doğrulandı)" if x.get("bsrc") == "doğrulandı" else " (site türünden tahmin)")})
     if mk in ("DE", "TR"):
         out.append({"k": "KDV oranı", "lab": "sen girdin" if vv.get("kind") == "sen girdin" else D if vv.get("kind") == AMZ_VAT else A, "src": vv.get("why") or ("%20" if mk == "TR" else "%19")})
     if mk == "TR":                                       # v29: Türkiye — komisyon tablosu ikincil kaynak, kargo desi tablosundan, stopaj ayrı satır
         fc_page = bool(a.get("fee_cat"))
-        out.append({"k": "Komisyon", "lab": A, "src": ("kategori Amazon sayfasından" if fc_page else "kategori ürün adından tahmin") + (f" ({S.get('fee_cat')})" if S.get("fee_cat") else " (varsayılan %10)")
+        try:                                             # v30 (A11): uygulanan oran yazılır ("varsayılan %10" sabit metni değil); basamak okuması varsayımsa söylenir
+            from .sourcing import referral_info
+            ri = referral_info("TR", S.get("fee_cat") or "", _fnum(S.get("price")))
+        except Exception:
+            ri = {"pct": None, "cliff": ""}
+        rp = f"%{round(ri['pct'] * 100, 1):g}".replace(".", ",") if ri.get("pct") else ""
+        out.append({"k": "Komisyon", "lab": A, "src": ("kategori Amazon sayfasından" if fc_page else "kategori ürün adından tahmin") + (f" ({S.get('fee_cat')})" if S.get("fee_cat") else "")
+                    + (f" · uygulanan oran {rp}" + (" (varsayılan oran)" if ri.get("default") else "") if rp else "") + (" · " + ri["cliff"] if ri.get("cliff") else "")
                     + " · oranlar ikincil kaynak, doğrulanmadı"})
         out.append({"k": "Kargo" if S.get("ship_kind") != "fba" else "Amazon Lojistik", "lab": A,
-                    "src": str(S.get("fba_tier") or "") + (" · " + S["fba_note"] if S.get("fba_note") else "") + (" · desi " + {"ölçü": "ölçüden", "ağırlık": "ağırlıktan"}.get(S.get("desi_src"), "") if S.get("desi_src") else " · ölçü / ağırlık yok")})
+                    "src": str(S.get("fba_tier") or "") + (" · " + S["fba_note"] if S.get("fba_note") else "") + (" · desi " + {"ölçü": "ölçüden", "ağırlık": "ağırlıktan", "liste": "listeden (senin verdiğin)"}.get(S.get("desi_src"), "") if S.get("desi_src") else " · ölçü / ağırlık yok")})
         out.append({"k": "Peşin vergi (stopaj)", "lab": D, "src": f"KDV hariç satışın %{round(_fnum(S.get('stopaj_rate'), 0.01) * 100, 2):g}'i — bağlanan para, maliyet değil".replace(".", ",")})
         out.append({"k": "Reklam + iade", "lab": A, "src": f"KDV hariç satışın %{round((P.get('ads_pct', 0.1)) * 100)} + %{round((P.get('return_pct', 0.05)) * 100)}'i (Ayarlar)"})
-        out.append({"k": "Nakliye + hazırlık", "lab": A, "src": ("ağırlık yok: sabit pay" if L.get("ship_est") else "ağırlık × kg ücreti") + f", hazırlık {str(P.get('prep_unit', 3)).replace('.', ',')} ₺ (Ayarlar)"})
+        out.append({"k": "Nakliye + hazırlık", "lab": A, "src": ("ağırlık yok: sabit pay" if L.get("ship_est") else "ağırlık × kg ücreti") + f", hazırlık {_m(_fnum(P.get('prep_unit'), 3), mk)} (Ayarlar)"})
         return out
     fc_page = bool(a.get("fee_cat"))
     out.append({"k": "Komisyon", "lab": D if fc_page else A, "src": ("kategori Amazon sayfasından" if fc_page else "kategori ürün adından tahmin") + (f" ({c.get('category')})" if c.get("category") else " (varsayılan %15)")})
@@ -372,8 +396,8 @@ def labels(mk, x, P, now, fwarn=""):
     out.append({"k": "Depolama", "lab": A if S.get("sto_est") else D,
                 "src": ("ölçü yok: 25×20×10 cm kutu sayıldı" if S.get("sto_est") else "ölçü Amazon sayfasından") + f", {str(S.get('months') or 2).replace('.', ',')} ay stokta"
                 + (" · giyim oranı" if S.get("sto_apparel") else "")})
-    out.append({"k": "Reklam + iade", "lab": A, "src": f"KDV hariç satışın %{round((P.get('ads_pct', 0.1)) * 100)} + %{round((P.get('return_pct', 0.03)) * 100)}'ü (Ayarlar)"})
-    out.append({"k": "Nakliye + hazırlık", "lab": A, "src": ("ağırlık yok: sabit pay" if L.get("ship_est") else "ağırlık × kg ücreti") + f", hazırlık {str(P.get('prep_unit', 0.3)).replace('.', ',')} € (Ayarlar)"})
+    out.append({"k": "Reklam + iade", "lab": A, "src": ("KDV hariç satışın" if mk == "DE" else "Satışın") + f" %{round((P.get('ads_pct', 0.1)) * 100)} + %{round((P.get('return_pct', 0.03)) * 100)}'ü (Ayarlar)"})
+    out.append({"k": "Nakliye + hazırlık", "lab": A, "src": ("ağırlık yok: sabit pay" if L.get("ship_est") else "ağırlık × kg ücreti") + f", hazırlık {_m(_fnum(P.get('prep_unit'), 0.3), mk)} (Ayarlar)"})
     return out
 
 
@@ -404,7 +428,7 @@ def score(x):
     prof, roi = x.get("profit"), x.get("roi")
     if prof is None or prof <= 0:
         p = prof if prof is not None else 0.0
-        return {"score": 0, "label": "NO", "reasons": [f"kâr {p:.2f} € (zarar)"], "missing": [], "text": f"Puan 0 (zarar): tanesinde {_m(p, x.get('mk'))}"}
+        return {"score": 0, "label": "NO", "reasons": [f"kâr {_m(p, x.get('mk'))} (zarar)"], "missing": [], "text": f"Puan 0 (zarar): tanesinde {_m(p, x.get('mk'))}"}
     R, miss = [], []
     src = x.get("profit_src") or DERIVED
     s_roi = 35 * min(1, max(0, roi or 0) / 0.60)

@@ -25,9 +25,12 @@ from . import ed25519
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATH = os.path.join("output", "security.db")
 SEAL = os.path.join("output", "seal.json")
-TOP = ("bot", "ui.py", "main.py", "yayinla.py", "00_BASLAT_BOT.bat")       # mühürlenen program dosyaları
-SKIP_DIRS = {"__pycache__"}
-EXT = (".py", ".html", ".json", ".bat", ".js", ".css")
+TOP = ("bot", "ui.py", "main.py", "yayinla.py", "00_BASLAT_BOT.bat", "eklenti", "KILAVUZ.md")   # mühürlenen program dosyaları
+SKIP_DIRS = set()                                        # v30: __pycache__ de bakılır (oraya konan .pyc mühür ihlalidir)
+EXT = (".py", ".html", ".json", ".bat", ".js", ".css", ".md")
+CODE_EXT = (".pyc", ".pyo", ".pyd", ".so", ".dll", ".pth", ".py", ".pyw", ".bat", ".cmd")   # kökte ve bot/ altında Python'un çalıştırabileceği dosyalar
+MARKER = ".muhur"                                         # v30: mühür kurulduğunu bilen ikinci işaret (output/ dışında, program klasörünün kökünde)
+ROLL = 20.0                                               # v30: boyutu ve zamanı aynı bırakılan değişiklik için tam özet en geç bu kadar saniyede bir
 ITER = 200_000
 GEO = os.environ.get("BOT_GEO_URL", "https://get.geojs.io/v1/ip/geo/{ip}.json")
 _L = threading.RLock()
@@ -62,47 +65,59 @@ def event(kind, text):
 
 
 # ---------------------------------------------------------------- dosya mührü
-def manifest():
-    """Program dosyalarının göreli yolu -> SHA-256."""
-    out = {}
+def _files():
+    """Mühre bakılan dosyalar (tam yol). bot/ ve eklenti/ altında program uzantılı her dosya ile Python'un çalıştırabileceği her dosya
+    (.pyc, .pyd, .so … — __pycache__ dahil); kökte TOP dosyaları + kökteki her Python/başlatıcı dosyası + kök __pycache__."""
+    out = []
     for top in TOP:
         p = os.path.join(ROOT, top)
         if os.path.isfile(p):
-            files = [p]
-        else:
-            files = []
-            for root, dirs, names in os.walk(p):
-                dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
-                files += [os.path.join(root, n) for n in names if n.lower().endswith(EXT)]
-        for f in files:
-            try:
-                with open(f, "rb") as fh:
-                    out[os.path.relpath(f, ROOT).replace(os.sep, "/")] = hashlib.sha256(fh.read()).hexdigest()
-            except OSError:
-                continue
+            out.append(p)
+            continue
+        for root, dirs, names in os.walk(p):
+            dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+            out += [os.path.join(root, n) for n in names if n.lower().endswith(EXT + CODE_EXT) and n != MARKER]
+    try:
+        for n in os.listdir(ROOT):
+            q = os.path.join(ROOT, n)
+            if n.lower().endswith(CODE_EXT) and os.path.isfile(q) and n not in TOP:
+                out.append(q)
+        pc = os.path.join(ROOT, "__pycache__")
+        if os.path.isdir(pc):
+            out += [os.path.join(pc, n) for n in os.listdir(pc)]
+    except OSError:
+        pass
+    return sorted(set(out))
+
+
+def manifest():
+    """Program dosyalarının göreli yolu -> SHA-256."""
+    out = {}
+    for f in _files():
+        try:
+            with open(f, "rb") as fh:
+                out[os.path.relpath(f, ROOT).replace(os.sep, "/")] = hashlib.sha256(fh.read()).hexdigest()
+        except OSError:
+            continue
     return out
 
 
 def _stamp():
-    """Dosyalar değişti mi diye hızlı bakış: (dosya sayısı, en yeni değişiklik zamanı, toplam boyut)."""
+    """Dosyalar değişti mi diye hızlı bakış: (dosya sayısı, en yeni değişiklik zamanı, toplam boyut, mühür dosyası, işaret, dağıtım)."""
     n = m = size = 0
-    for top in TOP:
-        p = os.path.join(ROOT, top)
-        it = [(os.path.dirname(p), [], [os.path.basename(p)])] if os.path.isfile(p) else os.walk(p)
-        for root, dirs, names in it:
-            dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
-            for name in names:
-                if name.lower().endswith(EXT):
-                    try:
-                        st = os.stat(os.path.join(root, name))
-                        n, m, size = n + 1, max(m, st.st_mtime_ns), size + st.st_size
-                    except OSError:
-                        pass
-    try:
-        sm = os.stat(SEAL).st_mtime_ns
-    except OSError:
-        sm = 0
-    return n, m, size, sm
+    for f in _files():
+        try:
+            st = os.stat(f)
+            n, m, size = n + 1, max(m, st.st_mtime_ns, st.st_ctime_ns), size + st.st_size
+        except OSError:
+            pass
+    sig = []
+    for q in (SEAL, os.path.join(ROOT, MARKER), os.path.join(ROOT, "dagitim.json")):
+        try:
+            sig.append(os.stat(q).st_mtime_ns)
+        except OSError:
+            sig.append(0)
+    return (n, m, size) + tuple(sig)
 
 
 def _canon(files):
@@ -126,61 +141,133 @@ def _read():
         return {"broken": True}
 
 
-def _pin(pub=None, clear=False):
+def _pin(pub=None, clear=False, salt=None):
     """Geçerli mührün açık anahtarı ayrıca güvenlik veritabanında tutulur: mühür dosyası başka bir parolayla
-    baştan üretilip yerine konursa (dosya kendi içinde tutarlı görünse bile) fark edilir."""
+    baştan üretilip yerine konursa (dosya kendi içinde tutarlı görünse bile) fark edilir. v30: tuz da tutulur."""
     try:
         with _L, _conn() as c:
             if clear:
-                c.execute("DELETE FROM kv WHERE k='seal_pub'")
+                c.execute("DELETE FROM kv WHERE k IN ('seal_pub', 'seal_salt')")
             elif pub is not None:
                 c.execute("INSERT OR REPLACE INTO kv VALUES('seal_pub', ?)", (pub,))
+                if salt:
+                    c.execute("INSERT OR REPLACE INTO kv VALUES('seal_salt', ?)", (salt,))
             r = c.execute("SELECT v FROM kv WHERE k='seal_pub'").fetchone()
         return r["v"] if r else None
     except sqlite3.Error:
         return None
 
 
+def _pin_salt():
+    try:
+        with _L, _conn() as c:
+            r = c.execute("SELECT v FROM kv WHERE k='seal_salt'").fetchone()
+        return r["v"] if r else None
+    except sqlite3.Error:
+        return None
+
+
+_HEX = re.compile(r"[0-9a-f]{32,128}")
+
+
+def _marker(write=None, clear=False):
+    """v30: output/ dışında (program klasörünün kökünde) ikinci işaret: mühürün açık anahtarı + tuzu. seal.json ve security.db
+    birlikte silinse de bu ağaçta bir mühür kurulduğu bilinir (panel sessizce açılmaz) ve sahibi kendi parolasıyla onaylayabilir."""
+    q = os.path.join(ROOT, MARKER)
+    if clear:
+        try:
+            os.remove(q)
+        except OSError:
+            pass
+        return None
+    if write:
+        tmp = q + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"v": 1, "pub": write["pub"], "salt": write["salt"], "at": time.time(),
+                       "not": "Bu dosya dosya mührünün işaretidir; silme. Mührü kaldırmak için panelde kurucu parolasıyla 'Mührü kaldır'."}, f, ensure_ascii=False)
+        os.replace(tmp, q)
+        return write
+    try:
+        with open(q, encoding="utf-8") as f:
+            d = json.load(f)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return {"broken": True}
+    if isinstance(d, dict) and all(isinstance(d.get(k), str) and _HEX.fullmatch(d[k]) for k in ("pub", "salt")):
+        return {"pub": d["pub"], "salt": d["salt"]}
+    return {"broken": True}
+
+
+def _anchor():
+    """Güvenilen mühür kaydı: önce kökteki işaret, yoksa güvenlik veritabanındaki kayıt. -> {"pub", "salt"|None} | {"broken"} | None"""
+    m = _marker()
+    if m:
+        return m
+    pub = _pin()
+    return {"pub": pub, "salt": _pin_salt()} if pub else None
+
+
 def _was_sealed():
     """Mühür kurulmuş ve sahibi tarafından kaldırılmamış mı (mühür dosyası silinmişse alarm için)."""
-    return bool(_pin())
+    return bool(_anchor())
+
+
+def _pw_ok(password, a):
+    try:
+        return bool(a and a.get("salt") and a.get("pub")) and ed25519.public(_key(password, a["salt"])).hex() == a["pub"]
+    except Exception:
+        return False
+
+
+def _compute():
+    a = _anchor()
+    if _client() and not a:                              # dağıtım kopyası: dosyaları yayıncının imzalı güncellemesi korur, mühür kullanılmaz
+        return {"state": "none", "client": True}
+    s = _read()
+    if a and a.get("broken"):
+        return {"state": "broken", "why": "marker"}
+    if s is None:
+        return {"state": "missing" if a else "none"}
+    if s.get("broken"):
+        return {"state": "broken"}
+    try:
+        good = ed25519.verify(bytes.fromhex(s["pub"]), _canon(s["files"]), bytes.fromhex(s["sig"]))
+    except Exception:
+        good = False
+    if not good or (a and a["pub"] != s["pub"]):
+        return {"state": "broken"}
+    if not a or not a.get("salt") or not _marker():      # v30'a geçiş: tutarlı mühürden işaret ve tuz kaydı bir kez yazılır
+        try:
+            _marker(write={"pub": s["pub"], "salt": s["salt"]})
+            _pin(s["pub"], salt=s["salt"])
+        except OSError:
+            pass
+    cur = manifest()
+    if _client():                                        # mühürlü ağaçta sonradan beliren dagitim.json mührü kapatamaz
+        cur["dagitim.json"] = "x"
+    old = s["files"]
+    mod = sorted(k for k in cur if k in old and cur[k] != old[k])
+    add = sorted(k for k in cur if k not in old)
+    rem = sorted(k for k in old if k not in cur)
+    return {"state": "changed" if (mod or add or rem) else "ok", "modified": mod[:200], "added": add[:200], "removed": rem[:200],
+            "at": s.get("at"), "files": len(old)}
 
 
 def status(force=False):
     """-> {"state": none | ok | changed | broken | missing, "modified", "added", "removed", "at", "files"}"""
-    if _client():                                        # dağıtım kopyası: dosyaları yayıncının imzalı güncellemesi korur, mühür kullanılmaz
-        return {"state": "none", "client": True}
     now = time.time()
     with _L:
-        # Hız: bu işlev her API isteğinde çağrılır. Dosya damgası (60 kadar dosyanın tek tek sorulması; Windows'ta antivirüsle yavaş) en çok
-        # STAMP_TTL saniyede bir yeniden alınır; arada son sonuç verilir. Bir dosya değişikliği en geç STAMP_TTL saniye sonra fark edilir.
-        if not force and _CACHE["status"] and now - _CACHE.get("stamp_at", 0) < STAMP_TTL and now - _CACHE["at"] < 300:
+        # Hız: bu işlev her API isteğinde çağrılır. Dosya damgası (yüz kadar dosyanın tek tek sorulması; Windows'ta antivirüsle yavaş) en çok
+        # STAMP_TTL saniyede bir yeniden alınır; arada son sonuç verilir. Damga (sayı, en yeni değişiklik/ctime, toplam boyut) değişince
+        # özetler hemen yeniden hesaplanır; değişmese de en geç ROLL saniyede bir (boyutu ve zamanı geri alınmış değişiklik için).
+        if not force and _CACHE["status"] and now - _CACHE.get("stamp_at", 0) < STAMP_TTL and now - _CACHE["at"] < ROLL:
             return _CACHE["status"]
         st = _stamp()
         _CACHE["stamp_at"] = now
-        if not force and _CACHE["status"] and _CACHE["stamp"] == st and now - _CACHE["at"] < 300:
+        if not force and _CACHE["status"] and _CACHE["stamp"] == st and now - _CACHE["at"] < ROLL:
             return _CACHE["status"]
-        s = _read()
-        if s is None:
-            out = {"state": "missing" if _was_sealed() else "none"}
-        elif s.get("broken"):
-            out = {"state": "broken"}
-        else:
-            try:
-                good = ed25519.verify(bytes.fromhex(s["pub"]), _canon(s["files"]), bytes.fromhex(s["sig"]))
-            except Exception:
-                good = False
-            pinned = _pin()
-            if not good or (pinned and pinned != s["pub"]):
-                out = {"state": "broken"}
-            else:
-                cur = manifest()
-                old = s["files"]
-                mod = sorted(k for k in cur if k in old and cur[k] != old[k])
-                add = sorted(k for k in cur if k not in old)
-                rem = sorted(k for k in old if k not in cur)
-                out = {"state": "changed" if (mod or add or rem) else "ok", "modified": mod[:200], "added": add[:200], "removed": rem[:200],
-                       "at": s.get("at"), "files": len(old)}
+        out = _compute()
         prev = (_CACHE["status"] or {}).get("state")
         if out["state"] in ("changed", "broken", "missing") and prev != out["state"]:
             names = ", ".join((out.get("modified") or []) + (out.get("added") or []) + (out.get("removed") or []))[:400]
@@ -208,26 +295,39 @@ def _check_pw(password):
     return pw
 
 
+def _denied(text):
+    event("seal_denied", text)
+    time.sleep(1.0)
+    raise ValueError("Kurucu parolası yanlış.")
+
+
 def seal(password, new_password=None):
-    """Mührü kurar ya da bugünkü dosyalarla yeniler. Mühür varsa parola eskisiyle aynı olmalıdır (new_password ile değiştirilebilir)."""
-    if _client():
-        raise ValueError("Bu kopyada dosya mührü kullanılmaz: program dosyalarını yayıncının imzalı güncellemeleri korur.")
+    """Mührü kurar ya da bugünkü dosyalarla yeniler. Mühür kurulmuşsa parola, güvenilen kayıttaki (kökteki işaret / güvenlik veritabanı)
+    anahtarla doğrulanır — mühür dosyası silinmiş ya da başkası tarafından yeniden üretilmiş olsa bile sahibi kendi parolasıyla onaylayabilir;
+    parolayı bilmeyen onaylayamaz. new_password ile parola değiştirilebilir."""
     s = _read()
     with _L:
-        pinned = _pin()
-        if s and not s.get("broken") and pinned and pinned != s["pub"]:
-            event("seal_denied", "Mühür dosyası başka bir anahtarla değiştirilmiş; onay reddedildi.")
-            raise ValueError("Mühür dosyası başkası tarafından yeniden üretilmiş. Onaylanamaz: dosyaları yedekten geri yükle; ardından output/seal.json ve output/security.db dosyalarını silip mührü yeniden kur.")
-        if s and not s.get("broken"):
-            if ed25519.public(_key(password, s["salt"])).hex() != s["pub"]:
-                event("seal_denied", "Mühür onayı için yanlış kurucu parolası girildi.")
-                time.sleep(1.0)
-                raise ValueError("Kurucu parolası yanlış.")
+        a = _anchor()
+        if _client() and not a:
+            raise ValueError("Bu kopyada dosya mührü kullanılmaz: program dosyalarını yayıncının imzalı güncellemeleri korur.")
+        if a and a.get("broken"):
+            raise ValueError("Mühür işareti (program klasöründeki .muhur dosyası) bozulmuş; bu, birinin mührü atlatmaya çalıştığını gösterebilir. "
+                             "Program dosyalarını yedekten geri yükle; sorun sürerse botu kurduğun kişiye haber ver.")
+        if a and a.get("salt"):
+            if not _pw_ok(password, a):
+                _denied("Mühür onayı için yanlış kurucu parolası girildi.")
+            pw = _check_pw(new_password) if new_password else str(password)
+            first = False
+        elif a:                                          # eski (v30 öncesi) kayıt: tuz yalnızca sağlam mühür dosyasında
+            if not s or s.get("broken") or s.get("pub") != a["pub"]:
+                event("seal_denied", "Mühür dosyası silinmiş ya da başka bir anahtarla değiştirilmiş; parola doğrulanamadı.")
+                raise ValueError("Mühür dosyası silinmiş ya da kurucu parolası bilinmeden yeniden üretilmiş; parolan doğrulanamıyor. "
+                                 "Program dosyalarını yedekten geri yükle ve botu kurduğun kişiye haber ver.")
+            if not _pw_ok(password, {"pub": s["pub"], "salt": s["salt"]}):
+                _denied("Mühür onayı için yanlış kurucu parolası girildi.")
             pw = _check_pw(new_password) if new_password else str(password)
             first = False
         else:
-            if s and s.get("broken") and _was_sealed():
-                raise ValueError("Mühür dosyası bozulmuş. Güvenlik için önce dosyaları yedekten geri yükle; yeni mühür kurmak için output/seal.json dosyasını silip botu yeniden başlat.")
             pw = _check_pw(password)
             first = True
         salt = os.urandom(16).hex()
@@ -236,7 +336,8 @@ def seal(password, new_password=None):
         d = {"v": 1, "salt": salt, "iter": ITER, "pub": ed25519.public(sk).hex(), "sig": ed25519.sign(sk, _canon(files)).hex(), "at": time.time(), "files": files}
         from .config import atomic_write
         atomic_write(SEAL, json.dumps(d))
-        _pin(d["pub"])
+        _pin(d["pub"], salt=salt)
+        _marker(write={"pub": d["pub"], "salt": salt})
         event("seal_set", "Dosya mührü kuruldu." if first else "Dosya değişiklikleri kurucu parolasıyla onaylandı; mühür yenilendi.")
         _CACHE.update(status=None)
         return status(force=True)
@@ -244,15 +345,26 @@ def seal(password, new_password=None):
 
 def unseal(password):
     s = _read()
-    if not s or s.get("broken"):
-        raise ValueError("Kaldırılacak geçerli bir mühür yok.")
-    if ed25519.public(_key(password, s["salt"])).hex() != s["pub"]:
+    a = _anchor()
+    if a and a.get("broken"):
+        raise ValueError("Mühür işareti bozulmuş; mühür kaldırılamaz. Program dosyalarını yedekten geri yükle.")
+    if not a or not a.get("salt"):
+        if not s or s.get("broken"):
+            raise ValueError("Kaldırılacak geçerli bir mühür yok.")
+        a = {"pub": a["pub"] if a else s["pub"], "salt": s["salt"]} if (not a or a["pub"] == s["pub"]) else None
+        if not a:
+            raise ValueError("Mühür dosyası başka bir anahtarla değiştirilmiş; kaldırılamaz.")
+    if not _pw_ok(password, a):
         event("seal_denied", "Mührü kaldırmak için yanlış kurucu parolası girildi.")
         time.sleep(1.0)
         raise ValueError("Kurucu parolası yanlış.")
     with _L:
-        os.remove(SEAL)
+        try:
+            os.remove(SEAL)
+        except FileNotFoundError:
+            pass
         _pin(clear=True)
+        _marker(clear=True)
         event("seal_removed", "Dosya mührü kurucu parolasıyla kaldırıldı.")
         _CACHE.update(status=None)
     return status(force=True)

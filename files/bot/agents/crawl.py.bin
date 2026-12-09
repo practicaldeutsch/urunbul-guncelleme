@@ -21,6 +21,7 @@ SITE_BUDGET = 180                                 # bir siteye ayrılan en uzun 
 RUN_BUDGET = 15 * 60                              # bir taramanın en uzun süresi (sn): kalan siteler sıradaki taramada, en eskiden başlanır
 GRACE = 15                                        # süre dolunca / durdurulunca, yarım kalan isteklerin kapanması için en çok bu kadar beklenir
 ERR_STATUSES = ("error", "robots_unreadable")     # ilerleme satırındaki "hata" sayısı: ağ / okuma hataları (robots yasağı ve "veri yok" hata sayılmaz)
+SKIP_STATUSES = ("robots_blocked",)              # v30: "atlandı" sayısı (robots yasağı / uzun Crawl-delay): özet "0 hata" deyip geçmesin, nedeni skip_why'da
 MERGE_MSG = "Site haritası"                       # bu yolla okunan sitelerde ürünler her taramada birikir (silinmez)
 LINK_RE = r"/products?/|/p/|/item|/shop/"
 
@@ -143,6 +144,47 @@ def _items(src, items, complete=None):
     out.complete = (not getattr(src, "truncated", False) and not getattr(items, "cut", False)) if complete is None else complete
     out.listed = getattr(src, "listed", None)
     return out
+
+
+def site_counts(cfg, market=None):
+    """v30 (B11): Bot durumu / Tedarikçi siteleri için pazar başına sayılar (Türkiye bölümünde "572 site … iki pazarın siteleri birlikte" denmesin).
+    -> {"total", "ok", "error", "skipped", "never", "products", "text"} (market verilirse yalnız o pazarın siteleri)."""
+    sites = [s for s in all_sites(cfg) if not s.get("file_only") and (market is None or s.get("market") == market)]
+    st = catalog.sites()
+    n = {"total": len(sites), "ok": 0, "error": 0, "skipped": 0, "never": 0, "products": 0}
+    for s in sites:
+        r = st.get(s["key"]) or {}
+        stt = r.get("status")
+        if not stt:
+            n["never"] += 1
+        elif stt == "ok":
+            n["ok"] += 1
+            n["products"] += int(r.get("n_products") or 0)
+        elif stt in SKIP_STATUSES:
+            n["skipped"] += 1
+        elif stt in ERR_STATUSES:
+            n["error"] += 1
+    mk = {"DE": "Almanya", "US": "ABD", "TR": "Türkiye"}.get(market or "", "")
+    n["text"] = (f"{mk + ' siteleri: ' if mk else ''}{n['total']} site · {n['ok']} okundu ({n['products']:,} ürün)".replace(",", ".") +
+                 (f" · {n['error']} hata" if n["error"] else "") + (f" · {n['skipped']} atlandı" if n["skipped"] else "") +
+                 (f" · {n['never']} henüz taranmadı" if n["never"] else ""))
+    if not n["total"]:
+        n["text"] = ("Türkiye: takip ettiğin toptancı sitesi yok (Türkiye trendleri › Toptancılar › Takibe al)." if market == "TR"
+                     else f"{mk + ': ' if mk else ''}taranacak site yok.")
+    return n
+
+
+def summary_text(info, market=None):
+    """v30: tarama özeti tek yerde — "3 / 3 site, 0 hata, 1 atlandı (Örnek: okunmuyor: site 45 sn bekleme istiyor …)". market verilirse yalnız o pazarın sayıları."""
+    info = info or {}
+    b = (info.get("by_market") or {}).get(market) if market else None
+    done, total, err, sk = ((b["done"], b["total"], b["errors"], b["skipped"]) if b else
+                            (info.get("done") or 0, info.get("total") or 0, info.get("errors") or 0, info.get("skipped") or 0))
+    t = f"{done} / {total} site, {err} hata"
+    if sk:
+        why = [w for w in (info.get("skip_why") or []) if not market or w.get("market") == market][-2:]
+        t += f", {sk} atlandı" + (" (" + "; ".join(f"{w['name']}: {w['why']}" for w in why) + ")" if why else "")
+    return t
 
 
 def crawl_one(*a, **k):
@@ -348,7 +390,7 @@ class CrawlAgent:
         self.budget = num(budget if budget is not None else rm, RUN_BUDGET, 5, 3600)
         self.site_budget = num(site_budget if site_budget is not None else c.get("site_seconds", SITE_BUDGET), SITE_BUDGET, 5, 900)
         self.stop = stop
-        self.info = {"total": 0, "done": 0, "errors": 0, "left": 0, "cut": "", "started": 0.0, "secs": 0}
+        self.info = {"total": 0, "done": 0, "errors": 0, "left": 0, "cut": "", "started": 0.0, "secs": 0, "skipped": 0, "skip_why": [], "by_market": {}}
         catalog.configure(cfg)
 
     def run(self, only=None):
@@ -372,7 +414,8 @@ class CrawlAgent:
         t0 = time.time()
         t_end = t0 + self.budget
         info = self.info
-        info.update(total=len(sites), done=0, errors=0, left=len(sites), cut="", started=t0, secs=0)
+        info.update(total=len(sites), done=0, errors=0, left=len(sites), cut="", started=t0, secs=0, skipped=0, skip_why=[],
+                    by_market={m: {"total": sum(1 for s in sites if s.get("market") == m), "done": 0, "errors": 0, "skipped": 0} for m in {s.get("market") for s in sites}})
         if self.on_progress:
             self.on_progress(0, len(sites), "")
 
@@ -407,6 +450,9 @@ class CrawlAgent:
                 catalog.set_status(s["key"], s["name"], s["url"], "ok", old["n_products"], f"{base_msg} · Son deneme başarısız, eski ürünler duruyor", ok=False)
                 return st
             catalog.set_status(s["key"], s["name"], s["url"], st, n, msg)
+            if st in SKIP_STATUSES:
+                with tlock:
+                    info["skip_why"] = (info.get("skip_why") or [])[-19:] + [{"key": s["key"], "name": s["name"], "market": s.get("market"), "why": str(msg)[:200]}]
             return st
 
         todo, res = queue.SimpleQueue(), queue.SimpleQueue()
@@ -433,7 +479,7 @@ class CrawlAgent:
                             catalog.set_status(s["key"], s["name"], s["url"], st, 0, f"{type(e).__name__}: {e}")
                     except Exception:
                         pass
-                res.put(st)
+                res.put((st, s.get("market")))
 
         threads = [threading.Thread(target=worker, daemon=True, name=f"crawl-{i}") for i in range(max(1, min(self.workers, len(sites))))]
         for t in threads:
@@ -441,14 +487,19 @@ class CrawlAgent:
         stats, done, halt_at = {}, 0, 0.0
         while done < len(sites):
             try:
-                st = res.get(timeout=0.5)
+                st, smk = res.get(timeout=0.5)
             except queue.Empty:
                 st = None
             if st is not None:
                 if st != "cancelled":
                     stats[st] = stats.get(st, 0) + 1
                     done += 1
-                    info.update(done=done, left=len(sites) - done, errors=sum(stats.get(k, 0) for k in ERR_STATUSES), secs=int(time.time() - t0))
+                    bm = info["by_market"].setdefault(smk, {"total": 0, "done": 0, "errors": 0, "skipped": 0})
+                    bm["done"] += 1
+                    bm["errors"] += st in ERR_STATUSES
+                    bm["skipped"] += st in SKIP_STATUSES
+                    info.update(done=done, left=len(sites) - done, errors=sum(stats.get(k, 0) for k in ERR_STATUSES),
+                                skipped=sum(stats.get(k, 0) for k in SKIP_STATUSES), secs=int(time.time() - t0))
                     if self.on_progress:
                         self.on_progress(done, len(sites), "")
                 continue
@@ -461,7 +512,8 @@ class CrawlAgent:
             if halt_at and now - halt_at > GRACE:                # yarım kalan istek kapanmıyor: bekleme, iş parçacığı arka planda sönsün
                 flag["abandon"] = True
                 break
-        info.update(done=done, left=len(sites) - done, errors=sum(stats.get(k, 0) for k in ERR_STATUSES), secs=int(time.time() - t0))
+        info.update(done=done, left=len(sites) - done, errors=sum(stats.get(k, 0) for k in ERR_STATUSES), skipped=sum(stats.get(k, 0) for k in SKIP_STATUSES),
+                    secs=int(time.time() - t0))
         if tally["stop"]:
             info["cut"] = "offline"
             log("[tarama] İnternet bağlantısı yok gibi görünüyor: tarama durduruldu, katalog ve site durumları korundu.")

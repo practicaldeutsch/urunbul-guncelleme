@@ -1,6 +1,6 @@
 """Amazon satış raporunun içe alınması (2026.12.07-27): Stoğum'un kârı tahmin olmaktan çıksın.
 
-API gerekmez: satıcı Seller Central'dan raporu CSV olarak indirir, panelde "Amazon satış raporu yükle" ile verir.
+API gerekmez: satıcı satıcı panelinden (Seller Central) raporu CSV olarak indirir, panelde "Amazon satış raporu yükle" ile verir.
 Desteklenen dosyalar (yalnızca metin: CSV / TXT; Excel (.xlsx/.xls) ve PDF açılmaz, kullanıcıya CSV olarak indirmesi söylenir):
   1. İşlem raporu / tarih aralığı raporu ("Date Range Report", "Transaction"; Almanca "Datumsbereichsbericht", "Transaktionen"):
      başlıktan önce açıklama satırları olabilir (genellikle 7 satır), ayırıcı ',' ya da ';', ondalık nokta ya da virgül, UTF-8 (BOM'lu/BOM'suz)
@@ -45,7 +45,7 @@ CUR_OF_MK = {"DE": "EUR", "US": "USD", "TR": "TRY"}
 SYM = {"EUR": "€", "USD": "$", "GBP": "£", "TRY": "₺"}
 
 # ---------------------------------------------------------------- sütun takma adları (küçük harf, '-' '_' boşluğa çevrilmiş, fazla boşluk tek)
-# "doğrulandı": Amazon'un geliştirici belgesinde ya da Seller Central'dan indirilen dosyayı gösteren kaynakta görüldü; gerisi takma addır
+# "doğrulandı": Amazon'un geliştirici belgesinde ya da satıcı panelinden (Seller Central) indirilen dosyayı gösteren kaynakta görüldü; gerisi takma addır
 # ve önizlemede kullanıcıya gösterilir.
 ALIASES = {
     "date": ["date/time", "date time", "datum/uhrzeit", "datum uhrzeit", "date", "datum", "purchase date", "kaufdatum", "transaction date"],
@@ -146,13 +146,13 @@ def decode(raw):
     if not raw.strip():
         raise ImportError_("Dosya boş.")
     if len(raw) > MAX_BYTES:
-        raise ImportError_(f"Dosya çok büyük (en çok {MAX_BYTES // (1024 * 1024)} MB). Seller Central'da daha kısa bir tarih aralığı seçip birkaç dosya yükle.")
+        raise ImportError_(f"Dosya çok büyük (en çok {MAX_BYTES // (1024 * 1024)} MB). satıcı panelinde (Seller Central) daha kısa bir tarih aralığı seçip birkaç dosya yükle.")
     head = bytes(raw[:8])
     if head.startswith(b"PK\x03\x04") or head.startswith(b"\xd0\xcf\x11\xe0"):
-        raise ImportError_("Bu bir Excel dosyası (.xlsx / .xls). Bot yalnızca CSV / TXT okur: Seller Central'da raporu CSV olarak indir "
+        raise ImportError_("Bu bir Excel dosyası (.xlsx / .xls). Bot yalnızca CSV / TXT okur: satıcı panelinde (Seller Central) raporu CSV olarak indir "
                            "ya da Excel'de Dosya › Farklı kaydet › “CSV UTF-8 (virgülle ayrılmış)” seç.")
     if head.startswith(b"%PDF") or head.startswith(b"\x7fELF") or head.startswith(b"MZ"):
-        raise ImportError_("Bu dosya bir rapor tablosu değil (PDF ya da program). Seller Central'dan raporu CSV olarak indir.")
+        raise ImportError_("Bu dosya bir rapor tablosu değil (PDF ya da program). satıcı panelinden (Seller Central) raporu CSV olarak indir.")
     if raw[:3] == b"\xef\xbb\xbf":
         text, enc = bytes(raw[3:]).decode("utf-8", errors="replace"), "UTF-8 (BOM)"
     elif raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
@@ -169,7 +169,7 @@ def decode(raw):
             except UnicodeDecodeError:
                 text, enc = bytes(raw).decode("latin-1"), "Latin-1"
     if "\x00" in text:
-        raise ImportError_("Dosyada metin olmayan baytlar var (ikili dosya). Seller Central'dan raporu CSV olarak indir.")
+        raise ImportError_("Dosyada metin olmayan baytlar var (ikili dosya). satıcı panelinden (Seller Central) raporu CSV olarak indir.")
     return text, enc
 
 
@@ -199,7 +199,7 @@ def find_header(text, max_lines=40):
         pos += len(ln)
     if best[0] < 3:
         raise ImportError_("Dosyada Amazon raporu başlığı bulunamadı (ör. “date/time, type, order id, sku, … total” ya da "
-                           "“Datum/Uhrzeit; Typ; Bestellnummer; …”). Seller Central'dan işlem raporunu (tarih aralığı raporu) CSV olarak indir.")
+                           "“Datum/Uhrzeit; Typ; Bestellnummer; …”). satıcı panelinden (Seller Central) işlem raporunu (tarih aralığı raporu) CSV olarak indir.")
     return best[1]
 
 
@@ -415,7 +415,7 @@ def parse(raw, mapping=None, market="DE"):
         x["key"] = hashlib.sha1(repr(base + (occ[base],)).encode("utf-8")).hexdigest()
         rows.append(x)
     if formulas:
-        warn.append(f"Formül gibi başlayan {formulas} hücre sayı olarak okunmadı (0 sayıldı). Dosyayı Seller Central'dan yeniden indir.")
+        warn.append(f"Formül gibi başlayan {formulas} hücre sayı olarak okunmadı (0 sayıldı). Dosyayı satıcı panelinden (Seller Central) yeniden indir.")
     if skipped["nodate"]:
         warn.append(f"Tarihi okunamayan {skipped['nodate']} satır atlandı.")
     return {"kind": kind, "encoding": enc, "delimiter": {"\t": "sekme", ";": "noktalı virgül", ",": "virgül"}[delim], "decimal": "virgül" if dec == "," else "nokta",
@@ -794,11 +794,12 @@ def allocate(market, rows=None, vat_for=None, landed_for=None):
         if not s.get("lines"):
             continue
         sums[a] = s
-        if not s.get("has_fees") or not s.get("units_net"):
+        if not s.get("units_net") or s["units_net"] <= 0:
             for o in rs:
                 out[o["id"]] = {"units": 0, "text": s["text"][0], "no_fees": not s.get("has_fees"), "cur": cur, "period": s.get("period", "")}
             continue
-        left_unit = s["left"] / s["units_net"]
+        has_fees = bool(s.get("has_fees"))                    # v30 (DE#4): ücretsiz rapor (All Orders) da adedi dağıtır: stok düşer, kâr hesaplanmaz
+        left_unit = s["left"] / s["units_net"] if has_fees else None
         rest = s["units_net"]
         for o in sorted(rs, key=lambda o: (o.get("d_shipped") or o.get("d_live") or o.get("d_ordered") or "", o["id"])):
             cap = orders.units(o)
@@ -811,8 +812,10 @@ def allocate(market, rows=None, vat_for=None, landed_for=None):
                 except Exception:
                     landed = None
             landed = round(float(landed), 4) if landed is not None else orders.unit_landed(o, market)
-            d = {"units": n, "left_unit": round(left_unit, 2), "landed": landed, "cur": cur, "period": s.get("period", ""),
-                 "profit_unit": round(left_unit - landed, 2) if n else None, "profit": round(n * (left_unit - landed), 2) if n else None}
+            d = {"units": n, "left_unit": round(left_unit, 2) if has_fees else None, "landed": landed, "cur": cur, "period": s.get("period", ""),
+                 "profit_unit": round(left_unit - landed, 2) if (n and has_fees) else None, "profit": round(n * (left_unit - landed), 2) if (n and has_fees) else None}
+            if not has_fees:
+                d.update(no_fees=True, text=s["text"][0])
             out[o["id"]] = d
         if rest > 0:
             sums[a]["unallocated"] = rest
@@ -884,11 +887,13 @@ def attach_stock(market, view):
         al, sums = allocate(market, vat_for=lambda o: oc.vat(o), landed_for=lambda o: oc.landed(o))
         cur = CUR_OF_MK[market]
         tot, n = 0.0, 0
+        sm = view.get("summary") if isinstance(view.get("summary"), dict) else None
         for o in view.get("items") or []:
             d = al.get(o.get("id"))
             if not d:
                 continue
             d = dict(d)
+            _apply_units(o, d, sm)
             if o.get("profit") is not None:
                 d["est_unit"] = o["profit"]
             if d.get("profit_unit") is not None:
@@ -906,6 +911,31 @@ def attach_stock(market, view):
     except Exception:
         pass
     return view
+
+
+def _apply_units(o, d, sm=None):
+    """v30 (DE#4): rapordaki satılan adet stoğu düşürür ve "Satılan" ile aynı sayı olur — elle girilen satışlarla ÇİFT SAYILMAZ:
+    satılan = en büyüğü(elle girilen, rapordaki); kalan = kayıtlı kalan − (rapordaki − elle girilen, sıfırdan küçükse 0). Dosyaya yazılmaz
+    (rapor silinirse eski hâline döner). Stoğum özeti (adet, bağlı para, tahmini kalan kâr) aynı farkla düzeltilir."""
+    rep = int(d.get("units") or 0)
+    if rep <= 0:
+        return
+    man = int(o.get("sold") or 0)
+    extra = max(0, rep - man)
+    o["sold_manual"], o["sold_report"] = man, rep
+    o["sold"] = man + extra
+    if extra and o.get("qty_left") is not None:
+        old_left = int(o.get("qty_left") or 0)
+        new_left = max(0, old_left - extra)
+        dl = old_left - new_left
+        o["qty_left"] = new_left
+        o["qty_left_rec"] = old_left                       # kayıtlı (elle) kalan; ekranda "rapora göre" notu
+        if sm and dl and o.get("status") in ("shipped", "live"):
+            sm["qty"] = max(0, int(sm.get("qty") or 0) - dl)
+            if o.get("unit_landed") is not None and "tied" in sm:
+                sm["tied"] = round(float(sm["tied"]) - dl * float(o["unit_landed"]), 2)
+            if o.get("profit") is not None and "profit_left" in sm:
+                sm["profit_left"] = round(float(sm["profit_left"]) - dl * float(o["profit"]), 2)
 
 
 def attach_orders(market, view):

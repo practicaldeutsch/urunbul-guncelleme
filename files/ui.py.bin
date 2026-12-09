@@ -10,6 +10,47 @@ import sys
 import time
 import webbrowser
 
+sys.dont_write_bytecode = True                           # v30: program klasörüne .pyc yazılmaz (bkz. no_pyc)
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def no_pyc(root=HERE):
+    """v30 dosya mührü: bot paketi yalnızca mühürlü .py kaynak dosyalarından yüklenir. __pycache__ içindeki derlenmiş dosyalar
+    (.pyc) okunmaz ve yazılmaz; açılışta eskileri silinir; bot/ altında .pyd/.so gibi kaynaksız modüller hiç yüklenmez.
+    Böylece mühürlü dosyaya dokunmadan __pycache__'e konan bir .pyc ile kod çalıştırılamaz (mühür ayrıca bunu ihlal sayar)."""
+    import importlib.machinery as M
+    import shutil
+    for d in [os.path.join(root, "__pycache__")] + [os.path.join(r, "__pycache__") for r, ds, _ in os.walk(os.path.join(root, "bot")) if "__pycache__" in ds]:
+        shutil.rmtree(d, ignore_errors=True)
+    # v30-C: iki yol da realpath ile karşılaştırılır (klasör bir kısayol / bağlantı / OneDrive yönlendirmesi üzerinden açılsa da eşleşir)
+    base = os.path.normcase(os.path.realpath(os.path.join(root, "bot"))) + os.sep
+
+    class _Src(M.SourceFileLoader):
+        def get_code(self, fullname):
+            return compile(self.get_data(self.path), self.path, "exec", dont_inherit=True)
+
+    class _Guard:
+        @classmethod
+        def find_spec(cls, name, path=None, target=None):
+            if name != "bot" and not name.startswith("bot."):
+                return None
+            spec = M.PathFinder.find_spec(name, path, target)
+            if spec is None or not spec.origin:
+                return spec
+            o = os.path.normcase(os.path.realpath(spec.origin))
+            if not o.startswith(base) or not o.endswith(".py"):
+                raise ImportError(f"{name}: yalnızca bot/ klasöründeki .py kaynak dosyaları yüklenir ({spec.origin})")
+            spec.loader = _Src(spec.name, spec.origin)
+            return spec
+
+        @classmethod
+        def invalidate_caches(cls):
+            pass
+
+    if not any(getattr(f, "__name__", "") == "_Guard" for f in sys.meta_path):
+        sys.meta_path.insert(0, _Guard)
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
@@ -19,6 +60,7 @@ if __name__ == "__main__":
     os.makedirs("output", exist_ok=True)
     os.makedirs("inbox", exist_ok=True)
     if a.child:
+        no_pyc()
         from bot import perf                              # hız ölçümü: /api/perf açılış aşamalarını buradan itibaren gösterir
         perf.mark("python başladı")
         from bot.server import serve
@@ -53,7 +95,7 @@ if __name__ == "__main__":
             return bool(pids)
         except Exception:
             return False
-    env = dict(os.environ, BOT_LAUNCHER="1")
+    env = dict(os.environ, BOT_LAUNCHER="1", PYTHONDONTWRITEBYTECODE="1")
     opened = [bool(a.no_browser)]
 
     def open_when_ready(proc):

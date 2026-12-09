@@ -74,19 +74,23 @@ def _steps(inp, cur):
     b, m, o = inp.get("bridge") or {}, inp.get("matches") or {}, inp.get("orders") or {}
     total = int(m.get("n") or 0)
     priced = int(m.get("priced") or 0)
+    unread = int(m.get("need_new") if m.get("need_new") is not None else (m.get("need") or 0))    # hiç okunmamış (eski fiyatlılar zaten "priced")
     win = bool(b.get("seen") or b.get("running"))
     signed = b.get("signed") is True
     reviewed = priced > 0 and (bool(inp.get("reviewed")) or int(m.get("al") or 0) + int(m.get("kontrol_kar") if m.get("kontrol_kar") is not None else (m.get("kontrol") or 0)) == 0)
     ordered = bool(o.get("has"))
     st = [{"k": "window", "t": "Amazon penceresi", "done": win},
           {"k": "signin", "t": "Amazon girişi", "done": signed},
-          {"k": "read", "t": f"Fiyatları oku: {priced} / {total}" if total else "Fiyatları oku", "done": total > 0 and int(m.get("need") or 0) == 0},
+          {"k": "read", "t": f"Fiyatları oku: {priced} / {priced + unread}" if total and priced + unread else "Fiyatları oku",
+           "done": total > 0 and int(m.get("need") or 0) == 0},     # v30-C (DE#12): payda = okunan + okunacak (kartın "N ürünün fiyatı okunmadı" sayısıyla aynı)
           {"k": "review", "t": "Kârlıları incele", "done": reviewed},
           {"k": "order", "t": "Sipariş", "done": ordered}]
     curk = {"S0": "window", "S1": "window", "S3": "window", "S4": "signin", "S5": "signin", "S6": "read", "S7": "read", "S8": "read", "S8b": "read",
             "S9": "read", "S10": "signin", "S16": "read", "S11": "review", "S12": "review", "S13": "review", "S14": "order", "S15": "order", "S2": ""}.get(cur, "")
-    for s in st:
-        s["state"] = "current" if s["k"] == curk else ("done" if s["done"] else "todo")
+    after = False
+    for s in st:                                            # v30-C (US): şu anki adımdan sonraki adımlar "bitti" görünmez (önceki turun siparişi "Sipariş (bitti)" demesin)
+        s["state"] = "current" if s["k"] == curk else ("todo" if after else ("done" if s["done"] else "todo"))
+        after = after or s["k"] == curk
     return st
 
 
@@ -148,6 +152,9 @@ def compute(inp):
                    "Güncellemeden önce açılmış Amazon penceresi hâlâ açık; bot onu kullanamıyor. O pencereyi kapat, sonra bu düğmeye bas.",
                    act("Amazon penceresini aç", "brstart"))
     if n == 0 and int(c.get("n") or 0) == 0:
+        if inp.get("market") == "TR":                      # v30-C (TR): başlangıç kartının 1. adımıyla aynı ("Fikir bul")
+            return res("S2", "Fikir bul.", "Türkiye trendleri'nde bu hafta ne satılır bak; beğendiğin ürünü Toptancılar'da bulup Alım listene ekle (ya da toptancının fiyat listesini yükle).",
+                       go("Türkiye trendlerine git", "turkiye"))
         return res("S2", "İlk ürününü bul.", "Ürün ara'da beğendiğin ürünü alım listene ekle; bot Amazon'daki eşini arar.", go("Ürün ara'ya git", "ara"))
 
     # --- okuma aşaması
@@ -157,14 +164,15 @@ def compute(inp):
         if (q.get("stop_reason") == "hourly" and my_q and (wait_round or (not rs and free_in > 0))) or (wait_round and b.get("running", True)):
             # 2026.12.07-27 (denetim §13): devam saati TEK kaynaktan (amzq.status resume_at; üst satır "Bot şu an" da onu yazar)
             at = q["resume_at"] if (q.get("stop_reason") == "hourly" and my_q and q.get("resume_at")) else (rs[0]["at"] if rs else now + free_in)
-            okn = int(q.get("last_round_ok") or q.get("ok") or 0) if q.get("stop_reason") == "hourly" and my_q else 0
+            # v30-C (DE#12): okunan sayısı adım çubuğu ve düğmeyle aynı (fiyatı okunmuş satır sayısı), tur sayacı değil
+            okn = priced if q.get("stop_reason") == "hourly" and my_q else 0
             # 2026.12.07-27 (denetim §5): sayı YALNIZCA kararı "Al" olan satırlar (eskiden Al + Kontrol et: fiyatsız / doğrulanmamış satırlar da sayılıyordu)
             gn = al
             return res("S8", (f"{okn} ürünün fiyatı okundu. Kalan {need} ürün için {clock_ek(clock(at))} devam edebilirsin." if okn else
                               f"Bu saatin {hourly} sayfası doldu. {need} ürün için {clock_ek(clock(at))} devam edebilirsin."),
                        f"Amazon hesabını korumak için bot saatte en çok {hourly} sayfa açar. Bu arada okunanlardan {gn}'{ek(gn, 'poss')} Al çıktı."
                        if gn else f"Amazon hesabını korumak için bot saatte en çok {hourly} sayfa açar. Bu arada okunanlara bakabilirsin.",
-                       go(f"{gn} kârlı ürüne bak" if gn else f"Okunanlara bak ({_nf(priced)} okundu, Al çıkan yok)", "karsiliklar", filter="al" if gn else ""),
+                       go(f"{gn} kârlı ürüne bak" if gn else "Okunanlara bak (Al çıkan yok)", "karsiliklar", filter="al" if gn else ""),
                        act(f"{clock_ek(clock(at))} bana hatırlat", "remind", at=at), at=at, reminder=inp.get("reminder"))
         if not b.get("found", True):
             return res("S0", "Bu bilgisayarda Chrome ya da Edge bulunamadı.", "Bot Amazon fiyatını ayrı bir Chrome penceresinden okur.",
@@ -189,7 +197,13 @@ def compute(inp):
                        "Okunamayanlar başarı sayılmadı; açılan sayfalar saatlik sayaçtan düşmez. Bağlantı gelince yeniden başlat; bot kendisi başlatmaz.",
                        act("Bağlantı gelince yeniden başlat", "amkstart", src=src))
         if q.get("stop_reason") == "hourly" and my_q:
-            return res("S8b", f"Devam zamanı: kalan {need} ürün.", "Okunanlar tekrar okunmaz.", act(f"Kalan {first_n}'{ek(first_n, 'acc')} oku", "amkstart", src=src))
+            fr = q.get("free") or {}                          # v30-C (DE#10): kayan saat — şimdi kaç sayfa boş, kalanı ne zaman (bridge.free_schedule, tek kaynak)
+            more = [x for x in (fr.get("steps") or []) if int(x.get("pages") or 0) > int(fr.get("room") or 0)][:2]
+            why8 = "Okunanlar tekrar okunmaz."
+            if first_n < need and more:
+                why8 = (f"Şimdi {first_n} sayfa hakkın var; " + ", ".join(f"{x['at_txt']} {x['pages']}" for x in more)
+                        + " sayfaya çıkar (son bir saatte açılan sayfalar sırayla boşalır). Okunanlar tekrar okunmaz.")
+            return res("S8b", f"Devam zamanı: kalan {need} ürün.", why8, act(f"Kalan {first_n}'{ek(first_n, 'acc')} oku" if first_n >= need else f"Şimdilik {first_n}'{ek(first_n, 'acc')} oku", "amkstart", src=src))
         if stale_only:
             return res("S16", f"Fiyatlar {int(m.get('stale_days') or 7)} gündür okunmadı.", "Kâr hesabı eski fiyatla yapılıyor.", act("Fiyatları yenile", "amkstart", src=src),
                        rounds=rs)

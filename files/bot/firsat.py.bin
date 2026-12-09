@@ -114,6 +114,8 @@ def idea_rows(market, now=None, path=None):
     R = rules2.rules()
     out = []
     for r in ideas.view(market, now, confirm_n=int(R["ideas"]["confirm_sources"]), path=path):
+        if market != "DE" and set(r.get("sources") or []) <= {"mydealz", "gtrss", "wiki"}:
+            continue                                     # v30 (B11): Almanya kaynaklı (mydealz, Almanca Google / Wikipedia) fikir başka bölümde görünmez
         r["age_text"] = fresh.ago(now - r["last_seen"]) if r["last_seen"] else ""
         r["first_text"] = fresh.ago(now - r["first_seen"]) if r["first_seen"] else ""
         out.append(r)
@@ -188,6 +190,20 @@ def safety_mark(market, rows):
     return rows
 
 
+ADD_LABEL = {"DE": {"label": "İzlenen terimlere ekle", "where": "Almanya trendleri › İzlenen terimler (ve fikir listende “eklenenler”)"},
+             "US": {"label": "Fikir listeme ekle", "where": "Yeni fikirler › Eklediklerim (Alım listem değil)"},
+             "TR": {"label": "Fikir listeme ekle", "where": "Yeni fikirler › Eklediklerim (Alım listem değil)"}}     # v30 (B11): düğme nereye eklediğini söyler
+
+
+def _list_seen(market, asin):
+    """Bu ASIN'in Yükselenler / Yeni çıkanlar listesinde son görüldüğü an (yoksa None)."""
+    try:
+        rows = riser_rows(market, "ms") + riser_rows(market, "nr")
+        return max((float(r.get("last_seen") or 0) for r in rows if r.get("asin") == asin), default=0.0) or None
+    except Exception:
+        return None
+
+
 def view(market, q, now=None):
     from . import fresh
     now = now or time.time()
@@ -211,7 +227,7 @@ def view(market, q, now=None):
         sum(1 for r in rows_all["ideas"] if r["first_seen"] and r["first_seen"] > since)
     try:
         from . import feeds2
-        feeds = feeds2.status(now=now)
+        feeds = feeds2.status(now=now) if market == "DE" else []     # v30 (B11): mydealz / Safety Gate yalnız Almanya bölümünün kaynaklarıdır
     except Exception:
         feeds = []
     q_ = risers.status()
@@ -222,7 +238,12 @@ def view(market, q, now=None):
     except Exception:
         br = {"running": False, "found": False, "paused": 0, "hour": 0, "hourly": 40}
     q_["other_busy"] = risers._amzq_running()           # 2026.12.08-28: fiyat sırası / diğer Avrupa siteleri okuması sürüyorsa adı (aynı anda tek okuma)
+    try:
+        hidden = ideas.dismissed(market)
+    except Exception:
+        hidden = []
     return {"market": market, "filters": f, "rows": rows[:300], "total": len(rows), "cats": cats, "defaults": defaults, "counts": counts,
+            "add_label": ADD_LABEL.get(market, ADD_LABEL["US"]), "dismissed": hidden,
             "visit": vis, "since": since, "queue": q_, "bridge": br, "feeds": feeds, "rules": {"updated": rules2.rules().get("updated"), **{k: rules2.rules()[k] for k in ("rising", "new_selling", "beatable", "volatile")}},
             "sym": _sym(market), "plan": {"ms": risers.plan(market, "ms", defaults), "nr": risers.plan(market, "nr", defaults)} if defaults else {}}
 
@@ -329,15 +350,18 @@ def api_post(path, q, raw, body, cfg, log=None):
                     try:
                         from . import germany
                         germany.term_add(it["term"])
-                        tracked = "Almanya trendlerinde izlenen terimlere eklendi; Wikipedia ilgisi bir sonraki yenilemede gelir."
+                        tracked = "Almanya trendleri › İzlenen terimlere eklendi (Alım listem değil); Wikipedia ilgisi bir sonraki yenilemede gelir."
                     except ValueError as e:
                         tracked = str(e)
                     except Exception as e:
                         log(f"[yeni fikirler] terim eklenemedi: {type(e).__name__}: {e}")
-                return 200, {"ok": True, "state": "listed", "msg": f"“{it['term']}” listene eklendi. " + tracked}
+                where = ADD_LABEL.get(mk, ADD_LABEL["US"])["where"]
+                return 200, {"ok": True, "state": "listed", "where": where,
+                             "msg": (tracked and f"“{it['term']}” {tracked}") or f"“{it['term']}” eklendi: {where}."}
             if act == "dismiss":
                 it = ideas.set_state(mk, key, "dismissed")
-                return 200, {"ok": True, "state": "dismissed", "msg": f"“{it['term']}” bir daha gösterilmeyecek."}
+                return 200, {"ok": True, "state": "dismissed", "undo": {"action": "undo", "key": key},
+                             "msg": f"“{it['term']}” gizlendi; bir daha önerilmez. Yanlışlıkla bastıysan “Geri al”a bas (Gizlediklerin listesinden de geri alınır)."}
             if act == "undo":
                 it = ideas.set_state(mk, key, "new")
                 return 200, {"ok": True, "state": "new", "msg": f"“{it['term']}” yeniden kuyrukta."}
@@ -356,6 +380,8 @@ def api_post(path, q, raw, body, cfg, log=None):
             pr = _num(b.get("price"), 0, 1e6)
             if pr:
                 item["amazon_price"] = pr
+                item["aprice_src"] = "list"                  # v30: fiyat Yükselenler / Yeni çıkanlar listesinden (kullanıcı yazmadı), listenin okunduğu anla
+                item["aprice_at"] = _list_seen(mk, asin) or time.time()
             new_id = sourcing.add(item, mk, "eu")
             return 200, {"ok": True, "id": new_id, "msg": "Alım listene eklendi. Kârı görmek için alış fiyatını yaz; Amazon fiyatını oradan okuyabilirsin."}
         if path == "/api/firsat_visit":

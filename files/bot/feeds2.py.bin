@@ -465,6 +465,14 @@ def annotate(market, items, path=None):
             return _tr29r.safety_annotate(items, path)
         except Exception:
             return items
+    if str(market or "").upper() == "US":                    # v30 (B11): Safety Gate bir AB kaynağıdır; ABD bölümünde rozet / not gösterilmez
+        for x in items or []:
+            v = x.get("verdict") if isinstance(x, dict) else None
+            if isinstance(v, dict) and v.get("notes"):
+                v["notes"] = [n for n in v["notes"] if n.get("k") != "safety"]
+            if isinstance(x, dict):
+                x.pop("safety", None)
+        return items
     try:
         from . import rules2
         down = rules2.rules()["safety"]["downgrade_al"]

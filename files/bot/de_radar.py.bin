@@ -1797,8 +1797,10 @@ def _counts(al):
 def alerts(state=None, today=None):
     """Tarih uyarıları (ucuz; rozet için sık sorulur). Kapatılanlar çıkarılır; ertelenenler sonda döner ve rozete sayılmaz."""
     v = _view(state if state in CODES else None)
-    if not v:
-        return {"today": (today or _clock()).isoformat(), "built_at": None, "counts": {"kritik": 0, "yakin": 0, "bilgi": 0, "badge": 0, "new": 0}, "alerts": []}
+    stale = stale_of(v, today)
+    if not v or (stale and _updating(stale, today)):     # v30: eski günün uyarıları ("1 gün kaldı · 6 Ara") bugünmüş gibi gösterilmez
+        return {"today": (today or _clock()).isoformat(), "built_at": None, "counts": {"kritik": 0, "yakin": 0, "bilgi": 0, "badge": 0, "new": 0}, "alerts": [],
+                "updating": bool(v), "stale_day": stale}
     al = [a for a in _alerts_sync(v.alerts(), v.t) if a["user"]["state"] != "dismissed"]
     al.sort(key=lambda a: a["user"]["state"] == "snoozed")
     return {"today": v.inp["today"], "built_at": v.inp["built_at"], "counts": _counts(al), "alerts": al}
@@ -1936,12 +1938,37 @@ def _sources(inp):
 
 
 # ---------------------------------------------------------------- sayfa uçları
+def stale_of(v, today=None):
+    """v30 (B10): kaydedilmiş hesap bugünden önceki bir güne mi ait? -> o günün tarihi (str) | None. Eski günün hesabındaki "1 gün kaldı · 6 Ara"
+    gibi tarihler bugünmüş gibi gösterilmez: hesap bugüne göre yenilenene dek "güncelleniyor" denir (yenileme başarısız olduysa eski hesap,
+    tarihiyle birlikte açıkça "eski" diye gösterilir)."""
+    if not v:
+        return None
+    t = (today or _clock()).isoformat()
+    d = str(v.inp.get("today") or "")
+    return d if d and d != t else None
+
+
+def _updating(stale, today):
+    """Eski günün hesabı varken: yenileme sürüyor / henüz denenmedi -> "güncelleniyor" yanıtı; yenileme hata verdiyse None (eski hesap etiketle gösterilir)."""
+    rf = refresh_state()
+    if rf.get("error") and not rf.get("running") and (rf.get("at") or 0) > time.time() - 900:
+        return None
+    return {"ready": False, "updating": True, "stale_day": stale, "today": (today or _clock()).isoformat(), "refresh": rf,
+            "msg": f"Almanya trendleri bugüne göre yeniden hesaplanıyor ({_dtr(stale, _clock())} tarihli hesap eski; tarihleri gösterilmiyor). Kısa sürer; sayfa kendiliğinden yenilenir."}
+
+
 def get(state=None, event=None, limit=8, today=None):
     """Radar sayfası. event verilirse yalnız o raf, bütün ürünleriyle ('all' = bütün ürünlerin genel listesi)."""
     state = state if state in CODES else None
     v = _view(state)
     if not v:
         return {"ready": False, "today": (today or _clock()).isoformat(), "refresh": refresh_state()}
+    stale = stale_of(v, today)
+    if stale:
+        up = _updating(stale, today)
+        if up:
+            return up
     limit = max(1, min(int(limit or 8), 500))
     if event:
         if event == "all":
@@ -1975,6 +2002,7 @@ def get(state=None, event=None, limit=8, today=None):
                 movers.append({"id": it["id"], "name_tr": it["name_tr"], "shelf": eid, "rank": it["rank"], "d1": it["move"]["d1"], "why_tr": "; ".join(it["move"]["why_tr"])})
     movers.sort(key=lambda m: (-abs(m["d1"]), m["rank"]))
     return {"ready": True, "today": v.inp["today"], "built_at": v.inp["built_at"], "state": state, "refresh": refresh_state(), "history_days": v.days if state is None else 0,
+            "stale_day": stale, "stale_tr": (f"Bugünün hesabı yapılamadı; {_dtr(stale, _clock())} tarihli hesap gösteriliyor: kalan gün sayıları o güne göredir." if stale else ""),
             "compare_day": _CMP.get(v.inp["today"]) if state is None else None,      # sıra okları ve puan farkları bu günün kaydına göre (dün ya da en çok 3 gün önce); None: karşılaştırma yok
             "build_age_min": int(age // 60), "stale": age > MAX_AGE + 1800,      # stale: hesap 3,5 saatten eski (bot uykudaydı ya da hesap yapılamadı); arka planda yenisi başlatılır
             "coverage": cov, "sources": _sources(v.inp), "weather": wlist, "buzz": buzz, "names": names, "movers": movers[:8], "shelves": shelves}

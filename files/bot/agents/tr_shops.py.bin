@@ -86,10 +86,15 @@ def page_fields(html):
     if m:
         stock = int(m.group(1))
         out_of = out_of or stock == 0
-    brand = ""
-    m = re.search(r"Marka\s*:?\s*(?:</[^>]+>\s*)*(?:<[^>]+>\s*)*([^<\n]{2,40})<", html, re.I)
-    if m:
-        brand = _strip(m.group(1))
+    brand = ""                                                # v30: önce yapılandırılmış veri, sonra görünen "Marka:" etiketi (sınıf adı class="marka" DEĞİL)
+    from ..amazon import brand_clean
+    for pat in (r'"brand"\s*:\s*\{[^{}]*?"name"\s*:\s*"([^"]{1,60})"', r'"brand"\s*:\s*"([^"]{1,60})"',
+                r'itemprop=["\']brand["\'][^>]*content=["\']([^"\']{1,60})', r'<meta[^>]+property=["\'](?:og:|product:)brand["\'][^>]*content=["\']([^"\']{1,60})',
+                r'(?:^|>|\s)Marka\s*:?\s*(?:</[^>]+>\s*)*(?:<[^>]+>\s*)*([^<>\n]{1,40})<'):
+        m = re.search(pat, html, re.I)
+        if m and brand_clean(_strip(m.group(1))):
+            brand = brand_clean(_strip(m.group(1)))
+            break
     return {"title": title, "barcode": bar, "sku": sku, "in_stock": not out_of, "stock": stock, "brand": brand}
 
 
@@ -146,6 +151,26 @@ def crawl_delay(rp):
     return None
 
 
+def delay_text(d):
+    """Crawl-delay MAX_DELAY'den uzunsa kullanıcının gördüğü tek cümle (Takibe al sonucu, kart, tarama özeti)."""
+    return (f"okunmuyor: site iki sayfa arasında {int(round(float(d)))} sn bekleme istiyor (bot en çok {int(MAX_DELAY)} sn bekler); "
+            "liste dosyasıyla çalış (bayiden fiyat listesini indirip yükle).")
+
+
+def robots_delay(url, timeout=8):
+    """Sitenin robots.txt'sindeki Crawl-delay (SourcingBot ya da *) -> saniye | None. Okunamazsa None (engel sayılmaz; tarama yine robots'a uyar)."""
+    import urllib.robotparser
+    from .. import net
+    u = urlparse(url if str(url).startswith("http") else "https://" + str(url))
+    try:
+        raw = net.http(f"{u.scheme}://{u.netloc}/robots.txt", source="tr_robots", timeout=timeout, retries=0, max_bytes=500_000)
+    except Exception:
+        return None
+    rp = urllib.robotparser.RobotFileParser()
+    rp.parse(raw.decode("utf-8", "replace").splitlines())
+    return crawl_delay(rp)
+
+
 def plan_pages(delay, left, max_pages, overhead=3):
     """Bekleme süresine göre bu taramada okunacak en çok sayfa: kalan süre / bekleme - harita istekleri; en az 1, en çok max_pages."""
     if left is None:
@@ -171,8 +196,8 @@ def read(site, mk, cut):
     if not allowed:
         return cut() or ("robots_blocked", [], "Site botlara izin vermiyor (robots.txt); fiyat listesi dosyasıyla çalış.")
     d = crawl_delay(rp)
-    if d is not None and d > MAX_DELAY:
-        return "no_data", [], f"robots.txt iki istek arasında {int(d)} sn bekleme istiyor (en çok {int(MAX_DELAY)} sn): bu site otomatik okunmaz; fiyat listesi dosyasıyla çalış."
+    if d is not None and d > MAX_DELAY:                       # v30: "atlandı" sayılır (hata değil, "veri yok" değil); neden kartta ve özette görünür
+        return "robots_blocked", [], delay_text(d)
     delay = max(MIN_DELAY, d or 0.0)
     src.delay = delay
     left = (src.deadline - time.time()) if src.deadline else None

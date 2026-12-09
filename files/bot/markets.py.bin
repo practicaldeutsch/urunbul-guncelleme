@@ -32,7 +32,21 @@ _L = threading.RLock()
 _D = {"mt": None, "d": None}
 _DT = {"mt": None, "d": None}
 ASIN_RX = re.compile(r"^[A-Z0-9]{10}$")
-STATES = {"ok": "Kârlı", "loss": "Zarar", "noprice": "Fiyat okunmadı", "noefn": "EFN ücreti girilmedi", "nofx": "Kur yok", "nocost": "Alış yok"}
+STATES = {"ok": "Kârlı", "loss": "Zarar", "noprice": "Fiyat okunmadı", "noefn": "EFN ücreti girilmedi", "nofx": "Kur yok", "nocost": "Alış yok",
+          "low": "Kârlı ama hedefin altında", "typeme": "Fiyatı sen yaz"}            # v30 (A9): hedef altı kâr "Kârlı" değil; botun okumadığı site "Fiyatı sen yaz"
+
+
+def _state(profit, roi, P):
+    """v30 (A9): kâr > 0 ama kâr oranı hedefin altında -> "low" (Kârlı ama hedefin altında); kâr ≤ 0 -> loss."""
+    if profit is None or profit <= 0:
+        return "loss"
+    tr_ = _f((P or {}).get("target_roi"), 0.3)
+    return "ok" if roi is not None and roi >= tr_ - 1e-9 else "low"
+
+
+def _tier_tr(tier, st):
+    """v30 (DE#6): EFN mesajında Ayarlar tablosundaki Türkçe basamak adı (ör. "Small parcel" -> "Küçük paket")."""
+    return ((st or {}).get("tiers_tr") or {}).get(tier) or tier
 CLEAR_EUR = 0.50                                          # "daha kârlı" notu için en az fark (birim başına)
 CLEAR_HOME = {"DE": CLEAR_EUR, "TR": 20.0}                # v29: Türkiye'de en az 20 TL fark
 MAX_PRICE = 100000.0
@@ -172,6 +186,11 @@ def _load_user():
             d = json.load(f)
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
+        try:                                             # v30-B H7: bozuk hâlin kopyası saklanır (dbcheck.json_problems şeridi)
+            from . import dbcheck
+            dbcheck.keep_corrupt(USER)
+        except Exception:
+            pass
         return {}
 
 
@@ -226,7 +245,7 @@ def _settings_tr():
     d = data("TR")
     return {"home": "TR", "show": show, "comm": comm, "notes": d.get("notes") or {}, "valid": d.get("valid") or "",
             "cargo": {"carriers": ct.get("carriers") or {}, "default": ct.get("default_carrier") or "", "effective_from": ct.get("effective_from") or "",
-                      "verified": bool(ct.get("verified")), "user": bool(ct.get("user")), "source": ct.get("source") or "",
+                      "verified": bool(ct.get("verified")), "user": bool(ct.get("user")), "source": ct.get("source") or "", "edited": list(ct.get("edited") or []),
                       "warn": tr_cost.table_warning(ct.get("effective_from"), "Kargo tablosu")},
             "fba": tr_cost.fba_table(),
             "markets": [dict({k: m.get(k) for k in ("id", "name", "kind", "currency", "default_on", "domain", "note", "verified", "effective_from", "source", "payout_days")},
@@ -448,15 +467,31 @@ def _row(m, state, **kw):
     return r
 
 
+def _price_alt(m, asin, reads, typed_):
+    """v30 (DE#5): okunan ve yazılan fiyat ikisi de varsa kullanılmayanı (gösterilir; hiçbiri sessizce silinmez). -> {price, src, at} | None"""
+    if m["kind"] != "amazon_efn":
+        return None
+    t = (typed_ or {}).get(m["id"]) or {}
+    lr = ((reads or {}).get(m["id"]) or {}).get(asin) or {}
+    if not (_f(t.get("price")) and _f(lr.get("price"))):
+        return None
+    used = _price_for(m, asin, reads, typed_)[2]
+    return ({"price": _f(t["price"]), "src": "user", "at": t.get("at") or 0} if used == "amazon" else {"price": _f(lr["price"]), "src": "amazon", "at": lr.get("at") or 0})
+
+
 def _price_for(m, asin, reads, typed_):
-    """-> (fiyat, para birimi, kaynak 'amazon' | 'user', okuma anı, gemi ücreti, teslimat konumu)"""
+    """-> (fiyat, para birimi, kaynak 'amazon' | 'user', okuma anı, gemi ücreti, teslimat konumu)
+    v30 (DE#5): okunan ve senin yazdığın fiyat ikisi de varsa DAHA YENİ olan kullanılır (yazdığın fiyat okumadan sonra yazıldıysa o);
+    öbürü satırda "alt" olarak görünür."""
     t = (typed_ or {}).get(m["id"]) or {}
     if m["kind"] == "amazon_efn":
         lr = ((reads or {}).get(m["id"]) or {}).get(asin) or {}
-        if _f(lr.get("price")) and _f(lr.get("price")) > 0:
-            return _f(lr["price"]), m.get("currency") or "EUR", "amazon", lr.get("at") or 0, None, lr.get("loc") or ""
-        if _f(t.get("price")):
+        has_r = bool(_f(lr.get("price")) and _f(lr.get("price")) > 0)
+        has_t = bool(_f(t.get("price")))
+        if has_t and (not has_r or (_f(t.get("at"), 0) or 0) >= (_f(lr.get("at"), 0) or 0)):
             return _f(t["price"]), m.get("currency") or "EUR", "user", t.get("at") or 0, None, ""
+        if has_r:
+            return _f(lr["price"]), m.get("currency") or "EUR", "amazon", lr.get("at") or 0, None, lr.get("loc") or ""
         return None, None, "", 0, None, ""
     if _f(t.get("price")):
         return _f(t["price"]), m.get("currency") or "EUR", "user", t.get("at") or 0, _f(t.get("ship")), ""
@@ -503,8 +538,10 @@ def compute(it, P, asin="", reads=None, typed_=None, st=None, mids=None, now=Non
     for m in ms:
         price, cur, how_, at, ship, loc = _price_for(m, asin, reads, typed_)
         if price is None:
-            rows.append(_row(m, "noprice", note="" if m["kind"] == "amazon_efn" else "satış fiyatını ve kargo ücretini sen yaz (bot bu siteyi okumaz)"))
+            rows.append(_row(m, "noprice", note="") if m["kind"] == "amazon_efn" else
+                        _row(m, "typeme", note="satış fiyatını ve kargo ücretini sen yaz (bot bu siteyi okumaz)"))
             continue
+        alt = _price_alt(m, asin, reads, typed_)
         pe, fxlab = to_eur(price, cur, P)
         labels = [{"k": "Satış fiyatı", "lab": trust.MEASURED if how_ == "amazon" else "sen girdin",
                    "src": (f"{m.get('domain') or m['name']} sayfası, " + trust.ago(at, now) + (f" · teslimat: {loc}" if loc else "")) if how_ == "amazon" else "sen yazdın"}]
@@ -532,13 +569,18 @@ def compute(it, P, asin="", reads=None, typed_=None, st=None, mids=None, now=Non
             fee = efn_fee(m["id"], tier, st)
             if fee is None:
                 rows.append(_row(m, "noefn", price=price, price_eur=round(pe, 2), price_src=how_, tier=tier, labels=labels, unverified=unv,
-                                 note=f"Ayarlar › Satış yerleri › EFN tablosuna “{tier or 'boyut basamağı'}” için {m['name']} ücretini yaz"))
+                                 note=f"Ayarlar › Satış yerleri › EFN tablosuna “{_tier_tr(tier, st) if tier else 'boyut basamağı'}” satırında {m['name']} ücretini yaz"))
                 continue
-            labels.append({"k": "EFN ücreti", "lab": "sen girdin", "src": f"{tier} → {m['name']} (Ayarlar)"})
+            guess = s.get("dims_kind") != "amazon"              # v30 (A9): ölçü Amazon sayfasından değilse boyut basamağı tahmindir
+            labels.append({"k": "EFN ücreti", "lab": "sen girdin" if not guess else trust.ASSUMED,
+                           "src": f"{_tier_tr(tier, st)} → {m['name']} (Ayarlar)" + (" · boyut basamağı tahmini (ölçü bilinmiyor)" if guess else "")})
+            if guess:
+                unv.append("boyut basamağı")
+            ref_pct = (s["referral"] / (pe * g)) if pe else 0
             efn = round(fee * g, 4)
             left = s["left"] + s["fba"] - efn                      # Almanya FBA ücreti yerine EFN ücreti
             parts = {"vat": round(s["vat"], 2), "referral": round(s["referral"], 2), "efn": round(efn, 2), "storage": round(s.get("storage") or 0, 2),
-                     "ads": round(s["ads"], 2), "net": round(s["net"], 2)}
+                     "ads": round(s["ads"], 2), "net": round(s["net"], 2), "comm_pct": round(ref_pct, 4), "comm_fixed": 0.0}
         else:
             c = m.get("commission") or {}
             cats = c.get("cats") or {}
@@ -565,13 +607,20 @@ def compute(it, P, asin="", reads=None, typed_=None, st=None, mids=None, now=Non
                 unv.append("komisyon")
             if fx and not fx.get("verified"):
                 unv.append("sipariş başı ücret")
-            labels.append({"k": "Kargo", "lab": "sen girdin" if ship is not None else trust.ASSUMED, "src": "sen yazdın" if ship is not None else "yazılmadı: 0 sayıldı"})
-            parts = {"vat": round(gross - net, 2), "referral": round(com, 2), "ship": round(ship_c, 2), "ads": round(ads, 2), "net": round(net, 2)}
+            # v30 (A9): stok Amazon deposunda: eBay / Kaufland siparişini SEN gönderirsin -> kendi kargo ücretin maliyete girer ve satırda yazar
+            labels.append({"k": "Kargo (senin gönderimin)", "lab": "sen girdin" if ship is not None else trust.ASSUMED,
+                           "src": (f"{verdict.money(ship_c)} sen yazdın (alıcıya gönderim; stok Amazon deposundaysa çıkarma ücreti ayrıca)" if ship is not None
+                                   else "yazılmadı: 0 sayıldı — kendi kargo ücretini yaz")})
+            if ship is None:
+                unv.append("kargo ücretin")
+            parts = {"vat": round(gross - net, 2), "referral": round(com, 2), "ship": round(ship_c, 2), "ads": round(ads, 2), "net": round(net, 2),
+                     "comm_pct": round(pct, 4), "comm_fixed": round(fixed, 2)}
         labels.append({"k": "Maliyet", "lab": trust.DERIVED, "src": "amazon.de ile aynı hesap (alış + depoya nakliye + hazırlık)"})
         labels.append({"k": "Reklam + iade", "lab": trust.ASSUMED, "src": "Ayarlar'daki paylar"})
         profit = round(left - total, 2)
-        rows.append(_row(m, "ok" if profit > 0 else "loss", price=round(price, 2), price_eur=round(pe, 2), price_src=how_, price_at=at,
-                         profit=profit, roi=round(profit / total, 3), parts=parts, cat=cat, labels=labels, unverified=unv, loc_read=loc))
+        roi = round(profit / total, 3)
+        rows.append(_row(m, _state(profit, roi, P), price=round(price, 2), price_eur=round(pe, 2), price_src=how_, price_at=at,
+                         profit=profit, roi=roi, parts=parts, cat=cat, labels=labels, unverified=unv, loc_read=loc, alt=alt, own_ship=m["kind"] != "amazon_efn"))
     good = [r for r in rows if r["profit"] is not None]
     best = max(good, key=lambda r: r["profit"]) if good else None
     return {"base": {"profit": ev.get("profit"), "roi": ev.get("roi"), "price": _f(it.get("amazon_price"))}, "cost": L, "rows": rows, "best": best}
@@ -609,7 +658,7 @@ def compute_tr(it, P, asin="", typed_=None, st=None, mids=None, now=None):
         t = (typed_ or {}).get(m["id"]) or {}
         price, ship = _f(t.get("price")), _f(t.get("ship"))
         if not price:
-            rows.append(_row(m, "noprice", currency="TRY", note="satış fiyatını sen yaz (bot bu siteyi okumaz)"))
+            rows.append(_row(m, "typeme", currency="TRY", note="satış fiyatını sen yaz (bot bu siteyi okumaz)"))
             continue
         labels = [{"k": "Satış fiyatı", "lab": "sen girdin", "src": "sen yazdın" + (f", {trust.ago(t.get('at'), now)}" if t.get("at") else "")}]
         if total is None or total <= 0:
@@ -672,8 +721,9 @@ def compute_tr(it, P, asin="", typed_=None, st=None, mids=None, now=None):
         profit = round(left - total, 2)
         parts = {"vat": round(price - net, 2), "referral": round(com_cost, 2), "fees": round(fixed + pf, 2), "ship": round(cargo, 2), "ads": round(ads, 2),
                  "net": round(net, 2), "stopaj": round(stop, 2), "cash": round(left - stop - total, 2)}
-        rows.append(_row(m, "ok" if profit > 0 else "loss", currency="TRY", price=round(price, 2), price_eur=round(price, 2), price_src="user", price_at=t.get("at") or 0,
-                         profit=profit, roi=round(profit / total, 3), parts=parts, cat=cat, labels=labels, unverified=list(dict.fromkeys(unv)), desi=ds,
+        parts.update(comm_pct=round(pct, 4), comm_fixed=round(fixed, 2))
+        rows.append(_row(m, _state(profit, round(profit / total, 3), P), currency="TRY", price=round(price, 2), price_eur=round(price, 2), price_src="user", price_at=t.get("at") or 0,
+                         profit=profit, roi=round(profit / total, 3), parts=parts, cat=cat, labels=labels, unverified=list(dict.fromkeys(unv)), desi=ds, own_ship=True,
                          stopaj=round(stop, 2), cash=round(left - stop - total, 2)))
     good = [r for r in rows if r["profit"] is not None]
     best = max(good, key=lambda r: r["profit"]) if good else None

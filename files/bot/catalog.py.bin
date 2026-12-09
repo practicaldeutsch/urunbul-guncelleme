@@ -56,6 +56,13 @@ def _db():
         c.execute("ALTER TABLE sites ADD COLUMN ok_at REAL")
         c.execute("UPDATE sites SET ok_at=updated_at WHERE status='ok' AND COALESCE(msg,'') NOT LIKE '%Son deneme başarısız%'")
         c.execute("UPDATE sites SET ok_at=(SELECT MAX(seen_at) FROM products p WHERE p.site_key=sites.site_key) WHERE status='ok' AND ok_at IS NULL")
+    c.execute("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)")
+    if not c.execute("SELECT 1 FROM meta WHERE k='brand30'").fetchone():   # v30: eski taramalardaki '">' / 'Marka: X' gibi marka değerleri bir kez temizlenir
+        from .amazon import brand_clean
+        for (b,) in c.execute("SELECT DISTINCT brand FROM products WHERE COALESCE(brand,'')!=''").fetchall():
+            if brand_clean(b) != b:
+                c.execute("UPDATE products SET brand=? WHERE brand=?", (brand_clean(b), b))
+        c.execute("INSERT OR REPLACE INTO meta VALUES('brand30','1')")
     c.commit()
     _READY[PATH] = True                                  # yeni sütun geçişi ekleyen: yukarıdaki "if ... not in table_info" satırlarının yanına ekle, başka bir şey gerekmez
     return c

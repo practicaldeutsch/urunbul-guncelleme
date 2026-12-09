@@ -99,6 +99,15 @@ def _peak_occ(months, today):
     return best
 
 
+def _in_season(p, today, tm=None):
+    """Ürünün talep aylarının içinde ya da bir ay öncesi / sonrası mı (talep ayı yazılı değilse her zaman evet)."""
+    pk = set(p.get("peak_months") or [])
+    if not pk:
+        return True
+    near = {today.month, today.month % 12 + 1, (today.month - 2) % 12 + 1}
+    return bool(pk & near)
+
+
 def _timing(p, cal_by, today, lead):
     """En önemli zamanlama: ürünün etkinliklerinden ve talep aylarından şu an sipariş açısından en acil olan."""
     cands = []
@@ -108,16 +117,17 @@ def _timing(p, cal_by, today, lead):
             continue
         cands.append({"kind": "event", "id": eid, "name": e["name_tr"], "start": e["start"], "end": e["end"], "days": e["days"], "confirmed": e["confirmed"],
                       "approx": e.get("approx"), "demand": e["demand"], "order_local": e["order_local"], "order_china": e["order_china"],
-                      "local": e["local"], "china": e["china"], "cny": e["cny"], "days_local": e["days_local"], "days_china": e["days_china"], "when_text": e["when_text"]})
+                      "local": e["local"], "local_tight": e.get("local_tight", False), "china": e["china"], "cny": e["cny"], "days_local": e["days_local"], "days_china": e["days_china"], "when_text": e["when_text"]})
     pk = _peak_occ(p.get("peak_months") or [], today)
     if pk:
         a, b = pk
         pseudo = {"demand_starts_weeks_before": 0}
         m = T.milestones(a, pseudo, today, lead)
         n = (a - today).days
+        st_l, tight = T.refine_local(T.status_of(m["local_last"], m["demand"], today, b, a), m, today, a, lead)
         cands.append({"kind": "season", "id": "", "name": f"talep ayları ({', '.join(T.MONTHS[x][:3] for x in sorted(set(p['peak_months'])))})", "start": a.isoformat(),
                       "end": b.isoformat(), "days": n, "confirmed": False, "approx": True, "demand": m["demand"].isoformat(), "order_local": m["local_last"].isoformat(),
-                      "order_china": m["china_last"].isoformat(), "local": T.status_of(m["local_last"], m["demand"], today, b, a),
+                      "order_china": m["china_last"].isoformat(), "local": st_l, "local_tight": tight,
                       "china": T.status_of(m["china_last"], m["demand"], today, b, a), "cny": m["cny"], "days_local": (m["local_last"] - today).days,
                       "days_china": (m["china_last"] - today).days, "when_text": "sezon sürüyor" if a <= today <= b else f"sezona {T.days_text(n)}"})
     if not cands:
@@ -145,10 +155,18 @@ def _score(p, tm, wx_hits, g_hits, wsig, vol, today):
         if p.get("base") == "evergreen":
             pts = max(18, min(32, pts))
         lab = DERIVED if tm["confirmed"] else ASSUMED
-        last = tm["order_local"] if local or tm["local"] in ("now", "soon") else tm["order_china"]
         txt = f"{tm['name']}: {tm['when_text']}. "
+        cn = p.get("source_hint") == "cn"
+        left = lambda d: T.days_text(max(0, (T._D(d) - today).days))
         if st in ("now", "soon"):
-            txt += f"{'Yerli toptancıdan' if (local or tm['local'] in ('now', 'soon')) else 'Çin’den'} son sipariş {T.dtr(last, today)} ({T.days_text(max(0, (T._D(last) - today).days))} kaldı)."
+            if cn and tm["china"] in ("now", "soon"):              # v30: Çin'den önerilen fikirde Çin'in son sipariş günü
+                txt += f"Çin’den son sipariş {T.dtr(tm['order_china'], today)} ({left(tm['order_china'])} kaldı)."
+            elif tm.get("local_tight"):
+                txt += ("Çin’den sipariş için geç; y" if cn else "Y") + (f"erli toptancıdan hemen sipariş ver: {int(T.radar_cfg()['lead'].get('local_min_days') or 3)}–"
+                                                                       f"{int(T.radar_cfg()['lead'].get('local_last_days') or 10)} günde gelir, {T.dtr(tm['start'], today)} öncesine yetişir.")
+            else:
+                txt += (f"Çin’den son sipariş günü geçti ({T.dtr(tm['order_china'], today)}); y" if cn and tm["china"] in ("late", "running", "over") else "Y") + \
+                       f"erli toptancıdan son sipariş {T.dtr(tm['order_local'], today)} ({left(tm['order_local'])} kaldı)."
         elif st == "late":
             txt += "Sipariş için son gün geçti; ancak elindeki stokla ya da hızlı yerli tedarikle yetişebilir."
         elif st == "running":
@@ -256,9 +274,16 @@ def compute(today=None, region=None):
             for t in w["triggers"]:
                 if p["id"] in t["products"]:
                     hits.append({"label": t["label_tr"], "in_days": t["in_days"], "region": w["name_tr"], "city": w["city"], "code": w["code"], "id": t["id"]})
+        off = [] if _in_season(p, today, tm) else hits       # v30: hava işareti yalnız ürünün mevsiminde ya da mevsime yakınken puan verir
+        if off:
+            hits = []
         wsig = _wiki_sig(p["id"], today)
         vol = T.volume_for(p)
         parts, reasons = _score(p, tm, hits, gm.get(p["id"]) or [], wsig, vol, today)
+        if off:
+            pk = sorted(set(p.get("peak_months") or []))
+            reasons.append({"k": "weather", "pts": 0, "lab": MEASURED,
+                            "text": f"Hava: {off[0]['label']} ({off[0]['city']}) ama ürünün mevsimi değil (talep ayları: {', '.join(T.MONTHS[x][:3] for x in pk)}): puan verilmedi."})
         score = round(sum(v for v in parts.values() if v is not None), 1)
         age = _months_old(p.get("price_date"), today)
         mcat = p.get("marketplace_category") or ""
@@ -348,6 +373,11 @@ def _badge_n(res):
 def badge():
     """Menüdeki #trn sayısı (ucuz: son hesabı okur)."""
     m = _meta_get("badge") or {}
+    if m.get("day") and m.get("day") != T._clock().isoformat():   # v30 (B10): önceki günün sayısı bugünmüş gibi gösterilmez
+        try:
+            return _badge_n(_get())
+        except Exception:
+            return 0
     try:
         return int(m.get("n") or 0)
     except (TypeError, ValueError):
@@ -420,9 +450,16 @@ def view(q):
     _moves(res)
     items = res["items"] if str(q.get("all") or "") == "1" else [x for x in res["items"] if x["now"]][:40]
     L = _filters(items, q)
-    cats = sorted({x["category_tr"] for x in res["items"]})
+    for x in L:                                          # v30: panel aramasının samanlığı (katlanmış + kökler; JS trMatch)
+        x["fold"] = T.hay_key(x.get("name_tr"), x.get("keyword_tr"), " ".join(x.get("similar_tr") or []), x.get("category_tr"))
+    cats = sorted({x["category_tr"] for x in res["items"]}, key=T.tr_key)
+    rg = [r for r in T.regions() if r["code"] == reg]
+    only = sum(1 for x in res["items"] if reg and reg in (x.get("regions") or []) and "ALL" not in (x.get("regions") or []))
     return {"day": res["day"], "items": L, "total": len(res["items"]), "shown": len(L), "categories": cats,
-            "regions": [{"code": r["code"], "name_tr": r["name_tr"]} for r in T.regions()],
+            "region": reg or "", "region_only": only,
+            "region_note_tr": (f"{rg[0]['name_tr']} seçili: sıralama o bölgenin havasına ve dönemlerine göre yapıldı. {len(L)} fikrin {only} tanesi yalnız bu bölgeye özel, "
+                               f"diğerleri bütün Türkiye için geçerli (süzülmedi)." if rg else ""),
+            "regions": sorted([{"code": r["code"], "name_tr": r["name_tr"]} for r in T.regions()], key=lambda r: T.tr_key(r["name_tr"])),
             "bands": [{"k": "low", "label": "600 ₺'ye kadar"}, {"k": "mid", "label": "600–2.000 ₺"}, {"k": "high", "label": "2.000 ₺ üstü"}],
             "method_tr": "Puan (100): zamanlama 40 · hava 15 · talep işareti 25 · tedarik 10 · kolaylık 10. Satış ya da kâr tahmini değildir.",
             "meta": {"updated": T._load("tr_products.json").get("updated"), "method_tr": T._load("tr_products.json").get("method_tr")}}
@@ -464,7 +501,7 @@ def overview(q=None):
     have = {w["code"]: w for w in res["weather"]}
     wx = [{"code": w["code"], "name_tr": w["name_tr"], "city": w["city"], "triggers": [{"label_tr": t["label_tr"], "in_days": t["in_days"]} for t in w["triggers"]],
            "tmax": max((d["tmax"] for d in w["days"][:7]), default=None), "tmin": min((d["tmin"] for d in w["days"][:7]), default=None)} if w else
-          {"code": r["code"], "name_tr": r["name_tr"], "city": r.get("main_city"), "triggers": [], "tmax": None, "tmin": None}
+          {"code": r["code"], "name_tr": r["name_tr"], "city": r.get("main_city"), "triggers": [], "tmax": None, "tmin": None, "nodata_tr": _wx_why(r["code"])}
           for r in T.regions() for w in [have.get(r["code"])]] if res["weather"] else []
     return {"day": res["day"], "top": top, "upcoming": upcoming, "weather": wx, "google": {"at": g[1], "matched": sum(1 for _ in gm), "items": (g[0] or [])[:8]},
             "sources": srcs, "first_run": first, "badge": _badge_n(res), "watched": len(_watch_ids()), "total": len(res["items"]),
@@ -472,6 +509,18 @@ def overview(q=None):
             "region": res["region"], "regions": [{"code": r["code"], "name_tr": r["name_tr"]} for r in T.regions()],
             "unconfirmed": [{"id": e["id"], "name_tr": e["name_tr"], "date_text": e.get("date_text") or ""} for e in res["calendar"]
                             if e.get("start") and not e["confirmed"] and not e.get("approx") and e["days"] is not None and e["days"] <= 400]}
+
+
+def _wx_why(code):
+    """v30: bir bölgenin hava verisi yoksa nedeni (son hata ya da henüz alınmadı)."""
+    try:
+        with T._L, T._conn() as c:
+            r = c.execute("SELECT err FROM fails WHERE key=?", (f"wx:{code}",)).fetchone()
+        if r and r["err"]:
+            return f"veri yok: son deneme başarısız ({r['err']})"
+    except Exception:
+        pass
+    return "veri yok: bu bölgenin tahmini henüz alınmadı (sıradaki hava güncellemesinde gelir)"
 
 
 def alerts():

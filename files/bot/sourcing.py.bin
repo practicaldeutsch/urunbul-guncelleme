@@ -463,6 +463,25 @@ def referral(market, category, price):
     return max(price * _f(tiers[-1].get("pct"), 0.15), mn if price > 0 else 0)
 
 
+def referral_info(market, category, price):
+    """v30 (A9, A11): uygulanan komisyon oranı ve basamak okuması. -> {"pct": uygulanan oran, "mode": "flat"|"marginal"|"whole", "cliff": metin}
+    "whole" (TR kozmetik vb.: oran TÜM fiyata uygulanır) varsayımdır: eşiğin hemen üstünde kâr birden düşer (cliff notu)."""
+    r = (fees().get(market) or _FALLBACK[market]).get("referral") or {}
+    c = (r.get("categories") or {}).get(category or "")
+    fee = referral(market, category, price)
+    pct = fee / price if price else 0.0
+    if not c or not c.get("tiers") or len(c["tiers"]) < 2:
+        return {"pct": pct, "mode": "flat", "cliff": "", "default": not c}
+    if c.get("tier_mode") == "marginal":
+        return {"pct": pct, "mode": "marginal", "cliff": "", "default": False}
+    t0 = c["tiers"][0]
+    lim, p0, p1 = _f(t0.get("up_to")), _f(t0.get("pct")), _f(c["tiers"][1].get("pct"))
+    sym = {"TR": "TL", "US": "$"}.get(market, "€")
+    cliff = (f"varsayım: {lim:g} {sym} üstünde %{p1 * 100:g} oranı TÜM fiyata uygulanır (eşiğin hemen üstünde komisyon {abs(lim * (p1 - p0)):.0f} {sym} birden artar)"
+             if lim and p0 != p1 else "")
+    return {"pct": pct, "mode": "whole", "cliff": cliff.replace(".", ","), "default": False}
+
+
 def _fits(d, mx):
     mx = sorted([_f(x) for x in (mx or []) if x is not None], reverse=True)
     return len(mx) != 3 or not d or not any(a > b + 1e-9 for a, b in zip(d, mx))
@@ -702,6 +721,8 @@ def _sale_tr(it, price, P):
     g = _vat_gross("TR", P)
     ref = referral("TR", cat, price) * g
     ds, dsrc = tr_cost.desi(w, dims)
+    if 0 < _f(it.get("desi")) <= 1000:                    # v30 (TR#3): toptancı listesindeki / elle yazılan desi ağırlık ve ölçünün yerine geçer
+        ds, dsrc = round(_f(it.get("desi")), 3), "liste"
     fulfil = P.get("fulfil") if P.get("fulfil") in ("own", "fba") else "own"
     fba_missing, ship_kind, tier = False, "own", ""
     fb = None
@@ -727,6 +748,26 @@ def _sale_tr(it, price, P):
             "stopaj": stop, "stopaj_rate": _f(P.get("stopaj_pct"), tr_cost.STOPAJ_DEFAULT), "cash": left - stop, "fee_verified": bool(F.get("verified"))}
 
 
+def _fit_display(S, s0, L, price, profit_r):
+    """v30 (US#9): Ayrıntı'da gösterilen 2 haneli satırlar net kâra kuruşu kuruşuna eşit olsun: kâr DEĞİŞMEZ (tek hesap); "Toplam maliyet"
+    her sayfadaki "Birim toplam maliyet" ile aynı kalsın diye round(total, 2) sabit; yalnızca satış tarafı satırlarının (KDV, komisyon, FBA / kargo,
+    depolama, reklam + iade) yuvarlaması en büyük kalan yöntemiyle dağıtılır (her satır en çok 1 kuruş oynar). -> S["disp"]"""
+    keys = [k for k in ("vat", "referral", "fba", "storage", "ads") if s0.get(k)]
+    vals = {k: float(s0[k]) for k in keys}
+    import decimal
+    tot = float(decimal.Decimal(str(float(L.get("total") or 0))).quantize(decimal.Decimal("0.01"), rounding=decimal.ROUND_HALF_UP))      # panelin money() yuvarlamasıyla aynı
+    target = round(round(price, 2) - profit_r - tot, 2)        # gösterilen satış kesintilerinin toplamı bu olmalı
+    flo = {k: math.floor(v * 100 + 1e-9) / 100 for k, v in vals.items()}
+    left = int(round((target - sum(flo.values())) * 100))
+    order = sorted(vals, key=lambda k: -(vals[k] * 100 - math.floor(vals[k] * 100 + 1e-9)))
+    out = dict(flo)
+    for k in order[:max(0, min(left, len(order)))]:
+        out[k] = round(out[k] + 0.01, 2)
+    out["total"] = tot
+    if abs(round(sum(out.values()), 2) - round(round(price, 2) - profit_r, 2)) < 0.005:
+        S["disp"] = {k: round(v, 2) for k, v in out.items()}
+
+
 def evaluate(market, it, P):
     """TEK KÂR HESABI (2026.12.07-27). Ürün ara, Kâr kontrolü, Alım listem, Siparişlerim, Stoğum, dışa aktarımlar ve fırsat puanı bunu çağırır;
     sayfalar yalnızca girdileri toplar (server._match_input, sourcing.view, orders.calc_input). Girdiler (it):
@@ -748,6 +789,11 @@ def evaluate(market, it, P):
     hz = seller.is_hazmat(flags)
     cn, cok = _case(it)
     q = seller.quantity(a.get("bought"), a.get("offers_n"), a.get("amazon_on"), (L or {}).get("total"), cn, P.get("test_budget", 300), int(_f(P.get("test_qty"), 10)), bb_fba=a.get("bb_fba"))
+    moq = int(_f(it.get("moq")) or 0)
+    if moq > 0 and q.get("order") and q["order"] < moq and not it.get("_paid"):      # v30 (US#8): ilk sipariş tedarikçinin en az siparişinin altında önerilmez
+        lc = _f((L or {}).get("total"))
+        q = dict(q, order=moq, order_raw=q["order"], tied=round(moq * lc, 2) if lc else q.get("tied"), moq=moq,
+                 text=(q.get("text") or "") + f" · tedarikçinin en az siparişi {moq} adet")
     it = dict(it, _hazmat=hz, _months=(q["days"] / 30.0) if q.get("days") else _f(P.get("months_default"), 2))
     r = {"landed": L, "target_roi": tr, "flags": flags, "qty": q, "vat": vv,
          "inputs": {"pack": _pack_of(it), "basis": "paid" if it.get("_paid") else "supplier", "vat_src": vv.get("src"),
@@ -762,6 +808,7 @@ def evaluate(market, it, P):
         r["max_landed"] = int(s0["left"] / (1 + tr) * 100) / 100.0 if s0["left"] > 0 else 0.0     # hedef kâr için en çok iniş maliyeti (aşağı yuvarlanır)
         if L:
             profit = s["left"] - L["total"]
+            _fit_display(r["sale"], s0, L, price, round(profit, 2))
             r.update(profit=round(profit, 2), roi=round(profit / L["total"], 3) if L["total"] > 0 else None,
                      margin=round(profit / s["net"], 3) if s["net"] > 0 else None, hit=bool(L["total"] > 0 and profit / L["total"] >= tr - 0.0005),
                      order_cost=round(L["total"] * L["qty"], 2) if L["qty"] > 1 else None, order_profit=round(profit * L["qty"], 2) if L["qty"] > 1 else None)
@@ -890,6 +937,7 @@ def _need_price(market, it, P, total, tr, start=None):
 COLS = ("market", "mode", "title", "supplier", "url", "brand", "ean", "sku", "cost", "cur", "moq", "qty", "weight_g", "len_cm", "wid_cm", "hei_cm", "category",
         "amazon_price", "asin", "rrp", "duty_pct", "freight", "fixed_costs", "note", "pick", "list_name", "created", "updated", "desi", "vat")
 NEW_COLS29 = {"desi": "REAL", "vat": "REAL"}                 # v29: toptancı listesindeki desi ve KDV oranı (eski dosyalara bir kez ALTER TABLE ile eklenir)
+NEW_COLS30 = {"aprice_src": "TEXT", "aprice_at": "REAL"}     # v30 (US#4): Amazon fiyatı nereden: read (ürün sayfası) | list (Yükselenler / çok satanlar listesi) | user (sen yazdın)
 _TEXT = {"title": 300, "supplier": 120, "url": 500, "brand": 100, "ean": 14, "sku": 60, "cur": 3, "category": 80, "asin": 10, "freight": 3, "note": 500, "list_name": 120}
 _NUM = ("cost", "moq", "qty", "weight_g", "len_cm", "wid_cm", "hei_cm", "amazon_price", "rrp", "duty_pct", "fixed_costs", "desi")
 
@@ -904,8 +952,8 @@ def _conn():
         "CREATE INDEX IF NOT EXISTS items_k ON items(market, mode, list_name);"
         "CREATE TABLE IF NOT EXISTS params(market TEXT PRIMARY KEY, json TEXT);")
     have = {r[1] for r in c.execute("PRAGMA table_info(items)")}     # link kontrolü alanları (eski / yedekten dönen dosyalara eklenir)
-    if not set(LINK_COLS) <= have or not set(NEW_COLS29) <= have:
-        for k, t in dict(LINK_COLS, **NEW_COLS29).items():
+    if not set(LINK_COLS) <= have or not set(NEW_COLS29) <= have or not set(NEW_COLS30) <= have:
+        for k, t in dict(LINK_COLS, **NEW_COLS29, **NEW_COLS30).items():
             if k not in have:
                 c.execute(f"ALTER TABLE items ADD COLUMN {k} {t}")
         c.commit()
@@ -998,7 +1046,7 @@ def params(market):
 
 
 _PNAME = {"inbound_kg": "Depoya nakliye (kg başına)", "inbound_min": "Depoya nakliye (birim başına en az)", "test_budget": "Test bütçesi",
-          "test_qty": "Satış verisi yokken test adedi", "months_default": "Stokta kalış (ay)", "fba_days": "FBA kabul süresi (gün)", "target_roi": "Hedef kâr (ROI)",
+          "test_qty": "Satış verisi yokken test adedi", "months_default": "Stokta kalış (ay)", "fba_days": "FBA kabul süresi (gün)", "target_roi": "Hedef kâr oranı",
           "ads_pct": "Reklam payı", "return_pct": "İade payı", "prep_unit": "Hazırlık / etiket", "eu_ship_unit": "Depoya nakliye (ağırlık bilinmiyorsa)"}
 
 
@@ -1012,6 +1060,12 @@ def fba_days(market, today=None):
     return int(max(d, 21) if m in (10, 11, 12) else d)
 
 
+def params_sig(market):
+    """v30 (US#5): Ayarlar'daki kâr / maliyet ayarlarının imzası (eski sekmeden kayıt reddedilsin)."""
+    import hashlib
+    return hashlib.sha1(json.dumps(params(market), sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+
 def params_set(market, new):
     P = params(market)
     if not isinstance(new, dict):
@@ -1023,8 +1077,12 @@ def params_set(market, new):
                 continue
             lim = 0.2 if k == "stopaj_pct" else 30 if k == "fx_max_age_days" else 0.9 if k in ("ads_pct", "return_pct", "agent_pct") else 5 if k.endswith("_pct") or k == "target_roi" else 100 if k in ("inbound_kg", "inbound_min") \
                 else 1000 if k in ("test_qty", "fba_days") else 24 if k == "months_default" else 100000
-            if not 0 <= v <= lim:
-                raise ValueError(f"{_PNAME.get(k, k)}: 0 ile {lim} arasında bir sayı olmalı.")
+            pctk = k.endswith("_pct") or k == "target_roi"
+            if new[k] in (None, "") or (not isinstance(new[k], (int, float)) and _f(new[k], None) is None):
+                raise ValueError(f"{_PNAME.get(k, k)}: bir sayı yaz" + (" (örn: 30)." if pctk else " (örn: 0,30)."))
+            if not 0 <= v <= lim or (k == "target_roi" and v <= 0):
+                # v30 (US#11): yüzde alanında sınırlar yüzde olarak (ör. %1 ile %500), hedef kâr 0 olamaz
+                raise ValueError(f"{_PNAME.get(k, k)}: " + (f"%{1 if k == 'target_roi' else 0} ile %{lim * 100:g} arasında olmalı." if pctk else f"0 ile {lim:g} arasında bir sayı olmalı."))
             P[k] = v
     for k in _BOOLKEYS:
         if k in new:
@@ -1194,7 +1252,11 @@ def _fx_pull_ecb():
         src = "AMB kurları, Frankfurter üzerinden"
     fx_apply(day, rates)
     tr = lambda v: f"{v:.4f}".replace(".", ",")              # Türkçe sayı: ondalık virgül
-    return f"{day} ({src}): 1 € = {tr(rates['USD'])} $ = {tr(rates['CNY'])} ¥"
+    try:                                                      # v30-C (TR): Türk lirası da (ECB listesinde TRY var)
+        tl = f" = {tr(rates['TRY'])} ₺" if 1 < float(rates.get("TRY") or 0) < 1000 else ""
+    except (TypeError, ValueError):
+        tl = ""
+    return f"{day} ({src}): 1 € = {tr(rates['USD'])} $ = {tr(rates['CNY'])} ¥{tl}"
 
 
 def _ean_ok(s):
@@ -1314,7 +1376,26 @@ def vat_norm(v, market):
     return x if market in VAT_MARKETS and x in trust.rates_for(market) else None
 
 
+def _strict(d, market):
+    """v30 (A2): elle yazılan ASIN / KDV oranı / desi sessizce boşalmaz: geçersizse açık Türkçe hata."""
+    a = str(d.get("asin") or "").strip()
+    if a and not re.fullmatch(r"(?i)B0[A-Z0-9]{8}|[0-9]{9}[0-9X]", a):
+        raise ValueError("ASIN 10 karakterdir ve çoğunlukla B0 ile başlar (örn: B08N5WRWNW). Amazon ürün sayfasının adresinde /dp/ sonrasındaki kod.")
+    v = d.get("vat")
+    if market == "TR" and v not in (None, "") and vat_norm(v, market) is None:
+        x = num(str(v).replace("%", "").strip())
+        raise ValueError("KDV oranı %1, %10 ya da %20 olmalı" + (" (%18 ve %8 eski oranlar; 2023'ten beri %20 ve %10)." if x in (18, 8, 0.18, 0.08) else "."))
+    if len(str(d.get("note") or "")) > 500:                  # v30 (US#14): not sessizce kesilmez
+        raise ValueError(f"Not en çok 500 karakter olabilir (şu an {len(str(d.get('note')))}). Kısaltıp yeniden kaydet.")
+    ds = d.get("desi")
+    if ds not in (None, ""):
+        x = num(ds)
+        if x is None or not 0 < x <= 1000:
+            raise ValueError("Desi 0'dan büyük, en çok 1000 olmalı (örn: 2,5).")
+
+
 def add(d, market, mode):
+    _strict(d, market)
     o = clean(d, market, mode)
     o["list_name"] = ""
     if not o["title"]:
@@ -1325,7 +1406,23 @@ def add(d, market, mode):
         cur = c.execute(f"INSERT INTO items({', '.join(COLS)}) VALUES({', '.join('?' * len(COLS))})", [o.get(k) for k in COLS])
         if d.get("pkey"):                                    # 2026.12.07-27: katalogdaki ürün anahtarı (ortak kararlar)
             c.execute("UPDATE items SET pkey=? WHERE id=?", (str(d["pkey"])[:300], cur.lastrowid))
+        src = _aprice_src(d, o)
+        if src:
+            c.execute("UPDATE items SET aprice_src=?, aprice_at=? WHERE id=?", (src[0], src[1], cur.lastrowid))
         return cur.lastrowid
+
+
+def _aprice_src(d, o):
+    """v30 (US#4): eklenen satırın Amazon fiyatının kaynağı. Açıkça verilmişse o (read | list | user); Yeni fırsatlar'dan gelen satır (notu)
+    fiyatı Amazon listesinden okunmuştur -> list; başka yoldan gelen fiyat -> user (sen yazdın). Fiyat yoksa None."""
+    if not o.get("amazon_price"):
+        return None
+    s = str(d.get("aprice_src") or "")
+    if s in ("read", "list", "user"):
+        return s, _f(d.get("aprice_at")) or time.time()
+    if str(d.get("note") or "").startswith("Yeni fırsatlar'dan eklendi"):
+        return "list", _f(d.get("aprice_at")) or time.time()
+    return "user", time.time()
 
 
 def set_pkey(item_id, market, pkey):
@@ -1335,6 +1432,7 @@ def set_pkey(item_id, market, pkey):
 
 def update(item_id, d, market):
     """Yalnızca gönderilen alanları değiştirir."""
+    _strict(d, market)
     with _L, _conn() as c:
         old = c.execute("SELECT * FROM items WHERE id=? AND market=?", (int(item_id), market)).fetchone()
         if not old:
@@ -1346,6 +1444,9 @@ def update(item_id, d, market):
         if not o["title"]:
             raise ValueError("Ürün adı gerekli.")
         c.execute("UPDATE items SET " + ", ".join(f"{k}=?" for k in COLS) + " WHERE id=?", [o.get(k) for k in COLS] + [int(item_id)])
+        if "amazon_price" in d and _f(o.get("amazon_price")) != _f(old["amazon_price"]):     # v30: fiyat değişti -> kaynağı (okuma / sen yazdın)
+            src = _aprice_src(d, o)
+            c.execute("UPDATE items SET aprice_src=?, aprice_at=? WHERE id=?", (src[0] if src else None, src[1] if src else None, int(item_id)))
         if (o.get("url") or "") != (old["url"] or ""):       # link değişti: eski kontrol sonucu artık geçersiz
             c.execute("UPDATE items SET " + ", ".join(f"{k}=NULL" for k in LINK_COLS) + " WHERE id=?", (int(item_id),))
         return (o.get("url") or "") != (old["url"] or "")
@@ -1479,7 +1580,7 @@ def _sig(it):
     """Satırın hesabını etkileyen ek girdiler (Amazon okuması, işaretler): değişince önbellekteki hesap yenilenir."""
     a = it.get("amz") or {}
     return (it["updated"], a.get("at"), it.get("case_n"), it.get("case_ok"), it.get("sds"), time.strftime("%Y-%m"), (it.get("sp") or {}).get("state"), it.get("vat"),
-            it.get("cost"), it.get("perm"), it.get("_sup_cat"), it.get("dec_match"))
+            it.get("cost"), it.get("perm"), it.get("_sup_cat"), it.get("dec_match"), it.get("flag"))
 
 
 CAND_CTX = {"fn": None}                                       # sunucu doldurur: pazar -> {(tedarikçi, link): [katalog satırları]} (adayın bugünkü katalog fiyatı)
@@ -1532,6 +1633,8 @@ def _cand_trust(market, it, idx, now):
         it["calc"] = c = dict(c, profit=None, roi=None, margin=None, hit=False, hit_raw=False, need_price=None, break_even=None)
     measured = bool(a.get("at")) and it.get("amazon_price") and a.get("price") and abs(_f(a.get("price")) - _f(it.get("amazon_price"))) < 0.005
     it["price_at"] = a.get("at") if measured else 0
+    # v30 (US#4): fiyatın kaynağı tek alanda: read = Amazon ürün sayfası (okuma), list = Amazon listesi (Yeni fırsatlar), user = sen yazdın
+    it["price_src"] = "read" if measured else ("list" if it.get("aprice_src") == "list" and it.get("amazon_price") else ("user" if it.get("amazon_price") else ""))
     if c.get("profit") is not None:
         it["gates"] = trust.gates({"mk": market, "amz_at": it["price_at"], "sup_at": (it.get("cost_ok_at") if it.get("cost_ok") else it.get("seen")) or 0,
                                    "basis_ok": it.get("bsrc") in ("doğrulandı", "sen girdin") and it.get("basis") in ("net", "gross"),
@@ -1608,6 +1711,14 @@ def _prep(market, it, idx, last=None, mk=None):
         it["_sup_cat"] = r0.get("cat") or ""
         if not it.get("pkey") and r0.get("akey"):
             it["pkey"] = r0["akey"]
+        if it.get("asin") and r0.get("akey"):             # v30 (A11): Kâr kontrolü'ndeki eşleşme işareti ("Amazon sayfasındaki ad değişmiş") adayda da -> aynı ürün, aynı neden
+            try:
+                from . import catalog
+                m_ = catalog.asin_map(market).get(r0["akey"]) or {}
+                if m_.get("asin") == it["asin"] and m_.get("flag"):
+                    it["flag"] = m_["flag"]
+            except Exception:
+                pass
     return enrich(market, it, last, mk)
 
 
@@ -1622,6 +1733,70 @@ def _file_sig(path):
         return None
 
 
+def calc_sig(market):
+    """v30 (TR#2, A6): hesabı etkileyen kullanıcı tablolarının TEK imzası — Alım listem, Kâr kontrolü ve bütün önbellekler bunu kullanır.
+    Ayarlar (params) ayrıca imzalanır; burada: ücret tablosu tarihi, Türkiye kargo / Amazon Lojistik tabloları (kullanıcı + gömülü),
+    satış yerleri (komisyon, EFN), marka listesi ve config.json."""
+    from . import config
+    try:
+        from . import tr_cost
+        tr = (_file_sig(tr_cost.CARGO_USER), _file_sig(tr_cost.CARGO_DATA), _file_sig(tr_cost.FBA_USER))
+    except Exception:
+        tr = ()
+    try:
+        from . import markets as _mk
+        sp = _file_sig(_mk.USER)
+    except Exception:
+        sp = None
+    return (fees().get("updated"), tr, sp, _file_sig(os.path.join("output", "brand_list.json")), _file_sig(config.PATH))
+
+
+def _vkey(market, mode, psig, idx):
+    from . import amazon, spapi
+    return (market, mode, psig, calc_sig(market), _REV[0], _file_sig(PATH)[1] if _file_sig(PATH) else None, _file_sig(amazon.PATH), _file_sig(os.path.join("output", "asins.db")),
+            (id(idx) if idx else (None if idx is None else 0)), _file_sig(spapi.PATH), int(time.time() // 600), _today_iso())
+
+
+_AROWS = {}                                                  # pazar -> (imza, ASIN'li ve Amazon fiyatı okunmuş satırlar) — Kâr kontrolü / Bugün için
+
+
+def asin_rows(market, mode="eu"):
+    """v30 (US#1, A2): Alım listem'in ASIN'i olan ve Amazon fiyatı OKUNMUŞ (ürün sayfası ya da Amazon listesi) satırları, Alım listem ile
+    AYNI hesap ve AYNI kararla (aynı _prep / evaluate / _cand_trust / verdict.for_candidate). Alım listem bellekteyse oradan (kopya yok),
+    değilse yalnızca bu satırlar hesaplanır (Bugün 20 000 satırı hesaplamaz)."""
+    from . import verdict as _vd
+    P = params(market)
+    psig = json.dumps(P, sort_keys=True)
+    idx = _cand_idx(market)
+    vkey = _vkey(market, mode, psig, idx)
+    hit = _VROWS.get((market, mode))
+    if hit and hit[0] == vkey:
+        return [it for it in hit[1] if it.get("asin") and it.get("price_src") in ("read", "list")]
+    ah = _AROWS.get((market, mode))
+    if ah and ah[0] == vkey:
+        return ah[1]
+    try:
+        from . import amazon
+        last, mk = amazon.last_map(market), amazon.marks(market)
+    except Exception:
+        last, mk = {}, {}
+    out, now, sym = [], time.time(), _msym(market)
+    from . import seller as _sl
+    for it in rows(market, mode):
+        if not (it.get("asin") and it.get("amazon_price")):
+            continue
+        _prep(market, it, idx, last, mk)
+        it["calc"] = evaluate(market, it, P)
+        _cand_trust(market, it, idx, now)
+        if it.get("price_src") not in ("read", "list"):
+            continue
+        it["brand_mark"] = _sl.brand_mark(it.get("brand"), (it.get("amz") or {}).get("brand"))
+        it["verdict"] = _vd.for_candidate(it, P.get("target_roi"), sym, now, mk=market)
+        out.append(it)
+    _AROWS[(market, mode)] = (vkey, out)
+    return out
+
+
 def _view_rows(market, mode):
     """Bölümün bütün satırları hesaplanmış (kâr, koşullar, karar). 2026.12.07-27 (denetim §11): satırlar, Amazon okumaları / işaretler,
     katalog dizini, satış izni, ayarlar ve ücret tablosu değişmedikçe ve 10 dakika geçmedikçe (yaşa bağlı koşullar: 7 gün, 72 saat) bellekten.
@@ -1632,14 +1807,13 @@ def _view_rows(market, mode):
     psig = json.dumps(P, sort_keys=True)
     P = dict(P, _sig=psig)
     idx = _cand_idx(market)
-    vkey = (market, mode, psig, fees().get("updated"), _REV[0], _file_sig(PATH)[1] if _file_sig(PATH) else None, _file_sig(amazon.PATH), (id(idx) if idx else (None if idx is None else 0)),
-            _file_sig(spapi.PATH), _file_sig(config.PATH), int(time.time() // 600), _today_iso(), _file_sig(os.path.join("output", "brand_list.json")))
+    vkey = _vkey(market, mode, psig, idx)
     hit = _VROWS.get((market, mode))
     if hit and hit[0] == vkey:
         return hit[1], hit[2]
     if hit and os.environ.get("BOT_DEBUG_VIEW"):
         print("[alım listem] yeniden hesap:", [i for i, (a, b) in enumerate(zip(hit[0], vkey)) if a != b], flush=True)
-    key = (market, mode, psig, fees().get("updated"))
+    key = (market, mode, psig, calc_sig(market))            # v30 (A6): Türkiye kargo / Lojistik / satış yerleri tablosu değişince satır hesapları da yenilenir
     try:
         last, mk = amazon.last_map(market), amazon.marks(market)
     except Exception:
@@ -1752,7 +1926,7 @@ def view(market, mode, q="", sort="roi", only="", list_name="", page=1, per=100,
                         "noamz": sum(1 for x in allr if x.get("comp") and x["comp"]["known"] and not x["comp"]["amazon_on"]),
                         "verdicts": _vd.counts(allr)},
             "baskets": baskets(market, [x for x in allr if x["pick"]]),
-            "params": P, "peak_now": peak_now(market), "lists": lists(market, mode), "categories": categories(market),
+            "params": P, "params_sig": params_sig(market), "peak_now": peak_now(market), "lists": lists(market, mode), "categories": categories(market),
             "fees": {"updated": fees().get("updated"), "approx": bool((fees().get(market) or {}).get("approx"))}}
 
 
@@ -1836,23 +2010,25 @@ def _xls28(market, it, P, v28):
         return ("", "")
 
 
-def picked_csv(market, mode):
-    """Seçilen adaylar (Excel için ';' ayraçlı CSV): tedarikçiye göre sıralı sipariş listesi, ilk sipariş önerisi, rekabet ve riskler;
+def picked_csv(market, mode, all_rows=False):
+    """v30 (A5): all_rows=True -> işaretli yoksa bütün satırlar. Sayılar Alım listem ekranıyla AYNI hesaplanmış satırlardan (_view_rows).
+    Seçilen adaylar (Excel için ';' ayraçlı CSV): tedarikçiye göre sıralı sipariş listesi, ilk sipariş önerisi, rekabet ve riskler;
     sonda her tedarikçinin sepet tutarı, en az sipariş ve ücretsiz kargo sınırına kalan."""
     P = params(market)
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
-    w.writerow(["Ürün", "Marka", "EAN", "Tedarikçi", "Bağlantı", "Birim alış", "Para birimi", "Koli içi", "Adet", "İniş maliyeti (birim)", "Amazon fiyatı", "ASIN",
+    ncol = 28 + (2 if market in ("DE", "TR") else 0)      # v30-C: toplam satırları da başlık kadar sütun (len(header) == len(row))
+    w.writerow(["Ürün", "Marka", "UPC" if market == "US" else "EAN", "Tedarikçi", "Bağlantı", "Birim alış", "Para birimi", "Koli içi", "Adet", "İniş maliyeti (birim)", "Amazon fiyatı", "ASIN",
                 "Net kâr (birim)", "ROI %", "Başa baş fiyatı", "Aylık satış (Amazon rozeti, en az)", "Payına düşen satış/ay", "Önerilen ilk sipariş",
                 "Satış süresi (gün)", "Bağlanan para", "Rekabet", "Riskler", "Satış izni", "Not", "Sermaye (adet x iniş maliyeti)", "Amazon geçmişi (bizim okumalarımız)", "Gerçek satış adedi (Amazon raporu)", "Amazon'un ödediği (Amazon raporu)",
-                "En iyi diğer pazar", "Diğer pazarda net kâr (birim)"])          # v28-A: eski sütunlardan SONRA (sıra değişmez)
+                ] + (["En iyi diğer pazar", "Diğer pazarda net kâr (birim)"] if market in ("DE", "TR") else []))   # v28-A; v30: ABD'de AB sütunu yok
     tot = 0.0
     picked = []
-    idx = _cand_idx(market)
     v28 = _xls28_ctx(market)
-    for it in sorted((_prep(market, x, idx) for x in rows(market, mode) if x["pick"]), key=lambda x: (str(x["supplier"] or "~").lower(), str(x["title"]).lower())):   # tedarikçiye göre sıralı: sipariş listesi
-        c = evaluate(market, it, P)
-        it["calc"] = c
+    allr, P = _view_rows(market, mode)
+    sel = [x for x in allr if x["pick"]] or (list(allr) if all_rows else [])
+    for it in sorted(sel, key=lambda x: (str(x["supplier"] or "~").lower(), str(x["title"]).lower())):   # tedarikçiye göre sıralı: sipariş listesi
+        c = it["calc"]
         picked.append(it)
         L, q = c.get("landed") or {}, c.get("qty") or {}
         units = _order_units(it, c)
@@ -1862,7 +2038,7 @@ def picked_csv(market, mode):
         from .config import xl_cell
         cell = xl_cell                                         # Excel formül enjeksiyonuna karşı (ortak kural)
         cell0 = cell
-        cell = lambda v: str(round(v, 2)).replace(".", ",") if isinstance(v, float) else cell0(v)      # ';' ayraçlı dosyada ondalık virgül
+        cell = lambda v: f"{v:.2f}".replace(".", ",") if isinstance(v, float) else cell0(v)      # ';' ayraçlı dosyada ondalık virgül; v30: iki hane
         cp = it.get("comp") or {}
         comp = "; ".join(x for x in ["Amazon satıyor" if cp.get("amazon_on") else "", f"{cp['offers']} satıcı" if cp.get("offers") is not None else "",
                                      {"fba": "Buy Box: FBA", "fbm": "Buy Box: satıcı gönderiyor"}.get(cp.get("bb") or "", ""),
@@ -1877,7 +2053,7 @@ def picked_csv(market, mode):
                                       round(c["roi"] * 100) if c.get("roi") is not None else "", c.get("break_even") or "",
                                       q.get("bought") or "satış verisi yok", q.get("share") if q.get("share") is not None else "", q.get("order") or 0,
                                       q.get("days") or "", q.get("tied") if q.get("tied") is not None else "", comp, risk, perm, it["note"], cap) + _xls27(market, it.get("asin"))
-                    + _xls28(market, it, P, v28)])
+                    + tuple(_xls28(market, it, P, v28) if market in ("DE", "TR") else ())])     # v30-C: ABD'de tuple + list hatası (500) düzeltildi
     num = lambda v: str(round(v, 2)).replace(".", ",")
     for b in baskets(market, picked):
         k = b["supplier"]
@@ -1888,8 +2064,10 @@ def picked_csv(market, mode):
             notes.append(f"Sepet {num(b['basket'])} / en az {num(b['min_order'])}" + (f": {num(b['missing'])} eksik" if b["missing"] else ": tamam"))
         if b.get("free_ship"):
             notes.append(f"Ücretsiz kargoya {num(b['to_free'])} var" if b["to_free"] else "Kargo ücretsiz")
-        w.writerow(["TEDARİKÇİ TOPLAMI", "", "", k, "; ".join(notes)] + [""] * 19 + [num(b["basket"])])
-    w.writerow(["GENEL TOPLAM (bağlanan para)"] + [""] * 23 + [num(tot)])
+        r_ = ["TEDARİKÇİ TOPLAMI", "", "", k, "; ".join(notes)] + [""] * 19 + [num(b["basket"])]
+        w.writerow(r_ + [""] * (ncol - len(r_)))
+    r_ = ["GENEL TOPLAM (bağlanan para)"] + [""] * 23 + [num(tot)]
+    w.writerow(r_ + [""] * (ncol - len(r_)))
     return buf.getvalue()
 
 
@@ -1921,6 +2099,8 @@ for _k29, _v29 in {"ean": ["barkod no", "barkod numarası", "barkod numarasi", "
                    "desi": ["desi"]}.items():
     SYN.setdefault(_k29, [])
     SYN[_k29] += [x for x in _v29 if x not in SYN[_k29]]
+for _k30, _v30 in {"moq": ["pack", "pack qty", "pack quantity", "pcs per case", "units per case", "inner pack", "koli", "paket", "paket adedi"]}.items():   # v30 (US#8)
+    SYN[_k30] += [x for x in _v30 if x not in SYN[_k30]]
 MAX_ROWS = 20000
 TITLE_STRONG = ("bezeichnung", "artikelbezeichnung", "produktname", "produktbezeichnung", "artikelname", "artikeltext", "name", "title", "titel", "product name",
                 "ürün adı", "description", "beschreibung")
@@ -2117,7 +2297,79 @@ def _weight_g(v, header, col_kg, dec):
     return x
 
 
-def import_rows(market, headers, data, mapping, list_name, supplier, cur, category=""):
+def cell_num(v, dec):
+    """v30 (TR#4): fiyat hücresi -> (sayı, not). Sütunun ayırıcısı ',' iken TEK noktalı ve noktadan sonra 1-2 hane olan hücre ('1299.90')
+    noktalı ondalıktır (binlik ayırıcıdan sonra hep 3 hane olur): 1299,90 okunur ve not düşülür ('129.990' olmaz). Tersi de (',' sütunu '.' iken).
+    Sütunun ayırıcısı bilinmiyorken '1.299' / '1,299' gibi hücre belirsizdir: not 'belirsiz'."""
+    t = _tr29_cell(v)
+    t = str(t if t is not None else "").strip()
+    if dec == "," and re.fullmatch(r"-?\d+\.\d{1,2}", t):
+        return num(t, "."), "nokta"
+    if dec == "." and re.fullmatch(r"-?\d+,\d{1,2}", t):
+        return num(t, ","), "virgül"
+    if dec is None and re.fullmatch(r"-?\d{1,3}[.,]\d{3}", t):
+        return num(t, dec), "belirsiz"
+    return num(t, dec), ""
+
+
+def _skip_reason(raw_cost, cost, title_mapped, title, ean, ean_raw):
+    """v30 (TR#9): atlanan satırın GERÇEK nedeni."""
+    rc = str(raw_cost if raw_cost is not None else "").strip()
+    if not rc:
+        return "fiyat boş"
+    if cost is None:
+        return "fiyat sayı değil"
+    if cost == 0:
+        return "fiyat 0"
+    if cost < 0:
+        return "fiyat negatif"
+    if title_mapped and not str(title or "").strip():
+        return "ürün adı yok"
+    if not (ean or title):
+        return "ürün adı ve geçerli barkod yok" if ean_raw else "ürün adı ve barkod yok"
+    return ""
+
+
+IMPORT_LAST = os.path.join("output", "import_last.json")
+
+
+def import_last(market):
+    """v30 (TR#9): son fiyat listesi yüklemesinin kalıcı sonucu (satır satır atlananlar ve nedenleri) — kullanıcı kapatana kadar Alım listem'de."""
+    try:
+        with open(IMPORT_LAST, encoding="utf-8") as f:
+            d = json.load(f)
+        r = d.get(market) if isinstance(d, dict) else None
+        return r if isinstance(r, dict) and not r.get("closed") else None
+    except (OSError, ValueError):
+        return None
+
+
+def import_last_close(market):
+    try:
+        with open(IMPORT_LAST, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        d = {}
+    if isinstance(d, dict) and isinstance(d.get(market), dict):
+        d[market]["closed"] = True
+        from .config import atomic_write
+        atomic_write(IMPORT_LAST, json.dumps(d, ensure_ascii=False))
+
+
+def _import_save(market, res):
+    try:
+        with open(IMPORT_LAST, encoding="utf-8") as f:
+            d = json.load(f)
+        d = d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        d = {}
+    d[market] = res
+    from .config import atomic_write
+    os.makedirs("output", exist_ok=True)
+    atomic_write(IMPORT_LAST, json.dumps(d, ensure_ascii=False))
+
+
+def import_rows(market, headers, data, mapping, list_name, supplier, cur, category="", cut=0):
     """Eşlemeye göre satırları Avrupa listesine ekler. Aynı ada sahip eski liste yenisiyle değiştirilir;
     eski listede girilmiş Amazon fiyatı, seçim, not, kategori ve ASIN, EAN ya da ürün koduyla eşleşen satırlara taşınır."""
     if "cost" not in mapping or ("ean" not in mapping and "title" not in mapping):
@@ -2141,27 +2393,52 @@ def import_rows(market, headers, data, mapping, list_name, supplier, cur, catego
     kept = 0
     cur_col = next((i for i, h in enumerate(headers) if re.fullmatch(r"w(ä|ae|a)hrung|currency|cur|para birimi|devise|valuta", _norm_h(h) or "")), None)
     cur0 = cur
-    for r in data:
+    rej, notes, nvat, ndesi = [], [], {"old": 0, "bad": 0, "empty": 0}, 0      # v30 (TR#9): satır satır atlananlar ve notlar
+    tmap = "title" in mapping
+    for ri, r in enumerate(data):
+        line = ri + 2                                        # dosyadaki satır no (1. satır başlık)
         cur = cur0
+        nm = str(get(r, "title") or get(r, "ean") or get(r, "sku") or "")[:60]
         if cur_col is not None and cur_col < len(r) and str(r[cur_col]).strip():      # dosyanın kendi para birimi sütunu
             cv = str(r[cur_col]).strip().upper().replace("€", "EUR").replace("$", "USD").replace("£", "GBP").replace("₺", "TRY")
             cv = "TRY" if cv in ("TL", "YTL") else cv
             if cv not in ("USD", "EUR", "CNY", "GBP") + (("TRY",) if market == "TR" else ()):
                 skipped += 1                                 # desteklenmeyen para birimi: yanlış fiyatla almak yerine atla
+                rej.append({"row": line, "name": nm, "why": f"para birimi desteklenmiyor ({str(r[cur_col])[:6]})"})
                 continue
             cur = cv
-        cost = num(get(r, "cost"), dec["cost"])
+        raw_cost = get(r, "cost")
+        cost, cnote = cell_num(raw_cost, dec["cost"])
         ean_raw = get(r, "ean")
         ean = norm_ean(ean_raw)
         title = get(r, "title")
-        if not cost or cost <= 0 or not (ean or title):
+        why = _skip_reason(raw_cost, cost, tmap, title, ean, ean_raw)
+        if why:
             skipped += 1
+            rej.append({"row": line, "name": nm, "why": why, "raw": str(raw_cost)[:20]})
             continue
+        if cnote in ("nokta", "virgül"):
+            notes.append({"row": line, "name": nm, "why": f"fiyat “{str(raw_cost)[:20]}” {'noktalı' if cnote == 'nokta' else 'virgüllü'} ondalık okundu: {cost:.2f}".replace(".", ",")})
+        elif cnote == "belirsiz":
+            notes.append({"row": line, "name": nm, "why": f"fiyat “{str(raw_cost)[:20]}” belirsiz (binlik mi ondalık mı?): {cost:.2f}".replace(".", ",") + " okundu, kontrol et"})
         if ean_raw and not ean:
             bad_ean += 1
+            notes.append({"row": line, "name": nm, "why": f"barkod geçersiz (“{str(ean_raw)[:20]}”): satır barkodsuz alındı"})
+        vraw = get(r, "vat")
+        if "vat" in mapping and market in VAT_MARKETS:
+            if not str(vraw or "").strip():
+                nvat["empty"] += 1
+            elif vat_norm(vraw, market) is None:
+                xv = num(str(vraw).replace("%", "").strip())
+                k_ = "old" if xv in (18, 8, 0.18, 0.08) else "bad"
+                nvat[k_] += 1
+                notes.append({"row": line, "name": nm, "why": f"KDV “{str(vraw)[:8]}” " + ("eski oran (2023'ten beri %20 / %10)" if k_ == "old" else "geçerli bir oran değil") + ": boş bırakıldı, oran ürün adından tahmin edilir"})
+        draw = get(r, "desi")
+        if "desi" in mapping and not str(draw or "").strip():
+            ndesi += 1
         d = {"title": title or ("EAN " + ean), "ean": ean, "cost": cost, "cur": cur, "supplier": supplier, "brand": get(r, "brand"), "sku": get(r, "sku"),
-             "moq": num(get(r, "moq")), "rrp": num(get(r, "rrp"), dec["rrp"]), "weight_g": _weight_g(get(r, "weight_g"), wh, col_kg, dec["weight_g"]),
-             "url": get(r, "url"), "asin": get(r, "asin"), "category": category, "vat": get(r, "vat"), "desi": num(get(r, "desi"))}
+             "moq": num(get(r, "moq")), "rrp": cell_num(get(r, "rrp"), dec["rrp"])[0], "weight_g": _weight_g(get(r, "weight_g"), wh, col_kg, dec["weight_g"]),
+             "url": get(r, "url"), "asin": get(r, "asin"), "category": category, "vat": vraw, "desi": num(draw)}
         o = clean(d, market, "eu")
         prev = old.get(("e", o["ean"])) if o["ean"] else None
         prev = prev or (old.get(("s", o["sku"])) if o["sku"] else None)
@@ -2173,13 +2450,29 @@ def import_rows(market, headers, data, mapping, list_name, supplier, cur, catego
                 o[k] = o[k] or prev[k]
         o.update(list_name=list_name, created=now, updated=now)
         good.append([o.get(k) for k in COLS])
+    summ = []
+    if cut:                                                  # v30-C (B11): 20.000 satır sınırı kullanıcıya söylenir
+        tot = len(data) + int(cut)
+        summ.append(f"Dosyada {tot:,} satır var; ilk {len(data):,} satır okundu, {int(cut):,} satır yüklenmedi. Dosyayı bölüp kalanını ayrıca yükle".replace(",", "."))
+    if nvat["empty"]:
+        summ.append(f"{nvat['empty']} satırda KDV oranı yok: oran ürün adından tahmin edilir (varsayım)")
+    if nvat["old"]:
+        summ.append(f"{nvat['old']} satırda eski KDV oranı (%18 / %8): kullanılmadı")
+    if ndesi:
+        summ.append(f"{ndesi} satırda desi yok: desi ağırlık / ölçüden hesaplanır")
+    res = {"skipped": skipped, "bad_ean": bad_ean, "kept": kept, "list": list_name, "weight_kg": col_kg or "kg" in wh, "decimal": dec["cost"],
+           "rejected": rej[:500], "rejected_more": max(0, len(rej) - 500), "notes": notes[:500], "notes_more": max(0, len(notes) - 500), "summary_notes": summ,
+           "at": time.time(), "rows": len(data)}
     if not good:
-        raise ValueError("Hiçbir satır alınamadı: alış fiyatı ya da EAN/ürün adı okunamadı. Sütun eşlemesini kontrol et.")
+        _import_save(market, dict(res, added=0, replaced=0, failed=True))
+        raise ValueError("Hiçbir satır alınamadı: alış fiyatı ya da EAN/ürün adı okunamadı. Sütun eşlemesini kontrol et."
+                         + (f" İlk neden: satır {rej[0]['row']}: {rej[0]['why']}." if rej else ""))
     with _L, _conn() as c:
         replaced = c.execute("DELETE FROM items WHERE market=? AND mode='eu' AND list_name=?", (market, list_name)).rowcount
         c.executemany(f"INSERT INTO items({', '.join(COLS)}) VALUES({', '.join('?' * len(COLS))})", good)
-    return {"added": len(good), "skipped": skipped, "bad_ean": bad_ean, "replaced": replaced, "kept": kept, "list": list_name,
-            "weight_kg": col_kg or "kg" in wh, "decimal": dec["cost"]}
+    res.update(added=len(good), replaced=replaced)
+    _import_save(market, res)
+    return res
 
 
 def preview_numbers(headers, data, mapping):
@@ -2188,4 +2481,51 @@ def preview_numbers(headers, data, mapping):
         return []
     vals = [r[mapping["cost"]] for r in data[:2000] if mapping["cost"] < len(r) and r[mapping["cost"]]]
     dec = column_decimal(vals)
-    return [{"raw": v, "value": num(v, dec)} for v in vals[:5]]
+    out = [{"raw": v, "value": cell_num(v, dec)[0], "note": cell_num(v, dec)[1]} for v in vals[:5]]
+    odd = [(v, cell_num(v, dec)) for v in vals if cell_num(v, dec)[1]]          # v30 (TR#4): ilk 5'te olmasa da sütundaki farklı biçimler önizlemede görünür
+    for v, (x, n) in odd[:5]:
+        if not any(o["raw"] == v for o in out):
+            out.append({"raw": v, "value": x, "note": n})
+    return out
+
+
+def preview_warnings(headers, data, mapping, market):
+    """v30 (TR#4, TR#9): önizlemede yükleme öncesi uyarılar: farklı ondalık biçimli fiyatlar, belirsiz fiyatlar, eski / geçersiz KDV, boş KDV / desi,
+    adı boş satırlar, fiyatı okunamayan satırlar (sayı ve ilk satır no)."""
+    W = []
+    get = lambda r, k: (r[mapping[k]] if k in mapping and mapping[k] < len(r) else "")
+    if "cost" in mapping:
+        vals = [get(r, "cost") for r in data[:2000] if get(r, "cost")]
+        dec = column_decimal(vals)
+        odd = [(i + 2, v) for i, r in enumerate(data) if (v := get(r, "cost")) and cell_num(v, dec)[1] in ("nokta", "virgül")]
+        amb = [(i + 2, v) for i, r in enumerate(data) if (v := get(r, "cost")) and cell_num(v, dec)[1] == "belirsiz"]
+        if odd:
+            W.append(f"{len(odd)} satırda fiyat sütunun geri kalanından farklı ondalık biçiminde (ilk: satır {odd[0][0]} “{str(odd[0][1])[:15]}” → "
+                     + f"{cell_num(odd[0][1], dec)[0]:.2f}".replace(".", ",") + "). Doğru mu kontrol et.")
+        if amb:
+            W.append(f"{len(amb)} satırda fiyat belirsiz: binlik mi ondalık mı anlaşılmıyor (ilk: satır {amb[0][0]} “{str(amb[0][1])[:15]}”). Dosyada ondalık ayırıcıyı düzelt.")
+        bad = [(i + 2, get(r, "cost")) for i, r in enumerate(data) if _skip_reason(get(r, "cost"), cell_num(get(r, "cost"), dec)[0], True, "x", "x", "")]
+        if bad:
+            W.append(f"{len(bad)} satır fiyatı yüzünden alınmayacak (boş, 0, negatif ya da sayı değil; ilk: satır {bad[0][0]}). Yükledikten sonra satır listesi Alım listem'de görünür.")
+    if "title" in mapping:
+        nt = [i + 2 for i, r in enumerate(data) if not str(get(r, "title") or "").strip()]
+        if nt:
+            W.append(f"{len(nt)} satırda ürün adı boş: bu satırlar alınmayacak (ilk: satır {nt[0]}).")
+    if "vat" in mapping and market in VAT_MARKETS:
+        vv = [str(get(r, "vat") or "").strip() for r in data]
+        old = sum(1 for v in vv if v and num(v.replace("%", "")) in (18, 8, 0.18, 0.08))
+        empty = sum(1 for v in vv if not v)
+        if old:
+            W.append(f"{old} satırda KDV %18 / %8: eski oranlar (2023'ten beri %20 / %10); bu satırlarda KDV boş bırakılır, ürün adından tahmin edilir.")
+        if empty:
+            W.append(f"{empty} satırda KDV oranı boş: oran ürün adından tahmin edilir (varsayım).")
+    if "desi" in mapping:
+        e = sum(1 for r in data if not str(get(r, "desi") or "").strip())
+        if e:
+            W.append(f"{e} satırda desi boş: desi ağırlık / ölçüden hesaplanır.")
+    return W
+
+
+def import_fields(market):
+    """v30 (US#13): önizlemedeki alanlar pazara göre — ABD'de KDV ve desi yok, Almanya'da desi yok."""
+    return [k for k in SYN if not (k == "desi" and market != "TR") and not (k == "vat" and market not in VAT_MARKETS)]

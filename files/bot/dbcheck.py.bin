@@ -8,6 +8,7 @@ aynı bozuk dosya için her istekte yeniden denetlenmez.
 Yanıt alanı (sunucu ve arayüz sözleşmesi; yedekten geri yükleme modülü bunu kullanacak):
   db_error: {"file": "asins.db", "kind": "corrupt" | "notdb" | "locked" | "readonly" | "full" | "open", "what": "...", "help": "..."}
 Arayüzün hata kutusunda "Yedekten geri yükle" düğmesi için yer vardır (window.DB_RESTORE kancası bağlanınca görünür)."""
+import json
 import os
 import sqlite3
 import threading
@@ -208,4 +209,125 @@ def health():
                 STATE.pop(name, None)
             continue
         out.append(describe(name, st["kind"]))
+    return out
+
+
+# ---------------------------------------------------------------- v30 (B8): bozuk kullanıcı JSON dosyaları
+# Kural: bozuk bir kullanıcı dosyası (kayıtlı aramalar, satış yerleri, Türk toptancıları, kargo / Amazon Lojistik tablosu, marka listesi …) asla sessizce
+# boş bir dosyayla değiştirilmez. Bozuk hâli "<ad>.bozuk-<zaman>" kopyası olarak saklanır (taşınmaz: asıl dosya da yerinde kalır), sağlık listesinde
+# "bozuk" görünür ("hepsi sağlam" denmez) ve o dosya tek başına yedekten geri yüklenebilir (backup.restore_plan(newest_healthy_of=dosya)).
+JSON_FILES = ("saved_searches.json", "sales_places.json", "tr_suppliers.json", "tr_cargo.json", "tr_fba.json", "brand_list.json", "import_last.json")
+SEEN = os.path.join(OUT, "bozuk_gorulen.json")             # panel şeridinde "Gördüm" denen .bozuk kopyaları (Geliştirici A'nın /api/bad_json_seen'i yazar)
+JSON_WHAT = {"saved_searches.json": "kayıtlı aramaların", "sales_places.json": "satış yerleri ve yazdığın fiyatlar", "tr_suppliers.json": "takip ettiğin Türk toptancıları",
+             "tr_cargo.json": "Türkiye kargo (desi) tablon", "tr_fba.json": "Amazon Lojistik ücret tablon", "brand_list.json": "marka listen",
+             "import_last.json": "son fiyat listesi yükleme sonucu"}
+
+
+def _json_ok(path):
+    """-> True (okunuyor) | False (bozuk) | None (yok)."""
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return False
+    try:
+        json.loads(raw.decode("utf-8-sig"))
+        return True
+    except (ValueError, UnicodeDecodeError):
+        return False
+
+
+def keep_corrupt(path):
+    """Bozuk dosyanın kopyasını "<yol>.bozuk-<zaman>" olarak saklar (aynı içerik ikinci kez kopyalanmaz). Asıl dosyaya DOKUNMAZ. -> kopyanın adı | None"""
+    import hashlib
+    import shutil
+    try:
+        with open(path, "rb") as f:
+            h = hashlib.sha1(f.read()).hexdigest()
+    except OSError:
+        return None
+    d, base = os.path.dirname(path) or ".", os.path.basename(path)
+    try:
+        for x in sorted(os.listdir(d)):
+            if x.startswith(base + ".bozuk-"):
+                try:
+                    with open(os.path.join(d, x), "rb") as f:
+                        if hashlib.sha1(f.read()).hexdigest() == h:
+                            return x
+                except OSError:
+                    continue
+        dst = path + time.strftime(".bozuk-%Y%m%d-%H%M%S")
+        shutil.copy2(path, dst)
+        return os.path.basename(dst)
+    except OSError:
+        return None
+
+
+def json_load(path, default=None, log=None):
+    """Kullanıcı JSON dosyasını okur. -> (veri, bozuk_mu). Bozuksa: kopyası saklanır, `default` döner, dosya YERİNDE kalır
+    (çağıran, kullanıcı açıkça bir şey kaydetmedikçe üstüne yazmamalı: json_writable)."""
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            return json.load(f), False
+    except FileNotFoundError:
+        return (default() if callable(default) else default), False
+    except (OSError, ValueError, UnicodeDecodeError):
+        cp = keep_corrupt(path)
+        if log:
+            log(f"[bozuk dosya] {os.path.basename(path)} okunamadı; bozuk hâli {cp or 'kopyalanamadı'} olarak saklandı, yerine boş dosya YAZILMADI.")
+        return (default() if callable(default) else default), True
+
+
+def json_writable(path):
+    """Kendiliğinden (kullanıcı bir şey kaydetmeden) yazmak güvenli mi? Dosya var ve bozuksa False: bozuk veri sessizce ezilmez."""
+    return _json_ok(path) is not False
+
+
+def _seen():
+    try:
+        with open(SEEN, encoding="utf-8") as f:
+            d = json.load(f)
+        return {str(x) for x in d} if isinstance(d, list) else set()
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def json_problems(names=JSON_FILES):
+    """Panel şeridi ve sağlık listesi için: [{file, bozuk, what, at, now_bad, backup, backup_tr, text}].
+    now_bad: dosya ŞU AN okunamıyor. bozuk: saklanan kopyanın adı (kullanıcı "Gördüm" demediyse). backup: o dosyanın sağlam kopyasını içeren en yeni yedek."""
+    seen = _seen()
+    out = []
+    for name in names:
+        p = os.path.join(OUT, name)
+        bad = _json_ok(p) is False
+        cp = keep_corrupt(p) if bad else None
+        try:
+            copies = sorted(x for x in os.listdir(OUT) if x.startswith(name + ".bozuk-") and x not in seen)
+        except OSError:
+            copies = []
+        if cp and cp in seen and bad:
+            copies = copies or [cp]                      # şu an bozuksa "Gördüm" denmiş olsa da gösterilir
+        if not bad and not copies:
+            continue
+        last = cp or (copies[-1] if copies else "")
+        try:
+            at = os.path.getmtime(os.path.join(OUT, last)) if last else time.time()
+        except OSError:
+            at = time.time()
+        bk, bk_tr = None, ""
+        try:
+            from . import backup
+            bk, _e = backup.newest_healthy(name)
+            if bk:
+                m = next((m for x, _d, m in backup._snaps() if x == bk), None)
+                bk_tr = backup.when_tr(m["created"]) if m else ""
+        except Exception:
+            pass
+        what = JSON_WHAT.get(name, "")
+        text = (f"{name} ({what}) bozuk: okunamıyor. " if bad else f"{name} ({what}) bozuk bulunmuştu. ") + \
+               (f"Bozuk hâli {last} adıyla saklandı; boş dosyayla değiştirilmedi. " if last else "") + \
+               (f"Bu dosyayı yedekten ({bk_tr or bk}) tek başına geri yükleyebilirsin." if bk else "Sağlam bir yedeği yok.")
+        out.append({"file": name, "bozuk": last, "what": what, "at": at, "now_bad": bad, "backup": bk, "backup_tr": bk_tr, "text": text})
     return out

@@ -94,6 +94,18 @@ def days_txt(sec):
 
 
 # ---------------------------------------------------------------- kurallar
+def rank_pct(rank, prev):
+    """v30: TEK gösterim tanımı — Amazon'un Yükselenler listesindeki "% artış" ile aynı: (önceki - şimdiki) / şimdiki. 140 -> 88: %59.
+    (rank_gain yalnız eşik kararı için kalır; satırda ve rozette aynı yüzde yazılır.)"""
+    try:
+        rank, prev = float(rank), float(prev)
+    except (TypeError, ValueError):
+        return None
+    if rank <= 0 or prev <= 0:
+        return None
+    return (prev - rank) / rank * 100
+
+
 def rank_gain(rank, prev):
     """Sıra iyileşmesi (kesir): önceki 2.100, şimdi 310 -> 0.852. Sayılar yoksa None."""
     try:
@@ -136,12 +148,14 @@ def badges(row, now, sym="€", R=None):
             meas += [f"sıra {nf(row['rank'])}", f"önceki sıra {nf(row['prev_page'])}"]
         out.append(_b("rising", why + ".", meas, []))
     elif g_page is not None and g_page * 100 >= ri["rank_gain_pct"]:
-        out.append(_b("rising", f"Satış sırası yükseliyor: {nf(row['prev_page'])} → {nf(row['rank'])} (%{nf(round(g_page * 100))} iyileşme).",
-                      [f"sıra {nf(row['rank'])}", f"önceki sıra {nf(row['prev_page'])}"], [f"iyileşme %{nf(round(g_page * 100))}"]))
+        gp = rank_pct(row.get("rank"), row.get("prev_page"))
+        out.append(_b("rising", f"Satış sırası yükseliyor: {nf(row['prev_page'])} → {nf(row['rank'])} (+%{nf(round(gp))}, Amazon'un yüzdesiyle aynı hesap).",
+                      [f"sıra {nf(row['rank'])}", f"önceki sıra {nf(row['prev_page'])}"], [f"iyileşme +%{nf(round(gp))}"]))
     elif g_read is not None and g_read * 100 >= ri["rank_gain_pct"]:
         when = f" ({days_txt(now - row['prev_read_at'])})" if row.get("prev_read_at") else ""
-        out.append(_b("rising", f"Bizim iki okumamız arasında listedeki sırası yükseldi: {nf(row['prev_read_rank'])} → {nf(row['rank'])} (%{nf(round(g_read * 100))} iyileşme).",
-                      [f"sıra {nf(row['rank'])} (son okuma)", f"sıra {nf(row['prev_read_rank'])} (önceki okuma{when})"], [f"iyileşme %{nf(round(g_read * 100))}"]))
+        gr = rank_pct(row.get("rank"), row.get("prev_read_rank"))
+        out.append(_b("rising", f"Bizim iki okumamız arasında listedeki sırası yükseldi: {nf(row['prev_read_rank'])} → {nf(row['rank'])} (+%{nf(round(gr))}).",
+                      [f"sıra {nf(row['rank'])} (son okuma)", f"sıra {nf(row['prev_read_rank'])} (önceki okuma{when})"], [f"iyileşme +%{nf(round(gr))}"]))
     # 2) Yeni ve satıyor
     ns = R["new_selling"]
     fs, n, rv = row.get("first_seen"), int(row.get("sightings") or 0), row.get("reviews")

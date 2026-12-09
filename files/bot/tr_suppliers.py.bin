@@ -72,15 +72,18 @@ def crawlable(s):
 
 
 def _state():
-    try:
-        with open(STATE, encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    """v30: bozuksa kopyası saklanır (dbcheck.json_load) ve {"_broken": True} döner; _save bozuk dosyanın üstüne kendiliğinden yazmaz."""
+    from . import dbcheck
+    d, broken = dbcheck.json_load(STATE, {})
+    if not isinstance(d, dict):
+        d, broken = {}, True
+    if broken:
+        d["_broken"] = True
+    return d
 
 
 def _save(d):
+    d.pop("_broken", None)                               # yalnız kullanıcının açık eylemi (Takibe al / çıkar) yazar; bozuk hâlin kopyası zaten saklandı
     os.makedirs(os.path.dirname(STATE) or ".", exist_ok=True)
     tmp = STATE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -103,6 +106,20 @@ def track(sid, on=True, cfg=None):
     if on and not crawlable(s):
         raise ValueError("Bu kaynak otomatik okunmaz" + (": bayi girişi gerekiyor, indirdiğin fiyat listesini yükle." if s.get("feed") == "file" else
                                                          ": fiyatları herkese açık ve okunabilir yapısı doğrulanmış değil. Sitesini elle aç."))
+    if on:                                               # v30: sitenin robots.txt'si çok uzun bekleme istiyorsa takibe alınmaz (sessizce "takipte" denmez)
+        from .agents import tr_shops
+        dl = tr_shops.robots_delay(s["url"])
+        with _L:
+            d = _state()
+            if dl is not None and dl > tr_shops.MAX_DELAY:
+                d.setdefault("blocked", {})[str(i)] = {"why": tr_shops.delay_text(dl), "delay": dl, "at": time.time()}
+                d.setdefault("tracked", {}).pop(str(i), None)
+                _save(d)
+                raise ValueError(f"{s['name']} takibe alınmadı — {tr_shops.delay_text(dl)}")
+            (d.get("blocked") or {}).pop(str(i), None)
+            if dl is not None:
+                d.setdefault("delay", {})[str(i)] = dl
+            _save(d)
     with _L:
         d = _state()
         t = d.setdefault("tracked", {})
@@ -149,6 +166,19 @@ def basis(site_key):
     return ("unknown", "varsayım", f"{s['name']}: fiyatın KDV dahil mi hariç mi olduğu doğrulanmadı. Sayfada “+KDV” görülürse ürün satırında KDV hariç sayılır.")
 
 
+def read_state(s, st=None, cst=None):
+    """v30: kartta görünen okuma durumu (son takip denemesi ya da son taramadan): "okunmuyor: site 45 sn bekleme istiyor; …" | "" ."""
+    st = _state() if st is None else st
+    b = (st.get("blocked") or {}).get(str(s["id"]))
+    if b and b.get("why"):
+        return str(b["why"])
+    c = (cst or {}).get(f"t{s['id']}") or {}
+    msg = str(c.get("msg") or "")
+    if c.get("status") == "robots_blocked":
+        return msg if msg.startswith("okunmuyor") else "okunmuyor: " + (msg or "site botlara izin vermiyor (robots.txt)") + ("" if "liste dosyası" in msg else "; liste dosyasıyla çalış.")
+    return ""
+
+
 def groups_of(s):
     t = " " + _fold(" ".join(s.get("cats") or [])) + " "
     return [g for g, kws in CAT_GROUPS if any(" " + k in t for k in kws)]
@@ -165,15 +195,22 @@ def directory(cfg=None, q=None):
     tr = tracked()
     cat, city, kind, text = str(q.get("cat") or ""), str(q.get("city") or ""), str(q.get("kind") or ""), _fold(q.get("q") or "")
     open_only, crawl_only = str(q.get("open") or "") == "1", str(q.get("crawl") or "") == "1"
+    st = _state()
+    try:
+        from . import catalog
+        cst = catalog.sites()
+    except Exception:
+        cst = {}
     rows = []
     for s in d["suppliers"]:
         gs = groups_of(s)
+        rs = read_state(s, st, cst)
         row = {"id": s["id"], "key": f"t{s['id']}", "name": s["name"], "url": s["url"], "host": re.sub(r"^https://", "", s["url"]), "city": s.get("city") or "",
                "city_key": _city(s), "cats": s.get("cats") or [], "groups": gs, "kind": s.get("kind") or "", "kind_tr": KIND_TR.get(s.get("kind"), s.get("kind") or ""),
                "platform": s.get("platform") or "", "platform_tr": PLAT_TR.get(s.get("platform"), ""), "price_public": s.get("price_public"),
                "currency": s.get("currency") or "TRY", "min_order": s.get("min_order") or "", "bayi": s.get("bayi") or "", "feed": s.get("feed") or "",
                "crawlable": crawlable(s), "tracked": s["id"] in tr and crawlable(s), "verified": bool(s.get("verified")), "note": s.get("note") or "",
-               "basis": basis(f"t{s['id']}")}
+               "basis": basis(f"t{s['id']}"), "read_state": rs, "blocked": bool(rs and rs.startswith("okunmuyor"))}
         if cat and cat not in gs:
             continue
         if city and row["city_key"] != city:
@@ -184,14 +221,18 @@ def directory(cfg=None, q=None):
             continue
         if crawl_only and not row["crawlable"]:
             continue
-        if text and text not in _fold(" ".join([s["name"], s.get("city") or "", " ".join(s.get("cats") or []), row["host"]])):
+        from .turkey import hay_key, term_match, tr_key
+        row["fold"] = hay_key(s["name"], s.get("city") or "", " ".join(s.get("cats") or []), row["host"], " ".join(gs))
+        if text and not (text in _fold(" ".join([s["name"], s.get("city") or "", " ".join(s.get("cats") or []), row["host"]]))
+                         or term_match(text, " ".join([s["name"], s.get("city") or "", " ".join(s.get("cats") or []), " ".join(gs)]))):
             continue
         rows.append(row)
-    rows.sort(key=lambda r: (not r["tracked"], not r["crawlable"], r["kind"] == "guide", not r["verified"], r["name"]))
+    from .turkey import tr_key
+    rows.sort(key=lambda r: (not r["tracked"], not r["crawlable"], r["kind"] == "guide", not r["verified"], tr_key(r["name"])))
     allr = d["suppliers"]
     return {"items": rows, "total": len(allr), "shown": len(rows), "districts": d.get("districts") or [],
-            "groups": [g for g, _ in CAT_GROUPS], "cities": sorted({_city(s) for s in allr if _city(s)}),
-            "kinds": [{"k": k, "label": KIND_TR.get(k, k)} for k in sorted({s.get("kind") for s in allr if s.get("kind")})],
+            "groups": [g for g, _ in CAT_GROUPS], "cities": sorted({_city(s) for s in allr if _city(s)}, key=tr_key),
+            "kinds": sorted([{"k": k, "label": KIND_TR.get(k, k)} for k in {s.get("kind") for s in allr if s.get("kind")}], key=lambda x: tr_key(x["label"])),
             "counts": {"crawlable": sum(1 for s in allr if crawlable(s)), "file": sum(1 for s in allr if s.get("feed") == "file"),
                        "open": sum(1 for s in allr if s.get("price_public") is True), "tracked": len([i for i in tr if any(s["id"] == i and crawlable(s) for s in allr)]),
                        "verified": sum(1 for s in allr if s.get("verified"))},

@@ -545,7 +545,7 @@
    },
    "verified": true,
    "mark": "V",
-   "note": "İdeaSoft site haritası açık; robots.txt Crawl-delay 30 sn: her taramada yalnız birkaç sayfa okunur. Fiyat görünürlüğü doğrulanmadı."
+   "note": "İdeaSoft site haritası açık; robots.txt uzun bekleme süresi istiyor (derlendiğinde 30 sn): her taramada yalnız birkaç sayfa okunur, 30 sn'den uzunsa site okunmaz. Fiyat görünürlüğü doğrulanmadı."
   },
   {
    "id": 21,

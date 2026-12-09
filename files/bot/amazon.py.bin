@@ -100,6 +100,15 @@ def _conn():
     for k, t in (("cost_ok", "REAL"), ("cost_ok_at", "REAL"), ("vat", "REAL"), ("match", "TEXT"), ("match_by", "TEXT"), ("match_at", "REAL")):     # 2026.12.07-27: ortak kararlar (bot/decisions.py)
         if k not in mh:
             c.execute(f"ALTER TABLE marks ADD COLUMN {k} {t}")
+    c.execute("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)")
+    if not c.execute("SELECT 1 FROM meta WHERE k='brand30'").fetchone():   # v30: eski okumalardaki 'Marka: X' / '">' marka değerleri bir kez temizlenir
+        for tb in ("prod", "lastread"):
+            if "brand" in {r[1] for r in c.execute(f"PRAGMA table_info({tb})")}:
+                for (b,) in c.execute(f"SELECT DISTINCT brand FROM {tb} WHERE COALESCE(brand,'')!=''").fetchall():
+                    if brand_clean(b) != b:
+                        c.execute(f"UPDATE {tb} SET brand=? WHERE brand=?", (brand_clean(b), b))
+        c.execute("INSERT OR REPLACE INTO meta VALUES('brand30','1')")
+        c.commit()
     have = {r[1] for r in c.execute("PRAGMA table_info(lastread)")}     # 2026.12.02-23: son okumada satıcı, teklifler, rozet, ölçü, ağırlık da saklanır
     if not set(LAST_COLS) <= have:
         for k, t in LAST_COLS.items():
@@ -286,11 +295,22 @@ def parse_dims(text):
     return dims, parse_weight(rest)
 
 
+_BRAND_JUNK = {"marka", "marke", "brand", "markasız", "markasiz", "yok", "none", "null", "n/a", "na", "-", "--", "keine marke", "no brand", "unbranded", "diğer", "diger"}
+
+
 def brand_clean(raw):
-    """'Besuche den Pantene-Store' / 'Visit the Pantene Store' / 'Marke: Pantene' -> 'Pantene'"""
-    raw = re.sub(r"\s+", " ", str(raw or "")).strip()
-    m = re.match(r"^(?:Visit the|Besuchen? (?:Sie )?den)\s+(.+?)[\s-]*Store$", raw, re.I)
-    return (m.group(1).strip() if m else re.sub(r"^(Brand|Marke)\s*:\s*", "", raw, flags=re.I).strip())[:100]
+    """'Besuche den Pantene-Store' / 'Visit the Pantene Store' / 'Marke: Pantene' / 'Marka: Örnek' / 'Brand: X' / 'Örnek Mağazasını ziyaret edin' -> marka.
+    v30: boş / anlamsız değer (HTML artığı '">', yalnızca noktalama, 'Marka', 'yok' …) -> "" (markasız sayılır, '">' gibi gösterilmez)."""
+    raw = re.sub(r"\s+", " ", str(raw or "").replace("\u200e", "").replace("\u200f", "")).strip()
+    m = re.match(r"^(?:Visit the|Besuchen? (?:Sie )?den)\s+(.+?)[\s-]*Store$", raw, re.I) or re.match(r"^(.+?)\s+Mağaza(?:sını|yı)\s+ziyaret\s+edin\.?$", raw, re.I)
+    b = m.group(1).strip() if m else re.sub(r"^(?:Brand|Marke|Marka|Hersteller|Üretici)\s*[:：]\s*", "", raw, flags=re.I).strip()
+    b = b.strip(" \t-–—|:;,·")
+    if len(b) >= 2 and b[0] == b[-1] and b[0] in "\"'":
+        b = b[1:-1].strip()
+    if (not b or len(b) > 80 or '">' in b or '="' in b or re.search(r"</?(?:a|span|div|p|b|strong|li|td|br|img|meta|i)\b", b, re.I)
+            or not re.search(r"[^\W\d_]", b) or b.lower().strip(".") in _BRAND_JUNK):
+        return ""
+    return b[:100]
 
 
 def page_extra(d):

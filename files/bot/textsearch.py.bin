@@ -517,7 +517,9 @@ def _expand_tr(query):
     groups = []
     for r in merged:
         w = low(r)
-        groups.append({"word": r.lower(), "tok": w, "alts": [x for x in _tr_stems(w) if len(x) >= 3] or [w], "plain": " " not in w})
+        alts = [x for x in _tr_stems(w) if len(x) >= 3] or [w]
+        soft = [x[:-1] + {"k": "g", "p": "b", "t": "d"}[x[-1]] for x in alts if len(x) >= 4 and x[-1] in "kpt"]   # v30: bardak -> bardağı, kitap -> kitabı, kağıt -> kağıdı
+        groups.append({"word": r.lower(), "tok": w, "alts": list(dict.fromkeys(alts + soft)), "plain": " " not in w})
     return groups, {"words": [], "other": [], "chars": False, "suggest": None}
 
 
@@ -549,6 +551,8 @@ def _pattern(a, market):
         if len(a) < 5:
             return end                                   # 4 harfli kelime birleşik kelimenin başı sayılmaz (Glas -> Glass olmasın)
         return r"(?:(?<![a-z0-9])%s(?:(?:e|en|n|s)?(?![a-z0-9])|[a-z]{3,})|%s)" % (body, end)  # başı: ardından gerçek bir kelime gelmeli (Pfanne -> Pfannenwender; Pfanner değil)
+    if market == "TR" and len(a) <= 4 and a.isalpha():   # v30: Türkçe kısa kelime ekleriyle de tam kelime: çay -> çayı, çaylar (çayır değil)
+        return r"(?<![a-z0-9])" + body + r"(?:lar|ler|lari|leri|larin|lerin|i|u|si|su|yi|yu|ni|nu|nin|nun|da|de|li|lu|ci|cu|cisi|lik|luk)?(?![a-z0-9])"
     if len(a) <= 4 and a.isalpha():                      # kısa kelime tam kelime olmalı: car -> cars, ama card/carpet değil
         return r"(?<![a-z0-9])" + body + r"(?:e?s)?(?![a-z0-9])"
     return r"(?<![a-z0-9])" + body                       # uzun kelime: kelime başı (candle -> candles, candleholder)

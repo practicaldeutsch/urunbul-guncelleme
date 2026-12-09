@@ -51,6 +51,12 @@ def _load(path):
             d = json.load(f)
         return d if isinstance(d, dict) else None
     except (OSError, ValueError):
+        try:                                             # v30-B H7b: bozuk hâlin kopyası saklanır
+            from . import dbcheck
+            if os.path.exists(path):
+                dbcheck.keep_corrupt(path)
+        except Exception:
+            pass
         return None
 
 
@@ -76,10 +82,18 @@ def cargo_table():
     user = _load(CARGO_USER)
     d = dict(base)
     if user:
+        base_c = dict(d.get("carriers") or {})
         d.update({k: v for k, v in user.items() if k in ("carriers", "default_carrier", "effective_from", "vat_excluded")})
-        d["user"], d["verified"], d["source"] = True, bool(user.get("verified")), "senin girdiğin tablo"
+        # v30 (TR#10): yalnızca kullanıcının gerçekten değiştirdiği firmanın tablosu "senin" sayılır; öbürleri ikincil kaynak olarak kalır
+        ed = user.get("edited")
+        if not isinstance(ed, list):                          # eski dosya (v29): gömülü tablodan farklı olan firmalar
+            ed = [k for k, v in (user.get("carriers") or {}).items() if _clean_rows(v) != _clean_rows(base_c.get(k))]
+        d["edited"] = [str(x)[:40] for x in ed]
+        d["user"] = bool(d["edited"])
+        d["verified"] = bool(user.get("verified"))
+        d["source"] = "senin girdiğin tablo" if d["user"] and (d.get("default_carrier") in d["edited"]) else (base.get("source") or "ikincil kaynak")
     else:
-        d["user"] = False
+        d["user"], d["edited"] = False, []
     d["carriers"] = {str(k)[:40]: _clean_rows(v) for k, v in (d.get("carriers") or {}).items() if _clean_rows(v)}
     if d.get("default_carrier") not in d["carriers"]:
         d["default_carrier"] = next(iter(d["carriers"]), "")
@@ -101,8 +115,31 @@ def cargo_set(carriers, default_carrier=""):
         clean[re.sub(r"\s+", " ", str(k)).strip()[:40]] = rows
     from .config import atomic_write
     os.makedirs("output", exist_ok=True)
+    base = (_load(CARGO_DATA) or {}).get("carriers") or {}
+    prev = cargo_table().get("edited") or []
+    edited = sorted({k for k, v in clean.items() if _clean_rows(v) != _clean_rows(base.get(k))} | {k for k in prev if k in clean and _clean_rows(clean[k]) != _clean_rows(base.get(k))})
     atomic_write(CARGO_USER, json.dumps({"carriers": clean, "default_carrier": default_carrier if default_carrier in clean else next(iter(clean)),
-                                         "effective_from": datetime.date.today().isoformat(), "vat_excluded": True, "verified": False}, ensure_ascii=False, indent=1))
+                                         "effective_from": datetime.date.today().isoformat(), "vat_excluded": True, "verified": False, "edited": edited},
+                                        ensure_ascii=False, indent=1))
+    _C["d"] = None
+    return cargo_table()
+
+
+def cargo_default(name):
+    """v30 (TR#10): hesapta kullanılan kargo firmasını hemen değiştirir (tablolara dokunmaz, hiçbir tabloyu "senin" yapmaz)."""
+    T = cargo_table()
+    name = re.sub(r"\s+", " ", str(name or "")).strip()[:40]
+    if name not in T["carriers"]:
+        raise ValueError("Bu kargo firması tabloda yok.")
+    from .config import atomic_write
+    os.makedirs("output", exist_ok=True)
+    user = _load(CARGO_USER) or {}
+    user.setdefault("carriers", {k: v for k, v in T["carriers"].items()})
+    user.setdefault("edited", list(T.get("edited") or []))
+    user.setdefault("vat_excluded", True)
+    user.setdefault("verified", False)
+    user["default_carrier"] = name
+    atomic_write(CARGO_USER, json.dumps(user, ensure_ascii=False, indent=1))
     _C["d"] = None
     return cargo_table()
 

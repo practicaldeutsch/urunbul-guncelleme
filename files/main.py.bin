@@ -11,6 +11,8 @@ import os
 import sys
 import time
 
+sys.dont_write_bytecode = True                           # v30: mühürlü ağaca .pyc yazma (dosya mührü bunu ihlal sayar)
+
 from bot import config
 from bot.orchestrator import Orchestrator
 

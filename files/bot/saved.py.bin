@@ -3,7 +3,7 @@
 Kayıtlı arama: {"id", "name", "kind": "ara" (Ürün ara süzgeçleri) | "firsat" (Yeni fırsatlar süzgeçleri), "market", "filters", "created", "seen"}.
 "seen": kullanıcının bu aramayı son açtığı an; "yeni" = o andan sonra ilk kez görülenler.
 Son ziyaret: {"DE": {"last": t, "prev": t}} — "Son ziyaretten beri yeni" süzgeci "prev"i kullanır (sayfa açılınca last -> prev, şimdi -> last).
-Dosya tam yazılır ya da hiç yazılmaz (geçici dosya + değiştir); bozuksa baştan başlanır (bozuk dosya .bozuk-<zaman> adıyla saklanır)."""
+Dosya tam yazılır ya da hiç yazılmaz (geçici dosya + değiştir). v30: bozuksa yerinde bırakılır, kopyası .bozuk-<zaman> adıyla saklanır; kendiliğinden üstüne yazılmaz."""
 import json
 import os
 import re
@@ -18,28 +18,27 @@ _L = threading.RLock()
 
 
 def _load(path=None):
+    """v30: bozuk dosya taşınmaz ve yerine boş dosya yazılmaz: bozuk hâli .bozuk-<zaman> kopyası olarak saklanır (dbcheck.json_load),
+    sağlık listesinde ve panel şeridinde görünür; kullanıcı kendisi yeni bir arama kaydedene / silene dek dosyaya yazılmaz."""
+    from . import dbcheck
     p = path or PATH
-    try:
-        with open(p, encoding="utf-8") as f:
-            d = json.load(f)
-        if not isinstance(d, dict):
-            raise ValueError
-    except FileNotFoundError:
-        d = {}
-    except (OSError, ValueError, UnicodeDecodeError):
-        try:
-            os.replace(p, p + time.strftime(".bozuk-%Y%m%d%H%M%S"))
-        except OSError:
-            pass
-        d = {}
+    d, broken = dbcheck.json_load(p, {})
+    if not isinstance(d, dict):
+        d, broken = {}, True
+        dbcheck.keep_corrupt(p)
     d.setdefault("v", 1)
     d["items"] = [x for x in (d.get("items") or []) if isinstance(x, dict) and x.get("id")]
     d["visits"] = d.get("visits") if isinstance(d.get("visits"), dict) else {}
+    d["_broken"] = broken
     return d
 
 
-def _save(d, path=None):
+def _save(d, path=None, auto=False):
+    """auto=True: kullanıcı bir şey kaydetmeden (ziyaret, "görüldü") yazılır — dosya bozuksa YAZILMAZ (bozuk veri sessizce ezilmez)."""
     p = path or PATH
+    if auto and d.get("_broken"):
+        return False
+    d = {k: v for k, v in d.items() if k != "_broken"}
     dd = os.path.dirname(p)
     if dd:
         os.makedirs(dd, exist_ok=True)
@@ -117,7 +116,7 @@ def mark_seen(sid, now=None, path=None):
             raise ValueError("Kayıtlı arama bulunamadı.")
         prev = it.get("seen") or it.get("created") or now
         it["seen"] = now
-        _save(d, path)
+        _save(d, path, auto=True)
     return prev
 
 
@@ -131,7 +130,7 @@ def visit(market, page="firsatlar", now=None, path=None):
         if not v.get("last") or now - float(v["last"]) > 600:     # 10 dakika içinde yeniden açılması yeni ziyaret sayılmaz
             v = {"prev": v.get("last") or 0.0, "last": now}
             d["visits"][key] = v
-            _save(d, path)
+            _save(d, path, auto=True)
     return dict(v)
 
 

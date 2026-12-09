@@ -1,4 +1,4 @@
-"""Amazon karşılıkları: "Amazon fiyatlarını getir" sırası.
+"""Amazon karşılıkları: "Fiyatları okumaya başla" sırası (eski adı "Amazon fiyatlarını getir").
 
 Kullanıcının düğmeyle başlattığı TEK bir iş parçacığı, eşleşmiş ürünlerin Amazon sayfalarını sırayla ve yalnızca
 Amazon penceresinden (bridge.lookup, ASIN ile) okur. Hız sınırlarının hepsi Amazon penceresindedir (bridge.GAP, bridge.HOURLY,
@@ -27,7 +27,7 @@ _T = {"thread": None}
 class QueueError(ValueError):
     def __init__(self, text="", code=""):
         super().__init__(text)
-        self.code = code                                 # "signin" | "zip" | "hourly" | "paused" | "closed" | "busy" | "empty" (arayüz tek tık düzeltme gösterir)
+        self.code = code                                 # "signin" | "zip" | "address" (v30) | "hourly" | "paused" | "closed" | "busy" | "empty" (arayüz tek tık düzeltme gösterir)
 
 
 MSG_SIGNIN = "Amazon penceresinde giriş yapılmamış; Amazon bu durumda fiyat göstermez. Pencerede alıcı hesabınla giriş yap, sonra “Giriş yaptım, yeniden bak”a bas."
@@ -59,6 +59,8 @@ def precheck(market):
         return "", ""
     if a.get("signed") is False:
         return "signin", MSG_SIGNIN
+    if a.get("addr_ok") is False and a.get("addr_msg"):    # v30: sayfadaki teslimat adresi başka bir ülkede (ayar değiştirilmez)
+        return "address", a["addr_msg"]
     if a.get("zip") and a.get("zip_ok") is False:
         return "zip", MSG_ZIP.format(country=COUNTRY.get(market, "ABD"), loc=a.get("loc") or "okunamadı", zip=a["zip"])
     return "", ""
@@ -73,15 +75,12 @@ def _bridge_brief():
 
 
 def _hour_free_in():
-    """Saatlik sınır doluysa ilk boşalacak yerin kaç saniye sonra açılacağı (bridge'in kendi kaydından, yalnızca okunur)."""
+    """Saatlik sınır doluysa ilk boşalacak yerin kaç saniye sonra açılacağı. v30: bridge.free_schedule (bütün metinlerle aynı kaynak, salt okunur)."""
     try:
-        now = time.time()
-        hits = sorted(t for t in list(bridge._S.get("hits") or []) if now - t < 3600)
-        if len(hits) >= bridge.HOURLY:
-            return max(0, int(hits[len(hits) - bridge.HOURLY] + 3600 - now))
+        fs = bridge.free_schedule()
+        return 0 if fs["room"] else max(0, int(fs["next_at"] - time.time()))
     except Exception:
-        pass
-    return 0
+        return 0
 
 
 def _per():
@@ -108,8 +107,12 @@ def plan(n, per=None):
 
 
 def _resume(left):
-    rs = plan(max(1, left))
-    return rs[0]["at"] if rs else time.time() + _hour_free_in()
+    """v30: devam saati = bir sonraki sayfanın açılabileceği an (bridge.free_schedule): şerit, bildirim ve Bugün aynı saati söyler."""
+    try:
+        return bridge.free_schedule()["next_at"]
+    except Exception:
+        rs = plan(max(1, left))
+        return rs[0]["at"] if rs else time.time() + _hour_free_in()
 
 
 def position(akey):
@@ -153,6 +156,14 @@ def status():
     q["paused_until"] = time.time() + br["paused"] if br.get("paused") else 0
     q["bridge"] = br
     q["hour_free_in"] = _hour_free_in()
+    ok_n, done_n, bad_n = int(q.get("ok") or 0), int(q.get("done") or 0), int(q.get("failed") or 0)
+    q["counts"] = {"tried": done_n, "read": ok_n, "failed": bad_n, "total": int(q.get("total") or 0),     # v30: her yerde aynı sayılar ve aynı cümle
+                   "text": (f"{done_n} ürüne bakıldı: {ok_n} ürünün fiyatı okundu" + (f", {bad_n} ürün okunamadı" if bad_n else "") + "."
+                            if done_n else "Henüz okunan ürün yok.")}
+    try:
+        q["free"] = bridge.free_schedule()               # v30: {room, next_at, next_txt, steps, text} — "21:33'te 3, 21:36'da 28 sayfa"
+    except Exception:
+        q["free"] = None
     q.pop("keys", None)
     # bu turun ilerlemesi ve süresi (2026.12.05-25): tur = saat sınırına kadar okunabilecek sayfalar; süre son 10 sayfanın ortalamasıyla
     q["round_done"] = q["done"]
@@ -186,9 +197,7 @@ def start(market, items, minsim=90, log=None, on_read=None):
     if br.get("paused"):
         raise QueueError(f"Amazon penceresi {int(br['paused'] // 60) + 1} dakika duraklatıldı: {br.get('pause_why') or 'Amazon doğrulama istedi.'} Süre dolunca yeniden bas.", "paused")
     if (br.get("hour") or 0) >= bridge.HOURLY:
-        rs = plan(len(items))
-        at = nextstep.at_txt(rs[0]["at"] if rs else time.time() + _hour_free_in())
-        raise QueueError(f"Bu saatin {bridge.HOURLY} sayfası doldu. {at} devam edebilirsin; okunanlar tekrar okunmaz.", "hourly")
+        raise QueueError(bridge.limit_text("Fiyat okumayı") + " Okunanlar tekrar okunmaz.", "hourly")
     code, msg = precheck(market)
     if code:
         raise QueueError(msg, code)
@@ -299,14 +308,18 @@ def conflict(sup_title, sup_brand, stored_title, page_title, pack=1, minsim=90):
 def _stop_reason_for(e):
     """Bir BridgeError sırayı durdurmalı mı? -> (neden kodu, Türkçe ileti) ya da None (yalnızca bu ürün okunamadı)."""
     msg = str(e) or ""
+    if getattr(e, "kind", "") in ("address", "currency"):   # v30: yanlış ülke / para birimi: sıra durur, fiyat yazılmaz
+        return e.kind, msg + " Sıra durdu."
     br = _bridge_brief()
     if br.get("paused"):
         mins = int(br["paused"] // 60) + 1
-        return "robot", f"{msg} Sıra durdu. Bot doğrulamayı çözmez; {mins} dakika sonra “Amazon fiyatlarını getir”e yeniden basabilirsin."
+        return "robot", f"{msg} Sıra durdu. Bot doğrulamayı çözmez; {mins} dakika sonra “Fiyatları okumaya başla”ya yeniden basabilirsin."
     if "Saatlik" in msg or "sınırına ulaşıldı" in msg:
         with _L:
             ok, left = _Q["ok"], max(0, _Q["total"] - _Q["done"])
-        return "hourly", (f"{ok} ürünün fiyatı okundu. Kalan {left} ürün için {nextstep.at_txt(_resume(left))} devam edebilirsin; okunanlar tekrar okunmaz.")
+        fs = bridge.free_schedule()
+        return "hourly", (f"{ok} ürünün fiyatı okundu. Kalan {left} ürün için {fs['next_txt']} devam edebilirsin (sayfa hakkı kayan bir saatle boşalır: {fs['text']}); "
+                          "okunanlar tekrar okunmaz.")
     if not bridge.alive():
         return "closed", "Amazon penceresi kapandı; okuma durdu. Pencereyi yeniden açıp tekrar başlatabilirsin."
     return None

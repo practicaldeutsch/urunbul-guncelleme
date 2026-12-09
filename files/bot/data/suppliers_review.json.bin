@@ -3191,7 +3191,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Siteye erisilemedi (fetch engellendi); dogrulanamadi. Kendi markasi sabun, marka kisiti olasi."
+  "note": "Siteye erişilemedi (fetch engellendi); doğrulanamadı. Kendi markası sabun, marka kısıtı olası."
  },
  {
   "id": 227,
@@ -3206,7 +3206,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Promosyon/ozel baski urunleri; fiyat yok, teklif bazli. Toptan sayfasi yok."
+  "note": "Promosyon/özel baskı ürünleri; fiyat yok, teklif bazlı. Toptan sayfası yok."
  },
  {
   "id": 228,
@@ -3222,7 +3222,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "RC model aksesuari; WHOLESALE bayi portali var. Kendi marka, MAP/marka kisiti olasi."
+  "note": "RC model aksesuarı; WHOLESALE bayi portalı var. Kendi marka, MAP/marka kısıtı olası."
  },
  {
   "id": 229,
@@ -3237,7 +3237,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Mat kesici/cerceve aletleri; bayi sayfasi var, dogrudan satis yok. Marka kisiti olasi."
+  "note": "Mat kesici/çerçeve aletleri; bayi sayfası var, doğrudan satış yok. Marka kısıtı olası."
  },
  {
   "id": 230,
@@ -3251,7 +3251,7 @@
   "products_json": false,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Kopek/kedi mamasi, fiyatlar acik; toptan sayfasi yok (private label var). Marka kisiti olasi."
+  "note": "Köpek/kedi maması, fiyatlar açık; toptan sayfası yok (private label var). Marka kısıtı olası."
  },
  {
   "id": 231,
@@ -3266,7 +3266,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Arac ses sistemi; ana sayfada kategori/fiyat yok, bayi linki yok. Marka kisiti olasi."
+  "note": "Araç ses sistemi; ana sayfada kategori/fiyat yok, bayi linki yok. Marka kısıtı olası."
  },
  {
   "id": 232,
@@ -3280,7 +3280,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "B2B gida hammadde satis firmasi; e-ticaret yok, ara/telefonla. Amazon icin uygun degil."
+  "note": "B2B gıda hammadde satış firması; e-ticaret yok, ara/telefonla. Amazon için uygun değil."
  },
  {
   "id": 233,
@@ -3294,7 +3294,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Bebek kapisi/guvenlik; Where-to-buy var, toptan yok. Kendi marka, Amazon marka kisiti olasi."
+  "note": "Bebek kapısı/güvenlik; Where-to-buy var, toptan yok. Kendi marka, Amazon marka kısıtı olası."
  },
  {
   "id": 234,
@@ -3308,7 +3308,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Mikrofon/ses markasi; bayi bulucu var. Amazon'da marka onayi/MAP siki, yeniden satis zor."
+  "note": "Mikrofon/ses markası; bayi bulucu var. Amazon'da marka onayı/MAP sıkı, yeniden satış zor."
  },
  {
   "id": 235,
@@ -3322,7 +3322,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "B2B gida aroma/sut ingredient; e-ticaret yok, 'Let's talk' formu. Amazon icin uygun degil."
+  "note": "B2B gıda aroma/süt ingredient; e-ticaret yok, 'Let's talk' formu. Amazon için uygun değil."
  },
  {
   "id": 236,
@@ -3336,7 +3336,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "OEM baglanti elemani/vida; teklif bazli B2B. Amazon icin uygun degil."
+  "note": "OEM bağlantı elemanı/vida; teklif bazlı B2B. Amazon için uygun değil."
  },
  {
   "id": 237,
@@ -3351,7 +3351,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Banyo/mutfak tartisi; bayi bulucu var, toptan formu yok. Marka kisiti ve MAP olasi."
+  "note": "Banyo/mutfak tartısı; bayi bulucu var, toptan formu yok. Marka kısıtı ve MAP olası."
  },
  {
   "id": 238,
@@ -3366,7 +3366,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Cocuk yagmurluk/bot/canta; fiyatlar acik, wholesale sayfasi var. Marka kisiti olasi."
+  "note": "Çocuk yağmurluk/bot/çanta; fiyatlar açık, wholesale sayfası var. Marka kısıtı olası."
  },
  {
   "id": 239,
@@ -3381,7 +3381,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Is eldiveni; retailer bulucu var, toptan yok. Kendi marka (Wells Lamont), Amazon'da marka kisiti olasi."
+  "note": "Is eldiveni; retailer bulucu var, toptan yok. Kendi marka (Wells Lamont), Amazon'da marka kısıtı olası."
  },
  {
   "id": 240,
@@ -3395,7 +3395,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Glutensiz pizza/karisim; WordPress tanitim sitesi, magaza yok. Toptan icin iletisim formu."
+  "note": "Glutensiz pizza/karışım; WordPress tanıtım sitesi, mağaza yok. Toptan için iletişim formu."
  },
  {
   "id": 241,
@@ -3409,7 +3409,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Alan adi satilik (GoDaddy forsale), site calismiyor."
+  "note": "Alan adı satılık (GoDaddy forsale), site çalışmıyor."
  },
  {
   "id": 242,
@@ -3423,7 +3423,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Kamp cadiri/ekipman; dropship uyelik programi var. Kendi marka, Amazon'da marka kisiti olasi."
+  "note": "Kamp çadırı/ekipman; dropship üyelik programı var. Kendi marka, Amazon'da marka kısıtı olası."
  },
  {
   "id": 243,
@@ -3437,7 +3437,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": false,
-  "note": "Organik/ozel gida hammadde ve gurme; platform/fiyat belirlenemedi, toptan linki yok."
+  "note": "Organik/özel gıda hammadde ve gurme; platform/fiyat belirlenemedi, toptan linki yok."
  },
  {
   "id": 244,
@@ -3453,7 +3453,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": false,
-  "note": "Avrupa dogal saglik/guzellik (kombucha, yag); wholesale siparis formu var, fiyat dogrulanamadi."
+  "note": "Avrupa doğal sağlık/güzellik (kombucha, yağ); wholesale sipariş formu var, fiyat doğrulanamadı."
  },
  {
   "id": 245,
@@ -3465,7 +3465,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Restoran adi; site alakasiz blog (WordPress), urun satisi yok. Uygun degil."
+  "note": "Restoran adı; site alakasız blog (WordPress), ürün satışı yok. Uygun değil."
  },
  {
   "id": 246,
@@ -3479,7 +3479,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Elektronik komponent distributoru (B2B); teklif bazli. Amazon icin uygun degil (wpgacorp.com'a yonleniyor)."
+  "note": "Elektronik komponent distribütörü (B2B); teklif bazlı. Amazon için uygun değil (wpgacorp.com'a yönleniyor)."
  },
  {
   "id": 247,
@@ -3493,7 +3493,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Ambalaj/kagit B2B (midlandco.com'a yonleniyor); fiyatlar login ile. Amazon icin uygun degil."
+  "note": "Ambalaj/kâğıt B2B (midlandco.com'a yönleniyor); fiyatlar login ile. Amazon için uygun değil."
  },
  {
   "id": 248,
@@ -3507,7 +3507,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "El aletleri; fiyat yok, distributor bulucu var. Marka kisiti/MAP olasi."
+  "note": "El aletleri; fiyat yok, distributor bulucu var. Marka kısıtı/MAP olası."
  },
  {
   "id": 249,
@@ -3522,7 +3522,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Bebek duyusal kagit oyuncak; wholesale sayfasi var, magaza shopbabypaper.com. Marka kisiti olasi."
+  "note": "Bebek duyusal kâğıt oyuncak; wholesale sayfası var, mağaza shopbabypaper.com. Marka kısıtı olası."
  },
  {
   "id": 250,
@@ -3538,7 +3538,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Ticari JanSan/ambalaj distributoru (bradyplus.com'a yonleniyor); hesapla fiyat. Uygun degil."
+  "note": "Ticari JanSan/ambalaj distribütörü (bradyplus.com'a yönleniyor); hesapla fiyat. Uygun değil."
  },
  {
   "id": 251,
@@ -3552,7 +3552,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Wix site; akrilik bardak, Amazon'da zaten kendi satiyor. Toptan yok, marka kisiti olasi."
+  "note": "Wix site; akrilik bardak, Amazon'da zaten kendi satıyor. Toptan yok, marka kısıtı olası."
  },
  {
   "id": 252,
@@ -3566,7 +3566,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Kopek cigneme/oyuncak ureticisi; platform/fiyat belirlenemedi. Kendi marka kisiti olasi."
+  "note": "Köpek çiğneme/oyuncak üreticisi; platform/fiyat belirlenemedi. Kendi marka kısıtı olası."
  },
  {
   "id": 253,
@@ -3580,7 +3580,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Elastik/bant ham maddesi B2B; teklif (RFQ) sistemi. Amazon icin uygun degil."
+  "note": "Elastik/bant ham maddesi B2B; teklif (RFQ) sistemi. Amazon için uygun değil."
  },
  {
   "id": 254,
@@ -3595,7 +3595,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "CS-Cart; mikrofiber bez, fiyat acik, toptan sayfasi var. Kendi marka, Amazon'da marka kisiti olasi."
+  "note": "CS-Cart; mikrofiber bez, fiyat açık, toptan sayfası var. Kendi marka, Amazon'da marka kısıtı olası."
  },
  {
   "id": 255,
@@ -3609,7 +3609,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Tirnak/sac bakim, OPI/Essie vb.; fiyat acik. Marka (OPI) Amazon gating/onay gerektirebilir."
+  "note": "Tırnak/saç bakım, OPI/Essie vb.; fiyat açık. Marka (OPI) Amazon gating/onay gerektirebilir."
  },
  {
   "id": 256,
@@ -3621,7 +3621,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Mobilya tamir/yenileme hizmeti; urun satisi yok. Uygun degil."
+  "note": "Mobilya tamir/yenileme hizmeti; ürün satışı yok. Uygun değil."
  },
  {
   "id": 257,
@@ -3635,7 +3635,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Tibbi urun/ameliyat malzemesi B2B; giris gerekli olabilir. Amazon'da tibbi kisit/marka onayi."
+  "note": "Tıbbi ürün/ameliyat malzemesi B2B; giriş gerekli olabilir. Amazon'da tıbbi kısıt/marka onayı."
  },
  {
   "id": 258,
@@ -3649,7 +3649,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Siteye erisilemedi (fetch engellendi); ambalaj distributoru, B2B. Dogrulanamadi."
+  "note": "Siteye erişilemedi (fetch engellendi); ambalaj distribütörü, B2B. Doğrulanamadı."
  },
  {
   "id": 259,
@@ -3665,7 +3665,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Koleksiyon urunleri, kendi markali; toptan yok (sadece affiliate). Amazon'da yeniden satis uygun degil."
+  "note": "Koleksiyon ürünleri, kendi markalı; toptan yok (sadece affiliate). Amazon'da yeniden satış uygun değil."
  },
  {
   "id": 260,
@@ -3680,7 +3680,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Siteye erisilemedi (fetch engellendi); endustriyel parmak bandi. Dogrulanamadi."
+  "note": "Siteye erişilemedi (fetch engellendi); endüstriyel parmak bandı. Doğrulanamadı."
  },
  {
   "id": 261,
@@ -3694,7 +3694,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Statik kontrol/ESD B2B urunler; teklif sepeti. Amazon icin uygun degil."
+  "note": "Statik kontrol/ESD B2B ürünler; teklif sepeti. Amazon için uygun değil."
  },
  {
   "id": 262,
@@ -3706,7 +3706,7 @@
   "products_json": null,
   "sellable_fit": null,
   "brand_gating_risk": null,
-  "note": "Siteye erisilemedi (fetch engellendi); dogrulanamadi, analiz yapilmadi."
+  "note": "Siteye erişilemedi (fetch engellendi); doğrulanamadı, analiz yapılmadı."
  },
  {
   "id": 263,
@@ -3720,7 +3720,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "BigCommerce; statik kontrol endustriyel urunler, fiyat acik. Toptan sayfasi yok, niche B2B."
+  "note": "BigCommerce; statik kontrol endüstriyel ürünler, fiyat açık. Toptan sayfası yok, niche B2B."
  },
  {
   "id": 264,
@@ -3734,7 +3734,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Yuksek kaliteli mama kabi/kapi; fiyat acik, wholesale sayfasi var. Kendi marka, kisit olasi."
+  "note": "Yüksek kaliteli mama kabı/kapı; fiyat açık, wholesale sayfası var. Kendi marka, kısıt olası."
  },
  {
   "id": 265,
@@ -3748,7 +3748,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Tirnak malzemeleri (CND vb.); fiyat acik, 'trade list' var ama URL yok. Marka kisiti olasi."
+  "note": "Tırnak malzemeleri (CND vb.); fiyat açık, 'trade list' var ama URL yok. Marka kısıtı olası."
  },
  {
   "id": 266,
@@ -3764,7 +3764,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Endustriyel MRO distributoru; ana sayfada fiyat yok, JS gerekli. Amazon'da yeniden satis zor."
+  "note": "Endüstriyel MRO distribütörü; ana sayfada fiyat yok, JS gerekli. Amazon'da yeniden satış zor."
  },
  {
   "id": 267,
@@ -3778,7 +3778,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Siteye erisilemedi (client_error); Honeywell Miller dusme korumasi, marka kisiti yuksek."
+  "note": "Siteye erişilemedi (client_error); Honeywell Miller düşme koruması, marka kısıtı yüksek."
  },
  {
   "id": 268,
@@ -3793,7 +3793,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Sarj cihazi/hoparlor; promosyon sayfasi var, toptan linki yok. Kendi marka, kisit olasi."
+  "note": "Şarj cihazı/hoparlör; promosyon sayfası var, toptan linki yok. Kendi marka, kısıt olası."
  },
  {
   "id": 269,
@@ -3807,7 +3807,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "lv3.com'a yonleniyor; berber/sac bakim, fiyat acik, toptan yok. Kendi marka, kisit olasi."
+  "note": "lv3.com'a yönleniyor; berber/saç bakım, fiyat açık, toptan yok. Kendi marka, kısıt olası."
  },
  {
   "id": 270,
@@ -3822,7 +3822,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Spor takim urunleri (NetSuite SCA); hesap talebi var, fiyat belirlenemedi. Lisans/marka kisiti."
+  "note": "Spor takım ürünleri (NetSuite SCA); hesap talebi var, fiyat belirlenemedi. Lisans/marka kısıtı."
  },
  {
   "id": 271,
@@ -3837,7 +3837,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Siteye erisilemedi (fetch engellendi); LED aydinlatma, dogrulanamadi."
+  "note": "Siteye erişilemedi (fetch engellendi); LED aydınlatma, doğrulanamadı."
  },
  {
   "id": 272,
@@ -3852,7 +3852,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Yatak koruyucu; fiyat acik, toptan yok. Kendi marka, Amazon'da marka kisiti/MAP olasi."
+  "note": "Yatak koruyucu; fiyat açık, toptan yok. Kendi marka, Amazon'da marka kısıtı/MAP olası."
  },
  {
   "id": 273,
@@ -3866,7 +3866,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Erisilemedi (client_error); Cross kalem distributoru olarak gorunuyor, marka kisiti olasi."
+  "note": "Erişilemedi (client_error); Cross kalem distribütörü olarak görünüyor, marka kısıtı olası."
  },
  {
   "id": 274,
@@ -3881,7 +3881,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Ev/hediye, canta, giyim; fiyat acik, wholesale sitesi var. Marka kisiti olasi."
+  "note": "Ev/hediye, çanta, giyim; fiyat açık, wholesale sitesi var. Marka kısıtı olası."
  },
  {
   "id": 275,
@@ -3895,7 +3895,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": false,
-  "note": "Magento; cay, fiyat acik, wholesale basvuru sayfasi var. Kendi marka, Amazon'da zaten satilabilir."
+  "note": "Magento; çay, fiyat açık, wholesale başvuru sayfası var. Kendi marka, Amazon'da zaten satılabilir."
  },
  {
   "id": 276,
@@ -3910,7 +3910,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Gogus pompasi (medela.com'a yonleniyor); distributor bulucu. Amazon'da marka/saglik kisiti yuksek."
+  "note": "Göğüs pompası (medela.com'a yönleniyor); distributor bulucu. Amazon'da marka/sağlık kısıtı yüksek."
  },
  {
   "id": 277,
@@ -3924,7 +3924,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "SSD/depolama (owc.com'a yonleniyor); Partner/Reseller portali var, fiyat yok. Marka kisiti olasi."
+  "note": "SSD/depolama (owc.com'a yönleniyor); Partner/Reseller portalı var, fiyat yok. Marka kısıtı olası."
  },
  {
   "id": 278,
@@ -3939,7 +3939,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "WordPress holding sitesi (gida, su filtresi, imalat); satis yok. Uygun degil."
+  "note": "WordPress holding sitesi (gıda, su filtresi, imalat); satış yok. Uygun değil."
  },
  {
   "id": 279,
@@ -3953,7 +3953,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Organik gul suyu/cilt bakimi; fiyat acik, wholesale formu var. Kendi marka, kisit olasi."
+  "note": "Organik gül suyu/cilt bakımı; fiyat açık, wholesale formu var. Kendi marka, kısıt olası."
  },
  {
   "id": 280,
@@ -3969,7 +3969,7 @@
   "products_json": true,
   "sellable_fit": "high",
   "brand_gating_risk": false,
-  "note": "Closeout paletleri/koli urunler; fiyat acik, karisik markalar. Toptan sayfasi yok, iletisim onerilir."
+  "note": "Closeout paletleri/koli ürünler; fiyat açık, karışık markalar. Toptan sayfası yok, iletişim önerilir."
  },
  {
   "id": 281,
@@ -3983,7 +3983,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Erisilemedi (client_error); Nuwave pisirme cihazlari, kendi marka/MAP kisiti olasi."
+  "note": "Erişilemedi (client_error); Nuwave pişirme cihazları, kendi marka/MAP kısıtı olası."
  },
  {
   "id": 282,
@@ -3998,7 +3998,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": false,
-  "note": "Pysanky/ornament satici; fiyatlar acik, footer'da B2B/Wholesale linki var (URL alinamadi). Niş el sanati, Amazon talebi sinirli."
+  "note": "Pysanky/ornament satici; fiyatlar açık, footer'da B2B/Wholesale linki var (URL alınamadı). Niş el sanati, Amazon talebi sınırlı."
  },
  {
   "id": 283,
@@ -4012,7 +4012,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Acai/tropikal meyve puresi; toptan sayfasi var. Ana sayfada fiyat gorunmedi. Dondurulmus gida FBA'da kisitli."
+  "note": "Acai/tropikal meyve püresi; toptan sayfası var. Ana sayfada fiyat görünmedi. Dondurulmus gıda FBA'da kısıtlı."
  },
  {
   "id": 284,
@@ -4024,7 +4024,7 @@
   "products_json": null,
   "sellable_fit": null,
   "brand_gating_risk": null,
-  "note": "Siteye erisilemedi (robots/baglanti hatasi)."
+  "note": "Siteye erişilemedi (robots/bağlantı hatası)."
  },
  {
   "id": 285,
@@ -4039,7 +4039,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Dogal agiz bakim markasi; retailers/distributors sayfalari var. Marka kendi urununu satiyor, Amazon'da kendisi satiyor olabilir."
+  "note": "Doğal ağız bakım markası; retailers/distributors sayfaları var. Marka kendi ürününü satıyor, Amazon'da kendisi satıyor olabilir."
  },
  {
   "id": 286,
@@ -4055,7 +4055,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Promosyon/ozel baski urun (min 12 adet); toptan programi yok, Net30 e-postayla. Yeniden satis icin uygun degil."
+  "note": "Promosyon/özel baskı ürün (min 12 adet); toptan programı yok, Net30 e-postayla. Yeniden satış için uygun değil."
  },
  {
   "id": 287,
@@ -4070,7 +4070,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Temizlik/janitorial ekipman (BV Commerce .aspx); fiyatlar acik, bayi programi yok. GSA satisi var; agir/B2B urunler."
+  "note": "Temizlik/janitorial ekipman (BV Commerce .aspx); fiyatlar açık, bayi programı yok. GSA satışı var; ağır/B2B ürünler."
  },
  {
   "id": 288,
@@ -4084,7 +4084,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Kolcraft: kendi markasi (WordPress + shop.kolcraft.com). Toptan linki yok; Amazon'da marka kisiti/MAP olasi."
+  "note": "Kolcraft: kendi markası (WordPress + shop.kolcraft.com). Toptan linki yok; Amazon'da marka kısıtı/MAP olası."
  },
  {
   "id": 289,
@@ -4098,7 +4098,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Contours Baby (Kolcraft markasi), fiyatlar acik; bayi sayfasi yok. Marka kisiti olasi."
+  "note": "Contours Baby (Kolcraft markası), fiyatlar açık; bayi sayfası yok. Marka kısıtı olası."
  },
  {
   "id": 290,
@@ -4110,7 +4110,7 @@
   "products_json": null,
   "sellable_fit": null,
   "brand_gating_risk": null,
-  "note": "udans.com baska alana yonleniyor (carrollandsons.net) ve orasi bahis sitesi; tedarikci olarak gecersiz/ele gecirilmis."
+  "note": "udans.com başka alana yönleniyor (carrollandsons.net) ve orası bahis sitesi; tedarikçi olarak geçersiz/ele geçirilmiş."
  },
  {
   "id": 291,
@@ -4125,7 +4125,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Contigo termos/mug markasi; ana sayfa sinirli icerik, fiyat/toptan yok. Marka kisiti yuksek (Amazon'da marka satiyor)."
+  "note": "Contigo termos/mug markası; ana sayfa sınırlı içerik, fiyat/toptan yok. Marka kısıtı yüksek (Amazon'da marka satıyor)."
  },
  {
   "id": 292,
@@ -4140,7 +4140,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": false,
-  "note": "Cicek/hediye ambalaji; BigCommerce; fiyatlar acik, toplu fiyat var ama ozel toptan URL'i yok. Hacimli ambalaj, dusuk marj."
+  "note": "Çiçek/hediye ambalajı; BigCommerce; fiyatlar açık, toplu fiyat var ama özel toptan URL'i yok. Hacimli ambalaj, düşük marj."
  },
  {
   "id": 293,
@@ -4155,7 +4155,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Promosyon urunleri (Longbehn); fiyat ana sayfada yok, 'satis ile iletisim'. Toptan programi yok."
+  "note": "Promosyon ürünleri (Longbehn); fiyat ana sayfada yok, 'satis ile iletişim'. Toptan programı yok."
  },
  {
   "id": 294,
@@ -4171,7 +4171,7 @@
   "products_json": true,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "LuminAID solar fener markasi; fiyatlar acik. Toptan yok (kurumsal hediye/partner sayfalari). Marka kisiti olasi."
+  "note": "LuminAID solar fener markası; fiyatlar açık. Toptan yok (kurumsal hediye/partner sayfaları). Marka kısıtı olası."
  },
  {
   "id": 295,
@@ -4186,7 +4186,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Wilton pasta/kek urunleri markasi; BigCommerce; toptan linki yok. Amazon'da marka gating/MAP olasi."
+  "note": "Wilton pasta/kek ürünleri markası; BigCommerce; toptan linki yok. Amazon'da marka gating/MAP olası."
  },
  {
   "id": 296,
@@ -4201,7 +4201,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": false,
-  "note": "Fiberglas/recine saksi; toptan fiyat icin kayit gerekli ('Register for wholesale rates'); URL alinamadi. Hacimli/agir."
+  "note": "Fiberglas/reçine saksı; toptan fiyat için kayıt gerekli ('Register for wholesale rates'); URL alınamadı. Hacimli/ağır."
  },
  {
   "id": 297,
@@ -4213,7 +4213,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Site 'CLOSED for business' yaziyor; urun/fiyat yok. Gecersiz."
+  "note": "Site 'CLOSED for business' yazıyor; ürün/fiyat yok. Geçersiz."
  },
  {
   "id": 298,
@@ -4227,7 +4227,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Boos kesme tahtasi/mutfak mobilyasi (Shopify Hydrogen); Dealer Rep login var. Marka kisiti yuksek, agir urunler."
+  "note": "Boos kesme tahtası/mutfak mobilyası (Shopify Hydrogen); Dealer Rep login var. Marka kısıtı yüksek, ağır ürünler."
  },
  {
   "id": 299,
@@ -4241,7 +4241,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Dogal takviye markasi; 'Become a Retailer' iletisim formuna gidiyor. Takviye kategorisi onay/gating gerektirir."
+  "note": "Doğal takviye markası; 'Become a Retailer' iletişim formuna gidiyor. Takviye kategorisi onay/gating gerektirir."
  },
  {
   "id": 300,
@@ -4255,7 +4255,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "hellowater lif takviyeli su markasi; fiyat/toptan bilgisi gorunmedi. Marka kendi satiyor olabilir."
+  "note": "hellowater lif takviyeli su markası; fiyat/toptan bilgisi görünmedi. Marka kendi satıyor olabilir."
  },
  {
   "id": 301,
@@ -4267,7 +4267,7 @@
   "products_json": null,
   "sellable_fit": null,
   "brand_gating_risk": null,
-  "note": "Siteye erisilemedi (robots/baglanti hatasi)."
+  "note": "Siteye erişilemedi (robots/bağlantı hatası)."
  },
  {
   "id": 302,
@@ -4284,7 +4284,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Camping World (Salesforce Commerce Cloud); perakendeci, toptan programi yok; marka kisiti/MAP."
+  "note": "Camping World (Salesforce Commerce Cloud); perakendeci, toptan programı yok; marka kısıtı/MAP."
  },
  {
   "id": 303,
@@ -4299,7 +4299,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "NOW Foods takviye markasi; ana sayfada fiyat/toptan linki gorunmedi. Amazon'da marka kendi satiyor; gating yuksek."
+  "note": "NOW Foods takviye markası; ana sayfada fiyat/toptan linki görünmedi. Amazon'da marka kendi satıyor; gating yüksek."
  },
  {
   "id": 304,
@@ -4313,7 +4313,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "AK Wholesale vape/elektronik sigara urunleri; fiyat/toptan linki gorunmedi. Amazon'da yasakli/kisitli kategori."
+  "note": "AK Wholesale vape/elektronik sigara ürünleri; fiyat/toptan linki görünmedi. Amazon'da yasaklı/kısıtlı kategori."
  },
  {
   "id": 305,
@@ -4327,7 +4327,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "shopkuvings.com -> kuvingsusa.com yonleniyor; Wholesale Contact var. Marka kisiti/MAP olasi (Kuvings juicer)."
+  "note": "shopkuvings.com -> kuvingsusa.com yönleniyor; Wholesale Contact var. Marka kısıtı/MAP olası (Kuvings juicer)."
  },
  {
   "id": 306,
@@ -4341,7 +4341,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Kuvings global sitesi; kart fiyatlari $0.00 yer tutucu. Business koleksiyonu var, net wholesale formu yok. Marka kisiti/MAP."
+  "note": "Kuvings global sitesi; kart fiyatları $0.00 yer tutucu. Business koleksiyonu var, net wholesale formu yok. Marka kısıtı/MAP."
  },
  {
   "id": 307,
@@ -4355,7 +4355,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Pampered Chef MLM/direkt satis markasi; ana sayfada fiyat/toptan yok. Amazon'da marka kisiti yuksek."
+  "note": "Pampered Chef MLM/direkt satış markası; ana sayfada fiyat/toptan yok. Amazon'da marka kısıtı yüksek."
  },
  {
   "id": 308,
@@ -4370,7 +4370,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Atrend subwoofer kutulari; 'Become a Dealer' About sayfasina gidiyor. Agir/hacimli, marka urunu."
+  "note": "Atrend subwoofer kutuları; 'Become a Dealer' About sayfasına gidiyor. Ağır/hacimli, marka ürünü."
  },
  {
   "id": 309,
@@ -4384,7 +4384,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "pl360pet.com -> mypetlife.co yonleniyor (pet pad/flea-tick). Where-to-buy var, toptan yok. Flea&tick EPA/gating."
+  "note": "pl360pet.com -> mypetlife.co yönleniyor (pet pad/flea-tick). Where-to-buy var, toptan yok. Flea&tick EPA/gating."
  },
  {
   "id": 310,
@@ -4398,7 +4398,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Zymox (Pet King Brands) Shopware 6; fiyatlar acik; Dealer Registration var. Marka kisiti/MAP yuksek, Amazon'da marka satiyor."
+  "note": "Zymox (Pet King Brands) Shopware 6; fiyatlar açık; Dealer Registration var. Marka kısıtı/MAP yüksek, Amazon'da marka satıyor."
  },
  {
   "id": 311,
@@ -4413,7 +4413,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "GUM agiz bakim markasi (Sunstar); sitede direkt satis; toptan linki gorunmedi (fetch hatasi). Marka gating yuksek."
+  "note": "GUM ağız bakım markası (Sunstar); sitede direkt satış; toptan linki görünmedi (fetch hatası). Marka gating yüksek."
  },
  {
   "id": 312,
@@ -4428,7 +4428,7 @@
   "products_json": null,
   "sellable_fit": "high",
   "brand_gating_risk": false,
-  "note": "FunCentral toptan oyuncak/glow/parti; fiyatlar giris ile gorunuyor; Wholesale Account basvurusu var. Amazon icin uygun."
+  "note": "FunCentral toptan oyuncak/glow/parti; fiyatlar giriş ile görünüyor; Wholesale Account başvurusu var. Amazon için uygun."
  },
  {
   "id": 313,
@@ -4443,7 +4443,7 @@
   "products_json": true,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Su sogutucu/filtre; Shopify; toptan hesap basvurusu var, fiyatlar yok (teklif). Niş/hacimli."
+  "note": "Su sogutucu/filtre; Shopify; toptan hesap başvurusu var, fiyatlar yok (teklif). Niş/hacimli."
  },
  {
   "id": 314,
@@ -4458,7 +4458,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Ace Hardware perakendecisi; toptan yok (urunler Ace uyelik/magaza). Marka kisiti/MAP."
+  "note": "Ace Hardware perakendecisi; toptan yok (ürünler Ace üyelik/mağaza). Marka kısıtı/MAP."
  },
  {
   "id": 315,
@@ -4472,7 +4472,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Statik site; rawhide uretimi askiya alinmis; fiyat yok, iletisimle satis. Gecersiz."
+  "note": "Statik site; rawhide üretimi askıya alınmış; fiyat yok, iletişimle satış. Geçersiz."
  },
  {
   "id": 316,
@@ -4487,7 +4487,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": false,
-  "note": "Masaj/spa malzemeleri (Magento Hyva); bazi fiyatlar acik, profesyonel fiyat girisle. Kurumsal hesap sayfasi var."
+  "note": "Masaj/spa malzemeleri (Magento Hyva); bazı fiyatlar açık, profesyonel fiyat girişle. Kurumsal hesap sayfası var."
  },
  {
   "id": 317,
@@ -4501,7 +4501,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "YouCopia organizer markasi; fiyatlar acik; B2B/wholesale sayfalari var. Marka kisiti/MAP olasi."
+  "note": "YouCopia organizer markası; fiyatlar açık; B2B/wholesale sayfaları var. Marka kısıtı/MAP olası."
  },
  {
   "id": 318,
@@ -4516,7 +4516,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Lifefactory cam sise/biberon; toptan Faire uzerinden. Marka kisiti/MAP yuksek."
+  "note": "Lifefactory cam şişe/biberon; toptan Faire üzerinden. Marka kısıtı/MAP yüksek."
  },
  {
   "id": 319,
@@ -4528,7 +4528,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Coveris ambalaj ureticisi; B2B kurumsal site, e-ticaret yok. Yeniden satis icin uygun degil."
+  "note": "Coveris ambalaj üreticisi; B2B kurumsal site, e-ticaret yok. Yeniden satış için uygun değil."
  },
  {
   "id": 320,
@@ -4542,7 +4542,7 @@
   "products_json": false,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Grace & Stella cilt bakimi markasi; /products.json bos; wholesale sayfasi var. Marka kisiti olasi, Amazon'da kendi satiyor."
+  "note": "Grace & Stella cilt bakımı markası; /products.json boş; wholesale sayfası var. Marka kısıtı olası, Amazon'da kendi satıyor."
  },
  {
   "id": 321,
@@ -4557,7 +4557,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Ashton-Drake koleksiyon bebekleri (Bradford Exchange grubu); toptan yok, fiyat gorunmedi. Marka kisitli."
+  "note": "Ashton-Drake koleksiyon bebekleri (Bradford Exchange grubu); toptan yok, fiyat görünmedi. Marka kısıtlı."
  },
  {
   "id": 322,
@@ -4572,7 +4572,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Cikarmali duvar dekoru markasi; For Retailers sayfasi var. Marka kendi urununu satiyor; gating olasi."
+  "note": "Çıkarmalı duvar dekoru markası; For Retailers sayfası var. Marka kendi ürününü satıyor; gating olası."
  },
  {
   "id": 323,
@@ -4586,7 +4586,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Rumi Spice safran/baharat; food service/retail toptan sayfalari var. Gida kategorisi; marka kendi ASIN'lerine sahip."
+  "note": "Rumi Spice safran/baharat; food service/retail toptan sayfaları var. Gıda kategorisi; marka kendi ASIN'lerine sahip."
  },
  {
   "id": 324,
@@ -4600,7 +4600,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Tiege Hanley erkek cilt bakimi; wholesale inquiry var. Marka kisiti olasi."
+  "note": "Tiege Hanley erkek cilt bakımı; wholesale inquiry var. Marka kısıtı olası."
  },
  {
   "id": 325,
@@ -4614,7 +4614,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": false,
-  "note": "Rush Direct pet cigneme/ortak urun uretici (Ultra Chewy vb.); fiyat/toptan linki yok."
+  "note": "Rush Direct pet çiğneme/ortak ürün üretici (Ultra Chewy vb.); fiyat/toptan linki yok."
  },
  {
   "id": 326,
@@ -4626,7 +4626,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Vistex kurumsal yazilim sitesi; urun satmiyor."
+  "note": "Vistex kurumsal yazılım sitesi; ürün satmıyor."
  },
  {
   "id": 327,
@@ -4640,7 +4640,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Wenda Ingredients gida hammaddesi (B2B, WordPress); fiyat yok, iletisim ile. Hammadde = uygun degil."
+  "note": "Wenda Ingredients gıda hammaddesi (B2B, WordPress); fiyat yok, iletişim ile. Hammadde = uygun değil."
  },
  {
   "id": 328,
@@ -4654,7 +4654,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": false,
-  "note": "Gelin taki toptan sitesi; ana sayfa fetch'inde sadece gumus bilgisi geldi; fiyat/toptan dogrulanamadi."
+  "note": "Gelin takı toptan sitesi; ana sayfa fetch'inde sadece gümüş bilgisi geldi; fiyat/toptan doğrulanamadı."
  },
  {
   "id": 329,
@@ -4668,7 +4668,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "9.Solutions kamera montaj/klemp (WordPress); e-ticaret/fiyat yok, Global Distribution sayfasi var. Niş B2B."
+  "note": "9.Solutions kamera montaj/klemp (WordPress); e-ticaret/fiyat yok, Global Distribution sayfası var. Niş B2B."
  },
  {
   "id": 330,
@@ -4682,7 +4682,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": false,
-  "note": "Marquis Beverage kahve kavurma; fiyatlar acik, toptan linki yok (iletisim sayfasi). Gida/kahve, marka ASIN'leri."
+  "note": "Marquis Beverage kahve kavurma; fiyatlar açık, toptan linki yok (iletişim sayfası). Gıda/kahve, marka ASIN'leri."
  },
  {
   "id": 331,
@@ -4696,7 +4696,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Solo/Dart tek kullanimlik bardak-tabak; satis dagitimci uzerinden (store finder). Foodservice katalogu var; hacimli."
+  "note": "Solo/Dart tek kullanımlık bardak-tabak; satış dağıtımcı üzerinden (store finder). Foodservice kataloğu var; hacimli."
  },
  {
   "id": 332,
@@ -4708,7 +4708,7 @@
   "products_json": null,
   "sellable_fit": null,
   "brand_gating_risk": null,
-  "note": "Siteye erisilemedi (robots/baglanti hatasi)."
+  "note": "Siteye erişilemedi (robots/bağlantı hatası)."
  },
  {
   "id": 333,
@@ -4720,7 +4720,7 @@
   "products_json": null,
   "sellable_fit": null,
   "brand_gating_risk": null,
-  "note": "Siteye erisilemedi (robots/baglanti hatasi); tirmanma salonu, tedarikci degil."
+  "note": "Siteye erişilemedi (robots/bağlantı hatası); tırmanma salonu, tedarikçi değil."
  },
  {
   "id": 334,
@@ -4734,7 +4734,7 @@
   "products_json": true,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "Enjoy Life alerjen-free cikolata; Shopify; ana sayfada fiyat yok, toptan yok (store locator). Marka/gida gating."
+  "note": "Enjoy Life alerjen-free çikolata; Shopify; ana sayfada fiyat yok, toptan yok (store locator). Marka/gıda gating."
  },
  {
   "id": 335,
@@ -4748,7 +4748,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Dr. Becker's pet atistirmalik; fiyatlar acik, toptan linki yok. Marka gating olasi."
+  "note": "Dr. Becker's pet atıştırmalık; fiyatlar açık, toptan linki yok. Marka gating olası."
  },
  {
   "id": 336,
@@ -4762,7 +4762,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Ana sayfa icerigi bos geldi (sadece viewport meta); dogrulanamadi."
+  "note": "Ana sayfa içeriği boş geldi (sadece viewport meta); doğrulanamadı."
  },
  {
   "id": 337,
@@ -4774,6 +4774,6 @@
   "products_json": null,
   "sellable_fit": null,
   "brand_gating_risk": null,
-  "note": "Argo Tea: robots.txt fetch engeli; icerik alinamadi. Kafe zinciri, toptan uygun degil."
+  "note": "Argo Tea: robots.txt fetch engeli; içerik alınamadı. Kafe zinciri, toptan uygun değil."
  }
 ]

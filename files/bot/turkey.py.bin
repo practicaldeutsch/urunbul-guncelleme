@@ -121,6 +121,23 @@ def variants(word):
     return out
 
 
+_TR_ABC = "abcçdefgğhıijklmnoöprsştuüvyz"
+_TR_POS = {ch: i for i, ch in enumerate(_TR_ABC)}
+
+
+def tr_key(s):
+    """v30: Türk alfabesine göre sıralama anahtarı (A B C Ç D … G Ğ H I İ … O Ö … S Ş … U Ü …): İstanbul, Çorum, Ödemiş sona düşmez."""
+    t = str(s or "").replace("İ", "i").replace("I", "ı").lower().replace("i̇", "i")
+    return tuple((0, _TR_POS[ch]) if ch in _TR_POS else (1, ord(ch)) for ch in t)
+
+
+def hay_key(*texts):
+    """v30: arama samanlığı — katlanmış sözcükler + her sözcüğün kökü (ek ve yumuşama atılmış). Panel aramada sorgunun her
+    sözcüğünün kökünü bunun içinde sözcük başı olarak arar: 'cay bardagi', 'bardaklar', 'ŞEMSİYE' aynı fikri bulur."""
+    ws = [w for w in fold(" ".join(str(t or "") for t in texts)).split() if w]
+    return " " + " ".join(dict.fromkeys(ws + [canon(w) for w in ws if len(w) >= 3])) + " "
+
+
 def words(s):
     return [w for w in fold(s).split() if w and w not in FILL]
 
@@ -309,6 +326,14 @@ def _D(s):
     return s if isinstance(s, dt.date) else dt.date.fromisoformat(str(s)[:10])
 
 
+OFFICIAL = ("diyanet.gov.tr", "meb.gov.tr", "mevzuat.gov.tr", "resmigazete.gov.tr")
+
+
+def _official(e):
+    """v30: "tarih doğrulandı" yalnız resmî kaynağa (Diyanet, MEB, mevzuat, Resmî Gazete) dayanan tarihte. Haberle bildirilen tarih doğrulanmış sayılmaz."""
+    return any(h in str(e.get("source_url") or "") for h in OFFICIAL)
+
+
 def occurrences(e, year, over=None, _depth=0):
     """Bir etkinliğin o yıldaki gerçekleşmeleri -> [(başlangıç, bitiş, doğrulandı mı, nereden)]. nereden: law|calc|dated|user|approx"""
     w = e.get("when") or {}
@@ -339,7 +364,7 @@ def occurrences(e, year, over=None, _depth=0):
             if not v or len(v) < 1:
                 return []
             a, b = _D(v[0]), _D(v[-1])
-            return [(a, max(a, b), bool((e.get("confirmed") or {}).get(str(year))), "dated")]
+            return [(a, max(a, b), bool((e.get("confirmed") or {}).get(str(year))) and _official(e), "dated")]
         if k == "relative" and _depth < 3:
             base = next((x for x in events() if x["id"] == w.get("to")), None)
             if not base:
@@ -376,12 +401,14 @@ def cny_windows(lead=None):
 
 def milestones(start, e, today, lead=None):
     """Bir gerçekleşmenin tarihleri. D = talebin başladığı gün (başlangıç - demand_starts_weeks_before hafta); listeleme = D - 7 gün.
-    Yerli toptancı: son sipariş = listeleme - 10 gün (3-10 günde gelir). Çin: son sipariş = listeleme - 60 gün; Çin Yeni Yılı'na denk gelirse 21 gün daha erken."""
+    Yerli toptancı: son sipariş = listeleme - etkinliğin lead_local_weeks haftası (yoksa 10 gün; 3-10 günde gelir). Çin: son sipariş = listeleme - 60 gün; Çin Yeni Yılı'na denk gelirse 21 gün daha erken."""
     lead = lead or radar_cfg()["lead"]
     dw = max(0, int(e.get("demand_starts_weeks_before") or 0))
     demand = start - dt.timedelta(weeks=dw)
     list_by = demand - dt.timedelta(days=int(lead["list_before_demand_days"]))
-    local_last = list_by - dt.timedelta(days=int(lead["local_last_days"]))
+    lw = e.get("lead_local_weeks")                          # v30: etkinliğin kendi yerli tedarik süresi (hafta); yoksa genel 10 gün
+    local_days = int(round(float(lw) * 7)) if isinstance(lw, (int, float)) and not isinstance(lw, bool) and 0 < lw <= 12 else int(lead["local_last_days"])
+    local_last = list_by - dt.timedelta(days=local_days)
     china_last = list_by - dt.timedelta(days=int(lead["china_last_days"]))
     cny = False
     for a, b in cny_windows(lead):
@@ -402,6 +429,15 @@ def status_of(last, demand, today, end=None, start=None):
         return "late" if demand >= today or (end is not None and today <= end) else "running"
     n = (last - today).days
     return "now" if n <= 14 else "soon" if n <= 45 else "later"
+
+
+def refine_local(st, m, today, start, lead=None):
+    """v30: "yerli: sipariş için geç" yalnız yerli toptancı GERÇEKTEN yetişemiyorsa. Son sipariş günü geçmiş ama bugün sipariş verilse
+    mal (en geç local_last_days gün) + 2 gün listeleme payıyla etkinlik başlamadan elde olacaksa -> ("now", True) (hemen sipariş, son fırsat)."""
+    lead = lead or radar_cfg()["lead"]
+    if st == "late" and start is not None and today + dt.timedelta(days=int(lead.get("local_last_days") or 10) + 2) <= start:
+        return "now", True
+    return st, False
 
 
 ST_TR = {"now": "şimdi sipariş ver", "soon": "yakında sipariş", "later": "daha zaman var", "late": "sipariş için geç", "running": "dönem sürüyor", "over": "bitti"}
@@ -439,10 +475,11 @@ def calendar(today=None, horizon=400):
             continue
         m = milestones(a, e, today, lead)
         st_l, st_c = status_of(m["local_last"], m["demand"], today, b, a), status_of(m["china_last"], m["demand"], today, b, a)
+        st_l, tight = refine_local(st_l, m, today, a, lead)
         out.append({"id": e["id"], "name_tr": e.get("name_tr") or e["id"], "type": e.get("type") or "", "start": a.isoformat(), "end": b.isoformat(),
                     "days": (a - today).days, "ongoing": a <= today <= b, "confirmed": bool(conf), "how": how, "approx": how == "approx", "user_set": how == "user",
                     "year": a.year, "demand": m["demand"].isoformat(), "list_by": m["list_by"].isoformat(), "order_local": m["local_last"].isoformat(),
-                    "order_china": m["china_last"].isoformat(), "local": st_l, "china": st_c, "cny": m["cny"],
+                    "order_china": m["china_last"].isoformat(), "local": st_l, "local_tight": tight, "china": st_c, "cny": m["cny"],
                     "days_local": (m["local_last"] - today).days, "days_china": (m["china_last"] - today).days,
                     "notes_tr": e.get("notes_tr") or "", "categories_tr": (e.get("categories_tr") or [])[:6], "keywords_tr": (e.get("keywords_tr") or [])[:8],
                     "regions": e.get("regions") or ["ALL"], "source_url": e.get("source_url") or "", "date_text": _date_text(a, b, today),
@@ -461,7 +498,7 @@ def _when_text(e, a, b, today, conf, how):
     if a <= today <= b:
         s = f"sürüyor ({dtr(b, today)} tarihine kadar)"
     elif e.get("type") == "religious" and "bayram" in fold(nm):
-        s = f"bayrama {days_text(n)}" if n > 1 else "bayram " + ("yarın" if n == 1 else "bugün")
+        s = f"{nm}'na {days_text(n)} var" if n > 1 else nm + " " + ("yarın" if n == 1 else "bugün")
     else:
         s = f"{days_text(n)} sonra" if n > 1 else days_text(n)
     if how == "approx":
@@ -1064,15 +1101,45 @@ def sources_status(now=None):
         err = last_fail[1] if last_fail and last_fail[0] > at else ""
         if err:
             st = "error" if not at else "stale"
+        err0 = err
+        n = None
         if k == "wx":
             n = sum(1 for kk in cache if kk.startswith("wx:"))
             if at and n < len(regions()):
                 err = f"{n}/{len(regions())} bölgenin tahmini var" + (f"; son hata: {err}" if err else "")
-        out.append({"k": k, "label": label, "state": st, "at": at, "age_text": age_text(at, now), "err": err})
+        out.append({"k": k, "label": label, "state": st, "at": at, "age_text": age_text(at, now), "err": err,
+                    "text": _src_text(k, st, at, err0, now, n)})
     return out
 
 
+def _src_text(k, st, at, err, now, n_wx=None):
+    """v30: kaynak durumunun TEK cümlesi (panel "durum · yaş" yerine bunu gösterir): "eski · 1 dk önce", "henüz alınmadı · henüz alınmadı" çelişkisi olmaz."""
+    age = age_text(at, now) if at else ""
+    if not at:
+        if st == "error" and err:
+            return f"alınamadı: {err}"
+        return "kapalı (isteğe bağlı; Bot durumu › Bağlantılar'dan açılır)" if k == "eurostat" else "henüz alınmadı (ilk güncellemede gelir)"
+    if k == "wx" and n_wx is not None and n_wx < len(regions()):
+        miss = ", ".join(r["name_tr"] for r in regions() if not _peek(f"wx:{r['code']}")[0])
+        return f"{len(regions())} bölgeden {n_wx} tanesi alındı ({age}); eksik: {miss}" + (f" — son hata: {err}" if err else "")
+    if err:
+        return f"son deneme başarısız ({err}); elde {age} alınmış veri var"
+    return f"güncel · {age} alındı" if st == "ok" else f"eski · son alınış {age}"
+
+
 # ================================================================ bağlayıcılar + güncellik görevleri
+TR_USED_FILE = os.path.join("output", "tr_used")          # sunucu Türkiye bölümü ilk açılınca yazar (server._tr_mark_used)
+
+
+def tr_used():
+    return os.path.exists(TR_USED_FILE)
+
+
+def tr_not_used():
+    """net 'needs' kancası: Türkiye bölümü henüz açılmadıysa nedeni (kaynak çalışmaz), açıldıysa None."""
+    return None if tr_used() else "Türkiye bölümü henüz açılmadı: Türkiye kaynakları bölüm ilk açılınca çalışmaya başlar."
+
+
 def register(net_mod=None, version="1.0", cfg=None):
     """Bağlayıcıları net'e tanıtır (Bağlantılar sayfası ve zamanlayıcı). Birden çok çağrılabilir."""
     nm = net_mod or net
@@ -1081,8 +1148,12 @@ def register(net_mod=None, version="1.0", cfg=None):
         UA[0] = feeds2.contact_ua(version, cfg or {})
     except Exception:
         pass
-    R, H6, DAY = nm.register, 6 * 3600, 86400
+    H6, DAY = 6 * 3600, 86400
     G = "Türkiye trendleri"
+
+    def R(*a, **k):                                      # v30 (B11): Türkiye bölümü hiç açılmadıysa zamanlayıcı da bu kaynakları çalıştırmaz (needs)
+        k.setdefault("needs", tr_not_used)
+        return nm.register(*a, **k)
     R("tr_weather", "Hava tahmini (Türkiye)", G, "7 bölge şehrinin (İstanbul, İzmir, Antalya, Ankara, Samsun, Erzurum, Diyarbakır) 9 günlük tahmini; sıcak dalgası, kar, soğuk tetikleyicileri. "
       "En sık 6 saatte bir.", every=H6, fn=pull_weather, provider="MET Norway (api.met.no)", min_every=H6, market="TR")
     R("tr_gtrss", "Google'da şu an trend (Türkiye)", G, "Türkiye genelinde o an en çok aranan başlıklar; yalnız ürün sözlüğüne uyanlar fikri doğrular.", every=2 * 3600, fn=pull_gtrss,

@@ -156,6 +156,14 @@ def _date(v, name="Tarih", today=None):
     return d.isoformat()
 
 
+def _len_check(k, v):
+    """v30 (US#14): not / sipariş no / tedarikçi sınırı aşarsa sessizce kesilmez: açık hata."""
+    n = _TXT.get(k)
+    if n and v is not None and len(str(v)) > n:
+        name = {"note": "Not", "order_no": "Sipariş / fatura no", "supplier": "Tedarikçi", "title": "Ürün adı"}.get(k, k)
+        raise ValueError(f"{name} en çok {n} karakter olabilir (şu an {len(str(v))}). Kısaltıp yeniden kaydet.")
+
+
 def _clean_txt(k, v):
     s = re.sub(r"[\x00-\x1f\x7f]+", " ", str(v or ""))
     s = re.sub(r"\s+", " ", s).strip()[:_TXT.get(k, 200)]
@@ -254,6 +262,8 @@ def calc_input(market, o, lr=None, dec=None, age_days=None):
           "vat": dec.get("vat") if dec.get("vat") in (0.07, 0.19, 0.01, 0.10, 0.20) else None, "sds": bool(dec.get("sds")), "perm": bool(dec.get("perm"))}
     if o.get("kind") == "stock":
         it["_noship"] = True
+    elif _f(o.get("extra_cost")) > 0:                       # v30 (DE#2, US#2): siparişte gerçek masraf var (tedarikçi kargosu, Amazon deposuna gönderim,
+        it["_noship"] = True                                 # etiket): tahmini nakliye ve hazırlık YENİDEN eklenmez; Ayarlar'daki varsayılanlar bu stoğun kârını değiştirmez
     if age_days:
         it["_min_months"] = round(age_days / 30.0, 2)
     it["amz"] = {k: lr.get(k) for k in sourcing._AMZ_KEYS} if lr and lr.get("at") else None
@@ -311,6 +321,8 @@ def add(market, lines, date=None, supplier="", order_no="", extra_cost=None, cur
     if len(lines) > 200:
         raise ValueError("Bir seferde en çok 200 ürün sipariş edilebilir.")
     d = _date(date, "Sipariş tarihi", today) or _today(today).isoformat()
+    for k_, v_ in (("note", note), ("order_no", order_no), ("supplier", supplier)):
+        _len_check(k_, v_)
     cur = _cur(cur, market)
     extra = _money(extra_cost, "Kargo ve diğer masraf") or 0.0
     clean = []
@@ -387,6 +399,8 @@ def update(market, oid, fields, today=None):
             if k not in _EDIT:
                 continue
             if k in _TXT:
+                if k in ("note", "order_no", "supplier"):
+                    _len_check(k, v)
                 new[k] = _clean_txt(k, v)
                 if k == "title" and not new[k]:
                     raise ValueError("Ürün adı gerekli.")
@@ -720,6 +734,9 @@ def decorate(market, o, today=None, P=None, lr=None, sales=None, dec=None, age_d
     o["has_inv"] = bool(o.get("inv_file"))
     o["inv_missing"] = not o["has_inv"] and st != "cancel" and o.get("kind") == "order"
     o["short"] = o.get("qty_recv") is not None and o["qty_recv"] < int(o.get("qty") or 0)
+    # v30 (US#15): eksik teslimatta ödenip gelmeyen malın parası görünür kalır (birim maliyete bölünmez; tedarikçiden istenecek tutar)
+    o["missing_n"] = (int(o.get("qty") or 0) - int(o["qty_recv"])) if o["short"] else 0
+    o["missing_paid"] = round(o["missing_n"] * _f(o.get("unit_cost")) * fx, 2) if o["short"] else 0.0
     o.pop("inv_file", None)                                  # dosyanın diskteki adı panele gitmez
     o["category_tr"] = _cat_tr(o.get("category"))
     sp = _sp(market, o.get("asin"))                          # satış izni (SP-API bağlıysa saklanan sonuç; bağlı değilse alan yok)
@@ -833,11 +850,11 @@ def csv_text(market, status="", supplier="", q="", today=None):
         pass
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
-    w.writerow(["Sipariş tarihi", "Ürün", "ASIN", "EAN", "Tedarikçi", "Sipariş / fatura no", "Durum", "Durum tarihi", "Adet", "Teslim alınan", "Birim alış",
+    w.writerow(hdr_ := ["Sipariş tarihi", "Ürün", "ASIN", {"US": "UPC", "TR": "Barkod"}.get(market, "EAN"), "Tedarikçi", "Sipariş / fatura no", "Durum", "Durum tarihi", "Adet", "Teslim alınan", "Birim alış",
                 "Kargo ve diğer masraf", "Para birimi", "Toplam tutar", "Birim toplam maliyet (" + v["currency"] + ")", "Fatura", "Satılan", "Gerçekleşen kâr (tahmini)", "Not", "Kategori", "Satış izni", "Amazon geçmişi (bizim okumalarımız)", "Gerçek satış adedi (Amazon raporu)", "Amazon'un ödediği (Amazon raporu)", "Gerçekleşen kâr (Amazon raporu)"])
     from .config import xl_cell
     cell0 = xl_cell                                          # Excel formül enjeksiyonuna karşı (ortak kural)
-    cell = lambda x: str(round(x, 2)).replace(".", ",") if isinstance(x, float) else cell0(x)
+    cell = lambda x: f"{x:.2f}".replace(".", ",") if isinstance(x, float) else cell0(x)          # v30: para iki haneli (87,60; "87,6" değil)
     for o in v["items"]:
         w.writerow([cell(x) for x in (o.get("d_ordered") or "", o["title"], o.get("asin") or "", o.get("ean") or "", o.get("supplier") or "", o.get("order_no") or "",
                                       o["status_tr"], o.get(DCOL.get(o["status"], "")) or "", int(o["qty"] or 0),
@@ -847,10 +864,11 @@ def csv_text(market, status="", supplier="", q="", today=None):
                                       _sp_txt(o.get("sp"))) + _xls27(market, o.get("asin"))
                      + (float((o.get("sales_real") or {})["profit"]) if (o.get("sales_real") or {}).get("profit") is not None else "",)])
     sm = v["summary"]
-    w.writerow([])
-    w.writerow(["Açık sipariş", sm["open"]])
-    w.writerow(["Yoldaki tutar (" + v["currency"] + ")", cell(float(sm["transit_total"]))])
-    w.writerow([f"Bu ayki alım ({sm['month_name']}, {v['currency']})", cell(float(sm["month_total"]))])
+    nh = len(hdr_)                                           # v30-C: özet satırları da başlık kadar sütun (len(header) == len(row))
+    w.writerow([""] * nh)
+    for r_ in (["Açık sipariş", sm["open"]], ["Yoldaki tutar (" + v["currency"] + ")", cell(float(sm["transit_total"]))],
+               [f"Bu ayki alım ({sm['month_name']}, {v['currency']})", cell(float(sm["month_total"]))]):
+        w.writerow(r_ + [""] * (nh - len(r_)))
     return buf.getvalue()
 
 
@@ -899,7 +917,7 @@ def alerts_for(market, o, lr, age, be, now=None):
     if sp.get("state") in ("no", "missing"):                 # 2026.12.07-27 (denetim §6): satış izni yok -> "Sorun yok" değil, uyarı
         out.append({"k": "perm_no", "lvl": "err", "short": "Satış iznin yok" if sp["state"] == "no" else "ASIN bu pazarda yok",
                     "title": "Amazon bu ürünü satmana izin vermiyor (Satamazsın)" if sp["state"] == "no" else "Bu ASIN bu pazarda yok (Amazon)",
-                    "tip": "Amazon'un satış izni cevabı: bu ürün senin hesabınla satılamaz. Stoğu geri çekmeyi ya da onay için Seller Central'a başvurmayı düşün."})
+                    "tip": "Amazon'un satış izni cevabı: bu ürün senin hesabınla satılamaz. Stoğu geri çekmeyi ya da onay için satıcı paneline (Seller Central) başvurmayı düşün."})
     elif sp.get("state") == "approval" and not o.get("perm"):
         out.append({"k": "perm_approval", "lvl": "warn", "short": "Satış onayı gerekli",
                     "title": "Amazon bu ürün için satış onayı istiyor",
@@ -974,6 +992,7 @@ def stock(market, today=None, now=None):
     elif oldest is not None and oldest >= REMIND_DAYS:
         remind = f"Stok fiyatları {oldest} gündür okunmadı."
     summary = {"qty": sum(int(o.get("qty_left") or 0) for o in inst), "tied": round(sum(int(o.get("qty_left") or 0) * o["unit_landed"] for o in inst), 2),
+               "missing_paid": round(sum(o.get("missing_paid") or 0 for o in items), 2), "missing_n": sum(o.get("missing_n") or 0 for o in items),
                "profit_left": round(sum(int(o.get("qty_left") or 0) * o["profit"] for o in inst if o["profit"] is not None), 2),
                "profit_missing": sum(1 for o in inst if o["profit"] is None), "old": sum(1 for o in inst if (o.get("age") or 0) > AGE_WARN),
                "rows": len(inst), "alerts": len(alerts)}
@@ -1021,6 +1040,11 @@ def brief(market, today=None):
         return {"has": False, "open": 0, "noinv": 0, "alerts": 0, "stock_rows": 0, "remind": ""}
     v = view(market, today=today)
     s = stock(market, today=today)
+    try:                                                     # v30 (DE#4): Amazon raporundaki satışlar Bugün'de de stoğu düşürür (Stoğum ile aynı sayı)
+        from . import salesimp
+        salesimp.attach_stock(market, s)
+    except Exception:
+        pass
     return {"has": True, "open": v["summary"]["open"], "noinv": v["summary"]["noinv"], "transit_total": v["summary"]["transit_total"],
             "alerts": s["summary"]["alerts"], "stock_rows": s["summary"]["rows"], "stock_qty": s["summary"]["qty"], "remind": s["remind"],
             "alert_list": [{"short": a["short"], "title": a["title"], "lvl": a["lvl"], "product": a["title_p"][:70]} for a in s["alerts"][:3]]}

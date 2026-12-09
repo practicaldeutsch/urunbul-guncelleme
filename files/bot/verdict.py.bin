@@ -193,17 +193,20 @@ TR_NO_AL_DAYS = 14                                        # v29-int: Türkiye'de
 def tr_adjust(r, c, now=0.0, price_at=0, sup_at=0, sym="₺"):
     """v29-int (yalnız Türkiye): ücret tabloları doğrulanmadığı için kâr "yaklaşık" yazılır; Amazon Lojistik seçili ve ücret tablosu boşken ya da
     Amazon / tedarikçi fiyatı 14 günden eskiyken "Al" denmez. Karar kuralının geri kalanı değişmez."""
-    if not r or r.get("code") != "al":
+    if not r:
+        return r
+    if r.get("code") in ("al", "kontrol"):                 # v30 (TR#5): 14 günden eski fiyatla Al da Kontrol et de denmez -> Bekle: fiyatı yenile
+        for at, what, act in ((price_at, "Amazon fiyatı", _act("refresh")), (sup_at, "Tedarikçi fiyatı", None)):
+            if at and now and now - at > TR_NO_AL_DAYS * 86400:
+                d = int((now - at) // 86400)
+                return dict(r, code="bekle", text=WORD["bekle"], rule="tr_old", action=act, stale_days=d,
+                            reason=f"{what} {d} gün önce okundu; Türkiye'de {TR_NO_AL_DAYS} günden eski fiyatla Al denmez. Fiyatı yenile.")
+    if r.get("code") != "al":
         return r
     s = (c or {}).get("sale") or {}
     if s.get("fba_missing"):
         return dict(r, code="kontrol", text=WORD["kontrol"], rule="tr_fba", action=None,
                     reason=f"Yaklaşık kâr {money(c.get('profit'), sym)} kendi kargonla hesaplandı; Amazon Lojistik seçili ama ücret tablosu girilmedi (Ayarlar › Satış yerleri). Tablo girilene kadar Al denmez.")
-    for at, what, act in ((price_at, "Amazon fiyatı", _act("refresh")), (sup_at, "Tedarikçi fiyatı", None)):
-        if at and now and now - at > TR_NO_AL_DAYS * 86400:
-            d = int((now - at) // 86400)
-            return dict(r, code="bekle", text=WORD["bekle"], rule="tr_old", action=act, stale_days=d,
-                        reason=f"{what} {d} gün önce okundu; Türkiye'de {TR_NO_AL_DAYS} günden eski fiyatla Al denmez. Fiyatı yenile.")
     rs = str(r.get("reason") or "").replace(" · depo ücreti tahmini (ölçü okunmadı)", "")     # Türkiye'de depo ücreti yok; "yaklaşık" ücret tablosundan
     if rs.startswith("Kâr "):
         rs = "Yaklaşık kâr " + rs[4:]

@@ -52,7 +52,7 @@
    "tip": "Medya ve yazılımda Amazon'un ek kuralları var (yeni ürün koşulu, bölge kodu, lisans); sahte kopya şikâyeti sık görülür. Yalnızca resmi dağıtıcı faturasıyla al.",
    "lvl": "info",
    "when": {"fee_cats": ["Books", "Music, Video & DVD", "Video Games & Gaming Accessories", "Video Game Consoles", "Media (Books, DVD, Music, Software, Video)"],
-            "cat_rx": "bücher|buecher|musik|dvd|blu-ray|software|games|books|music|video games"}
+            "cat_rx": "bücher|buecher|musik|dvd|blu-ray|software|(?<!toys & )(?<!toys and )(?<!spielzeug & )\\bgames\\b(?! & toys)|books|music|video games"}
   },
   {
    "id": "compatible",
