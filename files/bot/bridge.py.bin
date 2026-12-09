@@ -149,11 +149,20 @@ def cost(pages, hour=None):
     return out
 
 
-def limit_text(what="Okuma"):
-    """Saatlik sınır dolunca her yerde aynı ret cümlesi: "Bu saatin 40 sayfası doldu. 21:33'te 3, 21:36'da 28 sayfa hakkın olur …"."""
+def resume_plan(n, now=None):
+    """v31 (B4): devam saatleri (ilk sayfa + n ürünün hepsi / tam tur) — nextstep.resume(free_schedule()) ile; her ekran bunu yazar. Salt okunur."""
+    from .nextstep import resume
+    now = now or time.time()
+    return resume(free_schedule(now), n, now, HOURLY)
+
+
+def limit_text(what="Okuma", n=None):
+    """Saatlik sınır dolunca her yerde aynı ret cümlesi. v31 (B4): "ilk sayfa 21:07'de, 41 ürünün ilk 40'ı için 21:14'te" (resume_plan)."""
     fs = free_schedule()
-    return (f"Bu saatin {HOURLY} sayfası doldu. Sayfa hakkı kayan bir saatle boşalır: {fs['text'] or fs['next_txt']}. "
-            f"{what} {fs['next_txt']} yeniden başlatabilirsin; bot kendisi başlatmaz.")
+    rz = resume_plan(n or HOURLY)
+    txt = rz["text"] if n else f"ilk sayfa {rz['first_txt']}, tam tur ({HOURLY} sayfa) için {rz['all_txt']}"
+    return (f"Bu saatin {HOURLY} sayfası doldu. Devam: {txt}. Sayfa hakkı kayan bir saatle boşalır: {fs['text'] or fs['next_txt']}. "
+            f"{what} o zaman sen yeniden başlatırsın; bot kendisi başlatmaz.")
 
 
 def offline():
@@ -697,14 +706,14 @@ def read_page(url, js, settle=1.5, timeout=35, autostart=True):
 _JS_COMMON = r"""
 const q=s=>document.querySelector(s),t=s=>((q(s)||{}).innerText||"").replace(/\s+/g," ").trim();
 const robot=/captcha|robot check|bot check/i.test(document.title)||!!q('form[action*="validateCaptcha"]')||/Geben Sie die (unten|angezeigten) Zeichen|Enter the characters you see|gördüğünüz karakterleri girin/i.test((document.body.innerText||"").slice(0,800));
-const loc=(t("#glow-ingress-line1")+" "+t("#glow-ingress-line2")).trim(),signed=t("#nav-link-accountList-nav-line-1")?!/sign in|anmelden|oturum|giriş yap/i.test(t("#nav-link-accountList-nav-line-1")):null;
+const loc=(t("#glow-ingress-line1")+" "+t("#glow-ingress-line2")).trim(),loc2=t("#glow-ingress-line2"),signed=t("#nav-link-accountList-nav-line-1")?!/sign in|anmelden|oturum|giriş yap/i.test(t("#nav-link-accountList-nav-line-1")):null;
 const price=el=>{if(!el)return "";const off=el.querySelector(".a-offscreen");if(off&&/\d/.test(off.textContent))return off.textContent.trim();const w=el.querySelector(".a-price-whole"),f=el.querySelector(".a-price-fraction");const sy=((el.querySelector(".a-price-symbol")||{}).textContent||"").trim();return w?(sy?sy+" ":"")+w.textContent.replace(/[^\d.,]/g,"").replace(/[.,]$/,"")+","+(f?f.textContent.replace(/\D/g,""):"00")+(sy?"":" ¤"):""};
 """
 JS_DP = "(()=>{" + _JS_COMMON + r"""
 const box=q("#corePrice_feature_div .a-price, #corePriceDisplay_desktop_feature_div .a-price, #apex_desktop .a-price, #price_inside_buybox, #newBuyBoxPrice");
 const det=[...document.querySelectorAll("#productDetails_detailBullets_sections1 tr,#detailBullets_feature_div li,#productDetails_techSpec_section_1 tr,#productDetails_techSpec_section_2 tr,#prodDetails tr,#productOverview_feature_div tr")].map(e=>e.innerText.replace(/\s+/g," ").trim());
 const pick=rx=>det.find(x=>rx.test(x))||"";
-return {robot,loc,signed,url:location.href,asin:(location.pathname.match(/\/dp\/([A-Z0-9]{10})/)||[])[1]||"",title:t("#productTitle").slice(0,200),
+return {robot,loc,loc2,signed,url:location.href,asin:(location.pathname.match(/\/dp\/([A-Z0-9]{10})/)||[])[1]||"",title:t("#productTitle").slice(0,200),
  price:box?(box.classList&&box.classList.contains("a-price")?price(box):box.innerText.trim()):"",avail:t("#availability").slice(0,120),
  seller:t("#sellerProfileTriggerId")||t("#merchantInfoFeature_feature_div .offer-display-feature-text")||t("#merchant-info").slice(0,80),
  ships:t("#fulfillerInfoFeature_feature_div .offer-display-feature-text").slice(0,60),offers:t("#olpLinkWidget_feature_div, #dynamic-aod-ingress-box").slice(0,120),
@@ -715,7 +724,7 @@ JS_SEARCH = "(()=>{" + _JS_COMMON + r"""
 const items=[...document.querySelectorAll('[data-component-type="s-search-result"]')].slice(0,12).map(e=>({asin:e.dataset.asin||"",title:((e.querySelector("h2")||{}).innerText||"").replace(/\s+/g," ").trim().slice(0,200),
  price:price(e.querySelector(".a-price")),sponsored:/Gesponsert|Sponsored|Sponsorlu/i.test(e.innerText.slice(0,200)),rating:((e.querySelector(".a-icon-alt")||{}).textContent||"").slice(0,30),
  reviews:((e.querySelector('[aria-label*="Bewertung"], [aria-label*="rating"], [aria-label*="değerlendirme"], .s-underline-text')||{}).textContent||"").trim().slice(0,20)}));
-return {robot,loc,signed,url:location.href,items}})()"""
+return {robot,loc,loc2,signed,url:location.href,items}})()"""
 JS_ZIP = r"""(async()=>{const q=s=>document.querySelector(s),sl=ms=>new Promise(r=>setTimeout(r,ms));const zip=%s;
 const link=q("#nav-global-location-popover-link");if(!link)return {ok:false,why:"nolink"};link.click();await sl(3000);
 const inp=q("#GLUXZipUpdateInput");if(!inp)return {ok:false,why:q("#GLUXSignInButton")?"login":"noinput"};
@@ -811,6 +820,32 @@ _US_CITIES = [c.strip() for c in re.split(r"\s{2,}|,", "new york, los angeles, c
               "joliet, salt lake city, schaumburg, skokie") if c.strip()]
 
 
+def _zip_ek(z):
+    """"47279" -> "47279'u", "10001" -> "10001'i" (sayının okunuşuna göre)."""
+    try:
+        from .nextstep import ek
+        n = int(re.sub(r"\D", "", str(z))[-6:] or 0)
+        return f"{z}'{ek(n, 'acc')}"
+    except Exception:
+        return f"{z}'i"
+
+
+def fix_hint(market):
+    """v31 (B3): yanlış / okunamayan adreste her ekranda AYNI çözüm cümlesi. Bot adresi kendiliğinden DEĞİŞTİRMEZ; kayıtlı posta kodu varsa
+    var olan "… Amazon'a uygula" düğmesi yalnızca kullanıcı basınca o posta kodunu Amazon'un konum kutusuna yazar."""
+    inn, ex = _IN.get(market, ("o ülkedeki", ""))
+    try:
+        z = (settings().get("zip") or {}).get(market) or ""
+    except Exception:
+        z = ""
+    if z:
+        return (f"Ne yapmalı: adresi sen değiştirirsin ya da “{_zip_ek(z)} Amazon'a uygula” düğmesiyle botun yazmasına izin verirsin — Amazon penceresinde "
+                f"sayfanın üstündeki konum satırından {inn} bir adres seç (ör. {ex}) ya da o düğmeye bas, sonra “Adresi düzelttim, yeniden bak”a bas. "
+                "Bot adresi kendiliğinden değiştirmez ve senin yerine giriş yapmaz.")
+    return (f"Ne yapmalı: adresi sen değiştirirsin — Amazon penceresinde sayfanın üstündeki konum satırından {inn} bir adres seç (ör. {ex}), "
+            "sonra “Adresi düzelttim, yeniden bak”a bas. Bot adresi kendiliğinden değiştirmez ve senin yerine giriş yapmaz.")
+
+
 def address_problem(market, loc):
     """Teslimat adresi bu pazarın ülkesinde değilse düz Türkçe açıklama; uygunsa ya da anlaşılamadıysa "". Ayarı DEĞİŞTİRMEZ."""
     if market not in ADDR_MARKETS:
@@ -819,10 +854,41 @@ def address_problem(market, loc):
     if not c or c == market:
         return ""
     site, (inn, ex) = DOMAIN_REAL.get(market, market), _IN[market]
-    return (f"{site} penceresinde teslimat adresi {CTRY_TR.get(c, 'başka bir ülke')} görünüyor (“{str(loc)[:60]}”). "
+    return (f"{site} penceresinde teslimat adresi {CTRY_TR.get(c, 'başka bir ülke')} görünüyor (“{loc_clean(loc)[:60]}”). "
             f"{CTRY_TR[market]} fiyatları yalnızca {inn} bir teslimat adresiyle doğru okunur; yanlış ülkenin fiyatından kâr hesaplanmasın diye okuma yapılmadı. "
-            f"Ne yapmalı: Amazon penceresinde sayfanın üstündeki konum satırına tıklayıp {inn} bir posta kodu seç (ör. {ex}), sonra yeniden bas. "
-            f"Bot adresini kendisi değiştirmez ve senin yerine giriş yapmaz.")
+            + fix_hint(market))
+
+
+def noaddr_problem(market):
+    """v31 (B1): sayfada teslimat adresi YOK -> "adres okunamadı". Önceki bakışta görülen adres ne engel ne izin için kullanılır."""
+    site, (inn, ex) = DOMAIN_REAL.get(market, market), _IN.get(market, ("o ülkedeki", ""))
+    return (f"Adres okunamadı: {site} sayfasında teslimat adresi görünmüyor. {CTRY_TR.get(market, market)} fiyatları yalnızca {inn} bir teslimat adresiyle "
+            f"doğru okunur ve bot önceki bakışta gördüğü adresi kullanmaz; bu yüzden okuma yapılmadı. Okuma, pencerede yeni bir bakışta {inn} bir adres "
+            f"görülene kadar başlamaz. " + fix_hint(market))
+
+
+# v31 (B1/B3): sayfanın üstündeki teslimat satırı: "Deliver to / Liefern an / Teslimat adresi" gibi ön ekler gösterilmez; adres yerine
+# "adres seç / konumu güncelle" yazıyorsa sayfada adres YOK sayılır.
+_LOC_PREFIX = re.compile(r"^\s*(?:deliver(?:ing)? to|liefern an|lieferung an|versand an|teslimat adresi|teslim(?:at)? edilecek(?: yer)?|g[öo]nderim adresi|"
+                         r"livraison [àa]|consegna a|spedire a|enviar a|entregar en|bezorgen (?:in|op))\b\s*:?\s*", re.I)
+_NOADDR_RX = re.compile(r"select (?:your )?(?:address|location)|choose (?:your )?location|update (?:your )?location|adresse ausw|standort (?:ausw|aktualis)|"
+                        r"adres(?:inizi|i)? se[çc]|konum(?:u|unuzu)? (?:se[çc]|g[üu]ncelle)|^\W*$", re.I)
+
+
+def loc_clean(loc):
+    """"Deliver to Test New York 10001" -> "Test New York 10001" (ön ek atılır)."""
+    s, prev = re.sub(r"\s+", " ", str(loc or "")).strip(), None
+    while prev != s:
+        prev, s = s, _LOC_PREFIX.sub("", s).strip()
+    return s
+
+
+def loc_of(d):
+    """Sayfadan okunan teslimat adresi (gösterilecek biçim) ya da "" (sayfada adres yok). Satır 2 (adresin kendisi) varsa o, yoksa bütün satır."""
+    d = d if isinstance(d, dict) else {}
+    l2 = loc_clean(d.get("loc2"))
+    s = l2 if l2 else loc_clean(d.get("loc"))
+    return "" if not s or _NOADDR_RX.search(s) else s[:80]
 
 
 DOMAIN_REAL = {"DE": "amazon.de", "US": "amazon.com", "TR": "amazon.com.tr", "FR": "amazon.fr", "IT": "amazon.it", "ES": "amazon.es", "NL": "amazon.nl", "BE": "amazon.com.be"}
@@ -844,14 +910,25 @@ def currency_of(text):
     return None
 
 
+_CUR_SET = {"DE": "“Sprache/Währung” (bayrak simgesi) › Währung", "US": "“Language/Currency” (bayrak simgesi) › Currency", "TR": "“Dil/Para birimi” (bayrak simgesi) › Para birimi"}
+
+
 def currency_problem(market, text):
-    """Fiyat pazarın parasıyla yazılmamışsa (ör. amazon.com'da €, amazon.com.tr'de $) düz Türkçe açıklama; değilse ""."""
+    """Fiyat pazarın parasıyla yazılmamışsa (ör. amazon.com'da €, amazon.com.tr'de $) düz Türkçe açıklama; değilse "".
+    v31 (B2): pencerenin son baktığı teslimat adresi zaten doğru ülkedeyse sebep adres değil Amazon'un dil/para birimi ayarıdır: o söylenir."""
     want, got = CURRENCY.get(market), currency_of(text)
     if not want or not got or got == want:
         return ""
-    return (f"{DOMAIN_REAL.get(market, market)} sayfasındaki fiyat {_CUR_SIGN.get(got, got)} ile yazılı (“{str(text)[:30]}”): yanlış ülke/para birimi. "
-            f"Bu fiyat kaydedilmedi ({_CUR_SIGN[want]} bekleniyordu). Genellikle Amazon penceresinde teslimat adresi başka bir ülke olduğunda olur: "
-            f"pencerenin üstündeki konumdan {_IN.get(market, ('', ''))[0] or 'o ülkedeki'} bir posta kodu seç, sonra yeniden bas.")
+    site, gs, ws = DOMAIN_REAL.get(market, market), _CUR_SIGN.get(got, got), _CUR_SIGN[want]
+    with _L:
+        a = dict(_S["amazon"].get(market) or {})
+    if a.get("country") == market or (market not in ADDR_MARKETS and a.get("loc")):
+        return (f"Amazon sayfasında para birimi {gs} görünüyor: Amazon'un dil/para birimi ayarından {want} seç (fiyat “{str(text)[:30]}” olarak yazılı). "
+                f"{site} penceresinde sayfanın üstündeki {_CUR_SET.get(market, 'dil/para birimi ayarı')} yolunu izle, {want} ({ws}) seçip kaydet, sonra yeniden bas. "
+                f"Teslimat adresi doğru ({a.get('loc') or CTRY_TR.get(market, market)}); posta kodunu değiştirmen gerekmez. Bu fiyat kaydedilmedi.")
+    return (f"{site} sayfasındaki fiyat {gs} ile yazılı (“{str(text)[:30]}”): yanlış ülke/para birimi. "
+            f"Bu fiyat kaydedilmedi ({ws} bekleniyordu). Teslimat adresi {CTRY_TR.get(market, 'o ülke')} değilse önce adresi düzelt; adres doğruysa "
+            f"Amazon'un dil/para birimi ayarından {want} seç ({_CUR_SET.get(market, 'bayrak simgesi')}), sonra yeniden bas.")
 
 
 def page_currency_problem(market, text):
@@ -877,20 +954,25 @@ def _note_amazon(market, d, check_addr=True):
         if not d.get("robot"):                               # doğrulama sayfasında oturum / konum yazmaz: önceki bilgi korunur
             prev = _S["amazon"].get(market) or {}
             sg = d.get("signed")                             # None: sayfada hesap satırı yok (bilinmiyor) -> önceki bilgi
-            _S["amazon"][market] = {"loc": str(d.get("loc") or prev.get("loc") or "")[:80],
-                                    "signed": bool(sg) if sg is not None else prev.get("signed"), "at": time.time()}
+            # v31 (B1): adres YALNIZCA bu sayfadan: sayfada adres yoksa "" (önceki bakıştaki adres ne engel ne izin için kullanılır)
+            _S["amazon"][market] = {"loc": loc_of(d), "signed": bool(sg) if sg is not None else prev.get("signed"), "at": time.time()}
             if market in ADDR_MARKETS:                       # v30: teslimat ülkesi (yalnızca sayfada yazan; bilinmiyorsa None)
                 a = _S["amazon"][market]
-                a["country"] = addr_country(a["loc"])
-                a["addr_ok"] = None if not a["country"] else a["country"] == market
-                a["addr_msg"] = address_problem(market, a["loc"])
+                if not a["loc"]:                             # v31 (B1): "adres okunamadı" -> okuma yeni bir bakışta doğru ülke görülene kadar yapılmaz
+                    a.update(country=None, addr_ok=False, addr_state="none", addr_msg=noaddr_problem(market))
+                else:
+                    a["country"] = addr_country(a["loc"])
+                    a["addr_ok"] = None if not a["country"] else a["country"] == market
+                    a["addr_state"] = "unknown" if not a["country"] else ("ok" if a["addr_ok"] else "wrong")
+                    a["addr_msg"] = address_problem(market, a["loc"])
         if d.get("robot"):
             _S.update(paused_until=time.time() + 1800, pause_why="Amazon insan doğrulaması istedi. Amazon penceresinde doğrulamayı kendin tamamlayabilirsin; bot bunu yapmaz.")
     if d.get("robot"):
         _lim_save()
         raise BridgeError("Amazon insan doğrulaması istedi; bot durdu ve 30 dakika yeni sayfa açmayacak. Amazon penceresinde doğrulamayı kendin tamamlayabilirsin.")
     if check_addr and market in ADDR_MARKETS:
-        p = address_problem(market, d.get("loc"))
+        loc = loc_of(d)
+        p = address_problem(market, loc) if loc else noaddr_problem(market)
         if p:
             raise BridgeError(p, kind="address")
 
@@ -980,7 +1062,7 @@ def lookup(market, asin="", ean="", q="", brand="", min_sim=90, autostart=True):
 
 def open_amazon(market):
     """Köprü penceresinde Amazon'u açar (oturum açmak ve teslimat adresini görmek için)."""
-    d = read_page(f"{SCHEME}://{DOMAIN[market]}/", "(()=>{" + _JS_COMMON + "return {robot,loc,signed}})()")
+    d = read_page(f"{SCHEME}://{DOMAIN[market]}/", "(()=>{" + _JS_COMMON + "return {robot,loc,loc2,signed}})()")
     _note_amazon(market, d, check_addr=False)                # pencereyi açmak adresi düzeltmek içindir: yanlış adres durumda gösterilir, hata verilmez
     return status()
 
@@ -1039,4 +1121,5 @@ def status():
     for mk, a in st["amazon"].items():
         z = st["zip"].get(mk) or ""
         a["zip_ok"] = (bool(z) and z in a["loc"]) if a.get("loc") else None      # konum okunmadıysa bilinmiyor (engel değil)
+        a["zip_label"] = f"{_zip_ek(z)} Amazon'a uygula" if z else ""             # v31 (B3): var olan düğmenin adı (yalnızca kullanıcı basınca yazar)
     return st

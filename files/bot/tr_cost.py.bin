@@ -145,8 +145,9 @@ def cargo_default(name):
 
 
 def cargo(desi_v, carrier=None):
-    """Desi'ye göre kargo (KDV hariç, TL). -> (tutar, açıklama, tahmini mi). Tablonun üstündeki desi: son iki basamaktan doğrusal kaba tahmin
-    (açıkça "tahmini"); desi bilinmiyorsa en küçük basamak (tahmini)."""
+    """Desi'ye göre kargo (KDV hariç, TL). -> (tutar, açıklama, tahmini mi). Desi bilinmiyorsa en küçük basamak (tahmini).
+    v31 (A10, V10): seçili firmanın tablosunun ÜSTÜNDEKİ desi için sessiz tahmin YOK: "bu firma için N desi fiyatı yok" denir ve o desiyi kapsayan
+    öbür firmanın satırı kullanılır (önce gömülü tablonun varsayılan firması); hiçbir firma kapsamıyorsa tutar None (kullanıcı tabloya yazar)."""
     T = cargo_table()
     name = carrier if carrier in T["carriers"] else T.get("default_carrier") or ""
     rows = T["carriers"].get(name) or []
@@ -157,13 +158,19 @@ def cargo(desi_v, carrier=None):
     for r in rows:
         if desi_v <= r["up_to_desi"] + 1e-9:
             return r["try"], f"{name} · {_fmt(desi_v)} desi", not T.get("verified")
-    if len(rows) >= 2:
-        a, b = rows[-2], rows[-1]
-        per = (b["try"] - a["try"]) / max(0.001, b["up_to_desi"] - a["up_to_desi"])
-    else:
-        per = rows[-1]["try"] / max(1.0, rows[-1]["up_to_desi"])
-    fee = rows[-1]["try"] + per * (desi_v - rows[-1]["up_to_desi"])
-    return round(fee, 2), f"{name} · {_fmt(desi_v)} desi (tabloda yok, kaba tahmin)", True
+    base_def = (_load(CARGO_DATA) or {}).get("default_carrier") or ""
+    order = [base_def] + [k for k in T["carriers"] if k != base_def]
+    for alt in order:
+        if alt == name or alt not in T["carriers"]:
+            continue
+        for r in T["carriers"][alt]:
+            if desi_v <= r["up_to_desi"] + 1e-9:
+                return r["try"], f"{name} için {_fmt(desi_v)} desi fiyatı yok: {alt} tablosu kullanıldı ({_fmt(desi_v)} desi)", True
+    return None, (f"{_fmt(desi_v)} desi için kargo fiyatı yok ({name} tablosu {_fmt(rows[-1]['up_to_desi'])} desiye kadar): "
+                  "Ayarlar › Satış yerleri › Kargo (desi) tablosu'na yaz"), True
+
+
+CARGO_MISSING = "kargo fiyatı yok"
 
 
 def _fmt(x):

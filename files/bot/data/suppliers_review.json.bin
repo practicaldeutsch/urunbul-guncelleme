@@ -1752,7 +1752,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Sitecore benzeri; fiyat yok, rep bulucu var. Haşere kontrolü, Amazon'da kısıtlı olabilir."
+  "note": "Sitecore benzeri; fiyat yok, temsilci bulucu var. Haşere kontrolü, Amazon'da kısıtlı olabilir."
  },
  {
   "id": 126,
@@ -3507,7 +3507,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": true,
-  "note": "El aletleri; fiyat yok, distributor bulucu var. Marka kısıtı/MAP olası."
+  "note": "El aletleri; fiyat yok, distribütör bulucu var. Marka kısıtı/MAP olası."
  },
  {
   "id": 249,
@@ -3910,7 +3910,7 @@
   "products_json": null,
   "sellable_fit": "low",
   "brand_gating_risk": true,
-  "note": "Göğüs pompası (medela.com'a yönleniyor); distributor bulucu. Amazon'da marka/sağlık kısıtı yüksek."
+  "note": "Göğüs pompası (medela.com'a yönleniyor); distribütör bulucu. Amazon'da marka/sağlık kısıtı yüksek."
  },
  {
   "id": 277,
@@ -3998,7 +3998,7 @@
   "products_json": null,
   "sellable_fit": "medium",
   "brand_gating_risk": false,
-  "note": "Pysanky/ornament satici; fiyatlar açık, footer'da B2B/Wholesale linki var (URL alınamadı). Niş el sanati, Amazon talebi sınırlı."
+  "note": "Pysanky/ornament satıcı; fiyatlar açık, footer'da B2B/Wholesale linki var (URL alınamadı). Niş el sanatı, Amazon talebi sınırlı."
  },
  {
   "id": 283,
@@ -4443,7 +4443,7 @@
   "products_json": true,
   "sellable_fit": "low",
   "brand_gating_risk": false,
-  "note": "Su sogutucu/filtre; Shopify; toptan hesap başvurusu var, fiyatlar yok (teklif). Niş/hacimli."
+  "note": "Su soğutucu/filtre; Shopify; toptan hesap başvurusu var, fiyatlar yok (teklif). Niş/hacimli."
  },
  {
   "id": 314,

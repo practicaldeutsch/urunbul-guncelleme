@@ -732,9 +732,10 @@ def _sale_tr(it, price, P):
             fba_missing = True
         else:
             ship_kind, tier = "fba", f"Amazon Lojistik · {tr_cost._fmt(ds) if ds is not None else '?'} desi (senin tablon)"
-    cargo_approx = False
+    cargo_approx, cargo_missing = False, False
     if fb is None:
         fb, tier, cargo_approx = tr_cost.cargo(ds, P.get("carrier") or None)
+        cargo_missing = fb is None                           # v31 (A10): bu desi için hiçbir firmada fiyat yok -> "Al" denmez (evaluate block)
         fb = fb or 0.0
         tier = "Kendi kargom · " + tier
     fb = round(_f(fb) * (g if g > 1 else 1.0), 4)
@@ -744,7 +745,7 @@ def _sale_tr(it, price, P):
     return {"price": price, "net": net, "vat": price - net, "vat_rate": vat, "referral": ref, "fba": fb, "fba_tier": tier, "low_price": False,
             "fee_approx": True, "ads": ads, "storage": None, "sto_est": False, "sto_apparel": False, "months": 0, "dims_src": src, "dims_kind": kind,
             "fee_cat": cat, "vat_fees": g > 1, "left": left, "desi": ds, "desi_src": dsrc, "ship_kind": ship_kind, "cargo": fb if ship_kind == "own" else 0.0,
-            "cargo_approx": cargo_approx, "fba_missing": fba_missing, "fba_note": tr_cost.FBA_MISSING if fba_missing else "",
+            "cargo_approx": cargo_approx, "cargo_missing": cargo_missing, "fba_missing": fba_missing, "fba_note": tr_cost.FBA_MISSING if fba_missing else "",
             "stopaj": stop, "stopaj_rate": _f(P.get("stopaj_pct"), tr_cost.STOPAJ_DEFAULT), "cash": left - stop, "fee_verified": bool(F.get("verified"))}
 
 
@@ -757,12 +758,25 @@ def _fit_display(S, s0, L, price, profit_r):
     import decimal
     tot = float(decimal.Decimal(str(float(L.get("total") or 0))).quantize(decimal.Decimal("0.01"), rounding=decimal.ROUND_HALF_UP))      # panelin money() yuvarlamasıyla aynı
     target = round(round(price, 2) - profit_r - tot, 2)        # gösterilen satış kesintilerinin toplamı bu olmalı
-    flo = {k: math.floor(v * 100 + 1e-9) / 100 for k, v in vals.items()}
-    left = int(round((target - sum(flo.values())) * 100))
-    order = sorted(vals, key=lambda k: -(vals[k] * 100 - math.floor(vals[k] * 100 + 1e-9)))
-    out = dict(flo)
-    for k in order[:max(0, min(left, len(order)))]:
-        out[k] = round(out[k] + 0.01, 2)
+    # v31 (A9, E12): fiyata bağlı satırlar (KDV, reklam + iade) aynı fiyatta her satırda AYNI görünsün: normal yuvarlanır, kuruş farkı öbür satırlara
+    # (komisyon, FBA / kargo, depolama) dağıtılır; sığmazsa eski yol (bütün satırlar, en büyük kalan)
+    def _dist(keys, tgt):
+        flo_ = {k: math.floor(vals[k] * 100 + 1e-9) / 100 for k in keys}
+        lf = int(round((tgt - sum(flo_.values())) * 100))
+        if lf < 0 or lf > len(keys):
+            return None
+        od = sorted(keys, key=lambda k: -(vals[k] * 100 - math.floor(vals[k] * 100 + 1e-9)))
+        for k in od[:lf]:
+            flo_[k] = round(flo_[k] + 0.01, 2)
+        return flo_
+    fixed = {k: float(decimal.Decimal(str(vals[k])).quantize(decimal.Decimal("0.01"), rounding=decimal.ROUND_HALF_UP)) for k in keys if k in ("vat", "ads")}
+    rest = [k for k in keys if k not in fixed]
+    out = None
+    if rest:
+        d_ = _dist(rest, round(target - sum(fixed.values()), 2))
+        out = dict(fixed, **d_) if d_ is not None else None
+    if out is None:
+        out = _dist(keys, target) or {k: math.floor(v * 100 + 1e-9) / 100 for k, v in vals.items()}
     out["total"] = tot
     if abs(round(sum(out.values()), 2) - round(round(price, 2) - profit_r, 2)) < 0.005:
         S["disp"] = {k: round(v, 2) for k, v in out.items()}
@@ -794,6 +808,12 @@ def evaluate(market, it, P):
         lc = _f((L or {}).get("total"))
         q = dict(q, order=moq, order_raw=q["order"], tied=round(moq * lc, 2) if lc else q.get("tied"), moq=moq,
                  text=(q.get("text") or "") + f" · tedarikçinin en az siparişi {moq} adet")
+    ct = int(_f(it.get("carton")) or 0)
+    if ct > 1 and q.get("order") and not it.get("_paid"):    # v31 (A5, E10): tedarikçi koli koli gönderir: önerilen ilk sipariş koli katına yuvarlanır
+        n_ = -(-int(q["order"]) // ct) * ct
+        lc = _f((L or {}).get("total"))
+        q = dict(q, order=n_, order_raw=q.get("order_raw", q["order"]), carton=ct, tied=round(n_ * lc, 2) if lc else q.get("tied"),
+                 text=(q.get("text") or "") + f" · koli içi {ct} adet: {n_ // ct} koli")
     it = dict(it, _hazmat=hz, _months=(q["days"] / 30.0) if q.get("days") else _f(P.get("months_default"), 2))
     r = {"landed": L, "target_roi": tr, "flags": flags, "qty": q, "vat": vv,
          "inputs": {"pack": _pack_of(it), "basis": "paid" if it.get("_paid") else "supplier", "vat_src": vv.get("src"),
@@ -835,6 +855,12 @@ def evaluate(market, it, P):
     why = spapi.block_reason(it.get("sp"), it.get("perm"))           # Satamazsın / ASIN yok / onay gerekli (2026.12.07-27): hedefi tutmaz
     if why:
         block.append(why)
+    if (r.get("sale") or {}).get("cargo_missing"):           # v31 (A10, V10): kargo tablosu bu desiyi kapsamıyor: kâr kargosuz, Al yok
+        block.append(str(r["sale"].get("fba_tier") or "kargo fiyatı yok").replace("Kendi kargom · ", ""))
+    odd = _cost_odd(market, it, P, price, cn) if L else None
+    if odd:                                                  # v31 (A1): akla yatmayan alış fiyatı (yanlış okunmuş liste?): kullanıcı onaylayana kadar Al yok
+        r["cost_odd"] = odd
+        block.append(f"fiyatı kontrol et: alış fiyatı {odd['ref_word']} yanında akla yatmıyor (oran %{odd['pct']:g})")
     r["block"] = block
     r["hit_raw"] = bool(r.get("hit"))
     if block and r.get("hit"):
@@ -844,6 +870,35 @@ def evaluate(market, it, P):
         s2 = sale(market, it, _f(it.get("rrp")), P)
         r["rrp_roi"] = round((s2["left"] - L["total"]) / L["total"], 3) if L["total"] > 0 else None
     return r
+
+
+COST_ODD = (0.05, 20.0)                                      # v31 (A1): alış fiyatı Amazon / tavsiye fiyatının %5'inden az ya da %2000'inden çoksa "fiyatı kontrol et"
+
+
+def _cost_odd(market, it, P, price, cn):
+    """v31 (A1, E1): Alım listem satırında (fiyat listesi ya da elle) alış fiyatı aynı satırın Amazon fiyatının (yoksa tavsiye satış fiyatının)
+    %5'inden az ya da %2000'inden çoksa -> {ratio, pct, ref ('amazon' | 'rrp'), ref_word, cost, ref_price}; kullanıcı alış fiyatını onayladıysa
+    (cost_ok) ya da gerçekten ödenmiş maliyetse (_paid, Stoğum) None. Kâr hesabını DEĞİŞTİRMEZ; yalnız "Al" denmez."""
+    if "list_name" not in it or it.get("_paid") or it.get("cost_ok"):
+        return None
+    cost = _f(it.get("cost"))
+    if cost <= 0:
+        return None
+    cur = str(it.get("cur") or "").upper() or None
+    fx = _f((P.get("fx") or {}).get(cur), 1.0) if cur else 1.0
+    lo, hi = COST_ODD
+    if price > 0:
+        x = cost * fx / max(1, cn) * _pack_of(it) / price
+        ref, word, rp = "amazon", "Amazon fiyatı", price
+    elif _f(it.get("rrp")) > 0:
+        x = cost / _f(it.get("rrp"))
+        ref, word, rp = "rrp", "tavsiye satış fiyatı", _f(it.get("rrp"))
+    else:
+        return None
+    if lo <= x <= hi:
+        return None
+    pc = round(x * 100) if x >= 0.1 else round(x * 100, 1)
+    return {"ratio": round(x, 4), "pct": pc, "ref": ref, "ref_word": word, "cost": round(cost * (fx if ref == "amazon" else 1.0), 2), "ref_price": round(rp, 2)}
 
 
 def _breaks(market):
@@ -899,7 +954,7 @@ def _need_price(market, it, P, total, tr, start=None):
     need_above (start=10,34) = 11,20."""
     need = total * (1 + tr) * (1 - 1e-9)
     ok = lambda c: sale(market, it, c / 100.0, P)["left"] >= need
-    pk = (P.get("_sig") or json.dumps(P, sort_keys=True, default=str), fees().get("updated"), _today_iso())
+    pk = (P.get("_sig") or json.dumps(P, sort_keys=True, default=str), fees().get("updated"), _today_iso(), _calc_sig_fast(market))    # v31 (A6, V1): kargo / tablo değişince
     if _NEED["key"] != pk or len(_NEED["edges"]) > 5000 or len(_NEED["res"]) > 200000:
         _NEED.update(key=pk, edges={}, res={})
     sg = _sale_sig(market, it, P)
@@ -935,11 +990,12 @@ def _need_price(market, it, P, total, tr, start=None):
 
 # ---------------------------------------------------------------- depo
 COLS = ("market", "mode", "title", "supplier", "url", "brand", "ean", "sku", "cost", "cur", "moq", "qty", "weight_g", "len_cm", "wid_cm", "hei_cm", "category",
-        "amazon_price", "asin", "rrp", "duty_pct", "freight", "fixed_costs", "note", "pick", "list_name", "created", "updated", "desi", "vat")
+        "amazon_price", "asin", "rrp", "duty_pct", "freight", "fixed_costs", "note", "pick", "list_name", "created", "updated", "desi", "vat", "carton")
 NEW_COLS29 = {"desi": "REAL", "vat": "REAL"}                 # v29: toptancı listesindeki desi ve KDV oranı (eski dosyalara bir kez ALTER TABLE ile eklenir)
+NEW_COLS31 = {"carton": "REAL"}                              # v31 (A5, E10): koli içi adet (tedarikçi bir kolide kaç adet gönderir; fiyat yine TEK ürün için)
 NEW_COLS30 = {"aprice_src": "TEXT", "aprice_at": "REAL"}     # v30 (US#4): Amazon fiyatı nereden: read (ürün sayfası) | list (Yükselenler / çok satanlar listesi) | user (sen yazdın)
 _TEXT = {"title": 300, "supplier": 120, "url": 500, "brand": 100, "ean": 14, "sku": 60, "cur": 3, "category": 80, "asin": 10, "freight": 3, "note": 500, "list_name": 120}
-_NUM = ("cost", "moq", "qty", "weight_g", "len_cm", "wid_cm", "hei_cm", "amazon_price", "rrp", "duty_pct", "fixed_costs", "desi")
+_NUM = ("cost", "moq", "qty", "weight_g", "len_cm", "wid_cm", "hei_cm", "amazon_price", "rrp", "duty_pct", "fixed_costs", "desi", "carton")
 
 
 @contextlib.contextmanager
@@ -952,8 +1008,8 @@ def _conn():
         "CREATE INDEX IF NOT EXISTS items_k ON items(market, mode, list_name);"
         "CREATE TABLE IF NOT EXISTS params(market TEXT PRIMARY KEY, json TEXT);")
     have = {r[1] for r in c.execute("PRAGMA table_info(items)")}     # link kontrolü alanları (eski / yedekten dönen dosyalara eklenir)
-    if not set(LINK_COLS) <= have or not set(NEW_COLS29) <= have or not set(NEW_COLS30) <= have:
-        for k, t in dict(LINK_COLS, **NEW_COLS29, **NEW_COLS30).items():
+    if not set(LINK_COLS) <= have or not set(NEW_COLS29) <= have or not set(NEW_COLS30) <= have or not set(NEW_COLS31) <= have:
+        for k, t in dict(LINK_COLS, **NEW_COLS29, **NEW_COLS30, **NEW_COLS31).items():
             if k not in have:
                 c.execute(f"ALTER TABLE items ADD COLUMN {k} {t}")
         c.commit()
@@ -1078,11 +1134,20 @@ def params_set(market, new):
             lim = 0.2 if k == "stopaj_pct" else 30 if k == "fx_max_age_days" else 0.9 if k in ("ads_pct", "return_pct", "agent_pct") else 5 if k.endswith("_pct") or k == "target_roi" else 100 if k in ("inbound_kg", "inbound_min") \
                 else 1000 if k in ("test_qty", "fba_days") else 24 if k == "months_default" else 100000
             pctk = k.endswith("_pct") or k == "target_roi"
-            if new[k] in (None, "") or (not isinstance(new[k], (int, float)) and _f(new[k], None) is None):
+            raw = new[k]
+            if pctk and isinstance(raw, str) and raw.strip():   # v31 (A9, E12): "%55", "55", "0,55" metin olarak da
+                x_ = num(raw.replace("%", "").strip())
+                v = _f(x_, -1) if x_ is not None else -1
+                raw = v if x_ is not None else raw
+                if "%" in new[k] and x_ is not None:
+                    v = v / 100.0
+            if pctk and isinstance(raw, (int, float)) and not isinstance(raw, bool) and not (isinstance(new[k], str) and "%" in new[k]) and v > lim:
+                v = v / 100.0                                 # KURAL: % işaretli ya da alanın sınırından büyük sayı yüzdedir (55 = %55); küçükse oran (0,55 = %55)
+            if raw in (None, "") or (not isinstance(raw, (int, float)) and _f(raw, None) is None):
                 raise ValueError(f"{_PNAME.get(k, k)}: bir sayı yaz" + (" (örn: 30)." if pctk else " (örn: 0,30)."))
             if not 0 <= v <= lim or (k == "target_roi" and v <= 0):
                 # v30 (US#11): yüzde alanında sınırlar yüzde olarak (ör. %1 ile %500), hedef kâr 0 olamaz
-                raise ValueError(f"{_PNAME.get(k, k)}: " + (f"%{1 if k == 'target_roi' else 0} ile %{lim * 100:g} arasında olmalı." if pctk else f"0 ile {lim:g} arasında bir sayı olmalı."))
+                raise ValueError(f"{_PNAME.get(k, k)}: " + (f"%{1 if k == 'target_roi' else 0} ile %{lim * 100:g} arasında olmalı (yüzde olarak yaz: 55 ya da %55; oran olarak: 0,55)." if pctk else f"0 ile {lim:g} arasında bir sayı olmalı."))
             P[k] = v
     for k in _BOOLKEYS:
         if k in new:
@@ -1359,6 +1424,8 @@ def clean(d, market, mode, check_cost=True):
     o["vat"] = vat_norm(d.get("vat"), market)
     if o.get("desi") is not None and not 0 < o["desi"] <= 1000:
         o["desi"] = None
+    if o.get("carton") is not None:                          # v31 (A5): koli içi adet tam sayı, 2..100000 (1 = koli bilgisi yok)
+        o["carton"] = float(int(o["carton"])) if 2 <= o["carton"] <= 100000 and o["carton"] == int(o["carton"]) else None
     return o
 
 
@@ -1751,6 +1818,22 @@ def calc_sig(market):
     return (fees().get("updated"), tr, sp, _file_sig(os.path.join("output", "brand_list.json")), _file_sig(config.PATH))
 
 
+_CSIG = {}
+
+
+def _calc_sig_fast(market):
+    """v31 (A6, V1): calc_sig, _need_price'ın satır başına çağrısı için önbellekli: panelin her dosya yazımında (config.atomic_write) ya da en geç
+    2 sn sonra yeniden okunur. Kargo firması / desi tablosu / satış yerleri değişince zarar etmeme ve hedef fiyatı da hemen yeni tabloyla."""
+    from . import config
+    rev, now = getattr(config, "WRITE_REV", [0])[0], time.monotonic()
+    h = _CSIG.get(market)
+    if h and h[0] == rev and now - h[1] < 2.0:
+        return h[2]
+    sg = calc_sig(market)
+    _CSIG[market] = (rev, now, sg)
+    return sg
+
+
 def _vkey(market, mode, psig, idx):
     from . import amazon, spapi
     return (market, mode, psig, calc_sig(market), _REV[0], _file_sig(PATH)[1] if _file_sig(PATH) else None, _file_sig(amazon.PATH), _file_sig(os.path.join("output", "asins.db")),
@@ -2047,8 +2130,9 @@ def picked_csv(market, mode, all_rows=False):
         perm = ("kontrol edildi " + time.strftime("%d.%m.%Y", time.localtime(it["perm_at"]))) if it.get("perm") and it.get("perm_at") else ("izin kontrol edilmedi" if it.get("asin") else "")
         if (it.get("sp") or {}).get("state"):
             perm = it["sp"]["label"] + " (Amazon, " + time.strftime("%d.%m.%Y", time.localtime(it["sp"].get("at") or time.time())) + ")"
-        w.writerow([cell(x) for x in (it["title"], it["brand"], it["ean"], it["supplier"], it["url"], it["cost"], it["cur"],
-                                      f"{it['case_n']}" + ("" if it.get("case_ok") else " (doğrula)") if it.get("case_n", 1) > 1 else 1, units or "",
+        from .config import barcode_cell
+        w.writerow([cell(x) for x in (it["title"], it["brand"], barcode_cell(it["ean"], market), it["supplier"], it["url"], it["cost"], it["cur"],
+                                      f"{it['case_n']}" + ("" if it.get("case_ok") else " (doğrula)") if it.get("case_n", 1) > 1 else int(_f(it.get("carton")) or 1), units or "",
                                       L.get("total", ""), it["amazon_price"] or "", it["asin"], c.get("profit", ""),
                                       round(c["roi"] * 100) if c.get("roi") is not None else "", c.get("break_even") or "",
                                       q.get("bought") or "satış verisi yok", q.get("share") if q.get("share") is not None else "", q.get("order") or 0,
@@ -2080,7 +2164,10 @@ SYN = {
     "title": ["title", "titel", "name", "product", "product name", "bezeichnung", "artikelbezeichnung", "artikelname", "artikeltext", "produktbezeichnung", "artikel", "beschreibung", "description", "produkt", "produktname", "ürün", "ürün adı", "naam", "nazwa", "nome", "nombre"],
     "brand": ["brand", "marke", "hersteller", "manufacturer", "marka", "merk", "marque", "marca"],
     "sku": ["sku", "artnr", "art.nr", "art.-nr.", "art-nr", "artikelnummer", "artikelnr", "artikel-nr", "item no", "item number", "ref", "reference", "bestellnummer", "bestellnr", "stok kodu"],
-    "moq": ["moq", "ve", "vpe", "verpackungseinheit", "mindestbestellmenge", "mindestmenge", "min order", "minimum order", "case", "case qty", "case pack", "karton", "pack size", "ue", "min. adet"],
+    "moq": ["moq", "mindestbestellmenge", "mindestmenge", "mindestabnahme", "min order", "minimum order", "min. order", "min order qty", "minimum order quantity", "min. adet"],
+    # v31 (A5, E10): koli / karton / VPE / pack = bir kolideki adet (fiyat tek ürün için); başlık "en az / minimum" demedikçe en az sipariş DEĞİL
+    "carton": ["koli", "koli içi", "koli içi adet", "koli adedi", "koli adet", "paket içi", "karton", "case", "case qty", "case pack", "pack", "pack size", "pack qty",
+               "pack quantity", "pcs per case", "units per case", "inner pack", "ve", "vpe", "verpackungseinheit", "ue", "paket", "paket adedi", "kolli"],
     "rrp": ["uvp", "uvp brutto", "rrp", "msrp", "vk", "vk-preis", "verkaufspreis", "empf. vk", "pvp", "retail price", "retail", "psf"],
     "weight_g": ["gewicht", "weight", "peso", "gewicht (g)", "weight (g)", "gewicht g", "weight g", "gramm", "grams", "ağırlık", "gewicht (kg)", "weight (kg)", "weight kg", "gewicht kg"],
     "url": ["url", "link", "produktlink", "product url"],
@@ -2092,15 +2179,14 @@ for _k29, _v29 in {"ean": ["barkod no", "barkod numarası", "barkod numarasi", "
                             "bayi fiyatı (kdv hariç)"],
                    "title": ["ürün ismi", "ürün açıklaması", "ürün adi"],
                    "sku": ["ürün kodu", "model kodu", "üretici kodu"],
-                   "moq": ["koli içi", "koli içi adet", "koli adedi", "koli adet", "paket içi", "min. sipariş", "asgari sipariş", "minimum sipariş"],
+                   "moq": ["min. sipariş", "asgari sipariş", "minimum sipariş", "en az sipariş", "min sipariş"],
                    "rrp": ["satış fiyatı", "perakende fiyatı", "tavsiye satış fiyatı", "tavsiye edilen satış fiyatı"],
                    "weight_g": ["ağırlık (kg)", "ağırlık kg", "ağırlık (gr)"],
                    "vat": ["kdv", "kdv oranı", "kdv %", "%kdv", "kdv orani"],
                    "desi": ["desi"]}.items():
     SYN.setdefault(_k29, [])
     SYN[_k29] += [x for x in _v29 if x not in SYN[_k29]]
-for _k30, _v30 in {"moq": ["pack", "pack qty", "pack quantity", "pcs per case", "units per case", "inner pack", "koli", "paket", "paket adedi"]}.items():   # v30 (US#8)
-    SYN[_k30] += [x for x in _v30 if x not in SYN[_k30]]
+
 MAX_ROWS = 20000
 TITLE_STRONG = ("bezeichnung", "artikelbezeichnung", "produktname", "produktbezeichnung", "artikelname", "artikeltext", "name", "title", "titel", "product name",
                 "ürün adı", "description", "beschreibung")
@@ -2169,6 +2255,7 @@ def guess_mapping(headers):
          else 4 if re.search(r"preis|price|prix|prezzo|prijs|cena|fiyat", h) else 0)
     best("brand", syn_score("brand"))
     best("moq", syn_score("moq", bad=r"preis|price|gewicht|weight|fiyat|tutar"))
+    best("carton", syn_score("carton", bad=r"preis|price|gewicht|weight|fiyat|tutar|\bmin|mindest|asgari|en az", word=True))
     best("weight_g", syn_score("weight_g"))
     best("url", syn_score("url", word=True))
     best("vat", syn_score("vat", bad=r"fiyat|price|tutar|dahil|haric|toplam", word=True))    # v29-B: KDV oranı sütunu (A: import_rows saklar)
@@ -2297,19 +2384,81 @@ def _weight_g(v, header, col_kg, dec):
     return x
 
 
-def cell_num(v, dec):
-    """v30 (TR#4): fiyat hücresi -> (sayı, not). Sütunun ayırıcısı ',' iken TEK noktalı ve noktadan sonra 1-2 hane olan hücre ('1299.90')
-    noktalı ondalıktır (binlik ayırıcıdan sonra hep 3 hane olur): 1299,90 okunur ve not düşülür ('129.990' olmaz). Tersi de (',' sütunu '.' iken).
-    Sütunun ayırıcısı bilinmiyorken '1.299' / '1,299' gibi hücre belirsizdir: not 'belirsiz'."""
+def _shape(v):
+    """v31 (A1): bir sayı hücresinin KENDİ biçimi -> (tür, ondalık ayırıcı).
+    'dec' + ayırıcı: hücre kendisi söylüyor (iki ayırıcı varsa SONDAKİ ondalıktır: '1,299.00' / '1.299,00'; tek ayırıcıdan sonra 1-2 ya da 4+ hane;
+    aynı ayırıcı birden çok kez: binliktir, ondalık öbürüdür: '1.299.000'; '0,125' baştaki 0 yüzünden ondalık).
+    'amb': tek ayırıcıdan sonra tam 3 hane ('1.299' / '1,299'): binlik de ondalık da olabilir -> sütunun öbür hücrelerine bakılır.
+    'int': ayırıcı yok. 'bad': rakam yok."""
     t = _tr29_cell(v)
     t = str(t if t is not None else "").strip()
-    if dec == "," and re.fullmatch(r"-?\d+\.\d{1,2}", t):
-        return num(t, "."), "nokta"
-    if dec == "." and re.fullmatch(r"-?\d+,\d{1,2}", t):
-        return num(t, ","), "virgül"
-    if dec is None and re.fullmatch(r"-?\d{1,3}[.,]\d{3}", t):
-        return num(t, dec), "belirsiz"
-    return num(t, dec), ""
+    t = re.sub(r"[.,]\s*(-|–|—)+\s*$", "", t)
+    s = re.sub(r"[^\d,.]", "", t).strip(".,")
+    if not re.search(r"\d", s):
+        return "bad", None
+    if "," in s and "." in s:
+        return "dec", s[max(s.rfind(","), s.rfind("."))]
+    for sep in ",.":
+        if sep in s:
+            if s.count(sep) > 1:
+                return "dec", ("." if sep == "," else ",")
+            head, tail = s.split(sep)
+            if len(tail) == 3 and head.lstrip("0"):
+                return "amb", None
+            return "dec", sep
+    return "int", None
+
+
+def column_format(values):
+    """v31 (A1): sütunun ondalık ayırıcısı YALNIZCA kendi biçimini söyleyen hücrelerden: {"dec": ',' | '.' | None, "conflict": iki biçim de var,
+    "amb": belirsiz hücre sayısı}. Belirsiz hücre ('1.299') yalnızca dec tek ve çelişkisizse çözülür."""
+    seen, amb = set(), 0
+    for v in values:
+        k, d = _shape(v)
+        if k == "dec":
+            seen.add(d)
+        elif k == "amb":
+            amb += 1
+    return {"dec": next(iter(seen)) if len(seen) == 1 else None, "conflict": len(seen) > 1, "amb": amb}
+
+
+def amb_readings(v):
+    """Belirsiz hücrenin iki okunuşu: (virgül ondalıksa, nokta ondalıksa)."""
+    t = str(_tr29_cell(v) or "").strip()
+    return num(t, ","), num(t, ".")
+
+
+def cell_num(v, dec, amb_dec="auto"):
+    """Fiyat hücresi -> (sayı, not). v31 (A1, E1): ÖNCE hücrenin kendi biçimi (_shape): '1,299.00' her zaman 1299,00 ('1,30' OLMAZ), '12.50' 12,50.
+    Belirsiz hücre ('1.299') amb_dec ile okunur (sütunun çelişkisiz kanıtı ya da kullanıcının seçtiği biçim); amb_dec None ise okunmaz:
+    (None, 'belirsiz'). amb_dec 'auto' (eski çağıranlar): sütunun çoğunluk ayırıcısı dec. dec = sütunun çoğunluk ayırıcısı (column_decimal):
+    hücrenin kendi ayırıcısı ondan farklıysa not 'nokta' / 'virgül' (kullanıcı görsün)."""
+    t = _tr29_cell(v)
+    t = str(t if t is not None else "").strip()
+    k, d = _shape(t)
+    if k == "dec":
+        note = ("nokta" if d == "." else "virgül") if dec in (",", ".") and d != dec and re.search(r"[.,]\d{1,2}\s*$", t) else ""
+        return num(t, d), note
+    if k == "amb":
+        a = dec if amb_dec == "auto" else amb_dec
+        if a not in (",", "."):
+            return None, "belirsiz"
+        return num(t, a), ""
+    return num(t), ""
+
+
+def _trn2(x):
+    """1299.5 -> '1.299,50' (Türkçe yazım; notlarda ham hücre metni bozulmasın diye yalnız sayı çevrilir)."""
+    return f"{x:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _trn3(x):
+    """1299.0 -> '1.299', 1.299 -> '1,299' (belirsiz hücrenin iki okunuşu; kuruşa yuvarlanmaz)."""
+    if x is None:
+        return "?"
+    i, _, f = f"{x:.3f}".partition(".")
+    f = f.rstrip("0")
+    return f"{int(i):,}".replace(",", ".") + ("," + f if f else "")
 
 
 def _skip_reason(raw_cost, cost, title_mapped, title, ean, ean_raw):
@@ -2369,7 +2518,7 @@ def _import_save(market, res):
     atomic_write(IMPORT_LAST, json.dumps(d, ensure_ascii=False))
 
 
-def import_rows(market, headers, data, mapping, list_name, supplier, cur, category="", cut=0):
+def import_rows(market, headers, data, mapping, list_name, supplier, cur, category="", cut=0, dec_pick=None):
     """Eşlemeye göre satırları Avrupa listesine ekler. Aynı ada sahip eski liste yenisiyle değiştirilir;
     eski listede girilmiş Amazon fiyatı, seçim, not, kategori ve ASIN, EAN ya da ürün koduyla eşleşen satırlara taşınır."""
     if "cost" not in mapping or ("ean" not in mapping and "title" not in mapping):
@@ -2381,6 +2530,11 @@ def import_rows(market, headers, data, mapping, list_name, supplier, cur, catego
     get = lambda r, k: (r[mapping[k]] if k in mapping and mapping[k] < len(r) else "")
     col = lambda k: [get(r, k) for r in data[:2000] if get(r, k)]
     dec = {k: column_decimal(col(k)) for k in ("cost", "rrp", "weight_g")}
+    # v31 (A1, E1): belirsiz hücre ('1.299') yalnızca sütunun ÇELİŞKİSİZ kanıtıyla ya da kullanıcının seçtiği biçimle okunur; yoksa satır alınmaz, listelenir
+    dec_pick = dec_pick if dec_pick in (",", ".") else None
+    fmt = {k: column_format(col(k)) for k in ("cost", "rrp")}
+    adec = {k: dec_pick or (None if fmt[k]["conflict"] else fmt[k]["dec"]) for k in fmt}
+    amb_rows = []
     wh = _norm_h(headers[mapping["weight_g"]]) if "weight_g" in mapping and mapping["weight_g"] < len(headers) else ""
     wv = sorted(x for x in (num(v, dec["weight_g"]) for v in col("weight_g")) if x and x > 0)
     col_kg = bool(wv) and "kg" not in wh and not re.search(r"\bg\b|gramm|grams|\blbs?\b|\boz\b", wh) and wv[len(wv) // 2] < 5      # ortanca 5'ten küçükse kilogramdır
@@ -2395,8 +2549,17 @@ def import_rows(market, headers, data, mapping, list_name, supplier, cur, catego
     cur0 = cur
     rej, notes, nvat, ndesi = [], [], {"old": 0, "bad": 0, "empty": 0}, 0      # v30 (TR#9): satır satır atlananlar ve notlar
     tmap = "title" in mapping
+    seen_rows, dups = set(), []                              # v31 (A5, E10): birebir aynı satır bir kez alınır
+    with _L, _conn() as c:                                   # v31 (A5): aynı barkodun ASIN'i (başka liste / tedarikçi) bilinir
+        known_asin = {r["ean"]: r["asin"] for r in c.execute("SELECT ean, asin FROM items WHERE market=? AND ean!='' AND asin!='' ORDER BY updated", (market,))}
+    inherited = 0
     for ri, r in enumerate(data):
         line = ri + 2                                        # dosyadaki satır no (1. satır başlık)
+        rk = tuple(str(x).strip() for x in r)
+        if any(rk) and rk in seen_rows:
+            dups.append(line)
+            continue
+        seen_rows.add(rk)
         cur = cur0
         nm = str(get(r, "title") or get(r, "ean") or get(r, "sku") or "")[:60]
         if cur_col is not None and cur_col < len(r) and str(r[cur_col]).strip():      # dosyanın kendi para birimi sütunu
@@ -2408,17 +2571,25 @@ def import_rows(market, headers, data, mapping, list_name, supplier, cur, catego
                 continue
             cur = cv
         raw_cost = get(r, "cost")
-        cost, cnote = cell_num(raw_cost, dec["cost"])
+        cost, cnote = cell_num(raw_cost, dec["cost"], adec["cost"])
         ean_raw = get(r, "ean")
         ean = norm_ean(ean_raw)
         title = get(r, "title")
         why = _skip_reason(raw_cost, cost, tmap, title, ean, ean_raw)
+        if cnote == "belirsiz":
+            a_, b_ = amb_readings(raw_cost)
+            why = (f"fiyat “{str(raw_cost)[:20]}” belirsiz: {_trn3(a_)} ya da {_trn3(b_)} olabilir (binlik mi ondalık mı anlaşılmıyor). "
+                   "Önizlemede bu sütunun ondalık ayırıcısını seçip listeyi yeniden yükle")
+            amb_rows.append(line)
+            skipped += 1
+            rej.append({"row": line, "name": nm, "why": why, "raw": str(raw_cost)[:20]})
+            continue
         if why:
             skipped += 1
             rej.append({"row": line, "name": nm, "why": why, "raw": str(raw_cost)[:20]})
             continue
         if cnote in ("nokta", "virgül"):
-            notes.append({"row": line, "name": nm, "why": f"fiyat “{str(raw_cost)[:20]}” {'noktalı' if cnote == 'nokta' else 'virgüllü'} ondalık okundu: {cost:.2f}".replace(".", ",")})
+            notes.append({"row": line, "name": nm, "why": f"fiyat “{str(raw_cost)[:20]}” {'noktalı' if cnote == 'nokta' else 'virgüllü'} ondalık okundu: " + _trn2(cost)})
         elif cnote == "belirsiz":
             notes.append({"row": line, "name": nm, "why": f"fiyat “{str(raw_cost)[:20]}” belirsiz (binlik mi ondalık mı?): {cost:.2f}".replace(".", ",") + " okundu, kontrol et"})
         if ean_raw and not ean:
@@ -2437,9 +2608,15 @@ def import_rows(market, headers, data, mapping, list_name, supplier, cur, catego
         if "desi" in mapping and not str(draw or "").strip():
             ndesi += 1
         d = {"title": title or ("EAN " + ean), "ean": ean, "cost": cost, "cur": cur, "supplier": supplier, "brand": get(r, "brand"), "sku": get(r, "sku"),
-             "moq": num(get(r, "moq")), "rrp": cell_num(get(r, "rrp"), dec["rrp"])[0], "weight_g": _weight_g(get(r, "weight_g"), wh, col_kg, dec["weight_g"]),
-             "url": get(r, "url"), "asin": get(r, "asin"), "category": category, "vat": vraw, "desi": num(draw)}
+             "moq": num(get(r, "moq")), "rrp": cell_num(get(r, "rrp"), dec["rrp"], adec["rrp"])[0], "weight_g": _weight_g(get(r, "weight_g"), wh, col_kg, dec["weight_g"]),
+             "url": get(r, "url"), "asin": get(r, "asin"), "category": category, "vat": vraw, "desi": num(draw), "carton": num(get(r, "carton"))}
         o = clean(d, market, "eu")
+        if o["ean"] and not o["asin"] and known_asin.get(o["ean"]):
+            o["asin"] = known_asin[o["ean"]]
+            inherited += 1
+            notes.append({"row": line, "name": nm, "why": f"ASIN {o['asin']} aynı barkodlu başka satırdan (başka liste / tedarikçi) alındı"})
+        if o["ean"] and o["asin"]:
+            known_asin.setdefault(o["ean"], o["asin"])
         prev = old.get(("e", o["ean"])) if o["ean"] else None
         prev = prev or (old.get(("s", o["sku"])) if o["sku"] else None)
         if prev:                                             # kullanıcının bu satırdaki emeği korunur
@@ -2454,6 +2631,13 @@ def import_rows(market, headers, data, mapping, list_name, supplier, cur, catego
     if cut:                                                  # v30-C (B11): 20.000 satır sınırı kullanıcıya söylenir
         tot = len(data) + int(cut)
         summ.append(f"Dosyada {tot:,} satır var; ilk {len(data):,} satır okundu, {int(cut):,} satır yüklenmedi. Dosyayı bölüp kalanını ayrıca yükle".replace(",", "."))
+    if dups:
+        summ.append(f"{len(dups)} yinelenen satır birleştirildi (birebir aynı satır bir kez alındı: satır {', '.join(map(str, dups[:10]))}" + (" …" if len(dups) > 10 else "") + ")")
+    if inherited:
+        summ.append(f"{inherited} satırın ASIN'i aynı barkodlu başka satırdan alındı")
+    if amb_rows:
+        summ.append(f"{len(amb_rows)} satırda fiyat belirsiz (binlik mi ondalık mı?): bu satırlar alınmadı (satır {', '.join(map(str, amb_rows[:10]))}"
+                    + (" …" if len(amb_rows) > 10 else "") + "). Sütunun biçimini seçip yeniden yükle")
     if nvat["empty"]:
         summ.append(f"{nvat['empty']} satırda KDV oranı yok: oran ürün adından tahmin edilir (varsayım)")
     if nvat["old"]:
@@ -2461,10 +2645,13 @@ def import_rows(market, headers, data, mapping, list_name, supplier, cur, catego
     if ndesi:
         summ.append(f"{ndesi} satırda desi yok: desi ağırlık / ölçüden hesaplanır")
     res = {"skipped": skipped, "bad_ean": bad_ean, "kept": kept, "list": list_name, "weight_kg": col_kg or "kg" in wh, "decimal": dec["cost"],
-           "rejected": rej[:500], "rejected_more": max(0, len(rej) - 500), "notes": notes[:500], "notes_more": max(0, len(notes) - 500), "summary_notes": summ,
+           "ambiguous": amb_rows[:500], "dec_pick": dec_pick, "dups": len(dups), "asin_inherited": inherited, "rejected": rej[:500], "rejected_more": max(0, len(rej) - 500), "notes": notes[:500], "notes_more": max(0, len(notes) - 500), "summary_notes": summ,
            "at": time.time(), "rows": len(data)}
     if not good:
         _import_save(market, dict(res, added=0, replaced=0, failed=True))
+        if amb_rows and len(amb_rows) == len(rej):              # v31 (A1): bütün fiyatlar belirsiz -> ne yapacağı söylenir
+            raise ValueError(f"Hiçbir satır alınamadı: {len(amb_rows)} satırda fiyat belirsiz (örn. “{str(rej[0].get('raw') or '')}”: binlik mi ondalık mı?). "
+                             "Önizlemede alış fiyatı sütununun ondalık ayırıcısını seçip yeniden yükle.")
         raise ValueError("Hiçbir satır alınamadı: alış fiyatı ya da EAN/ürün adı okunamadı. Sütun eşlemesini kontrol et."
                          + (f" İlk neden: satır {rej[0]['row']}: {rej[0]['why']}." if rej else ""))
     with _L, _conn() as c:
@@ -2481,12 +2668,34 @@ def preview_numbers(headers, data, mapping):
         return []
     vals = [r[mapping["cost"]] for r in data[:2000] if mapping["cost"] < len(r) and r[mapping["cost"]]]
     dec = column_decimal(vals)
-    out = [{"raw": v, "value": cell_num(v, dec)[0], "note": cell_num(v, dec)[1]} for v in vals[:5]]
-    odd = [(v, cell_num(v, dec)) for v in vals if cell_num(v, dec)[1]]          # v30 (TR#4): ilk 5'te olmasa da sütundaki farklı biçimler önizlemede görünür
+    f = column_format(vals)
+    ad = None if f["conflict"] else f["dec"]                 # v31 (A1): import_rows ile aynı kural
+    out = [{"raw": v, "value": cell_num(v, dec, ad)[0], "note": cell_num(v, dec, ad)[1]} for v in vals[:5]]
+    odd = [(v, cell_num(v, dec, ad)) for v in vals if cell_num(v, dec, ad)[1]]          # v30 (TR#4): ilk 5'te olmasa da sütundaki farklı biçimler önizlemede görünür
     for v, (x, n) in odd[:5]:
         if not any(o["raw"] == v for o in out):
             out.append({"raw": v, "value": x, "note": n})
     return out
+
+
+def preview_ambiguous(headers, data, mapping):
+    """v31 (A1, E1): alış fiyatı sütununda sütunun kanıtıyla çözülemeyen belirsiz hücreler ('1.299': 1,299 mu 1.299 mu?).
+    -> None ya da {n, conflict, rows (ilk 20 satır no), examples [{row, raw, comma, dot}]}. Önizleme kırmızı uyarıyla iki okunuşu gösterir, kullanıcı
+    sütunun biçimini seçer (yüklemede dec=',' | '.'); seçmezse bu satırlar alınmaz ve yükleme sonucunda listelenir."""
+    if "cost" not in mapping:
+        return None
+    get = lambda r: (r[mapping["cost"]] if mapping["cost"] < len(r) else "")
+    f = column_format([get(r) for r in data[:2000] if get(r)])
+    if not f["amb"] or (f["dec"] and not f["conflict"]):
+        return None
+    amb = [(i + 2, v) for i, r in enumerate(data) if (v := get(r)) and _shape(v)[0] == "amb"]
+    if not amb:
+        return None
+    ex = []
+    for line, v in amb[:5]:
+        a, b = amb_readings(v)
+        ex.append({"row": line, "raw": str(v)[:20], "comma": a, "dot": b})
+    return {"n": len(amb), "conflict": f["conflict"], "rows": [x[0] for x in amb[:20]], "examples": ex}
 
 
 def preview_warnings(headers, data, mapping, market):
@@ -2497,14 +2706,17 @@ def preview_warnings(headers, data, mapping, market):
     if "cost" in mapping:
         vals = [get(r, "cost") for r in data[:2000] if get(r, "cost")]
         dec = column_decimal(vals)
-        odd = [(i + 2, v) for i, r in enumerate(data) if (v := get(r, "cost")) and cell_num(v, dec)[1] in ("nokta", "virgül")]
-        amb = [(i + 2, v) for i, r in enumerate(data) if (v := get(r, "cost")) and cell_num(v, dec)[1] == "belirsiz"]
+        f_ = column_format(vals)
+        ad_ = None if f_["conflict"] else f_["dec"]
+        odd = [(i + 2, v) for i, r in enumerate(data) if (v := get(r, "cost")) and cell_num(v, dec, ad_)[1] in ("nokta", "virgül")]
+        amb = []                                             # v31 (A1): belirsiz hücreler ayrı kırmızı uyarıda (preview_ambiguous), iki okunuşuyla
         if odd:
             W.append(f"{len(odd)} satırda fiyat sütunun geri kalanından farklı ondalık biçiminde (ilk: satır {odd[0][0]} “{str(odd[0][1])[:15]}” → "
-                     + f"{cell_num(odd[0][1], dec)[0]:.2f}".replace(".", ",") + "). Doğru mu kontrol et.")
+                     + f"{cell_num(odd[0][1], dec, ad_)[0]:.2f}".replace(".", ",") + "). Doğru mu kontrol et.")
         if amb:
             W.append(f"{len(amb)} satırda fiyat belirsiz: binlik mi ondalık mı anlaşılmıyor (ilk: satır {amb[0][0]} “{str(amb[0][1])[:15]}”). Dosyada ondalık ayırıcıyı düzelt.")
-        bad = [(i + 2, get(r, "cost")) for i, r in enumerate(data) if _skip_reason(get(r, "cost"), cell_num(get(r, "cost"), dec)[0], True, "x", "x", "")]
+        bad = [(i + 2, get(r, "cost")) for i, r in enumerate(data) if cell_num(get(r, "cost"), dec, ad_)[1] != "belirsiz"
+               and _skip_reason(get(r, "cost"), cell_num(get(r, "cost"), dec, ad_)[0], True, "x", "x", "")]
         if bad:
             W.append(f"{len(bad)} satır fiyatı yüzünden alınmayacak (boş, 0, negatif ya da sayı değil; ilk: satır {bad[0][0]}). Yükledikten sonra satır listesi Alım listem'de görünür.")
     if "title" in mapping:

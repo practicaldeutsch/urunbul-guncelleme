@@ -158,21 +158,24 @@ def _score(p, tm, wx_hits, g_hits, wsig, vol, today):
         txt = f"{tm['name']}: {tm['when_text']}. "
         cn = p.get("source_hint") == "cn"
         left = lambda d: T.days_text(max(0, (T._D(d) - today).days))
+        otxt = ""
         if st in ("now", "soon"):
             if cn and tm["china"] in ("now", "soon"):              # v30: Çin'den önerilen fikirde Çin'in son sipariş günü
-                txt += f"Çin’den son sipariş {T.dtr(tm['order_china'], today)} ({left(tm['order_china'])} kaldı)."
+                otxt = f"Çin’den son sipariş {T.dtr(tm['order_china'], today)} ({left(tm['order_china'])} kaldı)."
             elif tm.get("local_tight"):
-                txt += ("Çin’den sipariş için geç; y" if cn else "Y") + (f"erli toptancıdan hemen sipariş ver: {int(T.radar_cfg()['lead'].get('local_min_days') or 3)}–"
+                otxt = ("Çin’den sipariş için geç; y" if cn else "Y") + (f"erli toptancıdan hemen sipariş ver: {int(T.radar_cfg()['lead'].get('local_min_days') or 3)}–"
                                                                        f"{int(T.radar_cfg()['lead'].get('local_last_days') or 10)} günde gelir, {T.dtr(tm['start'], today)} öncesine yetişir.")
             else:
-                txt += (f"Çin’den son sipariş günü geçti ({T.dtr(tm['order_china'], today)}); y" if cn and tm["china"] in ("late", "running", "over") else "Y") + \
+                otxt = (f"Çin’den son sipariş günü geçti ({T.dtr(tm['order_china'], today)}); y" if cn and tm["china"] in ("late", "running", "over") else "Y") + \
                        f"erli toptancıdan son sipariş {T.dtr(tm['order_local'], today)} ({left(tm['order_local'])} kaldı)."
+            txt += otxt
         elif st == "late":
             txt += "Sipariş için son gün geçti; ancak elindeki stokla ya da hızlı yerli tedarikle yetişebilir."
         elif st == "running":
             txt += "Talep dönemi sürüyor."
         else:
             txt += "Henüz erken."
+        tm["order_text"] = otxt                                 # v31 (B7): kartın özeti ayrıntıdaki cümlenin AYNISI (geçmiş tarih + "(0 gün)" yok)
         if not tm["confirmed"] and not tm.get("approx") and "doğrulanmadı" not in txt:
             txt += " Tarih doğrulanmadı."
         if tm.get("cny") and p.get("source_hint") == "cn":
@@ -421,7 +424,7 @@ def _moves(res):
 
 def _filters(items, q):
     cat, month, reg = str(q.get("cat") or ""), str(q.get("month") or ""), str(q.get("region") or "")
-    band, local, safe, text = str(q.get("band") or ""), str(q.get("local") or "") == "1", str(q.get("safe") or "") == "1", T.fold(q.get("q") or "")
+    band, local, safe, text = str(q.get("band") or ""), str(q.get("local") or "") == "1", str(q.get("safe") or "") == "1", T.query(q.get("q") or "")[0]     # v31 (B6): 2 harften kısa sorgu süzmez
     out = []
     for it in items:
         if cat and it["category_tr"] != cat:

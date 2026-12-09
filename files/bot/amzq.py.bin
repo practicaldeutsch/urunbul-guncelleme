@@ -109,7 +109,7 @@ def plan(n, per=None):
 def _resume(left):
     """v30: devam saati = bir sonraki sayfanın açılabileceği an (bridge.free_schedule): şerit, bildirim ve Bugün aynı saati söyler."""
     try:
-        return bridge.free_schedule()["next_at"]
+        return bridge.resume_plan(max(1, left))["first_at"]
     except Exception:
         rs = plan(max(1, left))
         return rs[0]["at"] if rs else time.time() + _hour_free_in()
@@ -169,10 +169,14 @@ def status():
     q["round_done"] = q["done"]
     q["round_eta_sec"] = int(max(0, q["round_size"] - q["done"]) * _per()) if q["running"] else 0
     q["camp_done_total"] = q["camp_done"] + q["done"]
-    q["resume_at"] = 0.0
-    if not q["running"] and q["stop_reason"] == "hourly":     # devam saati: tam bir tur okunabilecek an (turlar hesabıyla aynı)
-        rs = plan(max(1, q["total"] - q["done"]))
-        q["resume_at"] = rs[0]["at"] if rs and rs[0]["at"] - time.time() >= 60 else 0.0
+    q["resume_at"], q["resume"] = 0.0, None
+    if not q["running"] and q["stop_reason"] == "hourly":     # v31 (B4): devam saatleri TEK kaynaktan (bridge.resume_plan = free_schedule)
+        try:
+            rz = bridge.resume_plan(max(1, q["total"] - q["done"]))
+        except Exception:
+            rz = None
+        if rz and rz["first_at"] - time.time() >= 60:
+            q["resume_at"], q["resume"] = rz["first_at"], rz
     return q
 
 
@@ -197,7 +201,7 @@ def start(market, items, minsim=90, log=None, on_read=None):
     if br.get("paused"):
         raise QueueError(f"Amazon penceresi {int(br['paused'] // 60) + 1} dakika duraklatıldı: {br.get('pause_why') or 'Amazon doğrulama istedi.'} Süre dolunca yeniden bas.", "paused")
     if (br.get("hour") or 0) >= bridge.HOURLY:
-        raise QueueError(bridge.limit_text("Fiyat okumayı") + " Okunanlar tekrar okunmaz.", "hourly")
+        raise QueueError(bridge.limit_text("Fiyat okumayı", len(items)) + " Okunanlar tekrar okunmaz.", "hourly")
     code, msg = precheck(market)
     if code:
         raise QueueError(msg, code)
@@ -317,9 +321,9 @@ def _stop_reason_for(e):
     if "Saatlik" in msg or "sınırına ulaşıldı" in msg:
         with _L:
             ok, left = _Q["ok"], max(0, _Q["total"] - _Q["done"])
-        fs = bridge.free_schedule()
-        return "hourly", (f"{ok} ürünün fiyatı okundu. Kalan {left} ürün için {fs['next_txt']} devam edebilirsin (sayfa hakkı kayan bir saatle boşalır: {fs['text']}); "
-                          "okunanlar tekrar okunmaz.")
+        rz = bridge.resume_plan(left)                    # v31 (B4): Bugün / "Bot şu an" / Kâr kontrolü ile aynı iki saat
+        return "hourly", (f"{ok} ürünün fiyatı okundu. Kalan {left} ürün için devam: {rz['text']}. Sayfa hakkı kayan bir saatle boşalır; "
+                          "okumayı sen yeniden başlatırsın, okunanlar tekrar okunmaz.")
     if not bridge.alive():
         return "closed", "Amazon penceresi kapandı; okuma durdu. Pencereyi yeniden açıp tekrar başlatabilirsin."
     return None

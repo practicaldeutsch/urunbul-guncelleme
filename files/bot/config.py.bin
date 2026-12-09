@@ -51,6 +51,10 @@ def atomic_write(path, data, private=False):
                 pass
             raise
         replace_retry(tmp, path)
+    WRITE_REV[0] += 1                                        # v31 (A6): bir dosya yazıldı -> hesap imzası (sourcing.calc_sig) önbelleği yenilenir
+
+
+WRITE_REV = [0]
 
 CATEGORIES = {
     "Kitchen & Dining": ["kitchen & dining", "kitchenware", "cookware", "tableware"],     # mutfak eşyası: yalnızca başlıktan anlaşılır
@@ -514,3 +518,18 @@ def xl_cell(v):
     if isinstance(v, str) and v and v[0] in "=+-@\t\r" and not _XL_NUM.match(v):
         return "'" + v
     return v
+
+
+def barcode_cell(v, market=""):
+    """v31 (A4, V11): dışa aktarımlarda TEK barkod biçimi (Kâr kontrolü, Alım listem, Siparişlerim aynı ürün için aynı yazar): yalnız rakamlar,
+    baştaki sıfırlar atılıp GTIN uzunluğuna tamamlanır: ABD'de 12 haneye sığan kod UPC-A (12 hane), diğerleri EAN-13 (13 hane), daha uzunu 14.
+    0040161716 / 000040161716 / 0000040161716 -> DE: 0000040161716. Rakam değilse (mağaza kodu) olduğu gibi."""
+    t = str(v if v is not None else "").strip()
+    if not t or not t.isdigit():
+        return t
+    core = t.lstrip("0") or "0"
+    if len(core) > 13:
+        return core.zfill(14)
+    if str(market or "").upper() == "US" and len(core) <= 12:
+        return core.zfill(12)
+    return core.zfill(13)

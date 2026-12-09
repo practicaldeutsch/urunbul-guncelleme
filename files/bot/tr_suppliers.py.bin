@@ -193,7 +193,8 @@ def directory(cfg=None, q=None):
     q = q or {}
     d = _data()
     tr = tracked()
-    cat, city, kind, text = str(q.get("cat") or ""), str(q.get("city") or ""), str(q.get("kind") or ""), _fold(q.get("q") or "")
+    from .turkey import query as _tq                  # v31 (B6): kesme işaretli ek atılır; 2 harften kısa sorgu süzmez
+    cat, city, kind, text = str(q.get("cat") or ""), str(q.get("city") or ""), str(q.get("kind") or ""), _tq(q.get("q") or "")[0]
     open_only, crawl_only = str(q.get("open") or "") == "1", str(q.get("crawl") or "") == "1"
     st = _state()
     try:

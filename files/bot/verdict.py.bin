@@ -149,6 +149,13 @@ def decide(row, target_roi=0.4, sym="€", now=0.0, queue_pos=None, stale_days=S
         return r
     if c.get("profit") is None:                               # fiyat var ama kâr hesaplanamadı (alış fiyatı yok / ürün katalogdan çıkmış)
         return out("bekle", "Kâr hesaplanamadı: tedarikçi alış fiyatı yok.", None, 5)
+    co = c.get("cost_odd")
+    if co:                                                    # v31 (A1, E1): alış fiyatı akla yatmıyor (liste yanlış okunmuş olabilir): onaylanana kadar Al yok
+        big = (co.get("ratio") or 0) > 1
+        r = out("kontrol", f"Fiyatı kontrol et: alış fiyatı {co.get('ref_word')} ({money(co.get('ref_price'), sym)}) yanında çok {'yüksek' if big else 'düşük'} "
+                f"(oran %{co.get('pct'):g}); listede yanlış okunmuş olabilir. Doğruysa Ayrıntı'da alış fiyatını onayla.", _act("cost_ok", "Alış fiyatını kontrol et"), "5a")
+        r["cost_odd"] = True
+        return r
     profit = c.get("profit")
     ptxt = money(profit, sym)
     if profit <= 0:
@@ -181,10 +188,16 @@ def decide(row, target_roi=0.4, sym="€", now=0.0, queue_pos=None, stale_days=S
     pa = row.get("price_at") or 0
     if pa and now and now - pa > stale_days * 86400:
         d = int((now - pa) // 86400)
-        r["reason"] += f" · fiyat {d} gün önce okundu"
+        r["reason"] += f" · fiyat {_days_txt(now - pa, stale_days)} önce okundu"
         r["stale_days"] = d
         r["action"] = _act("refresh")
     return r
+
+
+def _days_txt(sec, limit):
+    """v31 (A9, E12): "14 gün önce" kuralla çelişmesin: sınır gününde (14,5 gün) ondalıkla yazılır ("14,5 gün"); öteki günler tam sayı."""
+    dd = sec / 86400.0
+    return (f"{dd:.1f}".replace(".", ",") if int(dd) <= limit else str(int(dd))) + " gün"
 
 
 TR_NO_AL_DAYS = 14                                        # v29-int: Türkiye'de 14 günden eski fiyatla "Al" denmez (araştırma: enflasyon; trust.STALE["TR"]["block"])
@@ -200,7 +213,7 @@ def tr_adjust(r, c, now=0.0, price_at=0, sup_at=0, sym="₺"):
             if at and now and now - at > TR_NO_AL_DAYS * 86400:
                 d = int((now - at) // 86400)
                 return dict(r, code="bekle", text=WORD["bekle"], rule="tr_old", action=act, stale_days=d,
-                            reason=f"{what} {d} gün önce okundu; Türkiye'de {TR_NO_AL_DAYS} günden eski fiyatla Al denmez. Fiyatı yenile.")
+                            reason=f"{what} {TR_NO_AL_DAYS} günden eski ({_days_txt(now - at, TR_NO_AL_DAYS)} önce okundu); Türkiye'de {TR_NO_AL_DAYS} günden eski fiyatla Al denmez. Fiyatı yenile.")
     if r.get("code") != "al":
         return r
     s = (c or {}).get("sale") or {}

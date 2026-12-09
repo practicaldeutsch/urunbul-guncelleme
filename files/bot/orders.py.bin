@@ -727,6 +727,15 @@ def decorate(market, o, today=None, P=None, lr=None, sales=None, dec=None, age_d
     o["total_mk"] = round(o["total"] * fx, 2)
     o["units"] = units(o)
     o["unit_landed"] = unit_landed(o, market)
+    # v31 (A3, E3): kârda GERÇEKTEN kullanılan birim maliyet (tek hesabın landed["total"]): masraf yazılmamış siparişte tahmini depoya nakliye
+    # + hazırlık dahil (unit_est). Stoğum "Birim maliyet", Siparişlerim "birim" ve Excel "Birim toplam maliyet" bunu gösterir; unit_landed = ödenen.
+    try:
+        from . import sourcing
+        L = sourcing.landed(calc_input(market, o, None, {}), P or sourcing.params(market), market) or {}
+    except Exception:
+        L = {}
+    o["unit_total"] = round(float(L["total"]), 4) if L.get("total") is not None else o["unit_landed"]
+    o["unit_est"] = round(_f(L.get("ship")) + _f(L.get("prep")), 4) if L and not L.get("noship") else 0.0
     try:
         o["days"] = (t - datetime.date.fromisoformat(o["d_ordered"])).days if o.get("d_ordered") else None
     except ValueError:
@@ -811,14 +820,38 @@ def view(market, status="", supplier="", q="", today=None):
 
 
 def by_src(market):
-    """Tedarik adayı -> o adaydan açılmış (iptal edilmemiş) siparişler (en yenisi önce): aday satırındaki "Sipariş verildi" işareti için."""
+    """Tedarik adayı -> o adaydan açılmış (iptal edilmemiş) siparişler (en yenisi önce): aday satırındaki sipariş işareti için.
+    v31 (A9, E12): işaret siparişin BUGÜNKÜ durumunu söyler (chip): "Sipariş verildi: 24 adet, 20 Kas" / "Yolda" / "Teslim alındı" /
+    "Amazon deposunda: 15 adet kaldı, 9 satıldı" (Stoğum'daki Kalan ile aynı sayı: elle satış + Amazon raporu) / "Bitti"."""
     with _L, _conn() as c:
-        rows = c.execute("SELECT id, src_id, qty, d_ordered, status FROM orders WHERE market=? AND kind='order' AND src_id IS NOT NULL AND status!='cancel' ORDER BY id DESC",
+        rows = c.execute("SELECT id, src_id, qty, qty_recv, qty_left, d_ordered, status FROM orders WHERE market=? AND kind='order' AND src_id IS NOT NULL AND status!='cancel' ORDER BY id DESC",
                          (market,)).fetchall()
+    st = {}
+    if any(r["status"] in ("shipped", "live") for r in rows):
+        try:                                                 # Stoğum ile aynı kalan / satılan (rapor dahil)
+            from . import salesimp
+            v = stock(market)
+            salesimp.attach_stock(market, v)
+            st = {o["id"]: (int(o.get("qty_left") or 0), int(o.get("sold") or 0)) for o in v["items"]}
+        except Exception:
+            st = {}
     out = {}
     for r in rows:
+        q, rc = int(r["qty"] or 0), r["qty_recv"]
+        s_ = r["status"]
+        if s_ in ("shipped", "live"):
+            left, sold = st.get(r["id"], (int(r["qty_left"] or 0), 0))
+            chip = f"Amazon deposunda: {left} adet kaldı" + (f", {sold} satıldı" if sold else "") if left > 0 else "Stok bitti: hepsi satıldı"
+        elif s_ == "received":
+            chip = f"Teslim alındı: {int(rc if rc is not None else q)} adet (Amazon deposuna gönderilmedi)"
+        elif s_ == "transit":
+            chip = f"Yolda: {q} adet, sipariş {tr_date(r['d_ordered'])}"
+        elif s_ == "done":
+            chip = "Bitti: hepsi satıldı"
+        else:
+            chip = f"Sipariş verildi: {q} adet, {tr_date(r['d_ordered'])}"
         out.setdefault(r["src_id"], []).append({"id": r["id"], "qty": r["qty"], "d_ordered": r["d_ordered"], "date_tr": tr_date(r["d_ordered"]),
-                                                "status": r["status"], "status_tr": STATUS_TR.get(r["status"], "")})
+                                                "status": s_, "status_tr": STATUS_TR.get(s_, ""), "chip": chip})
     return out
 
 
@@ -851,17 +884,21 @@ def csv_text(market, status="", supplier="", q="", today=None):
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
     w.writerow(hdr_ := ["Sipariş tarihi", "Ürün", "ASIN", {"US": "UPC", "TR": "Barkod"}.get(market, "EAN"), "Tedarikçi", "Sipariş / fatura no", "Durum", "Durum tarihi", "Adet", "Teslim alınan", "Birim alış",
-                "Kargo ve diğer masraf", "Para birimi", "Toplam tutar", "Birim toplam maliyet (" + v["currency"] + ")", "Fatura", "Satılan", "Gerçekleşen kâr (tahmini)", "Not", "Kategori", "Satış izni", "Amazon geçmişi (bizim okumalarımız)", "Gerçek satış adedi (Amazon raporu)", "Amazon'un ödediği (Amazon raporu)", "Gerçekleşen kâr (Amazon raporu)"])
-    from .config import xl_cell
+                "Kargo ve diğer masraf", "Para birimi", "Toplam tutar", "Birim toplam maliyet (" + v["currency"] + ")", "Bunun tahmini nakliye + hazırlık payı (" + v["currency"] + ")", "Fatura", "Satılan", "Gerçekleşen kâr (tahmini)", "Not", "Kategori", "Satış izni", "Amazon geçmişi (bizim okumalarımız)", "Gerçek satış adedi (Amazon raporu)", "Amazon'un ödediği (Amazon raporu)", "Gerçekleşen kâr (Amazon raporu)"])
+    from .config import xl_cell, barcode_cell
     cell0 = xl_cell                                          # Excel formül enjeksiyonuna karşı (ortak kural)
     cell = lambda x: f"{x:.2f}".replace(".", ",") if isinstance(x, float) else cell0(x)          # v30: para iki haneli (87,60; "87,6" değil)
     for o in v["items"]:
-        w.writerow([cell(x) for x in (o.get("d_ordered") or "", o["title"], o.get("asin") or "", o.get("ean") or "", o.get("supplier") or "", o.get("order_no") or "",
+        sr = o.get("sales_real") if isinstance(o.get("sales_real"), dict) else None
+        rep = (_xls27(market, o.get("asin"))[0], "", "") if not sr else (_xls27(market, o.get("asin"))[0], int(sr.get("units") or 0),
+                                                                          float(sr["paid"]) if sr.get("paid") is not None else "")
+        # v31 (A4, E4): rapordaki adet ve Amazon'un ödediği SİPARİŞE dağıtılmış hâliyle (salesimp.allocate; satırların toplamı = rapor), ASIN toplamı değil
+        w.writerow([cell(x) for x in (o.get("d_ordered") or "", o["title"], o.get("asin") or "", barcode_cell(o.get("ean"), market), o.get("supplier") or "", o.get("order_no") or "",
                                       o["status_tr"], o.get(DCOL.get(o["status"], "")) or "", int(o["qty"] or 0),
                                       "" if o.get("qty_recv") is None else int(o["qty_recv"]), float(o.get("unit_cost") or 0), float(o.get("extra_cost") or 0),
-                                      o.get("cur") or "", float(o["total"]), float(o["unit_landed"]), "var" if o["has_inv"] else "Fatura yok", o.get("sold") or 0,
+                                      o.get("cur") or "", float(o["total"]), float(o["unit_total"]), float(o.get("unit_est") or 0) if o.get("unit_est") else "", "var" if o["has_inv"] else "Fatura yok", o.get("sold") or 0,
                                       float(o["real"]["profit"]) if o.get("real") else "", o.get("note") or "", o.get("category_tr") or "",
-                                      _sp_txt(o.get("sp"))) + _xls27(market, o.get("asin"))
+                                      _sp_txt(o.get("sp"))) + rep
                      + (float((o.get("sales_real") or {})["profit"]) if (o.get("sales_real") or {}).get("profit") is not None else "",)])
     sm = v["summary"]
     nh = len(hdr_)                                           # v30-C: özet satırları da başlık kadar sütun (len(header) == len(row))

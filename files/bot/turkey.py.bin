@@ -74,10 +74,15 @@ def disp_lower(s):
     return t.lower().replace("̇", "")
 
 
+_APOS = re.compile(r"(?<=[^\W\d_])['’ʼ‘`´][^\W\d_]+")
+
+
 def fold(s):
-    """Eşleştirme için katlama (iki tarafa da aynı): ı/i/İ/I -> i, ç->c, ş->s, ğ->g, ö->o, ü->u; noktalama boşluk olur (11.11 gibi sayılar korunur)."""
+    """Eşleştirme için katlama (iki tarafa da aynı): ı/i/İ/I -> i, ç->c, ş->s, ğ->g, ö->o, ü->u; noktalama boşluk olur (11.11 gibi sayılar korunur).
+    v31 (B6): kesme işaretli ek atılır: "Yılbaşı'nda" -> "yilbasi", "Anneler Günü'ne" -> "anneler gunu" (sayıdan sonraki "6'lı" dokunulmaz)."""
     from .textsearch import low
-    t = low(unicodedata.normalize("NFC", str(s or "")))
+    t = _APOS.sub("", unicodedata.normalize("NFC", str(s or "")))
+    t = low(t)
     t = re.sub(r"(?<=\d)[.,](?=\d)", "\x01", t)
     t = re.sub(r"[^a-z0-9\x01]+", " ", t).replace("\x01", ".")
     return re.sub(r"\s+", " ", t).strip()
@@ -136,6 +141,19 @@ def hay_key(*texts):
     sözcüğünün kökünü bunun içinde sözcük başı olarak arar: 'cay bardagi', 'bardaklar', 'ŞEMSİYE' aynı fikri bulur."""
     ws = [w for w in fold(" ".join(str(t or "") for t in texts)).split() if w]
     return " " + " ".join(dict.fromkeys(ws + [canon(w) for w in ws if len(w) >= 3])) + " "
+
+
+MIN_Q = 2
+
+
+def query(q):
+    """v31 (B6): panel araması (Fikirler, Toptancılar) için sorgu: katlanmış, kesme işaretli ekler atılmış. 2 harften kısa sorgu "" döner
+    (= süzme yok, hepsi gösterilir; panel "en az 2 harf yaz" der). -> (sorgu, kısa_mı)"""
+    t = fold(q)
+    n = len(re.sub(r"[^a-z0-9]", "", t))
+    if not t:
+        return "", False
+    return ("", True) if n < MIN_Q else (t, False)
 
 
 def words(s):

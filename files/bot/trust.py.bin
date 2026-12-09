@@ -378,17 +378,17 @@ def labels(mk, x, P, now, fwarn=""):
         except Exception:
             ri = {"pct": None, "cliff": ""}
         rp = f"%{round(ri['pct'] * 100, 1):g}".replace(".", ",") if ri.get("pct") else ""
-        out.append({"k": "Komisyon", "lab": A, "src": ("kategori Amazon sayfasından" if fc_page else "kategori ürün adından tahmin") + (f" ({S.get('fee_cat')})" if S.get("fee_cat") else "")
+        out.append({"k": "Komisyon", "lab": A, "src": ("kategori Amazon sayfasından" if fc_page else "kategori ürün adından tahmin") + (f" ({_cat_tr(S.get('fee_cat'))})" if S.get("fee_cat") else "")
                     + (f" · uygulanan oran {rp}" + (" (varsayılan oran)" if ri.get("default") else "") if rp else "") + (" · " + ri["cliff"] if ri.get("cliff") else "")
                     + " · oranlar ikincil kaynak, doğrulanmadı"})
         out.append({"k": "Kargo" if S.get("ship_kind") != "fba" else "Amazon Lojistik", "lab": A,
-                    "src": str(S.get("fba_tier") or "") + (" · " + S["fba_note"] if S.get("fba_note") else "") + (" · desi " + {"ölçü": "ölçüden", "ağırlık": "ağırlıktan", "liste": "listeden (senin verdiğin)"}.get(S.get("desi_src"), "") if S.get("desi_src") else " · ölçü / ağırlık yok")})
+                    "src": _tier_tr(S.get("fba_tier")) + (" · " + S["fba_note"] if S.get("fba_note") else "") + (" · desi " + {"ölçü": "ölçüden", "ağırlık": "ağırlıktan", "liste": "listeden (senin verdiğin)"}.get(S.get("desi_src"), "") if S.get("desi_src") else " · ölçü / ağırlık yok")})
         out.append({"k": "Peşin vergi (stopaj)", "lab": D, "src": f"KDV hariç satışın %{round(_fnum(S.get('stopaj_rate'), 0.01) * 100, 2):g}'i — bağlanan para, maliyet değil".replace(".", ",")})
         out.append({"k": "Reklam + iade", "lab": A, "src": f"KDV hariç satışın %{round((P.get('ads_pct', 0.1)) * 100)} + %{round((P.get('return_pct', 0.05)) * 100)}'i (Ayarlar)"})
         out.append({"k": "Nakliye + hazırlık", "lab": A, "src": ("ağırlık yok: sabit pay" if L.get("ship_est") else "ağırlık × kg ücreti") + f", hazırlık {_m(_fnum(P.get('prep_unit'), 3), mk)} (Ayarlar)"})
         return out
     fc_page = bool(a.get("fee_cat"))
-    out.append({"k": "Komisyon", "lab": D if fc_page else A, "src": ("kategori Amazon sayfasından" if fc_page else "kategori ürün adından tahmin") + (f" ({c.get('category')})" if c.get("category") else " (varsayılan %15)")})
+    out.append({"k": "Komisyon", "lab": D if fc_page else A, "src": ("kategori Amazon sayfasından" if fc_page else "kategori ürün adından tahmin") + (f" ({_cat_tr(c.get('category'))})" if c.get("category") else " (varsayılan %15)")})
     dims_page = S.get("dims_kind") == "amazon"
     out.append({"k": "FBA ücreti", "lab": D if dims_page and not S.get("fee_approx") else A,
                 "src": ("ölçü Amazon sayfasından" if dims_page else "ölçü yok: 300 g küçük paket sayıldı" if not S.get("dims_kind") else "ölçü: " + str(S.get("dims_src") or ""))
@@ -399,6 +399,29 @@ def labels(mk, x, P, now, fwarn=""):
     out.append({"k": "Reklam + iade", "lab": A, "src": ("KDV hariç satışın" if mk == "DE" else "Satışın") + f" %{round((P.get('ads_pct', 0.1)) * 100)} + %{round((P.get('return_pct', 0.03)) * 100)}'ü (Ayarlar)"})
     out.append({"k": "Nakliye + hazırlık", "lab": A, "src": ("ağırlık yok: sabit pay" if L.get("ship_est") else "ağırlık × kg ücreti") + f", hazırlık {_m(_fnum(P.get('prep_unit'), 0.3), mk)} (Ayarlar)"})
     return out
+
+
+_TIER_TR = {"Light envelope": "Hafif zarf", "Standard envelope": "Standart zarf", "Large envelope": "Büyük zarf", "Extra-large envelope": "Çok büyük zarf",
+            "Small parcel": "Küçük paket", "Standard parcel": "Standart paket", "Small oversize": "Küçük büyük boy", "Standard oversize light": "Standart büyük boy (hafif)",
+            "Standard oversize heavy": "Standart büyük boy (ağır)", "Standard oversize large": "Standart büyük boy (geniş)", "Bulky oversize": "Hacimli büyük boy",
+            "Heavy oversize": "Ağır büyük boy", "Small standard": "Küçük standart", "Large standard": "Büyük standart"}
+
+
+def _tier_tr(t):
+    """v31 (A9, E12): FBA basamak adı metinlerde Türkçe (iç anahtar İngilizce kalır)."""
+    t = str(t or "")
+    for en in sorted(_TIER_TR, key=len, reverse=True):
+        t = t.replace(en, _TIER_TR[en])
+    return t
+
+
+def _cat_tr(n):
+    """v31 (A9, V6): etiketlerde kategori adı Türkçe (config.cat_tr; bilinmeyen ad olduğu gibi)."""
+    try:
+        from .config import cat_tr
+        return cat_tr(n)
+    except Exception:
+        return n
 
 
 # ------------------------------------------------------------------------------------------------ fırsat puanı
@@ -446,6 +469,8 @@ def score(x):
     if o is None:
         miss.append("offers")
     for k in ("fba_src", "vat_src", "weight_src"):
+        if k == "vat_src" and str(x.get("mk") or "").upper() == "US":      # v31 (A9, V5): ABD'de KDV yok: "eksik: KDV oranı" denmez
+            continue
         if x.get(k) != "measured":
             miss.append(k)
     s_q = 10 * (1 - len(miss) / 6)

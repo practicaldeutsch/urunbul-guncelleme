@@ -2,15 +2,61 @@
   "_note": "Türkiye kargo ücretleri (desi başına, KDV HARİÇ, TL). Desi = en büyüğü(kg, en × boy × yükseklik (cm) / 3000). Kendi değerlerini output/tr_cargo.json dosyasına yazabilir ya da panelde Ayarlar › Türkiye kargo tablosu'ndan değiştirebilirsin (bu dosya güncellemeyle değişebilir, output'taki kopyan değişmez). İKİNCİL KAYNAK: pazaryeri entegratör blogları (Trendyol anlaşmalı kargo fiyatları, 5 Ekim 2026'dan geçerli); resmî Trendyol sayfasında doğrulanmadı.",
   "currency": "TRY",
   "vat_excluded": true,
-  "vat": 0.20,
+  "vat": 0.2,
   "effective_from": "2026-10-05",
   "verified": false,
   "source": "ikincil kaynak: pazaryeri entegratör blogları (Trendyol anlaşmalı kargo tablosu)",
   "default_carrier": "Trendyol Express",
   "carriers": {
-    "Trendyol Express": [{"up_to_desi": 2, "try": 81.95}, {"up_to_desi": 3, "try": 100.20}, {"up_to_desi": 5, "try": 114.10}, {"up_to_desi": 10, "try": 164.18}],
-    "Aras Kargo": [{"up_to_desi": 2, "try": 88.96}],
-    "Yurtiçi Kargo": [{"up_to_desi": 2, "try": 121.75}, {"up_to_desi": 5, "try": 157.16}, {"up_to_desi": 10, "try": 214.59}],
-    "PTT Kargo": [{"up_to_desi": 2, "try": 81.95}]
+    "Trendyol Express": [
+      {
+        "up_to_desi": 2,
+        "try": 81.95
+      },
+      {
+        "up_to_desi": 3,
+        "try": 100.2
+      },
+      {
+        "up_to_desi": 5,
+        "try": 114.1
+      },
+      {
+        "up_to_desi": 10,
+        "try": 164.18
+      }
+    ],
+    "Aras Kargo": [
+      {
+        "up_to_desi": 2,
+        "try": 88.96
+      }
+    ],
+    "Yurtiçi Kargo": [
+      {
+        "up_to_desi": 2,
+        "try": 121.75
+      },
+      {
+        "up_to_desi": 5,
+        "try": 157.16
+      },
+      {
+        "up_to_desi": 10,
+        "try": 214.59
+      }
+    ],
+    "PTT Kargo": [
+      {
+        "up_to_desi": 2,
+        "try": 81.95
+      }
+    ]
+  },
+  "carrier_notes": {
+    "Trendyol Express": "ikincil kaynak (entegratör blogu, 5 Ekim 2026): 0–2 / 3 / 5 / 10 desi",
+    "Aras Kargo": "ikincil kaynak (entegratör blogu, 5 Ekim 2026): yalnız 0–2 desi; daha büyük desi için kendi fiyatını yaz",
+    "Yurtiçi Kargo": "ikincil kaynak (entegratör blogu, 5 Ekim 2026): 0–2 / 5 / 10 desi",
+    "PTT Kargo": "ikincil kaynak (entegratör blogu, 5 Ekim 2026): yalnız 0–2 desi; daha büyük desi için kendi fiyatını yaz"
   }
 }

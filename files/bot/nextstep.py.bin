@@ -65,6 +65,30 @@ def rounds_text(rs, now, clock=hhmm):
     return f"{tot} ürün {len(rs)} turda okunur: " + ", ".join(parts) + ". Her turu sen başlatırsın."
 
 
+def resume(free, n, now=None, hourly=HOURLY, clock=None):
+    """v31 (B4): devam saatinin TEK hesabı — bridge.free_schedule() çıktısından (salt okunur) iki saat:
+    ilk sayfa ne zaman açılabilir, `n` ürünün hepsi (40'tan çoksa ilk 40'ı = tam tur) ne zaman okunabilir. Bugün, "Bot şu an", /api/next,
+    Kâr kontrolü, hatırlatma, amzq.last_error ve bütün retler bunu yazar. -> {first_at, first_txt, all_at, all_txt, n, text, short}"""
+    free = free or {}
+    now = time.time() if now is None else float(now)
+    room = max(0, int(free.get("room") or 0))
+    steps = [x for x in (free.get("steps") or []) if x.get("at")]
+    n = max(1, int(n or 1))
+    want = min(n, int(hourly))
+    first_at = now if room > 0 else float(free.get("next_at") or (steps[0]["at"] if steps else now))
+    if room >= want:
+        all_at = now
+    else:
+        all_at = next((float(x["at"]) for x in steps if int(x.get("pages") or 0) >= want), float(steps[-1]["at"]) if steps else first_at)
+    all_at = max(all_at, first_at)
+    ck = lambda t: "şimdi" if t - now < 60 else at_txt(t, clock=clock)
+    ft, at_ = ck(first_at), ck(all_at)
+    what = f"{n} ürünün hepsi için" if n <= hourly else f"{n} ürünün ilk {hourly}'{ek(hourly, 'poss')} için"
+    whs = f"{n} ürünün hepsi" if n <= hourly else f"ilk {hourly}'{ek(hourly, 'poss')}"
+    return {"first_at": first_at, "first_txt": ft, "all_at": all_at, "all_txt": at_, "n": n,
+            "text": f"ilk sayfa {ft}, {what} {at_}" + ("" if n <= hourly else " (kalanı sonraki turda)"), "short": f"ilk sayfa {ft}, {whs} {at_}"}
+
+
 def _nf(n):
     return f"{int(n):,}".replace(",", ".")
 
@@ -85,7 +109,7 @@ def _steps(inp, cur):
            "done": total > 0 and int(m.get("need") or 0) == 0},     # v30-C (DE#12): payda = okunan + okunacak (kartın "N ürünün fiyatı okunmadı" sayısıyla aynı)
           {"k": "review", "t": "Kârlıları incele", "done": reviewed},
           {"k": "order", "t": "Sipariş", "done": ordered}]
-    curk = {"S0": "window", "S1": "window", "S3": "window", "S4": "signin", "S5": "signin", "S6": "read", "S7": "read", "S8": "read", "S8b": "read",
+    curk = {"S0": "window", "S1": "window", "S3": "window", "S4": "signin", "S5": "read", "S6": "read", "S7": "read", "S8": "read", "S8b": "read",
             "S9": "read", "S10": "signin", "S16": "read", "S11": "review", "S12": "review", "S13": "review", "S14": "order", "S15": "order", "S2": ""}.get(cur, "")
     after = False
     for s in st:                                            # v30-C (US): şu anki adımdan sonraki adımlar "bitti" görünmez (önceki turun siparişi "Sipariş (bitti)" demesin)
@@ -162,18 +186,20 @@ def compute(inp):
         stale_only = src == "amk" and int(m.get("need_new") or 0) == 0
         wait_round = bool(rs) and rs[0]["at"] - now >= 60      # saat dolu (bot yeniden başlasa da sınır sürer: bridge-limits.json)
         if (q.get("stop_reason") == "hourly" and my_q and (wait_round or (not rs and free_in > 0))) or (wait_round and b.get("running", True)):
-            # 2026.12.07-27 (denetim §13): devam saati TEK kaynaktan (amzq.status resume_at; üst satır "Bot şu an" da onu yazar)
-            at = q["resume_at"] if (q.get("stop_reason") == "hourly" and my_q and q.get("resume_at")) else (rs[0]["at"] if rs else now + free_in)
+            # v31 (B4): devam saatleri TEK kaynaktan: bridge.free_schedule (amzq.status "free") -> ilk sayfa + hepsi için (resume)
+            fr = q.get("free") if isinstance(q.get("free"), dict) else ({"room": 0, "next_at": now + free_in, "steps": [{"at": now + free_in, "pages": hourly}]} if free_in > 0 else {})
+            rz = resume(fr, need, now, hourly, clock)
+            at = rz["all_at"]
             # v30-C (DE#12): okunan sayısı adım çubuğu ve düğmeyle aynı (fiyatı okunmuş satır sayısı), tur sayacı değil
             okn = priced if q.get("stop_reason") == "hourly" and my_q else 0
             # 2026.12.07-27 (denetim §5): sayı YALNIZCA kararı "Al" olan satırlar (eskiden Al + Kontrol et: fiyatsız / doğrulanmamış satırlar da sayılıyordu)
             gn = al
-            return res("S8", (f"{okn} ürünün fiyatı okundu. Kalan {need} ürün için {clock_ek(clock(at))} devam edebilirsin." if okn else
-                              f"Bu saatin {hourly} sayfası doldu. {need} ürün için {clock_ek(clock(at))} devam edebilirsin."),
+            return res("S8", (f"{okn} ürünün fiyatı okundu. Kalan {need} ürün için devam: {rz['text']}." if okn else
+                              f"Bu saatin {hourly} sayfası doldu. {need} ürün için devam: {rz['text']}."),
                        f"Amazon hesabını korumak için bot saatte en çok {hourly} sayfa açar. Bu arada okunanlardan {gn}'{ek(gn, 'poss')} Al çıktı."
                        if gn else f"Amazon hesabını korumak için bot saatte en çok {hourly} sayfa açar. Bu arada okunanlara bakabilirsin.",
                        go(f"{gn} kârlı ürüne bak" if gn else "Okunanlara bak (Al çıkan yok)", "karsiliklar", filter="al" if gn else ""),
-                       act(f"{clock_ek(clock(at))} bana hatırlat", "remind", at=at), at=at, reminder=inp.get("reminder"))
+                       act(f"{rz['all_txt']} bana hatırlat", "remind", at=at, left=need), at=at, resume=rz, reminder=inp.get("reminder"))
         if not b.get("found", True):
             return res("S0", "Bu bilgisayarda Chrome ya da Edge bulunamadı.", "Bot Amazon fiyatını ayrı bir Chrome penceresinden okur.",
                        {"label": "Chrome'u indir", "href": "https://www.google.com/chrome/"})
@@ -184,11 +210,21 @@ def compute(inp):
         if b.get("signed") is False:
             return res("S4", "Açılan Amazon penceresinde giriş yap.", "Satıcı hesabını değil, alıcı hesabını kullan. Giriş yapılmazsa Amazon fiyat göstermez.",
                        act("Giriş yaptım, yeniden bak", "brcheck", note="1 sayfa kullanır"))
+        recheck = act("Adresi düzelttim, yeniden bak", "brcheck", note="1 sayfa kullanır")
+        z = b.get("zip") or ""
+        zipbtn = act(f"{z}'{ek(int(''.join(ch for ch in z if ch.isdigit())[-6:] or 0), 'acc')} Amazon'a uygula", "brzipapply", note="1 sayfa kullanır") if z else None
+        if b.get("addr_ok") is False and b.get("addr_msg"):
+            # v31 (B3): yanlış / okunamayan teslimat adresi — Kâr kontrolü ve bildirimle AYNI metin (bridge.address_problem / noaddr_problem).
+            # Kayıtlı posta kodu varsa var olan düğme (yalnızca kullanıcı basınca yazar) + "Adresi düzelttim, yeniden bak".
+            none = b.get("addr_state") == "none"
+            land = _LAND.get(inp.get("market"), "ABD")
+            return res("S5", "Teslimat adresi okunamadı; okuma yapılmaz." if none else f"Teslimat adresi {land} değil; okuma yapılmaz.",
+                       ("" if none or not b.get("loc") else f"Şu an: {b.get('loc')}. ") + str(b.get("addr_msg")),
+                       zipbtn or recheck, recheck if zipbtn else go("Posta kodunu kaydet", "baglanti"))
         if b.get("signed") and b.get("zip_ok") is False:
-            z = b.get("zip") or ("47279" if inp.get("market") == "DE" else "")
             return res("S5", f"Teslimat adresi {_LAND.get(inp.get('market'), 'ABD')} değil; fiyatlar görünmez.",
-                       f"Şu an: {b.get('loc') or 'okunamadı'}.", (act(f"{z}'u Amazon'a uygula" if z == "47279" else f"{z} posta kodunu Amazon'a uygula", "brzipapply", note="1 sayfa kullanır") if z else go("Posta kodunu yaz", "baglanti")),
-                       go("Posta kodunu değiştir", "baglanti"))
+                       f"Şu an: {b.get('loc') or 'okunamadı'}. Adresi sen değiştirirsin ya da düğmeyle botun yazmasına izin verirsin; bot bunu kendiliğinden yapmaz.",
+                       zipbtn or go("Posta kodunu yaz", "baglanti"), recheck)
         if q.get("stop_reason") == "errors" and my_q:
             return res("S10", f"Amazon {int(q.get('failed') or 3)} üründe fiyat göstermedi; okuma durdu.",
                        f"Genellikle giriş yapılmadığında ya da teslimat adresi {_LAND.get(inp.get('market'), 'ABD')} olmadığında olur.", act("Girişi ve adresi kontrol et", "brcheck", note="1 sayfa kullanır"))

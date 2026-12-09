@@ -23,7 +23,7 @@ from .agents.audit import audit, apply_fix
 from .log import log, plain, tail
 from .orchestrator import Orchestrator
 
-VERSION = "2026.12.10-30"
+VERSION = "2026.12.11-31"
 TOKEN = secrets.token_urlsafe(24)
 SESS = auth.Sessions()
 HERE = os.path.dirname(__file__)
@@ -1324,7 +1324,7 @@ def _amz_profit(mk, r, pack, price, ctx, lr=None, case=(1, True, None), amark=No
            "est": bool(ev.get("approx")), "category": s.get("fee_cat") or cat, "flags": ev.get("flags") or [], "qty": ev.get("qty"),
            "sale": dict({k: s.get(k) for k in ("referral", "fba", "fba_tier", "storage", "months", "dims_src", "dims_kind", "ads", "vat", "net", "low_price", "vat_fees",
                                               "vat_rate", "sto_est", "sto_apparel", "fee_approx", "price", "disp")},
-                        **({k: s.get(k) for k in ("desi", "desi_src", "ship_kind", "cargo", "cargo_approx", "fba_missing", "fba_note", "stopaj", "stopaj_rate", "cash", "fee_verified")}
+                        **({k: s.get(k) for k in ("desi", "desi_src", "ship_kind", "cargo", "cargo_approx", "cargo_missing", "fba_missing", "fba_note", "stopaj", "stopaj_rate", "cash", "fee_verified")}
                            if "desi" in s else {})),             # v29-int: Türkiye satırları (desi kargo, stopaj, Amazon Lojistik tablosu boş mu) panele de gider
            "land": ev.get("landed"), "vat": vv, "unit_cost": round(inp["cost"] / max(1, pack), 4), "cost_ok": bool(km.get("cost_ok")), "cmp_no_ads": ev.get("cmp_no_ads"),
            "inputs": ev.get("inputs")}
@@ -1591,6 +1591,73 @@ def _list_rows(mk, have_asins, v28=None):
     return out
 
 
+def _sec_ok(x, mk):
+    """v31 (A11): kaynak / güncellik işi bu bölümün mü? (market alanı; yoksa kimlikten: tr_* = Türkiye, trendler = Almanya)."""
+    m = str(x.get("market") or "").upper()
+    if m:
+        return m == mk
+    i = str(x.get("id") or "")
+    if i.startswith("tr_"):
+        return mk == "TR"
+    if i == "trendler":
+        return mk == "DE"
+    return True
+
+
+def _fresh_for_market(st, mk):
+    """v31 (A11, V9): Güncellik tablosu bölüme göre (Türkiye'de Almanya trend işaretleri yok; öbür bölümlerde Türkiye işleri yok)."""
+    try:
+        if not isinstance(st, dict) or not isinstance(st.get("items"), list):
+            return st
+        mk = str(mk or "US").upper()
+        hid = [x.get("label") for x in st["items"] if not _sec_ok(x, mk)]
+        items = [dict(x) for x in st["items"] if _sec_ok(x, mk)]
+        for x in items:
+            if x.get("id") == "doviz" and mk == "TR":
+                x["what"] = "Türk lirası kurları (EUR, USD, GBP, CNY karşılığı); önce TCMB."
+            for k in ("next_text", "note", "text"):
+                if isinstance(x.get(k), str) and any(h and h in x[k] for h in hid):
+                    for h in hid:
+                        if h:
+                            x[k] = x[k].replace(h, "öbür işler")
+        return dict(st, items=items)
+    except Exception:
+        return st
+
+
+def _net_for_market(st, mk):
+    """v31 (A11, V9): Bot durumu bölüme göre: başka bir bölüme ait kaynaklar (ör. Almanya trendleri, Türkiye kaynakları) listelenmez;
+    döviz satırı Türkiye'de lira karşılığını (TCMB / AMB kuru varsa) söyler, öbür bölümlerde lira yazmaz (TR yalnız TR'de)."""
+    try:
+        mk = str(mk or "US").upper()
+        items = [dict(x) for x in st.get("items") or [] if _sec_ok(x, mk)]
+        for x in items:
+            if x.get("id") != "fx":
+                continue
+            if mk == "TR":
+                from . import sourcing
+                P = sourcing.params("TR")
+                fx = P.get("fx") or {}
+                tl = lambda v: f"{float(v):.4f}".replace(".", ",")
+                parts = [f"1 {s_} = {tl(fx[k])} ₺" for k, s_ in (("EUR", "€"), ("USD", "$"), ("GBP", "£"), ("CNY", "¥")) if (fx.get(k) or 0) > 0]
+                if parts:
+                    src = "TCMB" if P.get("fx_src") == "TCMB" else ("AMB" if P.get("fx_src") == "AMB" else "kur")
+                    x["msg"] = (f"{P.get('fx_at')} ({src}): " if P.get("fx_at") else "") + " · ".join(parts) + ("" if P.get("fx_at") else " (yedek kur)")
+                x["what"] = "Türk lirası kurları (EUR, USD, GBP, CNY). Hesaplardaki kurlar her gün resmî kurla (önce TCMB) yenilenir."
+            else:
+                x["msg"] = re.sub(r"\s*·\s*[^·]*\(TCMB\)[^·]*", "", re.sub(r"\s*=\s*[\d.,]+\s*₺", "", str(x.get("msg") or "")))
+        out = dict(st, items=items)
+        live = [x for x in items if x.get("state") not in ("off", "setup")]   # özet bu bölümün kaynaklarından (net.status ile aynı kural)
+        bad = [x for x in live if x.get("state") in ("stale", "error")]
+        out["summary"] = {"total": len(items), "ok": sum(1 for x in live if x.get("state") in ("ok", "warn")), "bad": len(bad),
+                          "setup": sum(1 for x in items if x.get("state") == "setup"), "off": sum(1 for x in items if x.get("state") == "off"),
+                          "wait": sum(1 for x in live if x.get("state") == "wait"), "bad_names": [x.get("name") for x in bad][:6]}
+        return out
+    except Exception as e:
+        log(f"[bot durumu] bölüm süzgeci: {type(e).__name__}: {e}")
+        return st
+
+
 _TR_USED = [False]
 TR_USED_FILE = os.path.join("output", "tr_used")
 
@@ -1768,13 +1835,15 @@ def _amz_summary(items, days=7, mk=None):
     v29-int: mk verilir -> okuma sırasıyla AYNI tedarikçi fiyatı yaş sınırı (trust.sup_max_days; TR 14 gün)."""
     from . import verdict
     c = verdict.counts(items)
-    need = _amz_need(items, days, mk)
+    need, skip = _amz_plan(items, days, mk=mk)
     lim = time.time() - days * 86400
+    # v31 (A9, E12): Bugün "Fiyatları oku: 0 / 67" ile "Amazon'da eşi bulunan 107" arasındaki fark nedenleriyle (sıraya girmeyenler)
+    skip = dict(skip, list=sum(1 for x in items if x.get("from_list") and not (x.get("price") and (x.get("price_at") or 0) >= lim)))
     priced = [x for x in items if x.get("price")]
     old = [x for x in priced if (x.get("price_at") or 0) < lim]
     near = sorted((x for x in items if x.get("calc") and (x["calc"].get("roi") is not None) and (x.get("verdict") or {}).get("code") == "alma"
                    and (x.get("match") or {}).get("kind") != "diff"), key=lambda x: -x["calc"]["roi"])[:3]
-    return {"n": len(items), "priced": len(priced), "need": len(need), "need_new": sum(1 for x in need if not x.get("price")),
+    return {"n": len(items), "priced": len(priced), "need": len(need), "need_new": sum(1 for x in need if not x.get("price")), "skip": skip,
             "al": c["al"], "kontrol": c["kontrol"], "bekle": c["bekle"], "alma": c["alma"], "listed": sum(1 for x in items if x.get("cand")),
             "kontrol_kar": sum(1 for x in items if (x.get("verdict") or {}).get("code") == "kontrol" and ((x.get("calc") or {}).get("profit") or 0) > 0),
             "al_listed": sum(1 for x in items if x.get("cand") and (x.get("verdict") or {}).get("code") == "al"),
@@ -2543,6 +2612,12 @@ def _remind_loop():
             log(f"[hatırlatma] HATA: {type(e).__name__}: {e}")
 
 
+def _v31_resume_short(q):
+    """v31-B K3: "ilk sayfa 21:07'de, 41 ürünün ilk 40'ı 21:14'te" (amzq.status resume = bridge.resume_plan; tek kaynak)."""
+    from . import nextstep
+    return (q.get("resume") or {}).get("short") or nextstep.at_txt(q["resume_at"])
+
+
 def _botnow(mk):
     """Üst şeritteki tek satır "Bot şu an: …" (her sayfada; hafif: Amazon'a ve veritabanlarına bakmaz)."""
     from . import amzq, nextstep
@@ -2557,7 +2632,7 @@ def _botnow(mk):
     elif b.get("paused"):
         out.update(lvl="warn", line="Amazon doğrulama istiyor", page="ana")
     elif q.get("stop_reason") == "hourly" and q.get("resume_at") and q.get("market") == mk:
-        out.update(lvl="wait", line=f"Fiyat okuma: {nextstep.at_txt(q['resume_at'])} devam", page="ana")
+        out.update(lvl="wait", line=f"Fiyat okuma: {_v31_resume_short(q)} devam", page="ana")
     elif q.get("stop_reason") == "hourly" and q.get("market") == mk and time.time() - (q.get("ended_at") or 0) < 6 * 3600:
         out.update(lvl="ok", line="Fiyat okuma: devam zamanı", page="ana")
     elif c.get("running"):
@@ -2600,7 +2675,8 @@ def _next_inputs(cfg):
     a = (st.get("amazon") or {}).get(mk) or {}
     z = (st.get("zip") or {}).get(mk) or ""
     br = {"found": st.get("found"), "running": st.get("running"), "old_window": st.get("old_window"), "paused": st.get("paused") or 0, "hour": st.get("hour"),
-          "seen": bool(a), "signed": (a.get("signed") if a else None), "zip_ok": (a.get("zip_ok") if (a and z) else None), "loc": a.get("loc") or "", "zip": z}
+          "seen": bool(a), "signed": (a.get("signed") if a else None), "zip_ok": (a.get("zip_ok") if (a and z) else None), "loc": a.get("loc") or "", "zip": z,
+          "addr_ok": a.get("addr_ok"), "addr_state": a.get("addr_state"), "addr_msg": a.get("addr_msg") or ""}  # v31-B K2
     items = _amz_items(cfg)
     try:                                                 # 2026.12.08-28: Bugün sayıları Kâr kontrolü ile aynı (AB güvenlik uyarısı Al'ı Kontrol et'e indirebilir)
         from . import feeds2
@@ -2696,7 +2772,18 @@ def _crawl(only):
             log(f"[takip] HATA: {e}")
 
 
+def _v31_locked():
+    """v31-B K5: panel mühür yüzünden kilitli mi (security.locked; önbellekli, ucuz). Kilitliyken tarama / bağlayıcılar / çok satanlar başlamaz."""
+    try:
+        from . import security
+        return security.locked()
+    except Exception:
+        return False
+
+
 def _start_crawl(only=None):
+    if _v31_locked():                                    # v31-B K5: kilitliyken tarama başlamaz
+        return False
     with LOCK:
         if CRAWL["running"]:
             return False
@@ -2851,7 +2938,7 @@ def _scheduler():
             waiting = (UPD["last"] or {}).get("waiting")
             if updater.auto(ucfg) and updater.base_url(ucfg) and waiting:      # düzenli denetimi "güncelleme" bağlayıcısı yapar; burada yalnızca taramanın bitmesini bekleyen kurulum
                 _update(ucfg, True)
-            if not CRAWL["running"]:                     # Çok satanlar: günü gelen bir kategoriyi yenile (dakikada en çok bir; jeton yetmezse bekler)
+            if not CRAWL["running"] and not _v31_locked():   # v31-B K5 · Çok satanlar: günü gelen bir kategoriyi yenile (dakikada en çok bir; jeton yetmezse bekler)
                 from . import bestsellers
                 bcfg = config.load()
                 if (bcfg.get("keepa") or {}).get("api_key") and time.time() >= BS_NEXT[0]:
@@ -3302,7 +3389,8 @@ def _net_loop():
     perf.mark("bağlayıcılar başladı")
     while True:
         try:
-            net.tick()
+            if not _v31_locked():                        # v31-B K5: kilitliyken bağlayıcılar (döviz, trendler …) çalışmaz
+                net.tick()
         except Exception as e:
             log(f"[bağlantı] HATA: {e}")
         time.sleep(30)
@@ -3915,11 +4003,11 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/net":
             from . import net, updater
             from . import security
-            return self._send(200, {**net.status(), "version": VERSION, "update_url": bool(updater.base_url(cfg)), "seal": security.status()["state"], "client": _is_client(), "lic": _lic_status(), "sec_unseen": security.badge(), "fresh": _fresh_brief(),
+            return self._send(200, {**_net_for_market(net.status(), cfg.get("marketplace", "US")), "version": VERSION, "update_url": bool(updater.base_url(cfg)), "seal": security.status()["state"], "client": _is_client(), "lic": _lic_status(), "sec_unseen": security.badge(), "fresh": _fresh_brief(),
                                     "bad_json": _bad_json()})
         if u.path == "/api/fresh":
             c = FRESH[0]
-            return self._send(200, c.status() if c is not None else {"state": "ok", "text": "", "items": [], "plan": {}, "disabled": True})
+            return self._send(200, _fresh_for_market(c.status(), cfg.get("marketplace", "US")) if c is not None else {"state": "ok", "text": "", "items": [], "plan": {}, "disabled": True})
         if u.path == "/api/status":
             with LOCK:
                 s = {k: STATE[k] for k in ("running", "done", "total", "only", "error")}
@@ -5209,7 +5297,8 @@ class H(BaseHTTPRequestHandler):
                         return self._send(200, {"headers": headers[:60], "sample": [r[:60] for r in data[:5]], "rows": len(data), "cut": cut,
                                                 "mapping": (mp0 := {k: v for k, v in sourcing.guess_mapping(headers).items() if k in sourcing.import_fields(mk)}),
                                                 "fields": sourcing.import_fields(mk), "warnings": sourcing.preview_warnings(headers, data, mp0, mk),
-                                                "numbers": sourcing.preview_numbers(headers, data, mp0), "categories": sourcing.categories(mk)})
+                                                "numbers": sourcing.preview_numbers(headers, data, mp0), "categories": sourcing.categories(mk),
+                                                "ambiguous": sourcing.preview_ambiguous(headers, data, mp0)})     # v31 (A1): belirsiz fiyatlar, iki okunuşuyla
                     mp = json.loads(g("mapping", "{}"))
                     if not isinstance(mp, dict):
                         raise ValueError("İstek okunamadı. Sayfayı yenileyip yeniden dene.")
@@ -5217,7 +5306,8 @@ class H(BaseHTTPRequestHandler):
                     cur = g("cur", marketplaces.cur(mk)).upper()
                     if cur not in ("EUR", "USD", "GBP", "CNY", "TRY"):              # v29-int: Türk fiyat listesi lira
                         raise ValueError("Para birimi bulunamadı. Sayfayı yenile.")
-                    r = sourcing.import_rows(mk, headers, data, mp, g("list") or name.rpartition(".")[0], g("supplier")[:120], cur, g("category")[:80], cut=cut)
+                    r = sourcing.import_rows(mk, headers, data, mp, g("list") or name.rpartition(".")[0], g("supplier")[:120], cur, g("category")[:80], cut=cut,
+                                             dec_pick=g("dec") if g("dec") in (",", ".") else None)
                     r["cut"] = cut
                     # 2026.12.07-27 (denetim §11): büyük liste arka planda bir kez hesaplanır; Alım listem açılınca hazır olur
                     threading.Thread(target=_src_warm, args=(mk,), daemon=True, name="src-warm").start()

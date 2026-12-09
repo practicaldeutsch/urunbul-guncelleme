@@ -1799,8 +1799,14 @@ def alerts(state=None, today=None):
     v = _view(state if state in CODES else None)
     stale = stale_of(v, today)
     if not v or (stale and _updating(stale, today)):     # v30: eski günün uyarıları ("1 gün kaldı · 6 Ara") bugünmüş gibi gösterilmez
+        # v31 (B7): hesap henüz yokken de (açılıştaki ilk hesap ~60 sn) "hesaplanıyor": Bugün "sipariş tarihi yok" demesin.
+        # Yalnız son hesap hata verdiyse (15 dk içinde, şu an çalışmıyor) updating False + error.
+        rf = refresh_state() if not v else {}
+        failed = bool(rf.get("error") and not rf.get("running") and (rf.get("at") or 0) > time.time() - 900)
+        up = bool(v) or bool(rf.get("running")) or (not failed and not rf.get("at"))     # ilk hesap sürüyor ya da henüz bitmedi
         return {"today": (today or _clock()).isoformat(), "built_at": None, "counts": {"kritik": 0, "yakin": 0, "bilgi": 0, "badge": 0, "new": 0}, "alerts": [],
-                "updating": bool(v), "stale_day": stale}
+                "updating": up, "stale_day": stale, "error": rf.get("error") if failed else "",
+                "msg": "Almanya trendlerinin sipariş tarihleri hesaplanıyor; kısa sürer, sayfa kendiliğinden yenilenir." if up else ""}
     al = [a for a in _alerts_sync(v.alerts(), v.t) if a["user"]["state"] != "dismissed"]
     al.sort(key=lambda a: a["user"]["state"] == "snoozed")
     return {"today": v.inp["today"], "built_at": v.inp["built_at"], "counts": _counts(al), "alerts": al}

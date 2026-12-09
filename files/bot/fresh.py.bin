@@ -21,7 +21,19 @@ LIGHT, HEAVY = "light", "heavy"
 REASONS = {"start": "bot açıldı", "online": "internet bağlantısı geri geldi", "wake": "bilgisayar uykudan uyandı", "kick": "“Şimdi güncelle”ye basıldı",
            "sweep": "düzenli denetim"}
 _PRIO = {"kick": 0, "start": 1, "wake": 2, "online": 3, "sweep": 4}
-STATE_TEXT = {"ok": "güncel", "busy": "güncelleniyor", "offline": "çevrimdışı: son veriler gösteriliyor", "behind": "bazı veriler eski"}
+STATE_TEXT = {"ok": "güncel", "busy": "güncelleniyor", "offline": "çevrimdışı: son veriler gösteriliyor", "behind": "bazı veriler eski",
+              "locked": "kilitli: kilit açılana kadar hiçbir veri yenilenmez"}
+
+
+def seal_locked():
+    """v31 (B5): panel mühür yüzünden kilitliyse (program dosyaları değişmiş / mühür bozuk / silinmiş) neden metni, değilse "".
+    Kilitliyken düzenleyici HİÇBİR görevi başlatmaz (tarama, döviz, trendler, güncelleme …); bekleyen olaylar kuyrukta kalır ve kilit açılınca
+    (onaydan sonra ya da yeniden başlatmada) normal sırayla çalışır. Giriş, kilit ekranı ve onay isteklerini etkilemez (onlar sunucuda)."""
+    try:
+        from . import security
+        return "panel kilitli" if security.locked() else ""
+    except Exception:
+        return ""
 
 
 def ago(sec):
@@ -92,7 +104,7 @@ def _blank():
 class Coordinator:
     def __init__(self, tasks, path=PATH, online=None, probe=None, subscribe=None, errtext=None, log=None, clock=time.time, mono=time.monotonic,
                  sleeper=None, rand=random.random, plan_gap_s=600, tick_s=15, wake_jump_s=120, sweep_s=300, start_delay_s=3, start_gate=None,
-                 heavy_wait_max_s=1200, spacing=(2.0, 1.5), heavy_spacing=(15.0, 10.0), backoff=(60.0, 3600.0), poll_s=5.0, extra_busy=None, on_plan=None):
+                 heavy_wait_max_s=1200, spacing=(2.0, 1.5), heavy_spacing=(15.0, 10.0), backoff=(60.0, 3600.0), poll_s=5.0, extra_busy=None, on_plan=None, paused=seal_locked):
         names = [t.name for t in tasks]
         if len(set(names)) != len(names):
             raise ValueError("görev adları benzersiz olmalı")
@@ -107,6 +119,7 @@ class Coordinator:
         self.plan_gap_s, self.tick_s, self.wake_jump_s, self.sweep_s, self.start_delay_s = float(plan_gap_s), float(tick_s), float(wake_jump_s), float(sweep_s), float(start_delay_s)
         self.start_gate, self.heavy_wait_max_s, self.spacing, self.heavy_spacing = start_gate, float(heavy_wait_max_s), spacing, heavy_spacing
         self.backoff, self.poll_s, self.extra_busy, self.on_plan = backoff, float(poll_s), extra_busy, on_plan
+        self._paused = paused or (lambda: "")                # v31 (B5): kilitliyken hiçbir plan / görev başlamaz
         self._anchor = None                                  # duvar saati - tekdüze saat: kayarsa saat sıçradı ya da makine uyudu
         self._stop = threading.Event()
         self._sig = threading.Event()
@@ -385,6 +398,11 @@ class Coordinator:
             for t in self.tasks:
                 if self._stop.is_set():
                     break
+                if self._is_paused():                        # v31 (B5): plan sürerken panel kilitlendiyse kalan görevler başlamaz
+                    with self._L:
+                        self._st[t.name]["skip"] = "panel kilitli: kilit açılınca yapılacak"
+                        self._q.setdefault(kind, reason or REASONS.get(kind, kind))
+                    continue
                 now = self.clock()
                 go, why = self._decide(t, kind, now, reduced, offline)
                 if not go:
@@ -448,6 +466,12 @@ class Coordinator:
             self._log(f"[güncellik] {reason or REASONS.get(kind, kind)}: " + ", ".join(t.label for t in self.tasks if t.name in ran and not t.gate) + " yenilendi/denendi")
         return ran
 
+    def _is_paused(self):
+        try:
+            return bool(self._paused())
+        except Exception:
+            return False
+
     def _hook(self, on):
         if self.on_plan is not None:
             try:
@@ -476,6 +500,8 @@ class Coordinator:
             self.event("online")                             # abonelik kaçırdıysa (ör. başka iş parçacığında değişti) yoklamayla yakala
         if known is not None:
             self._last_known = known
+        if self._is_paused():                                # v31 (B5): mühür kilidi: olaylar kuyrukta bekler, hiçbir görev çalışmaz
+            return None
         kind, reason = self._pop()
         now = self.clock()
         if kind is None and self.sweep_s > 0 and now - self._last_sweep >= self.sweep_s:
@@ -574,7 +600,9 @@ class Coordinator:
                           "max_age_s": round(t.max_age()), "next_due": nxt, "next_text": until(nxt - now) if nxt else "",
                           "last_try": s["try_at"] or None, "last_error": plain(s["err"]) if s["fails"] else "", "fails": s["fails"], "note": s.get("skip") or "",
                           "msg": plain(s["msg"]), "data_at": dat, "data_text": dtxt})
-        if known is False:
+        if self._is_paused():                                # v31 (B5): kilitliyken "güncelleniyor" denmez (hiçbir şey çalışmıyor)
+            state = "locked"
+        elif known is False:
             state = "offline"
         elif plan["running"] or catching or queued:
             state = "busy"

@@ -1,6 +1,6 @@
 {
  "updated": "2026-12-08",
- "method_tr": "Araştırma dosyasındaki tohum fikirler (8 Ara 2026). Talep ayları ve fiyat bantları derlenmiş tahmindir; fiyat bantları ölçülmedi (verified: false, price_date ile) ve enflasyon nedeniyle 6 aydan eski bant “eski” sayılır. Uyum notları hukuki görüş değildir: satmadan önce kontrol et.",
+ "method_tr": "Araştırma dosyasındaki başlangıç fikirleri (8 Ara 2026). Talep ayları ve fiyat bantları derlenmiş tahmindir; fiyat bantları ölçülmedi, tarihli tahmin ve enflasyon nedeniyle 6 aydan eski bant “eski” sayılır. Uyum notları hukuki görüş değildir: satmadan önce kontrol et.",
  "products": [
   {
    "id": "caydanlik_takimi",

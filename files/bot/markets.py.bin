@@ -246,7 +246,8 @@ def _settings_tr():
     return {"home": "TR", "show": show, "comm": comm, "notes": d.get("notes") or {}, "valid": d.get("valid") or "",
             "cargo": {"carriers": ct.get("carriers") or {}, "default": ct.get("default_carrier") or "", "effective_from": ct.get("effective_from") or "",
                       "verified": bool(ct.get("verified")), "user": bool(ct.get("user")), "source": ct.get("source") or "", "edited": list(ct.get("edited") or []),
-                      "warn": tr_cost.table_warning(ct.get("effective_from"), "Kargo tablosu")},
+                      "warn": tr_cost.table_warning(ct.get("effective_from"), "Kargo tablosu"),
+                      "notes": (tr_cost._load(tr_cost.CARGO_DATA) or {}).get("carrier_notes") or {}},      # v31 (A10): firma başına kaynak ve kapsadığı desi
             "fba": tr_cost.fba_table(),
             "markets": [dict({k: m.get(k) for k in ("id", "name", "kind", "currency", "default_on", "domain", "note", "verified", "effective_from", "source", "payout_days")},
                              cats={c: _pct_of(v)[1] for c, v in ((m.get("commission") or {}).get("cats") or {}).items()},
@@ -749,7 +750,7 @@ def brief(res):
     if not res:
         return None
     keep = ("id", "name", "loc", "kind", "state", "word", "price", "price_eur", "currency", "price_src", "profit", "roi", "unverified", "labels", "note", "tier",
-            "parts", "monthly_fee", "monthly_note")
+            "parts", "monthly_fee", "monthly_note", "alt", "price_at", "own_ship")     # v31 (A7, V2): öbür fiyat, fiyatın tarihi, kendi kargon panele de gider
     b = res.get("best")
     if res.get("home") == "TR":
         keep = keep + ("stopaj", "cash", "desi")

@@ -120,6 +120,48 @@ def _stamp():
     return (n, m, size) + tuple(sig)
 
 
+# v31 (B5): -30 öncesi mühürlerin kapsamı (yalnızca bu dosyalara bakılırdı). Böyle bir mühürde OLMAYAN ve bu kapsamın dışında kalan dosya
+# "eklenmiş" değil, yeni sürümle birlikte mühür kapsamına alınmıştır (KILAVUZ.md, eklenti/*, kökteki 01_/02_*.bat, dagit.py …): ayrı listelenir.
+SCOPE = 2
+_OLD_TOP = ("bot", "ui.py", "main.py", "yayinla.py", "00_BASLAT_BOT.bat")
+_OLD_EXT = (".py", ".html", ".json", ".bat", ".js", ".css")
+_COMPILED = (".pyc", ".pyo", ".pyd", ".so", ".dll", ".pth")
+
+
+def _in_old_scope(rel):
+    parts = rel.split("/")
+    if parts[0] not in _OLD_TOP or "__pycache__" in parts:
+        return False
+    return len(parts) == 1 or rel.lower().endswith(_OLD_EXT)
+
+
+def _scope_of(seal_d):
+    """Mührün kapsamı: 2 = bugünkü (v30+). "scope" alanı yoksa: eski kapsamın dışında bir dosya içeriyorsa v30 mührüdür (2), değilse eski (1)."""
+    try:
+        if int(seal_d.get("scope") or 0) >= SCOPE:
+            return SCOPE
+    except (TypeError, ValueError):
+        pass
+    return SCOPE if any(not _in_old_scope(k) for k in (seal_d.get("files") or {})) else 1
+
+
+def _split_added(add, seal_d):
+    """-> (eklenen, yeni kapsama alınan). Yalnızca eski kapsamlı bir mühürde; derlenmiş kod (.pyc/.so …) ve __pycache__ her zaman "eklenen"dir."""
+    if _scope_of(seal_d) >= SCOPE:
+        return add, []
+    new, cov = [], []
+    at = float(seal_d.get("at") or 0)
+    for k in add:
+        ok = not _in_old_scope(k) and "__pycache__" not in k.split("/") and not k.lower().endswith(_COMPILED)
+        if ok and "/" not in k and k.lower().endswith(CODE_EXT):   # kökteki .py/.bat: yalnızca mühürden ÖNCE de varsa (sonradan konan "Eklenen"dir)
+            try:
+                ok = os.stat(os.path.join(ROOT, k)).st_mtime <= at
+            except OSError:
+                ok = False
+        (cov if ok else new).append(k)
+    return new, cov
+
+
 def _canon(files):
     return json.dumps(files, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
@@ -250,8 +292,9 @@ def _compute():
     mod = sorted(k for k in cur if k in old and cur[k] != old[k])
     add = sorted(k for k in cur if k not in old)
     rem = sorted(k for k in old if k not in cur)
-    return {"state": "changed" if (mod or add or rem) else "ok", "modified": mod[:200], "added": add[:200], "removed": rem[:200],
-            "at": s.get("at"), "files": len(old)}
+    add, cov = _split_added(add, s)                      # v31 (B5): önceden de var olup yeni sürümle mühre alınanlar "Eklenen" sayılmaz
+    return {"state": "changed" if (mod or add or rem or cov) else "ok", "modified": mod[:200], "added": add[:200], "removed": rem[:200],
+            "newly_sealed": cov[:200], "newly_sealed_tr": "Yeni mühür kapsamına alınan dosyalar", "at": s.get("at"), "files": len(old)}
 
 
 def status(force=False):
@@ -270,7 +313,7 @@ def status(force=False):
         out = _compute()
         prev = (_CACHE["status"] or {}).get("state")
         if out["state"] in ("changed", "broken", "missing") and prev != out["state"]:
-            names = ", ".join((out.get("modified") or []) + (out.get("added") or []) + (out.get("removed") or []))[:400]
+            names = ", ".join((out.get("modified") or []) + (out.get("added") or []) + (out.get("removed") or []) + (out.get("newly_sealed") or []))[:400]
             event("seal_alarm", {"changed": "Program dosyaları mühürden farklı: " + names, "broken": "Mühür dosyası bozulmuş ya da elle değiştirilmiş.",
                                  "missing": "Mühür dosyası silinmiş."}[out["state"]])
         _CACHE.update(at=now, stamp=st, status=out)
@@ -333,7 +376,7 @@ def seal(password, new_password=None):
         salt = os.urandom(16).hex()
         sk = _key(pw, salt)
         files = manifest()
-        d = {"v": 1, "salt": salt, "iter": ITER, "pub": ed25519.public(sk).hex(), "sig": ed25519.sign(sk, _canon(files)).hex(), "at": time.time(), "files": files}
+        d = {"v": 1, "scope": SCOPE, "salt": salt, "iter": ITER, "pub": ed25519.public(sk).hex(), "sig": ed25519.sign(sk, _canon(files)).hex(), "at": time.time(), "files": files}
         from .config import atomic_write
         atomic_write(SEAL, json.dumps(d))
         _pin(d["pub"], salt=salt)

@@ -795,16 +795,25 @@ def allocate(market, rows=None, vat_for=None, landed_for=None):
             continue
         sums[a] = s
         if not s.get("units_net") or s["units_net"] <= 0:
-            for o in rs:
-                out[o["id"]] = {"units": 0, "text": s["text"][0], "no_fees": not s.get("has_fees"), "cur": cur, "period": s.get("period", "")}
+            for i, o in enumerate(rs):                       # v31 (A4): rapordaki ödeme (iade vb.) bir kez, ilk satırda: satır toplamı = rapor
+                out[o["id"]] = {"units": 0, "text": s["text"][0], "no_fees": not s.get("has_fees"), "cur": cur, "period": s.get("period", ""),
+                                "paid": round(_f(s.get("net")), 2) if i == 0 else 0.0}
             continue
         has_fees = bool(s.get("has_fees"))                    # v30 (DE#4): ücretsiz rapor (All Orders) da adedi dağıtır: stok düşer, kâr hesaplanmaz
         left_unit = s["left"] / s["units_net"] if has_fees else None
         rest = s["units_net"]
-        for o in sorted(rs, key=lambda o: (o.get("d_shipped") or o.get("d_live") or o.get("d_ordered") or "", o["id"])):
+        srt = sorted(rs, key=lambda o: (o.get("d_shipped") or o.get("d_live") or o.get("d_ordered") or "", o["id"]))
+        cap_all = sum(orders.units(o) for o in srt)
+        alloc_n = min(s["units_net"], cap_all) or 1
+        net, paid_left = round(_f(s.get("net")), 2), round(_f(s.get("net")), 2)
+        for i, o in enumerate(srt):
             cap = orders.units(o)
             n = min(rest, cap)
             rest -= n
+            # v31 (A4, E4): Amazon'un ödediği siparişe, aldığı adet oranında dağıtılır; son satır yuvarlama farkını (ve stoğa sığmayan adetlerin payını) alır:
+            # satırların toplamı = rapordaki toplam (Excel'de iki kez sayılmaz)
+            paid = paid_left if i == len(srt) - 1 else round(net * n / alloc_n, 2)
+            paid_left = round(paid_left - paid, 2)
             landed = None
             if landed_for:
                 try:
@@ -812,7 +821,7 @@ def allocate(market, rows=None, vat_for=None, landed_for=None):
                 except Exception:
                     landed = None
             landed = round(float(landed), 4) if landed is not None else orders.unit_landed(o, market)
-            d = {"units": n, "left_unit": round(left_unit, 2) if has_fees else None, "landed": landed, "cur": cur, "period": s.get("period", ""),
+            d = {"units": n, "paid": paid, "left_unit": round(left_unit, 2) if has_fees else None, "landed": landed, "cur": cur, "period": s.get("period", ""),
                  "profit_unit": round(left_unit - landed, 2) if (n and has_fees) else None, "profit": round(n * (left_unit - landed), 2) if (n and has_fees) else None}
             if not has_fees:
                 d.update(no_fees=True, text=s["text"][0])
@@ -877,7 +886,7 @@ def _vat_for(market):
     return f
 
 
-def attach_stock(market, view):
+def attach_stock(market, view, _stock=True):
     """Stoğum yanıtına gerçek satışları ekler (orders.stock(...) sonucu üzerinde; satırlara dokunur, hesabı değiştirmez):
     o["sales_real"] = {"units", "profit_unit", "profit", "est_unit", "text"}; view["sales_real"] = özet. Rapor yoksa hiçbir şey eklenmez."""
     try:
@@ -893,7 +902,13 @@ def attach_stock(market, view):
             if not d:
                 continue
             d = dict(d)
+            left0 = o.get("qty_left")
             _apply_units(o, d, sm)
+            if _stock and o.get("qty_left") != left0 and isinstance(o.get("verdict"), dict):
+                try:
+                    _reverdict(market, o, view)
+                except Exception:                            # karar yenilenemese de gerçek satışlar eklenir
+                    pass                  # v31 (A2, E2, V7): satır kararı ("Sorun yok: N adet") rapordan sonraki Kalan'la aynı sayıyı söyler
             if o.get("profit") is not None:
                 d["est_unit"] = o["profit"]
             if d.get("profit_unit") is not None:
@@ -938,9 +953,23 @@ def _apply_units(o, d, sm=None):
                 sm["profit_left"] = round(float(sm["profit_left"]) - dl * float(o["profit"]), 2)
 
 
+def _reverdict(market, o, view):
+    """v31 (A2): rapor kalan adedi düşürdüyse satırın kararı yeniden (orders.stock ile aynı kural: verdict.for_stock). Kalan 0'a indiyse
+    satırın uyarıları da kalkar (orders.alerts_for kalan 0'da uyarı vermez)."""
+    from . import verdict, orders, marketplaces
+    if int(o.get("qty_left") or 0) <= 0 and o.get("alerts"):
+        o["alerts"] = []
+        if isinstance(view.get("alerts"), list):
+            view["alerts"] = [a for a in view["alerts"] if a.get("id") != o.get("id")]
+            if isinstance(view.get("summary"), dict):
+                view["summary"]["alerts"] = len(view["alerts"])
+    sym = marketplaces.sym(market) if hasattr(marketplaces, "sym") else {"US": "$", "TR": "₺"}.get(market, "€")
+    o["verdict"] = verdict.for_stock(dict(o, age_fee=getattr(orders, "AGE_FEE", 241)), sym)
+
+
 def attach_orders(market, view):
     """Siparişlerim yanıtına (orders.view sonucu) aynı dağıtımla gerçek satışları ekler."""
-    return attach_stock(market, view)
+    return attach_stock(market, view, _stock=False)
 
 
 def excel_cells(market, asin):
@@ -950,7 +979,7 @@ def excel_cells(market, asin):
     s = summary(market, asin)
     if not s.get("lines"):
         return "", ""
-    return f"{s.get('units_net', 0)}", safe_cell(money(s.get("net"), s.get("cur") or CUR_OF_MK.get(market, "EUR")))
+    return int(s.get("units_net", 0) or 0), round(_f(s.get("net")), 2)        # v31 (A4, E4): para hücresi sayı (öbür para hücreleri gibi), "148,37 €" metni değil
 
 
 # ---------------------------------------------------------------- sunucu yardımcıları
