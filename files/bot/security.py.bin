@@ -293,7 +293,14 @@ def _compute():
     add = sorted(k for k in cur if k not in old)
     rem = sorted(k for k in old if k not in cur)
     add, cov = _split_added(add, s)                      # v31 (B5): önceden de var olup yeni sürümle mühre alınanlar "Eklenen" sayılmaz
+    try:                                                 # v32: güncellemeyle kaldırılan eski program dosyaları (bot/data/obsolete_files.json — kendisi mühürlü)
+        from . import updater
+        obs = set(updater.obsolete_list())
+    except Exception:
+        obs = set()
+    rob = [k for k in rem if k in obs]
     return {"state": "changed" if (mod or add or rem or cov) else "ok", "modified": mod[:200], "added": add[:200], "removed": rem[:200],
+            "removed_obsolete": rob[:200], "removed_obsolete_tr": "Güncellemeyle kaldırılan eski program dosyaları",
             "newly_sealed": cov[:200], "newly_sealed_tr": "Yeni mühür kapsamına alınan dosyalar", "at": s.get("at"), "files": len(old)}
 
 

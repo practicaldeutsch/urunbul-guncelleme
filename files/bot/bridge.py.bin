@@ -944,11 +944,22 @@ def page_currency_problem(market, text):
     return ""
 
 
+def _page_not_loaded(d):
+    """v32: sayfa hiç yüklenmedi mi (internet kesildi: tarayıcı hata sayfası, boş ya da Amazon dışı adres)? Böyle bir sayfadan adres / oturum
+    sonucu çıkarılmaz: "adres okunamadı" denmez, okuma "sayfa açılmadı (internet yok)" yolundan yürür (amzq._not_loaded ile aynı ölçüt)."""
+    u = str((d or {}).get("url") or "")
+    if u.startswith(("chrome-error:", "about:", "data:")) or (u and "amazon" not in u and not os.environ.get("BOT_BRIDGE_AMAZON")):
+        return True
+    return False                                             # adresi olmayan (eski pencere / test) veri: yüklenmiş sayılır, adres denetimi sürer
+
+
 def _note_amazon(market, d, check_addr=True):
     """Sayfadan okunan ortak bilgiyi (konum, oturum, robot doğrulaması) duruma işler. v30: teslimat adresi pazarın ülkesinde değilse
     (check_addr) BridgeError(kind="address") — bu sayfanın verisi kullanılmaz."""
     if not isinstance(d, dict):
         raise BridgeError("Sayfa okunamadı.")
+    if _page_not_loaded(d):                                  # v32: yüklenmeyen sayfa adres / oturum durumunu değiştirmez, adres hatası vermez
+        return
     with _L:
         _lim_load()
         if not d.get("robot"):                               # doğrulama sayfasında oturum / konum yazmaz: önceki bilgi korunur

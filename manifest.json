@@ -1,5 +1,5 @@
 {
- "version": "2026.12.11-31",
+ "version": "2026.12.12-32",
  "notes": "",
  "files": {
   "00_BASLAT_BOT.bat": {
@@ -7,12 +7,12 @@
    "size": 1224
   },
   "KILAVUZ.md": {
-   "sha256": "c688ee084f8996a9608ed1193c8c56f9929ffbf3cf9ee2cfba2105188f02bb53",
-   "size": 236544
+   "sha256": "3ee1b4b88eeb2801a9490d59b82fb24f8379a04cd80a616ef2fc87898daaefc9",
+   "size": 239010
   },
   "README.md": {
-   "sha256": "a21aadd294eb3cb8e57c70dce5eec19d5c5484f2b7082e522e6baa93239d26ca",
-   "size": 8361
+   "sha256": "6f4f8baf3b4952e050447ed479b44cf89d6c95c26d30a522fdaaf82570ea8040",
+   "size": 1169
   },
   "bot/__init__.py": {
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -67,8 +67,8 @@
    "size": 12410
   },
   "bot/amazon.py": {
-   "sha256": "30d091456cbcc1b7ec7a9a8594081d38c6fddeadc266864166feeb94639798c7",
-   "size": 33182
+   "sha256": "de19bca8d295db4d6d9f3ad8a0fbde280997206cbfa5bff7b9c271e3cf6ee95d",
+   "size": 32152
   },
   "bot/amzhist.py": {
    "sha256": "b5e13453c0ce6c5cb3ff000adbc3ac4dfabebf770d04cd5130b9da78ea2148d6",
@@ -91,16 +91,16 @@
    "size": 10494
   },
   "bot/bridge.py": {
-   "sha256": "b3cdc9bd72bf52776d01de8233e1a33497c49a4b77de04a7c1bc0f8c355d49f6",
-   "size": 63613
+   "sha256": "bba794e3eb6ba3654ba22ec3d6872f84355608b29934a67c59afb151d609b9b6",
+   "size": 64450
   },
   "bot/catalog.py": {
    "sha256": "41ba4f046d3d29c24c5ffb6bbcc661adefec3db407f06a5d966b79a8c73e5dec",
    "size": 29381
   },
   "bot/config.py": {
-   "sha256": "0fec986736b2609f4a53ba030a9b4f652fe5816d92e3a839f992c6f5a53f53c8",
-   "size": 35932
+   "sha256": "988ef0ebe377dd8d99cb19ae45e1a36d0f9bfa810c729d693036cfd21ffa9bce",
+   "size": 35807
   },
   "bot/data/amazon_fees.json": {
    "sha256": "136fa8ba062409ee545daf492909ffe8f284749101ca3f0af85a359815816c7e",
@@ -111,8 +111,8 @@
    "size": 5025
   },
   "bot/data/categories_tr.json": {
-   "sha256": "ab520e8e6756f533777f882519c888322194e866c91c7786f79903dc305f9223",
-   "size": 5547
+   "sha256": "bffdad776113eb604c99bcfb5ab688a106d325ffa14d0d8f6e303a4fb4d32a8e",
+   "size": 5926
   },
   "bot/data/de_events.json": {
    "sha256": "d693f0cb9d8094e9230d05db3dce2f6560dda9f07a5f226b5da4120cfef26453",
@@ -141,6 +141,10 @@
   "bot/data/markets_tr.json": {
    "sha256": "fc37509b997d1eccb2b66812b2bcfdd40149f8555fcdeffaab190c7167e359e7",
    "size": 5396
+  },
+  "bot/data/obsolete_files.json": {
+   "sha256": "512b1be9af73dd326c78a214b1bc1db6018746d8649336adf8feac2489a4e04a",
+   "size": 610
   },
   "bot/data/riser_cats.json": {
    "sha256": "cc4feb76961c4295fab752c1bb9fa483e49203b430bec278995b754c10cc910d",
@@ -203,8 +207,8 @@
    "size": 33376
   },
   "bot/de_radar.py": {
-   "sha256": "29767ecc4acf0b047d37e7dbef28ab45573a7a78de5b7dd17fd172006137e0dc",
-   "size": 125495
+   "sha256": "de3446493f73b6e45a85e9a941251398d3e876ff8818e0441364ed14591325bb",
+   "size": 126192
   },
   "bot/decisions.py": {
    "sha256": "39aa9619e3106aa662408b3f9411ee31e4403058724e090777172feebb3f08dc",
@@ -307,16 +311,16 @@
    "size": 5571
   },
   "bot/security.py": {
-   "sha256": "73c165fd97c4bf0b8737902a9501b8b122a5c89fc0b61fb900ab7b7069fa2c55",
-   "size": 22532
+   "sha256": "b6cfb19cb4ef5a46ebc7080ab263261099c246a2b0ef51a9f20eea0923180d8a",
+   "size": 22977
   },
   "bot/seller.py": {
    "sha256": "f7eca531293ef3f30a56bb2a307d6e526126233cb26cafcff9ddf3db149ca7fb",
    "size": 34536
   },
   "bot/server.py": {
-   "sha256": "08ec461751ffa67d7a10a651f1ed7c2392398f6a7c1cf0236dca14a48ac1822c",
-   "size": 333783
+   "sha256": "b70fad9c5ae0a831584a5e3a7af4659895549338000fda73105a71f19ebf37ee",
+   "size": 333841
   },
   "bot/similar.py": {
    "sha256": "9652c8bec33c94e5b213f71ac1adc24cb5b993703200cc303f305d57d148b022",
@@ -327,8 +331,8 @@
    "size": 1706
   },
   "bot/sourcing.py": {
-   "sha256": "27449975d55f6c13f24431fc38a8e45923877b27cae0ff11d9205b4da278b6b4",
-   "size": 161964
+   "sha256": "1432672a623be15182c2bebc263205831652f62a80fd447b43beed5b0b45a8a5",
+   "size": 161978
   },
   "bot/spapi.py": {
    "sha256": "bee20fd6ba710f298c3572af669bacd47aa3fcb6d142f54c93b2ee0cab1ab5db",
@@ -363,45 +367,32 @@
    "size": 64256
   },
   "bot/ui/index.html": {
-   "sha256": "e91052121ee0014c3359375e8a6f85ce1ed49e3ee3ab56b61a8c2fec890cfa48",
-   "size": 799592
+   "sha256": "06c7f42d8f96bcccba9f19eee9b39f1d92a513de6d4ed98deedc1cdb53b45fb3",
+   "size": 805324
   },
   "bot/updater.py": {
-   "sha256": "78de31f16c470f147d9a354f6303f22ea77b5c9a7f4fb258beb00080091ae0fb",
-   "size": 21425
+   "sha256": "a7c7d274cc7bb66c9843c1ef6a0c23a0d9b89bce65a7bc0702155eab447f92a3",
+   "size": 35189
   },
   "bot/verdict.py": {
    "sha256": "7f86d5e186f9d9d95132c4c0c16be66b2bb0b62b32ef25c0dff66fa1043d88b6",
    "size": 24058
   },
-  "config.example.json": {
-   "sha256": "73109bff79b883a63a8181d1a2f3511b3f1c4af0d809059495589fe3d5f9bcf7",
-   "size": 1253
-  },
-  "eklenti/background.js": {
-   "sha256": "cd686c4d90e2f3bb384bd4d92eb4c539bbffab21af58ca8e31f092a727a4b3c2",
-   "size": 919
-  },
-  "eklenti/bot.js": {
-   "sha256": "47e0ef67fea432f22a86a8a2fcb612a3b53c14a86f3e0e4acb817bb3574ee537",
-   "size": 577
-  },
-  "eklenti/content.js": {
-   "sha256": "cf3bff780e0cbf22caa0a4a3b1f3f00cbfdc176a7c6b3db0835da1a2117f3084",
-   "size": 9239
-  },
-  "eklenti/manifest.json": {
-   "sha256": "7fb7bd615c364f6c7df9bfc4c4d5e11382dcdf1599887bea69edcd8dd3390940",
-   "size": 676
-  },
-  "main.py": {
-   "sha256": "0b44d2e6ae76527d795e7f07407b89fa5e25f1340d45af8b9f86afccf7f7de6c",
-   "size": 1143
-  },
   "ui.py": {
-   "sha256": "80a5e1ff68d4dfe387dc0ff1936a0f388fdce7a6b8ed415da9c969c94c971594",
-   "size": 15167
+   "sha256": "5bfce12a6553aeb5026b2549fc9e1b1dbd1aa471f0d850d486a6250bc2e8871f",
+   "size": 15601
   }
  },
- "sig": "700dd155d50028eed18b87c6dc48fdee62b29d51e0b7a012fb9a5ebf28fcd6451c7130c22583ddc6ae5a48a1036a78fbb8e8ff8bc719fc17dbc646b8ee0b3202"
+ "sig": "9c85b38e80dcd47637e281385f2d8e2597107e87591f6fd64faf3fb55b588831e7a6cef73211b56880dee3eadec4681517090cd0d85d3519309de8192b37b907",
+ "remove": [
+  "config.example.json",
+  "eklenti/background.js",
+  "eklenti/bot.js",
+  "eklenti/content.js",
+  "eklenti/manifest.json",
+  "main.py",
+  "sample_data/alibaba/alibaba_saved_page_sample.html",
+  "sample_data/wholesale_sample.csv"
+ ],
+ "sig2": "469000a9dadd15f85d83e39a7d6f6bf714feb21b986e03a532192499580d5c9c4bdbfb1f88d0c51222b4f3c3000ba0b51a391811fbd2ca853c00a014a5d15708"
 }

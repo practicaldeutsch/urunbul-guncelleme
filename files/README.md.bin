@@ -1,104 +1,15 @@
-# Amazon.com Wholesale Sourcing Bot
+# Ürün Bul
 
-**Başlatmak için: `00_BASLAT_BOT.bat` dosyasına çift tıkla.** Tarayıcıda panel açılır (http://127.0.0.1:8765).
-Python 3.10+ kurulu olmalı (kurulumda "Add python.exe to PATH" kutusunu işaretle). Bot çalışırken siyah pencereyi kapatma.
+Amazon (amazon.com, amazon.de) ve Türkiye için ürün bulma, kâr hesabı ve alım takibi yapan, kendi bilgisayarında çalışan bot.
+Yalnızca Python 3 (standart kütüphane) gerekir; ek paket ya da tarayıcı eklentisi kurulmaz.
 
-Wholesale kaynaklarındaki ürünleri tarar → Amazon.com'daki canlı fiyat/ücret/rekabet verisiyle karşılaştırır →
-kâr, ROI ve risk hesaplayıp **BUY / MAYBE / SKIP** kararı verir. Sadece Python standart kütüphanesi (kurulum yok).
+- **Başlat:** `00_BASLAT_BOT.bat` dosyasına çift tıkla (ya da `python3 ui.py`). Panel: http://127.0.0.1:8765
+- **Kullanım kılavuzu:** `KILAVUZ.md` — panelde soldaki menüde Genel › Kılavuz. Bütün sayfalar ve ayarlar orada anlatılır.
+- **Ayarlar ve veriler:** `config.json` ve `output/` klasörü (veritabanları, yedekler, faturalar). Güncellemeler bunlara dokunmaz.
+- **Fiyat listeleri:** `inbox/` klasörüne koyulan ya da panelden yüklenen dosyalar.
 
-## Ajanlar
-
-| Ajan | Dosya | Görev |
-|---|---|---|
-| SourceAgent | `bot/agents/source.py` | `inbox/` klasöründeki tedarikçi CSV'lerini ve (robots.txt'e uyan) JSON-LD sitelerini okur |
-| AmazonAgent (Match + Pricing) | `bot/agents/amazon.py` | UPC→ASIN eşleştirir (yoksa başlık benzerliği), Buy Box, teklif sayısı, BSR, FBA ücreti, gating — **resmi SP-API** |
-| ProfitAgent | `bot/agents/profit.py` | Landed cost, net kâr, ROI, marj, aylık satış tahmini |
-| RiskAgent | `bot/agents/risk.py` | Amazon satıcı mı, gated mı, yasaklı marka/kelime, düşük eşleşme, yüksek BSR, kalabalık listing; skor + karar |
-| ReportAgent | `bot/agents/report.py` | `output/deals.html` (sıralanır/filtrelenir), `deals.csv`, Telegram uyarısı |
-| Orchestrator | `bot/orchestrator.py` | Hepsini sırayla çalıştırır, SQLite ile sadece **yeni/değişen** fırsatları bildirir |
-
-## Şimdiki kapsam: kategoriye göre ürün keşfi
-
-`python3 ui.py` → **Ürün keşfi** sayfası: kategori kutuları + fiyat aralığı → Amazon'un resmi SP-API'sinden
-katalog araması, toplu fiyat/BSR/teklif verisi, en iyi N ürün için Amazon satıcı mı / FBA ücreti / satış izni doğrulaması.
-Maliyet bilinmediği için kâr yerine **hedef alış maliyeti** verir (hedef ROI ve asgari kâr için ödeyebileceğin en yüksek fiyat).
-Not: SP-API "kategorideki tüm ürünleri listele" demez; bot kategoriye uygun kelimelerle arar (kelimeleri sayfadan değiştirebilirsin).
-Kategori düğüm numaraları `bot/config.py > CATEGORY_NODES` içinde ve doğrulanmadı; boş dönen kategori olursa orayı düzelt.
-Tedarik tarafı (Alibaba/CSV) kodda duruyor, menüde kapalı (`#kaynaklar`, `#firsatlar` adreslerinden erişilir).
-
-## Araştırma siteleri
-
-Panelde **Araştırma siteleri** sekmesi: hazır liste önceden eklidir (Made-in-China, Global Sources, DHgate, EC21, TradeKey,
-Wholesale Central, Faire; hepsi kapalı başlar) ve kendi sitelerini **+ Site ekle** ile ekleyebilirsin. Her site için
-**Kaydet ve siteyi test et**: robots.txt izni ve okunabilir ürün verisi (schema.org) kontrol edilir; uygun değilse
-sayfayı tarayıcıda kaydedip içe aktarma önerilir. Kriterler (Amazon satış fiyatı aralığı, kategoriler, ürün adı kelimeleri,
-asgari kâr/ROI) bu sayfada ve Ürün keşfi sayfasında ortaktır. Ürün sayfası desenleri (regex) şablondur, siteye göre ayar gerekebilir.
-
-## Benzer araçlara bakılarak eklenenler
-
-Helium 10, Jungle Scout, AMZScout, SellerAmp, Seller Assistant, BuyBotPro, Tactical Arbitrage ve Keepa incelendi
-(özellik karşılaştırması araştırma ajanlarıyla yapıldı; üretici sayfaları taraflı olabilir). Bota eklenenler:
-- **Fiyat şişmesi / düşüşü uyarısı:** anlık fiyat 90 gün ortalamasından çok sapıyorsa işaretlenir (Keepa gerekir).
-- **Yorum, puan, ağırlık, aylık satış süzgeçleri** ve `OVERSIZE` / `MELTABLE` uyarıları (anahtar kelimeye dayalı tahmin).
-- **Geçmiş verisi yoksa "Aday" denmez:** ürün "İncele" kalır (`NO_PRICE_HISTORY`).
-- **CSV indir**, **kayıtlı ayarlar** (kategori + fiyat + süzgeçler), **yeni aday bildirimi** (Telegram ya da günlük).
-- Keepa isteğe bağlı ve ücretli; sadece en iyi N ürün için sorulur. Alan adları Keepa dokümantasyonuna göre yazıldı, canlı anahtarla doğrulanmadı.
-- Yapılmadı: Brand Analytics (Brand Registry şart), PA-API (kullanımdan kaldırılıyor), Alibaba resmi API (alıcı tarafı bulunamadı).
-
-## Kontrol paneli (yerel)
-
-```bash
-python3 ui.py        # http://127.0.0.1:8765  (sadece bu bilgisayardan erişilir)
-```
-
-Sekmeler: Genel bakış · Hesaplar (Amazon SP-API, Telegram, eşikler) · Kategoriler (onay kutuları) ·
-Kaynaklar (her site/kaynak için ayrı sekme + canlı sayaç + canlı sonuç tablosu) · Fırsatlar · Denetim (eksik tespiti, tek tıkla düzeltme).
-Anahtarlar `config.json` içinde (dosya izni 600) tutulur, arayüzde maskelenir.
-
-## İki taraflı bağlam
-
-- **Alibaba (maliyet):** UPC yok. Alibaba'da gezip sayfayı kaydet → Kaynaklar > Alibaba'ya yükle. Fiyat aralığının yüksek ucu + nakliye/gümrük payı kullanılır. Amazon'da benzer ürünlerin fiyat medyanıyla kıyaslanır (`benchmark`); birebir doğrulanmadığı için sonuç en fazla **Kontrol et** olur.
-- **Amazon (satış):** resmi SP-API. UPC'li toptancı ürünleri birebir eşleşir.
-- Alibaba'yı otomatik taramak kullanım şartlarına aykırı olabilir; resmi yol Alibaba Open Platform API'sidir (henüz bağlanmadı).
-
-## Hızlı başlangıç
-
-```bash
-BOT_DEMO=1 python3 main.py --demo   # yalnızca geliştirme: sahte Amazon verisi
-open output/deals.html
-```
-
-## Gerçek kullanım
-
-1. Amazon Seller Central → Apps & Services → Develop Apps: SP-API uygulaması aç, refresh token al
-   (Product Listing, Pricing, Fees rolleri gerekir).
-2. `cp config.example.json config.json` → SP-API bilgilerini, kâr eşiklerini, yasaklı markaları doldur.
-3. Tedarikçi fiyat listelerini (CSV) `inbox/` klasörüne at. Kolon adları esnek: `sku, title, brand, upc/ean/gtin, cost/price, pack_qty, moq, url, stock`.
-   `cost` = ödediğin fiyat, `pack_qty` = o fiyatın kaç satılabilir birim içerdiği (koli ise 12 gibi).
-4. `python3 main.py` (tek tarama) veya `python3 main.py --watch` (her `watch_interval_minutes` dakikada bir).
-5. Telegram için `alerts.telegram_bot_token` ve `telegram_chat_id` doldur.
-
-## Bilinen sınırlar / dürüst notlar
-
-- **Amazon sayfası kazınmıyor** — SP-API kullanılıyor (hesap askıya alma riski yok, veri doğru). Geçmiş fiyat/90 gün ortalaması için SP-API yetmez; Keepa API'si eklenebilir (RiskAgent'a "fiyat düşüş" kontrolü).
-- Aylık satış, BSR'den **kaba** tahmin (kategoriye göre sapar). Karar vermeden önce Helium10/Keepa ile doğrula.
-- Başlıkla (UPC'siz) eşleşen ürünlerde pack/varyasyon hatası olabilir → `LOW_MATCH` ve `PACK_CHECK` bayraklarına bak.
-- `RESTRICTED` kontrolü marka/kategori onayını gösterir; IP şikâyeti riski için marka sahibi/otantiklik faturası ayrıca değerlendirilmeli.
-- Wholesale sitelerini kazımadan önce kullanım şartlarını kontrol et; çoğu tedarikçi zaten CSV/feed verir (en güvenilir yol).
-- SP-API kısmı sahte yanıtlarla test edildi; canlı hesapla henüz çalıştırılmadı (bu ortamda ağ erişimi yok).
-
-## Tedarikçi rehberi (Illinois listesi)
-- `bot/data/suppliers_il.json`: yüklenen listedeki 336 tedarikçi (temizlenmiş). `bot/data/suppliers_review.json`: ajanların site incelemesi (platform, fiyat görünürlüğü, Amazon kategorisi, uygunluk, marka kısıtı riski).
-- Panelde **Tedarikçi rehberi** sekmesi: ara, kategori/platform/uygunluk filtrele, seçip **takibe ekle**. Eklenen siteler *kapalı* gelir; "Araştırma siteleri" sekmesinde **Test et** ile robots.txt ve ürün verisi denenir, sonra açılır.
-- Shopify siteleri `/products.json` ile okunur (robots.txt'e uyar). Buradaki fiyatlar çoğunlukla **tüketici fiyatıdır**; gerçek toptan fiyatı için siteden toptan hesabı aç, fiyat listesini CSV olarak yükle.
-- Barkodu (UPC) olmayan ürünler benchmark modunda kıyaslanır; bunlara BUY verilmez.
-- Ajan incelemesi yalnızca ana sayfa bakışına dayanır (robots.txt, /wholesale tek tek denenmedi). Kesin sonuç için sitede Test et'i kullan.
-
-## Kılavuz
-Kullanım kılavuzu `KILAVUZ.md` dosyasındadır ve panelde **Kılavuz** sekmesinde görünür. Her yeni ayar ya da özellikte güncellenir.
-
-## Çoklu pazar yeri ve satışa hazırlama
-Pazar yeri seçici, KDV/kur/gümrük hesabı ve "Satışa hazırla" sekmesi için `KILAVUZ.md` dosyasına bak.
-
-## Katalog ve tarama
-Tüm tedarikçi siteleri `bot/agents/crawl.py` ile gezilip `output/catalog.db` içine alınır; analiz bu katalogdan yapılır (aynı ürünü satan siteler arasında en ucuzu seçilir). Ayrıntı için `KILAVUZ.md`.
+Yalnızca botun sahibi için:
+- `01_KOPYA_HAZIRLA.bat` (`dagit.py`): başkasına verilecek temiz kopya ve zip dosyası.
+- `02_GUNCELLEME_YAYINLA.bat` (`yayinla.py`): verilen kopyalara gidecek imzalı güncelleme paketi (`yayin/`).
+- `sunucu/`: kopyaların giriş / kimlik sunucusu (Cloudflare Worker) kaynağı ve kurulum notu (`sunucu/KURULUM.md`). Kopyalara gitmez.
+- `yayin_anahtari.key` gizli imza anahtarıdır: kimseye verme, yedeğini sakla.

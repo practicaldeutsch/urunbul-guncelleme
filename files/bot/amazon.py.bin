@@ -17,25 +17,6 @@ ASIN_RE = re.compile(r"^(?:B0[A-Z0-9]{8}|[0-9]{9}[0-9X])$")
 IMG_HOSTS = ("media-amazon.com", "ssl-images-amazon.com")
 
 
-def capture_key():
-    """Yer imine gömülen kuruluma özel anahtar: başka bir web sayfası bota sahte veri gönderemesin."""
-    import secrets
-    path = os.path.join("output", "capture.key")
-    with _L:
-        try:
-            with open(path, encoding="ascii") as f:
-                k = f.read().strip()
-            if len(k) >= 24:
-                return k
-        except OSError:
-            pass
-        os.makedirs("output", exist_ok=True)
-        k = secrets.token_urlsafe(24)
-        with open(path, "w", encoding="ascii") as f:
-            f.write(k)
-        return k
-
-
 def _img(u):
     u = str(u or "")[:400]
     m = re.match(r"^https://([a-z0-9.-]+)/", u)
@@ -389,18 +370,6 @@ def products(market):
                      lo=min((x["price"] for x in s if x["price"]), default=None), hi=max((x["price"] for x in s if x["price"]), default=None))
             out.append(d)
         return out
-
-
-def log_capture(line):
-    """Son yakalama denemeleri (sorun çözmek için): output/capture.log, en çok ~200 KB."""
-    path = os.path.join("output", "capture.log")
-    try:
-        if os.path.exists(path) and os.path.getsize(path) > 200_000:
-            os.replace(path, path + ".1")
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + line + "\n")
-    except OSError:
-        pass
 
 
 def known(market):

@@ -1807,6 +1807,11 @@ def alerts(state=None, today=None):
         return {"today": (today or _clock()).isoformat(), "built_at": None, "counts": {"kritik": 0, "yakin": 0, "bilgi": 0, "badge": 0, "new": 0}, "alerts": [],
                 "updating": up, "stale_day": stale, "error": rf.get("error") if failed else "",
                 "msg": "Almanya trendlerinin sipariş tarihleri hesaplanıyor; kısa sürer, sayfa kendiliğinden yenilenir." if up else ""}
+    if stale:                                            # v32: yenileme başarısız (ör. germany.db bozuk) — eski günün "1 gün kaldı · 6 Ara"sı bugünmüş gibi gösterilmez
+        rf = refresh_state()
+        return {"today": (today or _clock()).isoformat(), "built_at": v.inp.get("built_at"), "counts": {"kritik": 0, "yakin": 0, "bilgi": 0, "badge": 0, "new": 0},
+                "alerts": [], "updating": False, "stale_day": stale, "error": str(rf.get("error") or "yenileme başarısız")[:200],
+                "msg": f"Sipariş tarihleri bugüne göre yeniden hesaplanamadı; {_dtr(stale, _clock())} tarihli eski hesabın tarihleri gösterilmiyor. Ayrıntı: Almanya trendleri."}
     al = [a for a in _alerts_sync(v.alerts(), v.t) if a["user"]["state"] != "dismissed"]
     al.sort(key=lambda a: a["user"]["state"] == "snoozed")
     return {"today": v.inp["today"], "built_at": v.inp["built_at"], "counts": _counts(al), "alerts": al}

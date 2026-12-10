@@ -1,0 +1,13 @@
+{
+ "not": "Eski sürümlerde bulunup artık kullanılmayan program dosyaları. Güncellemeden sonra (ve yayıncının klasöründe açılışta) bot bunları kaldırır; önce output/yedek/eski-program-dosyalari-<tarih>/ altına kopyalar. Yalnızca açık yollar (joker yok). Bir dosyayı programdan kaldırınca yolunu buraya ekle; listeden hiçbir yolu silme.",
+ "files": [
+  "config.example.json",
+  "eklenti/background.js",
+  "eklenti/bot.js",
+  "eklenti/content.js",
+  "eklenti/manifest.json",
+  "main.py",
+  "sample_data/alibaba/alibaba_saved_page_sample.html",
+  "sample_data/wholesale_sample.csv"
+ ]
+}

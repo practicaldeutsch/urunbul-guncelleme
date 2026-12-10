@@ -23,7 +23,7 @@ from .agents.audit import audit, apply_fix
 from .log import log, plain, tail
 from .orchestrator import Orchestrator
 
-VERSION = "2026.12.11-31"
+VERSION = "2026.12.12-32"
 TOKEN = secrets.token_urlsafe(24)
 SESS = auth.Sessions()
 HERE = os.path.dirname(__file__)
@@ -92,9 +92,7 @@ input{width:100%;min-height:44px;padding:0 12px;font:inherit;border:1px solid #7
 try{const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},
 body:JSON.stringify({user:document.getElementById("u").value,password:document.getElementById("p").value})});const j=await r.json().catch(()=>({}));
 if(r.ok)go();else E.textContent=j.error||M}catch(x){E.textContent=M}});
-function go(){location.replace("/?t="+Date.now()+location.hash)}
-/* Amazon sekmesinden açılan sayfada oturum çerezi ilk istekte gönderilmez (SameSite=Strict); oturum zaten açıksa sayfayı kendi adresimizden yeniden yükle. */
-if(location.hash.indexOf("#yakala=")===0&&!/[?&]t=/.test(location.search))fetch("/",{credentials:"same-origin"}).then(r=>r.text()).then(t=>{if(t.indexOf('id="main"')>=0)go()}).catch(()=>{})</script></html>"""
+function go(){location.replace("/?t="+Date.now()+location.hash)}</script></html>"""
 
 
 def _suppliers(cfg):
@@ -1528,6 +1526,31 @@ def _cfg_rev(cfg):
     return hashlib.sha1(json.dumps(c, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
 
+def _bad_db():
+    """v32 (SYS -29): ŞU AN bozuk olan her SQLite dosyası da şeride (önceden yalnızca bir sayfa 5xx alınca ya da Bot durumu › Yedekler'de görünüyordu).
+    backup.diagnose() (20 sn önbellek, dosya değişince yeniden) kullanılır. "Gördüm" anahtarı dosya + değişme zamanı: dosya yeniden bozulursa yine çıkar."""
+    try:
+        from . import backup, dbcheck
+        seen = dbcheck._seen() if hasattr(dbcheck, "_seen") else set()
+        out = []
+        for x in backup.diagnose():
+            if x.get("state") != "bozuk" or not str(x.get("file", "")).endswith(".db"):
+                continue
+            try:
+                k = f"{x['file']}@{os.stat(os.path.join('output', x['file'])).st_mtime_ns}"
+            except OSError:
+                k = x["file"]
+            if k in seen:
+                continue
+            out.append({"file": x["file"], "bozuk": k, "db": True, "what": x.get("what") or "", "backup": x.get("backup"), "backup_tr": x.get("backup_tr") or "",
+                        "text": "kayıtları okunamıyor." + (f" Sağlam yedeği var ({x.get('backup_tr')})." if x.get("backup") and x.get("backup_tr") else " Sağlam yedeği var." if x.get("backup")
+                                                            else " Sağlam bir yedeği yok; bu dosyadaki kayıtlar geri getirilemez."), "now_bad": True})
+        return out
+    except Exception as e:
+        log(f"[bozuk dosya] veritabanı sağlığı: {type(e).__name__}: {e}")
+        return []
+
+
 def _bad_json():
     """v30 (US#6, A10): bozuk bulunup kenara alınmış kullanıcı dosyaları (.bozuk-<zaman>) -> panel şeridi. Önce B'nin dbcheck.json_problems()
     (varsa: sağlık + yedekten geri yükleme bilgisi), yoksa output/ içinde .bozuk- kopyaları. Kullanıcı "Gördüm" deyince o kopya bir daha gösterilmez."""
@@ -1536,7 +1559,7 @@ def _bad_json():
         fn = getattr(dbcheck, "json_problems", None)
         if fn:
             L = fn() or []
-            return [dict(x, what=x.get("what") or _BADJ_WHAT.get(x.get("file"), "")) for x in L if isinstance(x, dict) and x.get("file")][:20]
+            return ([dict(x, what=x.get("what") or _BADJ_WHAT.get(x.get("file"), "")) for x in L if isinstance(x, dict) and x.get("file")] + _bad_db())[:20]
     except Exception as e:
         log(f"[bozuk dosya] dbcheck: {type(e).__name__}: {e}")
     try:
@@ -3593,14 +3616,7 @@ class H(BaseHTTPRequestHandler):
             perf.req_end(t0, "GET", self.path, self._pcode, self._psize)
 
     def do_OPTIONS(self):
-        org = self.headers.get("Origin") or ""           # yalnızca tarayıcı eklentisinin ön isteği yanıtlanır
-        if self.path == "/api/capture_ext" and self._ok_host() and org.startswith(("chrome-extension://", "moz-extension://")):
-            self.send_response(204)
-            self.send_header("Access-Control-Allow-Origin", org)
-            self.send_header("Access-Control-Allow-Methods", "POST")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Capture-Key")
-            self.send_header("Content-Length", "0")
-            return self.end_headers()
+        # v32: tarayıcı eklentisi kaldırıldı (eklenti/ silindi): hiçbir başka köken (CORS ön isteği) kabul edilmez
         self.send_response(403)
         self.send_header("Content-Length", "0")
         self.end_headers()
@@ -3635,7 +3651,12 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/perf" and self._ok_host() and SESS.valid(self._sid()):
             # Hız ölçümü: açılış aşamaları, en yavaş istekler, uzun süren isteğin beklediği satır, önbellek dosyaları. Yalnızca okunur; giriş yapılmış
             # tarayıcıda adres çubuğundan (http://127.0.0.1:8765/api/perf) açılabilsin diye oturum çerezi yeter. Panel kilitliyken de yanıtlanır.
-            return self._send(200, _perf_report())
+            rep = _perf_report()
+            if _v31_locked():                                # v32 (SYS): kilitliyken istek adreslerinin sorgu kısmı (arama sözcükleri vb.) atılır
+                for k in ("slow", "recent", "by_path"):
+                    for r in rep.get(k) or []:
+                        r["path"] = str(r.get("path") or "").split("?")[0]
+            return self._send(200, rep)
         if not self._guard():
             return
         from . import perf
@@ -3947,7 +3968,7 @@ class H(BaseHTTPRequestHandler):
             st = updater.read_state()
             return self._send(200, {"version": VERSION, "url": updater.base_url(cfg), "auto": updater.auto(cfg), "client": updater.client(), "owner": updater.owner(), "fixed_url": bool(updater.client() and updater.release().get("url")),
                                     "has_key": bool(updater.release().get("pubkey")), "last": UPD["last"], "checked": UPD["checked"],
-                                    "state": {k: st.get(k) for k in ("from", "to", "at", "failed", "failed_at", "pending")}})
+                                    "state": {k: st.get(k) for k in ("from", "to", "at", "failed", "failed_at", "pending")}, "cleanup": updater.cleanup_note()})   # v32-B K1
         if u.path == "/api/board":
             return self._send(200, _board(cfg))
         if u.path == "/api/next":                            # "Sıradaki adım" kartı (2026.12.05-25)
@@ -4011,7 +4032,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/status":
             with LOCK:
                 s = {k: STATE[k] for k in ("running", "done", "total", "only", "error")}
-            s["log"] = tail(40)
+            s["log"] = [] if _v31_locked() else tail(40)    # v32 (SYS): kilitliyken günlük satırları (ürün adları, hatalar) verilmez; ilerleme sayıları kalır
             return self._send(200, s)
         if u.path == "/api/deals":
             with LOCK:
@@ -4046,11 +4067,11 @@ class H(BaseHTTPRequestHandler):
             if not rows:
                 return self._send(404, {"error": "Dışa aktarılacak sonuç yok."})
             def _trcat(r):                              # 2026.12.03-24: Türkçe kategori adı İngilizce adın hemen yanında
-                if not isinstance(r, dict) or "category" not in r:
+                if not isinstance(r, dict):
                     return r
                 o = {}
                 for k, v in r.items():
-                    o[k] = v
+                    o[k] = config.barcode_cell(v, cfg.get("marketplace", "US")) if k in ("upc", "ean", "barcode") else v   # v32: bütün dışa aktarımlarda tek barkod biçimi
                     if k == "category":
                         o["kategori"] = config.cat_tr(v)
                 return o
@@ -4179,34 +4200,9 @@ class H(BaseHTTPRequestHandler):
                 self._cookie = f"sid={sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age={auth.Sessions.TTL}"
                 return self._send(200, {"ok": True})
             SESS.fail()
-            time.sleep(0.6)
+            if len(SESS.fails) > 1:                         # v32: ilk yanlış girişte bekleme yok (ileti hemen); sonrakiler 0,6 sn yavaşlatılır, 5'te 1 dk kilit
+                time.sleep(0.6)
             return self._send(401, {"error": lic_msg or "Kullanıcı adı ya da parola yanlış."})
-        if urllib.parse.urlparse(self.path).path == "/api/capture_ext":
-            # Tarayıcı eklentisinden gelen sayfa verisi: oturum çerezi yerine kuruluma özel anahtarla doğrulanır. Web sayfaları bu başlığı gönderemez.
-            return self._send(410, {"error": "Amazon arşivi bölümü kaldırıldı."})
-            from . import amazon
-            if not self._ok_host():
-                return self._send(403, {"error": "host"})
-            org = self.headers.get("Origin") or ""
-            if org.startswith("http"):
-                return self._send(403, {"error": "origin"})
-            key = self.headers.get("X-Capture-Key") or ""
-            if not hmac.compare_digest(key, amazon.capture_key()):
-                return self._send(403, {"error": "Eklenti bu bota bağlı değil."})
-            try:
-                n = int(self.headers.get("Content-Length") or 0)
-            except ValueError:
-                n = -1
-            if not 0 < n <= 400_000:
-                return self._send(400, {"error": "Veri okunamadı."})
-            try:
-                b = json.loads(self.rfile.read(n))
-                payload = b.get("payload") if isinstance(b, dict) else None
-                if isinstance(payload, dict):
-                    payload["k"] = key
-                return self._send(200, _capture(config.load(), payload))
-            except ValueError as e:
-                return self._send(400, {"error": str(e) or "Veri okunamadı."})
         if not self._guard():
             return
         if urllib.parse.urlparse(self.path).path in ("/api/seal", "/api/unseal", "/api/security_seen"):

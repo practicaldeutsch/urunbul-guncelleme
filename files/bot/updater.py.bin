@@ -24,7 +24,15 @@ TMP = os.path.join("output", "update_tmp")
 BACKUP = os.path.join("output", "update_backup")
 FILES = os.path.join("output", "update_files.json")
 CHECKED = os.path.join("output", "update_check.json")   # son denetimin zamanı ve sonucu (yalnızca bilgi: kurulum durumuna / deneme sayısına girmez)
-ALLOWED_TOP = ("bot", "eklenti", "ui.py", "KILAVUZ.md", "00_BASLAT_BOT.bat", "README.md", "main.py", "config.example.json")
+ALLOWED_TOP = ("bot", "ui.py", "KILAVUZ.md", "00_BASLAT_BOT.bat", "README.md")   # v32: eklenti/, main.py, config.example.json artık program dosyası değil
+# v32: eski sürümlerde bulunup artık olmayan program dosyaları (bot/data/obsolete_files.json; yalnızca açık yollar, joker yok).
+# Silinebilecek yolların ilk parçası yalnızca bunlardan biri olabilir; output/, inbox/, yayin/, sunucu/ ve kullanıcı dosyaları asla.
+OBSOLETE = os.path.join(ROOT, "bot", "data", "obsolete_files.json")
+REMOVE_TOP = ("bot", "eklenti", "sample_data", "main.py", "README.md", "config.example.json")
+NEVER_REMOVE = ("ui.py", "bot/server.py", "bot/updater.py", "bot/security.py", "bot/ed25519.py", "bot/release.json", "bot/data/obsolete_files.json",
+                "bot/__init__.py", "bot/ui/index.html", "KILAVUZ.md", "00_BASLAT_BOT.bat")
+CLEANUP = os.path.join("output", "update_cleanup.json")  # son eski-dosya temizliğinin notu (panelde güncelleme notu olarak gösterilir)
+OLD_DIR = os.path.join("output", "yedek")                # kaldırılan program dosyalarının kopyaları: output/yedek/eski-program-dosyalari-<tarih>/
 MAX_FILE = 8 * 1024 * 1024
 MAX_FILES = 400
 MAX_TRIES = 3                                            # aynı sürüm (onarım dahil) en çok bu kadar kez kurulmaya çalışılır: sonsuz döngü olmasın
@@ -85,6 +93,12 @@ def safe_rel(rel):
 
 def signed_bytes(version, files):
     return json.dumps({"version": version, "files": files}, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
+
+
+def signed_bytes2(version, files, remove):
+    """v32: ikinci imza (sig2) sürüm + dosyalar + silinecek eski dosyalar listesini birlikte kapsar. İlk imza (sig) değişmedi:
+    eski güncelleyiciler (-31 ve öncesi) "remove" / "sig2" alanlarını tanımaz, yok sayar ve paketi eskisi gibi kurar."""
+    return json.dumps({"version": version, "files": files, "remove": list(remove)}, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
 
 
 def _get(url, limit):
@@ -218,7 +232,20 @@ def _check(cfg, current, neterr):
         return dict(out, error=f"Güncelleme bilgisi okunamadı: {e}")
     if not ed25519.verify(bytes.fromhex(pub), signed_bytes(version, files), sig):
         return dict(out, error="Güncelleme paketinin imzası doğrulanamadı; kurulmadı.")
+    remove = None
+    if "remove" in m or "sig2" in m:                     # v32: silinecek eski program dosyaları listesi — yalnızca kendi imzası (sig2) tutarsa
+        remove = m.get("remove")
+        try:
+            sig2 = bytes.fromhex(str(m.get("sig2") or ""))
+        except ValueError:
+            sig2 = b""
+        if not isinstance(remove, list) or len(remove) > MAX_FILES or not all(remove_ok(x) for x in remove) or any(x in files for x in remove):
+            return dict(out, error="Güncelleme paketindeki silinecek dosyalar listesi geçersiz.")
+        if len(sig2) != 64 or not ed25519.verify(bytes.fromhex(pub), signed_bytes2(version, files, remove), sig2):
+            return dict(out, error="Güncelleme paketinin silme listesi imzası doğrulanamadı; kurulmadı.")
     out.update(ok=True, version=version, notes=str(m.get("notes") or "")[:500])
+    if remove is not None:
+        out["remove"] = sorted(remove)
     st = read_state()
     if vtuple(version) <= vtuple(current):
         # Onarım: kurulu sürüm yayındakiyle AYNI ama dosyalar imzalı listeden farklıysa (ör. kurulum sırasında elektrik kesildi, yarım ağaç
@@ -290,7 +317,8 @@ def apply(cfg, current, log=print):
     expect = {**{rel: files[rel]["sha256"] for rel in r["changed"]}, **{rel: None for rel in gone}}
     tries = {"v": r["version"], "n": _tries(st0, r["version"]) + 1}
     write_state({"pending": True, "from": current, "to": r["version"], "at": time.time(), "files": r["changed"] + gone, "new_files": new_files,
-                 "expect": expect, "before": before, "pid": os.getpid(), "tries": tries, **({"repair": True} if r.get("repair") else {})})
+                 "expect": expect, "before": before, "pid": os.getpid(), "tries": tries, **({"repair": True} if r.get("repair") else {}),
+                 **({"remove": r["remove"]} if isinstance(r.get("remove"), list) else {})})    # v32: imzalı silme listesi (onaydan sonra uygulanır)
     try:
         for rel in r["changed"]:
             cur = os.path.join(ROOT, *rel.split("/"))
@@ -355,6 +383,10 @@ def confirm(running, log=None):
         s["pending"] = False
         s["ok_at"] = time.time()
         write_state(s)
+        try:                                             # v32: yeni sürüm onaylandı: eski sürümlerden kalan program dosyaları kaldırılır (kopyası alınarak)
+            remove_obsolete(log=log, signed=s.get("remove") if isinstance(s.get("remove"), list) else None, version=str(s.get("to") or running))
+        except Exception as e:
+            _say(log, f"[güncelleme] eski program dosyaları kaldırılamadı: {e}")
         return True
     if not isinstance(expect, dict):                     # eski güncelleyicinin yazdığı durum (özet yok): eskisi gibi
         return done() if s.get("to") == running else None
@@ -422,3 +454,228 @@ def rollback(log=print):
     write_state(s)
     log(f"[güncelleme] {s.get('to')} sürümü açılamadı; önceki sürüme ({s.get('from')}) dönüldü")
     return True
+
+
+# ---------------------------------------------------------------- v32: eski program dosyalarının kaldırılması
+_REMOVE_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]{0,180}")
+
+
+def remove_ok(rel):
+    """Silme listesindeki bir yol kabul edilebilir mi? Yalnızca açık göreli yol (joker, mutlak yol, ters bölü, '..', gizli ad yok),
+    ilk parçası REMOVE_TOP içinde; output/, inbox/, yayin/, config.json, *.key, .muhur, dagitim.json ve botun çekirdek dosyaları asla."""
+    if not isinstance(rel, str) or not _REMOVE_RE.fullmatch(rel) or rel.endswith("/"):
+        return False
+    parts = rel.split("/")
+    if any(x in ("", ".", "..") or x.startswith(".") for x in parts) or parts[0] not in REMOVE_TOP:
+        return False
+    name = parts[-1].lower()
+    if name in ("config.json", "dagitim.json", "release.json", "seal.json") or name.endswith(".key") or name == ".muhur":
+        return False
+    return rel not in NEVER_REMOVE and (len(parts) > 1 or parts[0] not in ("bot", "eklenti", "sample_data"))
+
+
+def obsolete_list():
+    """bot/data/obsolete_files.json -> geçerli yollar (geçersiz olanlar sessizce atlanır)."""
+    try:
+        with open(OBSOLETE, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return []
+    items = d.get("files") if isinstance(d, dict) else d
+    return sorted({x for x in items if remove_ok(x)}) if isinstance(items, list) else []
+
+
+def _inside_no_link(rel):
+    """Yol program klasörünün içinde mi ve hiçbir parçası kısayol / bağlantı değil mi? -> tam yol | None"""
+    cur = ROOT
+    for x in rel.split("/"):
+        cur = os.path.join(cur, x)
+        if os.path.islink(cur):
+            return None
+    real, base = os.path.normcase(os.path.realpath(cur)), os.path.normcase(os.path.realpath(ROOT))
+    return cur if real.startswith(base + os.sep) else None
+
+
+def _current_package():
+    """Kurulu paketin dosya listesi (output/update_files.json): bunlardan biri silme listesinde olsa bile silinmez."""
+    try:
+        with open(FILES, encoding="utf-8") as f:
+            d = json.load(f)
+        return {x for x in d if isinstance(x, str)} if isinstance(d, list) else set()
+    except (OSError, ValueError):
+        return set()
+
+
+def remove_obsolete(log=None, signed=None, version="", paths=None, now=None):
+    """Eski sürümlerden kalan program dosyalarını kaldırır. Yalnızca listedeki (bot/data/obsolete_files.json; imzalı paket listesi verildiyse
+    onunla da eşleşen) yollar; her dosya önce output/yedek/eski-program-dosyalari-<tarih>/ altına kopyalanır, kopya doğrulanmadan silinmez.
+    Olmayan dosya atlanır (ikinci çalıştırma hiçbir şey yapmaz). Boşalan klasör (bot/ hariç) de kaldırılır. -> {"n", "files", "dir", "refused"}"""
+    now = time.time() if now is None else now
+    want = obsolete_list() if paths is None else list(paths)
+    keep = _current_package()
+    sig = None if signed is None else {x for x in signed if isinstance(x, str)}
+    dest = os.path.join(OLD_DIR, "eski-program-dosyalari-" + time.strftime("%Y-%m-%d", time.localtime(now)))
+    done, refused, dirs = [], [], set()
+    for rel in want:
+        if not remove_ok(rel) or rel in keep or (sig is not None and rel not in sig):
+            refused.append(rel)
+            continue
+        p = _inside_no_link(rel)
+        if p is None:
+            if os.path.lexists(os.path.join(ROOT, *rel.split("/"))):
+                refused.append(rel)
+            continue
+        if not os.path.isfile(p):
+            continue
+        b = os.path.join(dest, *rel.split("/"))
+        try:
+            h = _sha_file(p)
+            if os.path.isfile(b) and _sha_file(b) != h:  # aynı gün aynı adla farklı içerik: üstüne yazma
+                b = f"{b}.{int(now)}"
+            if not os.path.isfile(b):
+                os.makedirs(os.path.dirname(b), exist_ok=True)
+                shutil.copy2(p, b)
+            if _sha_file(b) != h:
+                raise OSError("kopya doğrulanamadı")
+            os.remove(p)
+            done.append(rel)
+            dirs.add(os.path.dirname(rel))
+        except OSError as e:
+            refused.append(rel)
+            _say(log, f"[güncelleme] eski program dosyası kaldırılamadı ({rel}): {e}")
+    for d in sorted(dirs, key=lambda x: -x.count("/")):  # boşalan klasörler (en derinden): bot/ ve altındaki kod klasörleri hariç
+        while d and d.split("/")[0] in REMOVE_TOP and d.split("/")[0] != "bot":
+            q = _inside_no_link(d)
+            try:
+                if q is None or not os.path.isdir(q) or os.listdir(q):
+                    break
+                os.rmdir(q)
+            except OSError:
+                break
+            d = os.path.dirname(d)
+    if done:
+        msg = f"{len(done)} eski program dosyası kaldırıldı; kopyaları şurada: {os.path.abspath(dest)}"
+        _say(log, f"[güncelleme] {msg} ({', '.join(done[:10])}{' …' if len(done) > 10 else ''})")
+        try:
+            from .config import atomic_write
+            atomic_write(CLEANUP, json.dumps({"at": now, "version": version, "n": len(done), "files": done, "dir": os.path.abspath(dest), "text": msg},
+                                             ensure_ascii=False))
+        except Exception:
+            pass
+        try:
+            from . import security
+            security.event("program_cleanup", msg)
+        except Exception:
+            pass
+    return {"n": len(done), "files": done, "dir": os.path.abspath(dest), "refused": refused}
+
+
+def cleanup_note(max_age_s=14 * 86400):
+    """Panelin güncelleme notu için son eski-dosya temizliği (14 gün gösterilir): {"n", "text", "at", "files", "dir"} | None"""
+    try:
+        with open(CLEANUP, encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict) and int(d.get("n") or 0) > 0 and time.time() - float(d.get("at") or 0) < max_age_s:
+            return {k: d.get(k) for k in ("n", "text", "at", "files", "dir", "version")}
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
+# ---------------------------------------------------------------- v32: botun kendi bıraktığı geçici dosyalar (açılışta)
+LEFTOVER_SKIP = {"backups", "update_backup", "yedek", "chrome-bridge", "invoices"}   # kendi kuralı olan ya da kullanıcıya ait klasörler: dokunulmaz
+LEFTOVER_MAX = 200
+
+
+def clean_leftovers(log=None, now=None):
+    """Yarıda kalmış yazımlardan kalan geçici dosyaları temizler. Sınırlı ve günlüklü:
+      - output/update_tmp (yarım kalmış güncelleme indirmesi; 1 saatten eski), kökte yayin.tmp (yarım kalmış yayın; 1 günden eski)
+      - output/ ve bir alt düzeyindeki (backups, update_backup, yedek, chrome-bridge, invoices HARİÇ) ve program klasöründeki (kök, bot/)
+        1 günden eski *.tmp / *.part dosyaları (en çok 200)
+      - output/<ad>.bozuk-<zaman> kopyaları: 30 günden eskiyse ve o dosyanın bozuk kopyadan SONRA alınmış sağlam bir yedeği varsa; yoksa kalır.
+    Veritabanları, ayarlar, yedekler, faturalar ve output/ içindeki diğer her şey olduğu gibi kalır. -> silinenlerin listesi"""
+    now = time.time() if now is None else now
+    gone = []
+
+    def old(p, age):
+        try:
+            return now - os.lstat(p).st_mtime > age
+        except OSError:
+            return False
+    try:
+        if os.path.isdir(TMP) and not os.path.islink(TMP) and old(TMP, 3600) and not read_state().get("pending"):
+            shutil.rmtree(TMP, ignore_errors=True)
+            gone.append(TMP)
+    except OSError:
+        pass
+    yt = os.path.join(ROOT, "yayin.tmp")
+    if os.path.isdir(yt) and not os.path.islink(yt) and old(yt, 86400):
+        shutil.rmtree(yt, ignore_errors=True)
+        gone.append("yayin.tmp")
+    dirs = [ROOT, os.path.join(ROOT, "bot"), "output"]
+    try:
+        dirs += [os.path.join("output", x) for x in sorted(os.listdir("output"))
+                 if x not in LEFTOVER_SKIP and not x.startswith(".") and os.path.isdir(os.path.join("output", x)) and not os.path.islink(os.path.join("output", x))]
+    except OSError:
+        pass
+    n = 0
+    for d in dirs:
+        try:
+            names = sorted(os.listdir(d))
+        except OSError:
+            continue
+        for x in names:
+            p = os.path.join(d, x)
+            if n >= LEFTOVER_MAX:
+                break
+            if x.endswith((".tmp", ".part")) and os.path.isfile(p) and not os.path.islink(p) and old(p, 86400):
+                try:
+                    os.remove(p)
+                    gone.append(p)
+                    n += 1
+                except OSError:
+                    pass
+    try:                                                 # bozuk kopyalar: yalnızca daha yeni sağlam yedek varsa ve 30 günden eskiyse
+        bz = re.compile(r"^(.+)\.bozuk-(\d{8})-(\d{6})$")
+        for x in sorted(os.listdir("output")):
+            m_ = bz.match(x)
+            p = os.path.join("output", x)
+            if not m_ or not os.path.isfile(p) or os.path.islink(p):
+                continue
+            try:
+                t = time.mktime(time.strptime(m_.group(2) + m_.group(3), "%Y%m%d%H%M%S"))
+            except ValueError:
+                continue
+            if now - t < 30 * 86400 or not old(p, 30 * 86400):
+                continue
+            from . import backup
+            name, ent = backup.newest_healthy(m_.group(1))
+            snap = [m for x_, _d, m in backup._snaps() if x_ == name] if name else []
+            if not ent or not snap or float(snap[0].get("created") or 0) <= t:
+                continue                                 # daha yeni sağlam yedek yok: bozuk kopya tek kanıt olabilir, kalır
+            for sfx in ("", "-journal", "-wal", "-shm"):
+                if os.path.isfile(p + sfx):
+                    os.remove(p + sfx)
+            gone.append(p)
+    except Exception as e:
+        _say(log, f"[temizlik] bozuk kopyalara bakılamadı: {e}")
+    if gone:
+        _say(log, f"[temizlik] {len(gone)} geçici / eski dosya silindi: " + ", ".join(os.path.relpath(g, ROOT) if os.path.isabs(g) else g for g in gone[:15])
+             + (" …" if len(gone) > 15 else ""))
+    return gone
+
+
+def housekeeping(log=None):
+    """Açılışta (ui.py, bot başlamadan): geçici dosyalar + (bekleyen güncelleme yoksa) eski program dosyaları.
+    Bekleyen (henüz onaylanmamış) bir güncelleme varsa eski dosyalar onaydan sonra kaldırılır (confirm), geri alma gerekirse ortada dursunlar."""
+    out = {"leftovers": [], "obsolete": None}
+    try:
+        out["leftovers"] = clean_leftovers(log)
+    except Exception as e:
+        _say(log, f"[temizlik] {e}")
+    try:
+        if not read_state().get("pending"):
+            out["obsolete"] = remove_obsolete(log=log, version="")
+    except Exception as e:
+        _say(log, f"[güncelleme] eski program dosyaları: {e}")
+    return out

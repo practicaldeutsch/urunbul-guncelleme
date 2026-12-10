@@ -2101,7 +2101,7 @@ def picked_csv(market, mode, all_rows=False):
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
     ncol = 28 + (2 if market in ("DE", "TR") else 0)      # v30-C: toplam satırları da başlık kadar sütun (len(header) == len(row))
-    w.writerow(["Ürün", "Marka", "UPC" if market == "US" else "EAN", "Tedarikçi", "Bağlantı", "Birim alış", "Para birimi", "Koli içi", "Adet", "İniş maliyeti (birim)", "Amazon fiyatı", "ASIN",
+    w.writerow(["Ürün", "Marka", {"US": "UPC", "TR": "Barkod"}.get(market, "EAN"), "Tedarikçi", "Bağlantı", "Birim alış", "Para birimi", "Koli içi", "Adet", "İniş maliyeti (birim)", "Amazon fiyatı", "ASIN",
                 "Net kâr (birim)", "ROI %", "Başa baş fiyatı", "Aylık satış (Amazon rozeti, en az)", "Payına düşen satış/ay", "Önerilen ilk sipariş",
                 "Satış süresi (gün)", "Bağlanan para", "Rekabet", "Riskler", "Satış izni", "Not", "Sermaye (adet x iniş maliyeti)", "Amazon geçmişi (bizim okumalarımız)", "Gerçek satış adedi (Amazon raporu)", "Amazon'un ödediği (Amazon raporu)",
                 ] + (["En iyi diğer pazar", "Diğer pazarda net kâr (birim)"] if market in ("DE", "TR") else []))   # v28-A; v30: ABD'de AB sütunu yok

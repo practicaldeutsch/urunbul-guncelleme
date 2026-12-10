@@ -63,6 +63,12 @@ if __name__ == "__main__":
         no_pyc()
         from bot import perf                              # hız ölçümü: /api/perf açılış aşamalarını buradan itibaren gösterir
         perf.mark("python başladı")
+        try:                                              # v32: yarım kalmış yazımların geçici dosyaları + eski sürümlerden kalan program dosyaları
+            from bot import updater as _u
+            from bot.log import log as _log
+            _u.housekeeping(_log)
+        except Exception as e:                            # temizlik botun açılmasını asla engellemez
+            print(f"[temizlik] {e}", flush=True)
         from bot.server import serve
         perf.mark("modüller yüklendi")
         serve(a.port)

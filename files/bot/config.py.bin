@@ -381,8 +381,6 @@ def load(path=PATH):
                 time.sleep(0.05 * (i + 1))
         if not isinstance(over, dict):
             over = {}
-    elif os.path.exists("config.example.json"):
-        pass  # örnek dosya yer tutucu içerir; varsayılanlar kullanılır
     cfg = conform(_merge(DEFAULTS, _finite(over)), DEFAULTS)   # elle bozulmuş / eski sürümden kalmış yanlış türdeki ayar paneli çökertmesin
     cfg["sources"]["sites"] = [x for x in cfg["sources"]["sites"] if isinstance(x, dict)]
     # eski anahtar adı

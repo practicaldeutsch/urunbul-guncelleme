@@ -113,6 +113,17 @@
     "Large Appliances": "Beyaz eşya",
     "Mobile Phones": "Cep telefonu",
     "Small Kitchen Appliances": "Küçük ev aletleri",
-    "Shoes & Bags": "Ayakkabı ve çanta"
+    "Shoes & Bags": "Ayakkabı ve çanta",
+    "Küche": "Mutfak",
+    "Haushalt": "Ev",
+    "Wohnen": "Ev ve yaşam",
+    "Spielzeug & Spiele": "Oyuncak ve oyunlar",
+    "Garten & Terrasse": "Bahçe ve veranda",
+    "Drogerie": "Drogeri",
+    "Lebensmittel": "Gıda",
+    "Haustierbedarf & Tiernahrung": "Evcil hayvan ürünleri",
+    "Bürobedarf": "Ofis ürünleri",
+    "Sport": "Spor",
+    "Elektronik": "Elektronik"
   }
 }
