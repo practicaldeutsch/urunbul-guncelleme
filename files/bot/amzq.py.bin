@@ -27,15 +27,16 @@ _T = {"thread": None}
 class QueueError(ValueError):
     def __init__(self, text="", code=""):
         super().__init__(text)
-        self.code = code                                 # "signin" | "zip" | "address" (v30) | "hourly" | "paused" | "closed" | "busy" | "empty" (arayüz tek tık düzeltme gösterir)
+        self.code = code                                 # "zip" | "address" (v30) | "hourly" | "paused" | "closed" | "busy" | "empty" (arayüz tek tık düzeltme gösterir)
 
 
-MSG_SIGNIN = "Amazon penceresinde giriş yapılmamış; Amazon bu durumda fiyat göstermez. Pencerede alıcı hesabınla giriş yap, sonra “Giriş yaptım, yeniden bak”a bas."
+# 2026.12.13-33: Amazon'a giriş GEREKMEZ. Çıkış yapmış pencerede Amazon, sayfanın üstündeki teslimat konumuna göre herkese açık fiyatı gösterir;
+# bu yüzden okumanın tek ön koşulu teslimat adresinin (ve para biriminin) bölümün ülkesinde olmasıdır. "signed" yalnızca bilgi olarak okunur.
 MSG_ZIP = "Teslimat adresi {country} değil ({loc}); fiyatlar görünmez. “{zip}'u Amazon'a uygula”ya bas."
 
 
 def _amazon_state(market):
-    """Pencerenin son okunan sayfasındaki oturum ve teslimat bilgisi (bridge.status, sayfa AÇMADAN). -> {signed, zip_ok, loc, zip} ya da {}"""
+    """Pencerenin son okunan sayfasındaki teslimat (ve bilgi olarak oturum) durumu (bridge.status, sayfa AÇMADAN). -> {signed, zip_ok, loc, zip} ya da {}"""
     try:
         st = bridge.status()
     except Exception:
@@ -50,18 +51,16 @@ COUNTRY = {"DE": "Almanya", "US": "ABD", "TR": "Türkiye"}
 
 
 def precheck(market):
-    """Okumaya başlamadan önce: pencere son sayfada giriş yapılmamış ya da teslimat adresi pazara uymuyor gördüyse sıra BAŞLAMAZ.
+    """Okumaya başlamadan önce: pencere son sayfada teslimat adresinin pazara uymadığını gördüyse sıra BAŞLAMAZ (giriş yapılmamış olması engel DEĞİL).
     -> ("", "") ya da (kod, ileti). Bilgi yoksa (pencere bu oturumda hiç sayfa okumadı) engel yok: ilk sayfa (kullanıcının tıklamasının açtığı) denetler."""
     if market not in ("DE", "US", "TR"):                 # v29: Türkiye de giriş / teslimat adresi denetiminden geçer. v28-A: ek Avrupa siteleri (fiyat okuma): posta kodu ayarı yok; giriş denetimi 3 hatada durmayla
         return "", ""
     a = _amazon_state(market)
     if not a:
         return "", ""
-    if a.get("signed") is False:
-        return "signin", MSG_SIGNIN
     if a.get("addr_ok") is False and a.get("addr_msg"):    # v30: sayfadaki teslimat adresi başka bir ülkede (ayar değiştirilmez)
         return "address", a["addr_msg"]
-    if a.get("zip") and a.get("zip_ok") is False:
+    if a.get("zip") and a.get("zip_ok") is False and a.get("addr_ok") is not True:     # 33: ülke doğruysa başka posta kodu da olur (elle seçilen adres)
         return "zip", MSG_ZIP.format(country=COUNTRY.get(market, "ABD"), loc=a.get("loc") or "okunamadı", zip=a["zip"])
     return "", ""
 
@@ -194,7 +193,7 @@ def start(market, items, minsim=90, log=None, on_read=None):
     if not items:
         raise QueueError("Fiyatı okunacak ürün yok: bütün ürünlerin Amazon fiyatı son günlerde okundu.", "empty")
     if not bridge.alive():
-        raise QueueError("Önce Amazon penceresini aç: “Amazon penceresini aç”a bas, açılan pencerede Amazon'a alıcı hesabınla giriş yap, sonra yeniden bas.", "closed")
+        raise QueueError("Önce Amazon penceresini aç: “Amazon penceresini aç”a bas (Amazon'a giriş gerekmez; teslimat adresi bölümün ülkesinde olmalı), sonra yeniden bas.", "closed")
     if bridge.offline():                                 # 2026.12.08-28 (denetim B1): internet yokken sayfa açılmaz; okuma başlamaz
         raise QueueError("İnternet yok; fiyat okuma bağlantı gelince başlatılabilir.", "offline")
     br = _bridge_brief()
@@ -357,8 +356,8 @@ def _run(market, items, minsim, log, on_read=None):
             with _L:
                 _Q["page_sec"].append(time.time() - t0)
                 _Q["done"] += 1
-            # 2026.12.05-25: oturum ve teslimat adresi, kullanıcının tıklamasıyla zaten açılan bu sayfadan denetlenir (ek sayfa açılmaz).
-            # Giriş yoksa ya da adres pazara uymuyorsa sıra hemen durur (eskiden art arda 3 sayfa yakıp dururdu).
+            # 2026.12.05-25: teslimat adresi, kullanıcının tıklamasıyla zaten açılan bu sayfadan denetlenir (ek sayfa açılmaz).
+            # Adres pazara uymuyorsa sıra hemen durur (eskiden art arda 3 sayfa yakıp dururdu). 33: giriş yapılmamış olması durdurmaz.
             code, msg = precheck(mk)
             if code:
                 try:
@@ -381,7 +380,7 @@ def _run(market, items, minsim, log, on_read=None):
                     _Q["failed"] += 1
                     _Q["last_error"] = f"{it['asin']}: {err}"
                 if fails_in_row >= 3:
-                    return _finish("errors", "Amazon 3 üründe fiyat göstermedi; okuma durdu. Genellikle giriş yapılmadığında ya da teslimat adresi " + COUNTRY.get(market, "ABD") + " olmadığında olur.")
+                    return _finish("errors", "Amazon 3 üründe fiyat göstermedi; okuma durdu. Genellikle teslimat adresi " + (COUNTRY[market] + " olmadığında" if market in COUNTRY else "uymadığında") + " ya da ürünler bu adrese satılmadığında olur.")
                 continue
             title = r.get("title") or ""
             if not title:

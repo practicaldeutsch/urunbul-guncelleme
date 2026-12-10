@@ -13,6 +13,8 @@ PAGE_SEC = 7.5
 
 
 _LAND = {"DE": "Almanya", "US": "ABD", "TR": "Türkiye"}
+_ZIP_EX = {"DE": "47279", "US": "10001", "TR": "34000"}
+_INN = {"DE": "Almanya'daki", "US": "ABD'deki", "TR": "Türkiye'deki"}
 
 
 def rounds(n, hits=(), now=None, per=PAGE_SEC, hourly=HOURLY, limit=20):
@@ -94,23 +96,25 @@ def _nf(n):
 
 
 def _steps(inp, cur):
-    """Adım çubuğu: Amazon penceresi · Amazon girişi · Fiyatları oku N/M · Kârlıları incele · Sipariş. Durum sunucu verisinden."""
+    """Adım çubuğu: Amazon penceresi · Teslimat adresi · Fiyatları oku N/M · Kârlıları incele · Sipariş. Durum sunucu verisinden.
+    2026.12.13-33: eski giriş adımı yok (Amazon'a giriş gerekmez); yerine "Teslimat adresi": pencerenin son okuduğu sayfadaki teslimat adresi
+    bölümün ülkesindeyse (addr_ok) bitti sayılır."""
     b, m, o = inp.get("bridge") or {}, inp.get("matches") or {}, inp.get("orders") or {}
     total = int(m.get("n") or 0)
     priced = int(m.get("priced") or 0)
     unread = int(m.get("need_new") if m.get("need_new") is not None else (m.get("need") or 0))    # hiç okunmamış (eski fiyatlılar zaten "priced")
     win = bool(b.get("seen") or b.get("running"))
-    signed = b.get("signed") is True
+    addr = b.get("addr_ok") is True
     reviewed = priced > 0 and (bool(inp.get("reviewed")) or int(m.get("al") or 0) + int(m.get("kontrol_kar") if m.get("kontrol_kar") is not None else (m.get("kontrol") or 0)) == 0)
     ordered = bool(o.get("has"))
     st = [{"k": "window", "t": "Amazon penceresi", "done": win},
-          {"k": "signin", "t": "Amazon girişi", "done": signed},
+          {"k": "addr", "t": "Teslimat adresi", "done": addr},
           {"k": "read", "t": f"Fiyatları oku: {priced} / {priced + unread}" if total and priced + unread else "Fiyatları oku",
            "done": total > 0 and int(m.get("need") or 0) == 0},     # v30-C (DE#12): payda = okunan + okunacak (kartın "N ürünün fiyatı okunmadı" sayısıyla aynı)
           {"k": "review", "t": "Kârlıları incele", "done": reviewed},
           {"k": "order", "t": "Sipariş", "done": ordered}]
-    curk = {"S0": "window", "S1": "window", "S3": "window", "S4": "signin", "S5": "read", "S6": "read", "S7": "read", "S8": "read", "S8b": "read",
-            "S9": "read", "S10": "signin", "S16": "read", "S11": "review", "S12": "review", "S13": "review", "S14": "order", "S15": "order", "S2": ""}.get(cur, "")
+    curk = {"S0": "window", "S1": "window", "S3": "window", "S5": "addr", "S6": "read", "S7": "read", "S8": "read", "S8b": "read",
+            "S9": "read", "S10": "read", "S16": "read", "S11": "review", "S12": "review", "S13": "review", "S14": "order", "S15": "order", "S2": ""}.get(cur, "")
     after = False
     for s in st:                                            # v30-C (US): şu anki adımdan sonraki adımlar "bitti" görünmez (önceki turun siparişi "Sipariş (bitti)" demesin)
         s["state"] = "current" if s["k"] == curk else ("todo" if after else ("done" if s["done"] else "todo"))
@@ -122,7 +126,7 @@ def compute(inp):
     """inp -> {"state", "title", "why", "primary" {label, act, ...}, "secondary" {..}|None, "steps", "bot"}.
     inp alanları:
       market, now, target_roi (kesir), hourly,
-      bridge {found, running, old_window, paused (sn), seen (pencere bu oturumda bir sayfa okudu), signed (True/False/None), zip_ok (True/False/None), loc, zip, hour},
+      bridge {found, running, old_window, paused (sn), seen (pencere bu oturumda bir sayfa okudu), signed (True/False/None: YALNIZCA bilgi, hiçbir kararı etkilemez), zip_ok (True/False/None), loc, zip, hour},
       matches {n, priced, need, need_new (hiç okunmamış), al, kontrol, bekle, alma, near [..]},
       cands {n, picked, need (ASIN'li, fiyatsız), basket {supplier, basket, min_order, missing}},
       queue {running, market, done, total, round_size, round_done, round_eta_sec, current, stop_reason, ended_at, hour_free_in, last_round_ok, al_new},
@@ -196,38 +200,42 @@ def compute(inp):
             gn = al
             return res("S8", (f"{okn} ürünün fiyatı okundu. Kalan {need} ürün için devam: {rz['text']}." if okn else
                               f"Bu saatin {hourly} sayfası doldu. {need} ürün için devam: {rz['text']}."),
-                       f"Amazon hesabını korumak için bot saatte en çok {hourly} sayfa açar. Bu arada okunanlardan {gn}'{ek(gn, 'poss')} Al çıktı."
-                       if gn else f"Amazon hesabını korumak için bot saatte en çok {hourly} sayfa açar. Bu arada okunanlara bakabilirsin.",
+                       f"Amazon'u yormamak için bot saatte en çok {hourly} sayfa açar. Bu arada okunanlardan {gn}'{ek(gn, 'poss')} Al çıktı."
+                       if gn else f"Amazon'u yormamak için bot saatte en çok {hourly} sayfa açar. Bu arada okunanlara bakabilirsin.",
                        go(f"{gn} kârlı ürüne bak" if gn else "Okunanlara bak (Al çıkan yok)", "karsiliklar", filter="al" if gn else ""),
                        act(f"{rz['all_txt']} bana hatırlat", "remind", at=at, left=need), at=at, resume=rz, reminder=inp.get("reminder"))
         if not b.get("found", True):
             return res("S0", "Bu bilgisayarda Chrome ya da Edge bulunamadı.", "Bot Amazon fiyatını ayrı bir Chrome penceresinden okur.",
                        {"label": "Chrome'u indir", "href": "https://www.google.com/chrome/"})
+        land = _LAND.get(inp.get("market"), "ABD")
         if not b.get("running"):
             return res("S3", "Amazon fiyatlarını okumak için Amazon penceresini aç.",
-                       "Bot bu bilgisayarda ayrı bir Chrome penceresi açar; Amazon'a orada bir kez alıcı hesabınla giriş yaparsın.",
-                       act("Amazon penceresini aç", "brstart"), {"label": "Neden ayrı hesap?", "go": "baglanti", "why": True})
-        if b.get("signed") is False:
-            return res("S4", "Açılan Amazon penceresinde giriş yap.", "Satıcı hesabını değil, alıcı hesabını kullan. Giriş yapılmazsa Amazon fiyat göstermez.",
-                       act("Giriş yaptım, yeniden bak", "brcheck", note="1 sayfa kullanır"))
+                       f"Bot bu bilgisayarda ayrı bir Chrome penceresi açar ve fiyatı oradan okur. Amazon'a giriş yapman gerekmez; teslimat adresi {land} olmalı.",
+                       act("Amazon penceresini aç", "brstart"), {"label": "Giriş gerekir mi?", "go": "baglanti", "why": True})
+        # 2026.12.13-33: giriş yapılmamış olması (signed False) engel DEĞİL; tek ön koşul teslimat adresi (+ para birimi, okurken).
         recheck = act("Adresi düzelttim, yeniden bak", "brcheck", note="1 sayfa kullanır")
         z = b.get("zip") or ""
-        zipbtn = act(f"{z}'{ek(int(''.join(ch for ch in z if ch.isdigit())[-6:] or 0), 'acc')} Amazon'a uygula", "brzipapply", note="1 sayfa kullanır") if z else None
+        zipbtn = act(f"{z}'{ek(int(''.join(ch for ch in z if ch.isdigit())[-6:] or 0), 'acc')} Amazon'a uygula", "brzipapply", note="1–2 sayfa kullanır") if z else None
+        mk_ = inp.get("market") if inp.get("market") in _ZIP_EX else "US"
+        # posta kodu kayıtlı değilse kartın içinde yazıp kaydet (+ uygula): başka sayfaya gönderilmez
+        zipform = None if z else {"market": mk_, "land": land, "ex": _ZIP_EX[mk_], "label": f"{land} posta kodu", "hint": "5 hane" + (" (ya da 5+4)" if mk_ == "US" else "")}
+        zipsave = act("Kaydet ve Amazon'a uygula", "brzipsave", note="1–2 sayfa kullanır")
         if b.get("addr_ok") is False and b.get("addr_msg"):
             # v31 (B3): yanlış / okunamayan teslimat adresi — Kâr kontrolü ve bildirimle AYNI metin (bridge.address_problem / noaddr_problem).
-            # Kayıtlı posta kodu varsa var olan düğme (yalnızca kullanıcı basınca yazar) + "Adresi düzelttim, yeniden bak".
+            # Kayıtlı posta kodu varsa var olan düğme (yalnızca kullanıcı basınca yazar) + "Adresi düzelttim, yeniden bak"; yoksa kartta posta kodu kutusu.
             none = b.get("addr_state") == "none"
-            land = _LAND.get(inp.get("market"), "ABD")
             return res("S5", "Teslimat adresi okunamadı; okuma yapılmaz." if none else f"Teslimat adresi {land} değil; okuma yapılmaz.",
                        ("" if none or not b.get("loc") else f"Şu an: {b.get('loc')}. ") + str(b.get("addr_msg")),
-                       zipbtn or recheck, recheck if zipbtn else go("Posta kodunu kaydet", "baglanti"))
-        if b.get("signed") and b.get("zip_ok") is False:
-            return res("S5", f"Teslimat adresi {_LAND.get(inp.get('market'), 'ABD')} değil; fiyatlar görünmez.",
-                       f"Şu an: {b.get('loc') or 'okunamadı'}. Adresi sen değiştirirsin ya da düğmeyle botun yazmasına izin verirsin; bot bunu kendiliğinden yapmaz.",
-                       zipbtn or go("Posta kodunu yaz", "baglanti"), recheck)
+                       zipbtn or zipsave, recheck, zipform=zipform)
+        if b.get("zip") and b.get("zip_ok") is False and b.get("addr_ok") is not True:     # 33: ülke doğruysa başka posta kodu da olur
+            return res("S5", f"Teslimat adresi {land} değil; fiyatlar görünmez.",
+                       f"Şu an: {b.get('loc') or 'okunamadı'}. Amazon'a giriş gerekmez. Adresi sen değiştirirsin (Amazon penceresinde sol üstteki teslimat konumuna tıkla, "
+                       f"{_INN.get(inp.get('market'), 'o ülkedeki')} bir posta kodu yaz, onayla) ya da düğmeyle botun yazmasına izin verirsin; bot bunu kendiliğinden yapmaz.",
+                       zipbtn, recheck)
         if q.get("stop_reason") == "errors" and my_q:
             return res("S10", f"Amazon {int(q.get('failed') or 3)} üründe fiyat göstermedi; okuma durdu.",
-                       f"Genellikle giriş yapılmadığında ya da teslimat adresi {_LAND.get(inp.get('market'), 'ABD')} olmadığında olur.", act("Girişi ve adresi kontrol et", "brcheck", note="1 sayfa kullanır"))
+                       f"Genellikle teslimat adresi {land} olmadığında ya da ürünler bu adrese satılmadığında olur (Amazon'a giriş gerekmez).",
+                       act("Teslimat adresine bak", "brcheck", note="1 sayfa kullanır"))
         if q.get("stop_reason") == "noload" and my_q:          # 2026.12.08-28 (denetim B1): sayfa hiç açılmadı (internet yok); "ilan kaldırılmış" denmez
             return res("S10", f"{int(q.get('noload') or q.get('failed') or 0)} ürün okunamadı: Amazon sayfası açılmadı (internet yok).",
                        "Okunamayanlar başarı sayılmadı; açılan sayfalar saatlik sayaçtan düşmez. Bağlantı gelince yeniden başlat; bot kendisi başlatmaz.",

@@ -995,6 +995,11 @@ body:has(#odlg){overflow:hidden}
 .next .nplan{grid-column:1/-1;margin:0;font-size:13px;color:var(--ink-2)}
 .next.short{padding:var(--s3) var(--s4)}.next.short .say{font-size:15px}
 .next .nok{grid-column:1/-1}
+/* 2026.12.13-33: posta kodu kartın içinde (kayıtlı değilse): yaz, kaydet ve Amazon'a uygula */
+.zipf{display:flex;flex-direction:column;gap:4px;align-items:flex-start;flex-basis:100%;text-align:left}.zipf label{font-size:14px;font-weight:600}
+.zipf .zipr{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.zipf input{width:9em;min-height:40px;font-size:16px}.zipf .ziperr{color:var(--err);font-size:13px}.zipf .ziperr:empty{display:none}
+.next .nacts.zipm{max-width:440px}.next .nacts .zipf{align-items:flex-end;text-align:right}.next .nacts .note{background:none;border:0;padding:0}.amkmsg .zipf{margin-top:var(--s2)}
+@media (max-width:640px){.next .nacts.zipm{max-width:none}.next .nacts .zipf{align-items:stretch;text-align:left}.zipf .zipr{flex-direction:column;align-items:stretch}.zipf input{width:100%}}
 @media (max-width:640px){.next{grid-template-columns:1fr;padding:var(--s3) var(--s4)}.next .nacts{justify-content:stretch}.next .nacts .btn{flex:1 1 100%}.next .nacts .note{text-align:left}}
 /* "Amazon kârı" kartı */
 .akar .minis{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -1211,7 +1216,7 @@ button.mktchip .ic{width:14px;height:14px}
 <div class="navscrim" id="navscrim"></div>
 
 <script>
-const TOKEN="__TOKEN__",UI_VERSION="2026.12.12-32";let stale=false;
+const TOKEN="__TOKEN__",UI_VERSION="2026.12.13-33";let stale=false;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 /* ---------- sade görünüm (2026.12.01-22): ikonlar, "Diğer" menüsü, katlanır açıklama, menü çekmecesi ---------- */
@@ -1232,7 +1237,7 @@ function more(items,label="Diğer işlemler"){items=(Array.isArray(items)?items:
 /* işlem hücresi / kart altı: en çok iki görünür düğme + Diğer */
 const acts=(vis,menu)=>`<div class="acts">${(Array.isArray(vis)?vis:[vis]).filter(Boolean).join("")}${more(menu||[])}</div>`;
 /* ikonlar tek yerden: data-act -> sembol. Şablonda ikon yazılmamış her düğmeye çizimden sonra eklenir (metin değişince de) */
-const ACT_IC={amksame:"check",amkdiff:"close",amkundo:"refresh",vcase:"check",vsds:"check",brcheck:"refresh",brzipapply:"check",brfocus:"window",remind:"bell",skipto:"",amkv:"",copybc:"copy",cmpmove:"list-plus",stkq:"refresh",addsite:"plus",admadd:"plus",admblk:"error",admdel:"trash",admfgt:"trash",admpw:"key",admref:"refresh",admsave:"plug",admtog:"lock",advopen:"sliders",alldisc:"tag",altseen:"check",
+const ACT_IC={amksame:"check",amkdiff:"close",amkundo:"refresh",vcase:"check",vsds:"check",brcheck:"refresh",brzipapply:"check",brzipsave:"check",brfocus:"window",remind:"bell",skipto:"",amkv:"",copybc:"copy",cmpmove:"list-plus",stkq:"refresh",addsite:"plus",admadd:"plus",admblk:"error",admdel:"trash",admfgt:"trash",admpw:"key",admref:"refresh",admsave:"plug",admtog:"lock",advopen:"sliders",alldisc:"tag",altseen:"check",
  amkadd:"list-plus",amkcancel:"close",amkdel:"unlink",amkdelok:"unlink",amkedit:"swap",amkmore:"chevron-down",amkone:"refresh",amkaddok:"list-plus",srqstart:"refresh",amksave:"check",amkstart:"refresh",amkstop:"stop",amkunflag:"check",
  amzchart:"chart",amzdel:"trash",amzhist:"chart",amzmore:"chevron-down",aracsv:"file-down",arago:"search",arapage:"",asinfind:"search",authchange:"check",
  brlook:"refresh",brmk:"globe",caseok:"check",brstart:"window",brstop:"close",brzip:"check",bsdel:"trash",bsimport:"upload",bskadd:"plus",bskload:"refresh",bsksearch:"search",bsrefresh:"refresh",
@@ -1462,7 +1467,7 @@ function boardView(){
       ${gh(mhref("karsiliklar"),"Kâr kontrolüne git",'data-act="ngo" data-page="karsiliklar" data-filter=""')}${cd.n?" "+gh(mhref("avrupa"),"Alım listem"):""}`;
   const net=NET?(NET.online===false?["err","Çevrimdışı"]:NET.summary.bad?(netFirst()?["info","Veriler henüz alınamadı · bot yeniden deneyecek"]:["warn",NET.summary.bad+" veri kaynağı şu an alınamıyor"]):["ok","Veriler güncel"]):["wait","Bağlantıya bakılıyor"];
   const ba=brAmz(),bz=BR&&BR.zip?BR.zip[MK()]:"";
-  const br=BR&&!BR.error?(BR.running?(ba?(ba.signed===false?["warn","Amazon penceresi açık · giriş yapılmamış"]:bz&&ba.zip_ok===false?["warn","Amazon penceresi açık · teslimat adresi uymuyor"]:["ok",winSay(ba,bz)]):["ok","Amazon penceresi açık"]):BR.found?["wait","Amazon penceresi kapalı"]:["err","Chrome bulunamadı"]):["wait","Amazon penceresine bakılıyor"];
+  const br=BR&&!BR.error?(BR.running?(ba?(ba.addr_ok===false?["warn","Amazon penceresi açık · teslimat adresi uymuyor"]:bz&&ba.zip_ok===false&&ba.addr_ok!==true?["warn","Amazon penceresi açık · teslimat adresi uymuyor"]:["ok",winSay(ba,bz)]):["ok","Amazon penceresi açık"]):BR.found?["wait","Amazon penceresi kapalı"]:["err","Chrome bulunamadı"]):["wait","Amazon penceresine bakılıyor"];
   const seal=NET?(NET.seal==="ok"?["ok","Dosya mührü sağlam"]:NET.seal==="none"?["warn","Dosya mührü kurulmadı"]:["err","Dosyalar değişmiş"]):["wait",""];
   const fx=Object.entries(b.fx||{}).filter(([k])=>["USD","EUR"].includes(k)).map(([k,v])=>`1 ${curSym(k)} = ${trn(v,2)} ${sym}`).join(" · ");
   if(!BR)brLoad();
@@ -1488,16 +1493,19 @@ function brPanel(){
   if(BR.error)return `<section class="netgrp"><h3>Amazon penceresi</h3><p class="empty">${esc(BR.error)}</p></section>`;
   const mk=MK(),a=(BR.amazon||{})[mk],z=(BR.zip||{})[mk]||"",dom=mkI().dom;
   const st=!BR.found?["error","Chrome ya da Edge bulunamadı"]:BR.paused?["stale","Duraklatıldı"]:BR.running?["ok","Amazon penceresi açık"]:["off","Amazon penceresi kapalı"];
-  const locLine=a?`<div>${dom} teslimat konumu: <b>${esc(a.loc||"okunamadı")}</b> ${z?(a.zip_ok?`<span class="pos">(${esc(z)} ile uyumlu)</span>`:`<span class="warn-t">(${esc(z)} görünmüyor)</span>`):""}</div><div>Amazon oturumu: <b>${a.signed?"açık":"kapalı"}</b></div>`:`<div class="hint">Amazon henüz açılmadı.</div>`;
+  const locLine=a?`<div>${dom} teslimat konumu: <b>${esc(a.loc||"okunamadı")}</b> ${z?(a.zip_ok||a.addr_ok===true?`<span class="pos">(${a.zip_ok?esc(z)+" ile uyumlu":mkI().land})</span>`:`<span class="warn-t">(${esc(z)} görünmüyor)</span>`):""}</div><div>Amazon'a giriş: <b>${a.signed===true?"Giriş yapılmış":a.signed===false?"Giriş yapılmamış — gerekmez":"bilinmiyor — gerekmez"}</b></div>`:`<div class="hint">Amazon henüz açılmadı.</div>`;
   const others=mkList().filter(m=>m!==mk);
   return `<section class="netgrp"><h3>Amazon penceresi <span class="hint">botun açtığı ayrı ${esc(BR.browser||"Chrome")} penceresi</span></h3>
    <p class="brmk">Şu anki pazar: <b>${NAVP[mk][2]} (${dom})</b>. ${others.map(o=>`<button class="btn sm ghost" data-act="brmk" data-mk="${o}">${NAVP[o][3]} pazarına geç</button>`).join(" ")}</p>
    ${BR.old_window&&!BR.running?`<div class="notice err" role="alert">${ic("error")}<div class="grow">${OLDWIN_NOTE}</div></div>`:""}
+   ${NXNOTE&&Date.now()<NXNOTE.until?`<div class="notice ${NXNOTE.k}" role="status">${ic(NXNOTE.k==="ok"?"ok":"window")}<div class="grow">${NXNOTE.html}</div></div>`/*33*/:""}
    <div class="netrow"><div><h4>Bot Amazon fiyatını bu pencereden okur</h4>
-     <ol class="steps"><li><b>Amazon penceresini aç</b>'a bas.</li><li>Açılan pencerede Amazon'a <b>alıcı hesabınla</b> bir kez giriş yap (satıcı hesabınla değil).</li><li>Teslimat adresini ${mkI().land} yap; yoksa ${dom} fiyat göstermez.</li></ol>
+     <ol class="steps"><li><b>Amazon penceresini aç</b>'a bas. Amazon'a giriş yapman gerekmez.</li><li>Teslimat adresi ${mkI().land} olmalı: aşağıya posta kodunu yazıp <b>Kaydet ve Amazon'a uygula</b>'ya bas ya da Amazon penceresinde sol üstteki teslimat konumuna tıklayıp ${mkI().land} için bir posta kodu yaz ve onayla. Adres başka ülkedeyse ${dom} o ülkenin fiyatını gösterir; bot o sayfayı okumaz.</li></ol>
      <p>Sonra Bugün'de <b>Fiyatları okumaya başla</b>'ya bas.</p>
-     <details id="brwhy" ${brPanel.why?"open":""}><summary>Neden ayrı hesap, riski ne?</summary><p>Bot ${esc(BR.browser||"Chrome")} tarayıcısını ayrı bir profille açar; günlük kullandığın tarayıcıya, çerezlerine ve parolalarına dokunmaz. Parolanı yalnızca sen yazarsın; oturum bu pencerede kalır.</p>
-     <p class="warn-t">Amazon'un kullanım koşulları sayfaların programla okunmasını yasaklar. Amazon fark ederse doğrulama isteyebilir ya da o hesabı kısıtlayabilir; satıcı hesabını bu riske sokma. Bot bu yüzden yalnızca sen istediğinde, saatte en çok ${BR.hourly} sayfa açar ve “robot musun” sorusu çıkarsa durur. Risksiz yol resmi kaynaklardır (Keepa anahtarı ya da Amazon satıcı hesabı bağlantısı).</p></details></div>
+     <details id="brwhy" ${brPanel.why?"open":""}><summary>Giriş gerekir mi, riski ne?</summary><p><b>Giriş gerekmez.</b> Giriş yapılmamış pencerede Amazon, sayfanın üstündeki teslimat adresine göre herkese açık fiyatı gösterir; bot o fiyatı okur. Bu yüzden tek koşul teslimat adresinin ${mkI().land} olmasıdır.</p>
+     <p>Giriş yapmayan ziyaretçiye Amazon “robot musun” doğrulamasını daha sık gösterebilir. Çıkarsa bot durur, doğrulamayı çözmez ve 30 dakika sayfa açmaz; doğrulamayı istersen pencerede kendin yaparsın.</p>
+     <p>Bu pencerede bir <b>alıcı hesabıyla</b> giriş yapmak isteğe bağlıdır ve senin seçimindir; bot giriş yapmaz, parola yazmaz. Satıcı hesabını kullanma. Bot ${esc(BR.browser||"Chrome")} tarayıcısını ayrı bir profille açar; günlük kullandığın tarayıcıya, çerezlerine ve parolalarına dokunmaz.</p>
+     <p class="warn-t">Amazon'un kullanım koşulları sayfaların programla okunmasını yasaklar. Amazon fark ederse doğrulama isteyebilir; giriş yaptıysan o hesabı kısıtlayabilir. Bot bu yüzden yalnızca sen istediğinde, saatte en çok ${BR.hourly} sayfa açar ve “robot musun” sorusu çıkarsa durur. Risksiz yol resmi kaynaklardır (Keepa anahtarı ya da Amazon satıcı hesabı bağlantısı).</p></details></div>
     <div class="netst ${st[0]}"><b>${st[1]}</b>${locLine}<div class="hint">Bu saat: ${BR.hour} / ${BR.hourly} sayfa</div>${BR.pause_why?`<div class="err">${esc(BR.pause_why)}</div>`:BR.err&&!BR.old_window?`<div class="err">${esc(BR.err)}</div>`:""}</div>
     <div class="netctl"><button class="btn" data-act="brstart" ${brBusy||!BR.found?"disabled":""}>${BR.running?"Amazon'u aç":"Amazon penceresini aç"}</button>
      <label>Posta kodu (${mkI().land}) <input id="brzip" size="7" maxlength="10" inputmode="numeric" value="${esc(z)}"></label>
@@ -1512,17 +1520,17 @@ async function brAct(act,t){
       else if(sm&&!sm.ok&&r.how!=="asin"&&!(r.applied&&r.applied.includes("amazon_price")))say(`Fiyat yazılmadı. Botun kararı: ${sm.label} (benzerlik %${sm.score}).${why&&!String(sm.label).includes(why)?" Neden: "+why+".":""} Amazon'da bulunan ilan: “${(r.title||"").slice(0,60)}”${r.price_num?", "+money(r.price_num,CS()):""}.${bc} Elle kontrol et: Amazon ↗ ile ilanı aç; aynı ürünse ASIN'ini Düzenle ile adaya yaz, fiyat o zaman yazılır.`);
       else if(r.applied&&r.applied.includes("amazon_price"))say(`Amazon: ${money(r.price_num,CS())} · ${r.seller?"satıcı "+r.seller:"satıcı okunamadı"}${r.price_from?" · fiyat arama sonucundan":""}. Fiyat adaya yazıldı.`);
       else if(r.price_num)say(`Aynı ürün olduğu doğrulanamadı${r.sim?` (%${r.sim.score} ${r.sim.label}${(r.sim.reasons||[]).length?": "+r.sim.reasons[0]:""})`:""}: ${(r.title||"").slice(0,50)}, ${money(r.price_num,CS())}. Fiyat yazılmadı; Amazon ↗ ile kontrol et.`);
-      else say(`Amazon fiyat göstermedi (teslimat konumu: ${r.loc||"okunamadı"}). Amazon penceresinde giriş yap ve teslimat adresini ${mkI().land} yap.`);
+      else say(`Amazon fiyat göstermedi (teslimat konumu: ${r.loc||"okunamadı"}). Teslimat adresi ${mkI().land} olmalı: Amazon penceresinde sol üstteki teslimat konumundan düzelt (giriş gerekmez).`);
       if(S){S.data=null;render()}}
     catch(e){say(e.message);t.disabled=false;t.textContent=old;render()}return true}
   if(act==="brstart"||act==="brstop"||act==="brzip"){const zv=($("#brzip")||{}).value||"";brBusy=true;render();
     try{BR=await api(act==="brstart"?"bridge_start":act==="brstop"?"bridge_stop":"bridge_zip","POST",act==="brzip"?{zip:zv,apply:true}:{});
       if(act==="brstart"){const a=brAmz();
-        NXNOTE=a&&a.signed?{k:"ok",html:`<b>Giriş görüldü.</b> Amazon penceresi açık · giriş yapıldı · teslimat adresi: ${esc(locT(a.loc))}.`,until:Date.now()+30000}
-          :{k:"info",html:"<b>Amazon penceresi açıldı (görev çubuğunda Chrome).</b> Orada Amazon'a <b>alıcı hesabınla</b> giriş yap, sonra buraya dön ve “Giriş yaptım, yeniden bak”a bas.",until:Date.now()+10000};
-        setTimeout(()=>{if(NXNOTE&&Date.now()>=NXNOTE.until)render(undefined,true)},10200);toast(a&&a.signed?"Amazon penceresi açıldı; giriş görüldü.":"Amazon penceresi açıldı (görev çubuğunda Chrome). Orada Amazon'a giriş yap, sonra buraya dön.","ok")}
-      else toast(act==="brstop"?"Amazon penceresi kapatıldı":"Posta kodu Amazon'a uygulandı")}
-    catch(e){if(e.kind==="old_window")toast("Eski Amazon penceresi hâlâ açık: önce onu kapat, sonra yeniden “Amazon penceresini aç”a bas.","warn");else toast(e.message);try{BR=await api("bridge")}catch(x){}}brBusy=false;
+        NXNOTE=brNote(a,true);
+        setTimeout(()=>{if(NXNOTE&&Date.now()>=NXNOTE.until)render(undefined,true)},NXNOTE.until-Date.now()+200);toast(a&&a.addr_ok===true?"Amazon penceresi açıldı; teslimat adresi "+mkI().land+".":"Amazon penceresi açıldı (görev çubuğunda Chrome). Giriş gerekmez; teslimat adresine bak.","ok")}
+      else if(act==="brstop")toast("Amazon penceresi kapatıldı");
+      else{const a=brAmz();NXNOTE=brNote(a);toast(a&&a.addr_ok===true?`Posta kodu uygulandı: teslimat adresi ${mkI().land}.`:"Posta kodu kaydedildi; teslimat adresine bak.",a&&a.addr_ok===true?"ok":"info")}}
+    catch(e){if(String(e.kind||"").startsWith("zip_")){NXNOTE={k:"warn",html:esc(e.message),until:Date.now()+60000};toast("Posta kodu uygulanamadı; ne yapacağın Amazon penceresi bölümünde yazıyor.","warn")}else if(e.kind==="old_window")toast("Eski Amazon penceresi hâlâ açık: önce onu kapat, sonra yeniden “Amazon penceresini aç”a bas.","warn");else toast(e.message);try{BR=await api("bridge")}catch(x){}}brBusy=false;
     if(AMK.data&&AMK.data.queue&&BR&&!BR.error)AMK.data.queue.bridge={...(AMK.data.queue.bridge||{}),...BR};      /* uyarıyı hemen yeniden çiz (sayfa yenilemeden) */
     if(SR.eu&&SR.eu.data&&BR&&!BR.error)SR.eu.data.bridge={...(SR.eu.data.bridge||{}),...BR};
     if(STK.data&&!STK.data.error&&BR&&!BR.error)STK.data.bridge={...(STK.data.bridge||{}),...BR};
@@ -1611,7 +1619,7 @@ function fsLayoutErr(kind){const bad=(FS.d.cats||[]).map(c=>[c,(c.reads||{})[kin
 function fsReadPanel(kind,hasRows){const d=FS.d,s=FS.sel[MK()]||new Set(),last=Math.max(0,...(d.cats||[]).map(c=>((c.reads||{})[kind]||{}).ok_at||0));
   const cats=(d.cats||[]).map(c=>{const r=(c.reads||{})[kind];return `<label><input type="checkbox" data-fscat="${esc(c.id)}" ${s.has(c.id)?"checked":""}><span>${esc(c.tr)} <span class="hint">${r&&r.ok_at?esc(r.age_text):"okunmadı"}</span></span></label>`}).join("");
   return `<details class="sect" id="fsrp" ${hasRows?"":"open"}><summary>${ic("refresh")}<b>${kind==="ms"?"Yükselenleri oku":"Yeni çıkanları oku"}</b> <span class="hint">son okuma ${esc(fsAge(last||0))}</span></summary><div>
-   <p class="hint">Bot listeyi yalnızca sen basınca, Amazon penceresinden okur. Her kategori 1 sayfa; Amazon hesabını korumak için saatte en çok ${d.bridge.hourly||40} sayfa. Okuma sürerken başka sayfaya geçebilirsin.</p>
+   <p class="hint">Bot listeyi yalnızca sen basınca, Amazon penceresinden okur. Her kategori 1 sayfa; Amazon'u yormamak için saatte en çok ${d.bridge.hourly||40} sayfa. Okuma sürerken başka sayfaya geçebilirsin.</p>
    <div class="fscats" role="group" aria-label="Kategoriler">${cats}</div>
    <p class="hint" id="fscost">${esc(fsCost(kind))}</p>
    <div class="row">${hasRows?fsReadBtn(kind,true):fsReadBtn(kind,false)}<button class="btn ghost sm" data-act="fscatall">Hepsini seç</button><button class="btn ghost sm" data-act="fscatdef">Önerilenler</button></div>
@@ -3625,10 +3633,10 @@ function amkList(d){let a=d.items.slice();
    fiyat getirme düğmeleri kapalı (title nedenini söyler); sıra pencereyi kendiliğinden açmaz. */
 const winClosed=b=>!!b&&!b.running&&b.found!==false;
 const winBtn=()=>brBusy?`<button class="btn primary busy" data-act="brstart" disabled aria-disabled="true" data-ic="refresh">Açılıyor…</button>`:`<button class="btn primary" data-act="brstart">Amazon penceresini aç</button>`;
-const SLOW1=h=>`Bot saatte en çok ${h} ürün okur; Amazon hesabın böyle korunur.`;
+const SLOW1=h=>`Bot saatte en çok ${h} ürün okur; Amazon böyle yorulmaz.`;
 const OLDWIN_NOTE=`<b>Güncellemeden önce açılmış Amazon penceresi hâlâ açık; bot onu kullanamıyor.</b> Ne yapmalı: açık olan Amazon penceresini kapat, sonra “Amazon penceresini aç”a yeniden bas. Bu yalnızca güncellemeden sonraki ilk açılışta bir kez olur.`;
 function winNote(b,q){const N=(k,i,body)=>`<div class="notice ${k} amkmsg" role="status">${ic(i)}<div class="grow">${body}</div></div>`;
-  return winClosed(b)&&b.old_window?N("err","error",OLDWIN_NOTE):winClosed(b)?N("warn","window",`<b>Amazon fiyatlarını okumak için önce Amazon penceresini aç.</b> Açılınca Amazon'a alıcı hesabınla bir kez giriş yaparsın.`)
+  return winClosed(b)&&b.old_window?N("err","error",OLDWIN_NOTE):winClosed(b)?N("warn","window",`<b>Amazon fiyatlarını okumak için önce Amazon penceresini aç.</b> Amazon'a giriş yapman gerekmez; teslimat adresi ${mkI().land} olmalı.`)
     :b&&b.paused?N("warn","clock",`Amazon penceresi ${Math.floor(b.paused/60)+1} dakika duraklatıldı. ${esc(b.pause_why||"")}`)
     :(b&&b.hour>=b.hourly?N("warn","clock",`Bu saatin ${b.hourly} sayfası doldu. ${(q&&q.resume&&q.resume.text)?"Devam: "+esc(q.resume.text)+"; okunanlar tekrar okunmaz.":atTxt((q||{}).resume_at||Date.now()/1000+((q||{}).hour_free_in||0))+" devam edebilirsin; okunanlar tekrar okunmaz."/*v31-B K4*/}`):"")}
 function qProg(q,h){return qCard(q,route()==="stogum")}
@@ -3830,7 +3838,7 @@ V.karsiliklar=()=>{const t=`<h2>Kâr kontrolü</h2>`,lead=`<p class="lead">Tedar
    <li><b>Fiyat.</b> Bot her ürünün Amazon fiyatını ${term("pencere")}ndan okur; aynı sayfadan satıcı (Amazon mı), satıcı sayısı, ${term("buybox")}, Amazon'un satış yazısı, ölçü ve ağırlık da okunur. Kâr Alım listem ile aynı hesapla çıkar.</li>
    <li><b>Karar.</b> Her satırda tek karar: <b>Al</b> (${term("roi")} %${tgt}'in üstünde, kontrol edilecek bir şey yok) · <b>Kontrol et</b> (kâr iyi ama aynı ürün mü, koli kaç adet, belge gibi bir onayın gerek) · <b>Bekle</b> (fiyat okunmadı) · <b>Alma</b> (zarar, hedefin altında, Amazon kendisi satıyor ya da ilan başka ürün).</li>
    <li><b>${term("paket")}.</b> Amazon ilanı çoklu paketse (ör. 12'li) Ayrıntı'daki Paket kutusuna adedi yaz: alış fiyatı o kadarla çarpılır.</li></ol>
-   <p>Bot Amazon'u yavaş okur: sayfalar arasında birkaç saniye bekler ve saatte en çok ${d.hourly||40} sayfa açar; böylece Amazon hesabın korunur. Sınır dolunca okuma durur ve sana saati söyler; o saatte sen yeniden başlatırsın (okunanlar tekrar okunmaz). Amazon “robot musun” diye sorarsa bot durur ve 30 dakika sayfa açmaz.</p>`,"Kâr kontrolü nasıl çalışır?");
+   <p>Bot Amazon'u yavaş okur: sayfalar arasında birkaç saniye bekler ve saatte en çok ${d.hourly||40} sayfa açar; böylece Amazon yorulmaz ve “robot musun” sorusu seyrek çıkar. Sınır dolunca okuma durur ve sana saati söyler; o saatte sen yeniden başlatırsın (okunanlar tekrar okunmaz). Amazon “robot musun” diye sorarsa bot durur ve 30 dakika sayfa açmaz.</p>`,"Kâr kontrolü nasıl çalışır?");
   const chip=(v,l,k,i,tip)=>`<button class="chip" data-act="amkv" data-v="${v}" aria-pressed="${AMK.v===v}"${tip?` title="${esc(tip)}"`:""}>${i?ic(i):""}${l} <span class="n">${k??0}</span></button>`;
   const chips=`<div class="vchips" role="group" aria-label="Karara göre göster">${chip("","Tümü",cn.all??d.items.length)}${chip("al","Al",cn.al,"ok",`Kâr oranı %${tgt}'in üstünde, kontrol edilecek bir şey yok`)}${chip("kontrol","Kontrol et",cn.kontrol,"warning","Kâr iyi görünüyor; senin onaylaman gereken bir şey var")}${chip("bekle","Bekle",cn.bekle,"clock","Amazon fiyatı okunmadı ya da kâr için bir bilgi eksik")}${chip("alma","Alma",cn.alma,"error","Zarar, hedefin altında, Amazon satıyor ya da ilan başka ürün")}${d.items.some(x=>!x.price)?`<label class="chip" title="Amazon fiyatı henüz okunmamış bütün satırlar (kararı ne olursa olsun)"><input type="checkbox" id="amknop2" ${AMK.nop?"checked":""}>${ic("clock")}Fiyat bekliyor <span class="n">${d.items.filter(x=>!x.price).length}</span></label>`:""}</div>`;
   const ck=(id,on,icn,l,k)=>`<label class="chip"><input type="checkbox" id="${id}" ${on?"checked":""}>${icn?ic(icn):""}${l} <span class="n">${k}</span></label>`,cnt=f=>d.items.filter(f).length;
@@ -3901,7 +3909,7 @@ async function amkAct(act,t){const ak=t.dataset.akey;
     try{const q=await api("amzq_start","POST",act==="amkone"?{akeys:[ak]}:{days:AMK.data?AMK.data.days:7});if(AMK.data)AMK.data.queue=q;if(BOT.d)BOT.d.queue=q;
       const et=q.round_eta_sec<90?"yaklaşık 1 dk":`yaklaşık ${Math.round((q.round_eta_sec||q.round_size*7.5)/60)} dk`;
       toast(act==="amkone"?"Bot bu ürünün Amazon sayfasını açıyor; birkaç saniye sürer.":`Fiyat okuma başladı: bu tur ${q.round_size||q.total} ürün, ${et}. Başka sayfaya geçebilirsin.`);render();amkPoll();botPoll()}
-    catch(e){toast(e.message);t.disabled=false;t.classList.remove("busy");t.innerHTML=old;if(e.code==="signin"||e.code==="zip"||e.code==="closed"||e.code==="address"/*v30-B H2b*/){brLoad.at=0;try{BR=await api("bridge")}catch(x){}NX.at=0;nextLoad();render(undefined,true)}}return true}
+    catch(e){toast(e.message);t.disabled=false;t.classList.remove("busy");t.innerHTML=old;if(e.code==="zip"||e.code==="closed"||e.code==="address"/*v30-B H2b*/){brLoad.at=0;try{BR=await api("bridge")}catch(x){}NX.at=0;nextLoad();render(undefined,true)}}return true}
   if(act==="amkstop"){t.disabled=true;try{const q=await api("amzq_stop","POST",{});if(AMK.data)AMK.data.queue=q;if(SR.eu&&SR.eu.data)SR.eu.data.queue=q;toast("Açık sayfa bitince duracak.")}catch(e){toast(e.message)}render();return true}
   if(act==="amkedit"){AMK.edit=ak;AMK.del="";render();$("#amkasin")?.focus();return true}
   if(act==="amkcancel"){AMK.edit="";AMK.del="";AMK.ask="";AMK.bulk=false;render();return true}
@@ -4178,19 +4186,32 @@ document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest
 document.addEventListener("focusin",e=>{if(e.target.classList&&e.target.classList.contains("term"))termShow(e.target)});
 document.addEventListener("focusout",e=>{if(e.target.classList&&e.target.classList.contains("term"))setTimeout(()=>{if(termShow.b===e.target&&document.activeElement!==e.target)termHide()},120)});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&termShow.b){const b=termShow.b;termHide();b.focus()}});
-/* ---------- Amazon penceresi: giriş ve teslimat ön kontrolü (Kâr kontrolü, Alım listem, Stoğum) ---------- */
-let NXNOTE=null;          /* pencere açılınca 10 sn kalan bildirim / "Giriş görüldü" */
+document.addEventListener("keydown",e=>{if(e.key!=="Enter"||!e.target.classList||!e.target.classList.contains("zipin"))return;e.preventDefault();      /* 33: posta kodu kutusunda Enter = Kaydet ve Amazon'a uygula */
+  const f=e.target.closest(".zipf"),b=f&&f.querySelector('[data-act="brzipsave"]');if(b)b.click()});
+/* ---------- Amazon penceresi: teslimat ön kontrolü (Kâr kontrolü, Alım listem, Stoğum). 2026.12.13-33: Amazon'a giriş gerekmez; oturum yalnızca bilgi ---------- */
+let NXNOTE=null;          /* pencere açılınca / yeniden bakınca kısa süre kalan bildirim */
 function brAmz(){const a=BR&&!BR.error&&BR.amazon?BR.amazon[MK()]:null;return a||null}
+const ZIPEX={DE:"47279",US:"10001",TR:"34000"},ZIPRX={US:/^\d{5}(-\d{4})?$/,DE:/^\d{5}$/,TR:/^\d{5}$/};
+/* posta kodu kayıtlı değilken kartın içinde: yaz, kaydet ve (yalnızca bu tıklamayla) Amazon'un konum kutusuna uygula */
+function zipForm(w,primary){const m=MK(),land=mkI().land;
+  const btn=brBusy?`<button class="btn${primary?" primary":" sm"} busy" disabled aria-disabled="true" data-ic="refresh">Bakılıyor…</button>`:`<button class="btn${primary?" primary":" sm"}" data-act="brzipsave" data-w="${w}" data-ic="check">Kaydet ve Amazon'a uygula</button>`;
+  return `<div class="zipf"><label for="zipin_${w}">${esc(land)} posta kodu <span class="hint">5 hane${m==="US"?" (ya da 5+4)":""}</span></label><span class="zipr"><input id="zipin_${w}" class="zipin" data-w="${w}" inputmode="numeric" autocomplete="postal-code" maxlength="10" placeholder="ör. ${ZIPEX[m]||""}" aria-describedby="ziperr_${w}">${btn}</span><span class="ziperr" id="ziperr_${w}" role="alert"></span></div>`}
+const HANDFIX=()=>`Giriş gerekmez: Amazon penceresinde sol üstteki teslimat konumuna tıkla, ${mkI().land} için bir posta kodu yaz (ör. ${ZIPEX[MK()]||""}) ve onayla, sonra “Adresi düzelttim, yeniden bak”a bas.`;
 function preLine(){if(!BR){brLoad();return ""}if(BR.error||!BR.found)return "";const a=brAmz(),z=(BR.zip||{})[MK()]||"",ctry=mkI().land;
   const note=NXNOTE&&Date.now()<NXNOTE.until?`<div class="notice ${NXNOTE.k}" role="status">${ic(NXNOTE.k==="ok"?"ok":"window")}<div class="grow">${NXNOTE.html}</div></div>`:"";
   if(!BR.running)return note;
-  if(!a)return note+`<p class="amkpre">${ic("window")}<span>Amazon penceresi açık · giriş ve teslimat adresi ilk okunan sayfada denetlenir.</span></p>`;
-  if(a.signed===false)return note+`<div class="notice warn amkmsg" role="status">${ic("warning")}<div class="grow"><b>Amazon penceresinde giriş yapılmamış; Amazon bu durumda fiyat göstermez.</b> Görev çubuğundaki Chrome penceresinde Amazon'a alıcı hesabınla giriş yap. Okuma bu durumda başlamaz.</div><button class="btn sm" data-act="brcheck">Giriş yaptım, yeniden bak</button><span class="dis-why">1 sayfa kullanır</span></div>`;
-  if(a.addr_ok===false&&a.addr_msg)return note+`<div class="notice warn amkmsg" role="status">${ic("warning")}<div class="grow"><b>${a.addr_state==="none"?"Teslimat adresi okunamadı; okuma yapılmaz.":"Teslimat adresi bu bölümün ülkesinde değil; okuma yapılmaz."}</b> ${esc(a.addr_msg)}</div>${a.zip_label?`<button class="btn sm" data-act="brzipapply">${esc(a.zip_label)}</button>`:""}<button class="btn sm" data-act="brcheck">Adresi düzelttim, yeniden bak</button>/*v31-B K1*/<span class="dis-why">1 sayfa kullanır</span></div>`;/*v30-B H2*/
-  if(z&&a.zip_ok===false)return note+`<div class="notice warn amkmsg" role="status">${ic("warning")}<div class="grow"><b>Teslimat adresi ${ctry} değil (${esc(a.loc||"okunamadı")}).</b> Amazon bu adreste fiyat göstermez; okuma bu durumda başlamaz.</div><button class="btn sm" data-act="brzipapply">${esc(z)}'${z==="47279"?"u":"i"} Amazon'a uygula</button><span class="dis-why">1 sayfa kullanır</span></div>`;
+  if(!a)return note+`<p class="amkpre">${ic("window")}<span>Amazon penceresi açık · teslimat adresi ilk okunan sayfada denetlenir (Amazon'a giriş gerekmez).</span></p>`;
+  if(a.addr_ok===false&&a.addr_msg)return note+`<div class="notice warn amkmsg" role="status">${ic("warning")}<div class="grow"><b>${a.addr_state==="none"?"Teslimat adresi okunamadı; okuma yapılmaz.":"Teslimat adresi bu bölümün ülkesinde değil; okuma yapılmaz."}</b> ${esc(a.addr_msg)}${z?"":zipForm("pre",false)}</div>${a.zip_label?`<button class="btn sm" data-act="brzipapply">${esc(a.zip_label)}</button>`:""}<button class="btn sm" data-act="brcheck">Adresi düzelttim, yeniden bak</button><span class="dis-why">yeniden bakmak 1 sayfa, posta kodu 1–2 sayfa kullanır</span></div>`;/*v30-B H2*//*v31-B K1*//*33: bu işaret eskiden şablonun içindeydi ve ekranda yazı olarak görünüyordu*/
+  if(z&&a.zip_ok===false&&a.addr_ok!==true)return note+`<div class="notice warn amkmsg" role="status">${ic("warning")}<div class="grow"><b>Teslimat adresi ${ctry} değil (${esc(a.loc||"okunamadı")}).</b> Amazon bu adreste ${ctry} fiyatını göstermez; okuma bu durumda başlamaz. ${HANDFIX()}</div><button class="btn sm" data-act="brzipapply">${esc(a.zip_label||z+" Amazon'a uygula")}</button><button class="btn sm" data-act="brcheck">Adresi düzelttim, yeniden bak</button><span class="dis-why">yeniden bakmak 1 sayfa, posta kodu 1–2 sayfa kullanır</span></div>`;
   return note+`<p class="amkpre">${ic("ok")}<span>${winSay(a,z)}</span></p>`}
-/* 2026.12.08-28 (denetim B2): Amazon penceresinin durumu her sayfada AYNI sözle (tek kaynak: köprünün son okuduğu sayfa) */
-function winSay(a,z){return `Amazon penceresi açık · ${a.signed===true?"giriş yapıldı":a.signed===false?"giriş yapılmamış":"giriş henüz görülmedi (ilk okunan sayfada bakılır)"} · teslimat adresi: ${esc(locT(a.loc)||z||"okunamadı")}`}
+/* 2026.12.08-28 (denetim B2): Amazon penceresinin durumu her sayfada AYNI sözle (tek kaynak: köprünün son okuduğu sayfa). 33: giriş durumu burada yazmaz (gerekmez) */
+function winSay(a,z){return `Amazon penceresi açık · teslimat adresi: ${esc(locT(a.loc)||z||"okunamadı")}${a.addr_ok===true?" ("+esc(mkI().land)+")":""}`}
+/* pencere açılınca / yeniden bakınca / posta kodu uygulanınca kısa bildirim (giriş gerekmez; yalnızca teslimat adresine bakılır) */
+function brNote(a,opened){const land=mkI().land,T=Date.now();
+  if(!a)return {k:"info",html:`<b>Amazon penceresi açıldı (görev çubuğunda Chrome).</b> Amazon'a giriş yapman gerekmez; bot teslimat adresine ilk okunan sayfada bakar.`,until:T+10000};
+  if(a.addr_ok===true)return {k:"ok",html:`<b>Hazır: teslimat adresi ${esc(land)}</b> (${esc(locT(a.loc))}). Şimdi fiyatları okuyabilirsin; Amazon'a giriş gerekmez.`,until:T+30000};
+  if(a.addr_ok===false)return {k:"warn",html:`<b>${a.addr_state==="none"?"Teslimat adresi okunamadı.":"Teslimat adresi hâlâ "+esc(land)+" değil"+(a.loc?" ("+esc(locT(a.loc))+").":".")}</b> ${HANDFIX()}`,until:T+20000};
+  return {k:"info",html:`<b>Amazon penceresi ${opened?"açıldı":"hazır"}.</b> Teslimat adresi: ${esc(locT(a.loc)||"okunamadı")}. Amazon'a giriş gerekmez.`,until:T+15000}}
 const locT=l=>String(l||"").replace(/^\s*(teslimat adresi|deliver to|liefern an|teslimat)\s*:?\s*/i,"").trim();   /* v30-C: "teslimat Teslimat adresi İstanbul" olmasın */
 /* ---------- Sıradaki adım ---------- */
 let NX={d:null,mk:"",busy:false,at:0};
@@ -4203,7 +4224,7 @@ function nxBtn(b,primary){if(!b)return "";const cls=primary?"btn primary":"btn";
   if(b.go)return `<a class="${cls}" href="${b.why?mhref(b.go)+"":mhref(b.go)}" data-act="ngo" data-page="${esc(b.go)}" data-filter="${esc(b.filter||"")}" data-ic="${b.go==="karsiliklar"&&b.filter?"check":PAGE_IC[b.go]||"chevron-right"}">${esc(b.label)}</a>`;
   if(b.act==="brstart"&&brBusy)return `<button class="${cls} busy" disabled aria-disabled="true" data-ic="refresh">Açılıyor…</button>`;
   if((b.act==="brcheck"||b.act==="brzipapply")&&brBusy)return `<button class="${cls} busy" disabled aria-disabled="true" data-ic="refresh">Bakılıyor…</button>`;
-  const icn={remind:"bell",amkstop:"stop",brfocus:"window",brcheck:"refresh",brzipapply:"check",amkstart:"refresh",brstart:"window"}[b.act]||"";
+  const icn={remind:"bell",amkstop:"stop",brfocus:"window",brcheck:"refresh",brzipapply:"check",brzipsave:"check",amkstart:"refresh",brstart:"window"}[b.act]||"";
   return `<button class="${cls}" data-act="${esc(b.act==="amkstart"?(b.src==="cands"?"srqstart":"amkstart"):b.act)}" data-mode="eu" data-at="${b.at||""}" data-ic="${icn}">${esc(b.label)}</button>`}
 function nxSteps(st){return `<ol class="nsteps" aria-label="İlerleme">${(st||[]).map(s=>`<li class="${s.state}"${s.state==="current"?' aria-current="step"':""}>${ic(NSI[s.state]||"clock")}${esc(s.t)}<span class="sr">${s.state==="done"?" (bitti)":s.state==="current"?" (şu an)":""}</span></li>`).join("")}</ol>`}
 function botLine(){const b=BOT.d;if(!b)return "bekliyor";const q=b.queue||{};
@@ -4213,14 +4234,14 @@ function botLine(){const b=BOT.d;if(!b)return "bekliyor";const q=b.queue||{};
 function nextCard(n,short){if(!n||n.error)return n&&n.error?`<div class="notice err" role="alert">${ic("error")}<div>${esc(n.error)}</div></div>`:"";
   const q=(BOT.d&&BOT.d.queue)||{},run=q.running&&q.market===MK();
   if(run)return qCard(q,short);
-  const note=NXNOTE&&Date.now()<NXNOTE.until&&!short?`<div class="notice ${NXNOTE.k} nok" role="status">${ic(NXNOTE.k==="ok"?"ok":"window")}<div class="grow">${NXNOTE.html}</div></div>`:"";
+  const note=NXNOTE&&Date.now()<NXNOTE.until&&!short&&!(NXNOTE.k==="ok"&&n.state==="S5")/*33: eski "Hazır" bildirimi yeni adres sorunuyla çelişmesin*/?`<div class="notice ${NXNOTE.k} nok" role="status">${ic(NXNOTE.k==="ok"?"ok":"window")}<div class="grow">${NXNOTE.html}</div></div>`:"";
   const plan=n.state==="S6"&&n.plan&&n.plan.text?`<p class="nplan">${ic("clock")} ${esc(n.plan.text)}</p>`:"";
   const rem=n.reminder&&!n.reminder.due&&n.state==="S8"?`<span class="note">${ic("bell")} Hatırlatma kuruldu: ${esc(n.reminder.at_txt)}. Bot okumayı kendisi başlatmaz.</span>`:"";
   let sec=n.secondary;if(sec&&sec.act==="remind"&&n.reminder&&!n.reminder.due)sec=null;
   const pnote=n.primary&&n.primary.note?`<span class="note">${esc(n.primary.note)}</span>`:"";
   return `<section class="next${short?" short":""}" id="nextcard" aria-labelledby="nx_h" data-state="${esc(n.state)}">${short?"":nxSteps(n.steps)}${note}
    <div><p class="say" id="nx_h">${esc(n.title)}</p><p class="nwhy">${esc(n.why)}</p></div>
-   <div class="nacts">${nxBtn(n.primary,true)}${nxBtn(sec,false)}${pnote}${rem}</div>${plan}${fsLine(n)}
+   <div class="nacts${n.zipform&&n.primary&&n.primary.act==="brzipsave"?" zipm":""}">${n.zipform&&n.primary&&n.primary.act==="brzipsave"?zipForm("nx",true):nxBtn(n.primary,true)}${nxBtn(sec,false)}${pnote}${rem}</div>${plan}${fsLine(n)}
    ${short?"":`<p class="nbg">${ic("clock")}<span>Bot şu an: ${esc(botLine())}</span></p>`}</section>`}
 /* fiyat okunurken: bu turun ilerlemesi ve süresi; canlı bölge yalnızca "23 / 40" (ürün adı canlı bölgenin dışında) */
 function qCard(q,short){const rd=q.round_done??q.done,rs=q.round_size||q.total,eta=q.round_eta_sec||0,et=eta<90?"yaklaşık 1 dk":`yaklaşık ${Math.round(eta/60)} dk`;
@@ -4270,13 +4291,19 @@ async function nxAct(act,t){
     const want=mhref(p);if(location.hash!==want){location.hash=want}else{render();setTimeout(()=>{const r=$("#amkrows")||$("#srrows");if(r){r.scrollIntoView({block:"start"});(r.querySelector("a,button,input")||r).focus()}},30)}return true}
   if(act==="remind"){await remindSet(t);return true}
   if(act==="brfocus"){t.disabled=true;try{BR=await api("bridge_focus","POST",{});toast("Amazon penceresi öne getirildi. Doğrulamayı orada kendin yap.")}catch(e){toast(e.message)}t.disabled=false;return true}
-  if(act==="brcheck"||act==="brzipapply"){brBusy=true;render(undefined,true);
-    try{BR=act==="brcheck"?await api("bridge_start","POST",{}):await api("bridge_zip","POST",{apply:true});const a=brAmz();
-      if(a&&a.signed===false){NXNOTE={k:"warn",html:"<b>Giriş hâlâ görünmüyor.</b> Amazon penceresinde alıcı hesabınla giriş yap, sonra yeniden bak.",until:Date.now()+15000}}
-      else if(a&&a.zip_ok===false&&(BR.zip||{})[MK()]){NXNOTE={k:"warn",html:`<b>Teslimat adresi hâlâ ${mkI().land} değil (${esc(a.loc||"okunamadı")}).</b> Amazon penceresinde teslimat adresini elle seçebilirsin.`,until:Date.now()+15000}}
-      else{NXNOTE={k:"ok",html:`<b>Giriş görüldü.</b> Amazon penceresi hazır: giriş yapıldı · teslimat adresi: ${esc(locT(a&&a.loc))}. Şimdi fiyatları okuyabilirsin.`,until:Date.now()+30000};toast("Giriş görüldü: Amazon penceresi hazır.","ok")}}
-    catch(e){toast(e.message)}brBusy=false;afterBr();return true}
+  if(act==="brzipsave"){const w=t.dataset.w||"nx",inp=$("#zipin_"+w),er=$("#ziperr_"+w),v=((inp&&inp.value)||"").trim(),m=MK(),rx=ZIPRX[m];
+    if(!rx||!rx.test(v)){if(er)er.textContent=`Posta kodu ${mkI().land} için 5 haneli olmalı (ör. ${ZIPEX[m]||""}).`;if(inp){inp.setAttribute("aria-invalid","true");inp.focus()}return true}
+    return brApply({zip:v,apply:true})}
+  if(act==="brcheck")return brApply(null);
+  if(act==="brzipapply")return brApply({apply:true});
   return false}
+/* "Adresi düzelttim, yeniden bak" (brcheck) · "… Amazon'a uygula" (brzipapply) · kartta "Kaydet ve Amazon'a uygula" (brzipsave): hepsi yalnızca bu tıklamayla, 1 sayfa */
+async function brApply(body){brBusy=true;render(undefined,true);
+  try{BR=body?await api("bridge_zip","POST",body):await api("bridge_start","POST",{});const a=brAmz();NXNOTE=brNote(a);
+    toast(a&&a.addr_ok===true?`Teslimat adresi ${mkI().land}: hazır.`:body&&body.zip?"Posta kodu kaydedildi.":"Amazon penceresine bakıldı.",a&&a.addr_ok===true?"ok":"info")}
+  catch(e){const zk=String(e.kind||"").startsWith("zip_");if(zk)NXNOTE={k:"warn",html:esc(e.message),until:Date.now()+60000};toast(zk?"Posta kodu uygulanamadı; ne yapacağın kartta yazıyor.":e.message,zk?"warn":undefined);try{BR=await api("bridge")}catch(x){}}
+  try{await nextLoad()}catch(x){}      /* 33: kart yeni durumu göstermeden düğme serbest kalmasın (eski "adres yanlış" kartı bir an görünmesin) */
+  brBusy=false;afterBr();return true}
 function afterBr(){if(AMK.data&&AMK.data.queue&&BR&&!BR.error)AMK.data.queue.bridge={...(AMK.data.queue.bridge||{}),...BR};if(AMK.data&&BR&&!BR.error)AMK.data.amazon=brAmz()||{};
   if(SR.eu&&SR.eu.data&&BR&&!BR.error)SR.eu.data.bridge={...(SR.eu.data.bridge||{}),...BR};if(STK.data&&!STK.data.error&&BR&&!BR.error)STK.data.bridge={...(STK.data.bridge||{}),...BR};
   NX.at=0;render(undefined,true);nextLoad();botPoll()}
@@ -4663,7 +4690,7 @@ document.addEventListener("click",async e=>{
   if(act==="cat2src"){t.disabled=true;try{const j=await api("src_from_catalog","POST",{hk:t.dataset.hk});SR.eu.data=null;BOARD=null;t.textContent=j.existed?"Alım listende ✓":"Alım listene eklendi ✓";NX.at=0;toast(j.existed?"Bu ürün zaten alım listende.":"Alım listene eklendi. Bot Amazon'daki eşini arar; fiyatını Alım listem'de okuyabilirsin."+(j.stale?" Dikkat: "+j.stale.text:j.link_kind==="site"?" Dikkat: bu ürünün linki sitenin ana sayfasına gidiyor; ürünü sitede araman gerekir.":""))}catch(e){toast(e.message);t.disabled=false}return}
   if(act==="brmk"){const mk=t.dataset.mk;if(!mkList().includes(mk)||!NAVP[mk])return;t.disabled=true;try{await api("config","POST",{marketplace:mk,market_chosen:true});await loadCfg();navKey="";render();toast(NAVP[mk][2]+" pazarına geçildi")}catch(e){toast(e.message);t.disabled=false}return}
   if(act&&act.startsWith("br")&&["brlook","brstart","brstop","brzip"].includes(act)&&await brAct(act,t))return;
-  if(act&&["ngo","remind","brfocus","brcheck","brzipapply"].includes(act)&&await nxAct(act,t)){if(act==="ngo")e.preventDefault();return}
+  if(act&&["ngo","remind","brfocus","brcheck","brzipapply","brzipsave"].includes(act)&&await nxAct(act,t)){if(act==="ngo")e.preventDefault();return}
   if(act&&["amksame","amkdiff","amkundo","vcase","vsds","skipto","amkv","cmpmove","copybc"].includes(act)&&await vAct(act,t))return;
   if(act&&act.startsWith("amk")&&await amkAct(act,t))return;
   if(act&&(act.startsWith("ord")||act==="odlgx")&&await ordAct(act,t))return;

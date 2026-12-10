@@ -211,10 +211,25 @@ def settings():
     return d
 
 
+ZIP_RX = {"US": r"[0-9]{5}(-[0-9]{4})?", "DE": r"[0-9]{5}", "TR": r"[0-9]{5}"}
+ZIP_EX = {"US": "10001", "DE": "47279", "TR": "34000"}
+
+
+def zip_problem(market, z):
+    """Posta kodu bu pazara uymuyorsa düz Türkçe ileti, uyuyorsa "" (boş = kaydı sil). ABD 5 hane (ya da 5+4), Almanya 5 hane, Türkiye 5 hane."""
+    z = str(z or "").strip()
+    if market not in ZIP_RX:
+        return "Bu bölümde posta kodu ayarı yok."
+    if z == "" or re.fullmatch(ZIP_RX[market], z):
+        return ""
+    return f"Posta kodu {CTRY_TR.get(market, market)} için 5 haneli olmalı (ör. {ZIP_EX[market]})" + ("; 5+4 biçimi de olur (ör. 10001-1234)." if market == "US" else ".")
+
+
 def set_zip_setting(market, z):
     z = str(z or "").strip()
-    if market not in ("DE", "US", "TR") or not re.fullmatch(r"[0-9]{5}(-[0-9]{4})?|", z):
-        raise BridgeError("Posta kodu 5 haneli olmalı (ör. 47279).")
+    p = zip_problem(market, z)
+    if p:
+        raise BridgeError(p)
     d = settings()
     d["zip"][market] = z
     from .config import atomic_write
@@ -682,7 +697,7 @@ def read_page(url, js, settle=1.5, timeout=35, autostart=True):
         if autostart:
             start()
         elif not alive():
-            raise BridgeError("Amazon penceresi kapalı. Fiyatları okumak için pencereyi aç ve Amazon'a bir kez giriş yap.")
+            raise BridgeError("Amazon penceresi kapalı. Fiyatları okumak için “Amazon penceresini aç”a bas (Amazon'a giriş yapman gerekmez).")
         _budget()
         ws = _WS(_tab()["webSocketDebuggerUrl"])
         try:
@@ -725,12 +740,19 @@ const items=[...document.querySelectorAll('[data-component-type="s-search-result
  price:price(e.querySelector(".a-price")),sponsored:/Gesponsert|Sponsored|Sponsorlu/i.test(e.innerText.slice(0,200)),rating:((e.querySelector(".a-icon-alt")||{}).textContent||"").slice(0,30),
  reviews:((e.querySelector('[aria-label*="Bewertung"], [aria-label*="rating"], [aria-label*="değerlendirme"], .s-underline-text')||{}).textContent||"").trim().slice(0,20)}));
 return {robot,loc,loc2,signed,url:location.href,items}})()"""
-JS_ZIP = r"""(async()=>{const q=s=>document.querySelector(s),sl=ms=>new Promise(r=>setTimeout(r,ms));const zip=%s;
-const link=q("#nav-global-location-popover-link");if(!link)return {ok:false,why:"nolink"};link.click();await sl(3000);
-const inp=q("#GLUXZipUpdateInput");if(!inp)return {ok:false,why:q("#GLUXSignInButton")?"login":"noinput"};
+# 2026.12.13-33: giriş YAPMADAN da çalışır (Amazon konum kutusu çıkış yapmış ziyaretçiye de posta kodu sorar). Yalnızca kullanıcı basınca çalışır.
+# Önce robot doğrulaması (varsa hiçbir şeye tıklanmaz), sonra konum bağlantısı -> posta kodu kutusu (en çok 6 sn beklenir). Kutu yoksa ve yerinde
+# "giriş yap" düğmesi varsa why:"login" (bot giriş yapmaz; kullanıcıya elle yol söylenir). Çerez bildirimine dokunulmaz.
+# 33: "Uygula" düğmesinin İÇİNDEKİ input tıklanır (eskiden seçici dıştaki span'ı buluyordu: span'a tıklamak içteki düğmeyi tetiklemez).
+JS_ZIP = "(async()=>{" + _JS_COMMON + r"""const sl=ms=>new Promise(r=>setTimeout(r,ms));const zip=__ZIP__;
+if(robot)return {ok:false,why:"robot",robot,loc,loc2,signed,url:location.href};
+const link=q("#nav-global-location-popover-link")||q("#glow-ingress-block");if(!link)return {ok:false,why:"nolink",loc,loc2,signed,url:location.href};link.click();
+let inp=null;for(let i=0;i<12&&!(inp=q("#GLUXZipUpdateInput"));i++)await sl(500);
+if(!inp)return {ok:false,why:q("#GLUXSignInButton")?"login":"noinput",loc,loc2,signed,url:location.href};
 const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;set.call(inp,zip);inp.dispatchEvent(new Event("input",{bubbles:true}));inp.dispatchEvent(new Event("change",{bubbles:true}));
-const b=q("#GLUXZipUpdate input, #GLUXZipUpdate");if(!b)return {ok:false,why:"nobutton"};b.click();await sl(3000);
+const b=q("#GLUXZipUpdate input")||q("#GLUXZipUpdate");if(!b)return {ok:false,why:"nobutton"};b.click();await sl(3000);
 const done=q('.a-popover-footer #GLUXConfirmClose, [name="glowDoneButton"], #GLUXConfirmClose');if(done)done.click();await sl(1200);return {ok:true}})()"""
+JS_HERE = "(()=>{" + _JS_COMMON + "return {robot,loc,loc2,signed,url:location.href}})()"
 
 
 # ---------------------------------------------------------------- v30 (B3): teslimat ülkesi ve para birimi denetimi
@@ -830,20 +852,25 @@ def _zip_ek(z):
         return f"{z}'i"
 
 
+_LOCLINK = {"US": "“Deliver to”", "DE": "“Liefern an”", "TR": "“Teslimat adresi” / “Konum”"}
+
+
 def fix_hint(market):
     """v31 (B3): yanlış / okunamayan adreste her ekranda AYNI çözüm cümlesi. Bot adresi kendiliğinden DEĞİŞTİRMEZ; kayıtlı posta kodu varsa
-    var olan "… Amazon'a uygula" düğmesi yalnızca kullanıcı basınca o posta kodunu Amazon'un konum kutusuna yazar."""
+    var olan "… Amazon'a uygula" düğmesi yalnızca kullanıcı basınca o posta kodunu Amazon'un konum kutusuna yazar.
+    2026.12.13-33: Amazon'a giriş gerekmez — çıkış yapmış pencerede de konum kutusuna posta kodu yazılır; elle yol adım adım söylenir."""
     inn, ex = _IN.get(market, ("o ülkedeki", ""))
+    lk = _LOCLINK.get(market, "teslimat konumu")
     try:
         z = (settings().get("zip") or {}).get(market) or ""
     except Exception:
         z = ""
+    hand = (f"Amazon penceresinde sol üstteki teslimat konumuna ({lk}) tıkla, {inn} bir posta kodu yaz (ör. {ex}) ve onayla")
     if z:
-        return (f"Ne yapmalı: adresi sen değiştirirsin ya da “{_zip_ek(z)} Amazon'a uygula” düğmesiyle botun yazmasına izin verirsin — Amazon penceresinde "
-                f"sayfanın üstündeki konum satırından {inn} bir adres seç (ör. {ex}) ya da o düğmeye bas, sonra “Adresi düzelttim, yeniden bak”a bas. "
-                "Bot adresi kendiliğinden değiştirmez ve senin yerine giriş yapmaz.")
-    return (f"Ne yapmalı: adresi sen değiştirirsin — Amazon penceresinde sayfanın üstündeki konum satırından {inn} bir adres seç (ör. {ex}), "
-            "sonra “Adresi düzelttim, yeniden bak”a bas. Bot adresi kendiliğinden değiştirmez ve senin yerine giriş yapmaz.")
+        return (f"Ne yapmalı (Amazon'a giriş gerekmez): adresi sen değiştirirsin ya da “{_zip_ek(z)} Amazon'a uygula” düğmesiyle botun yazmasına izin verirsin — "
+                f"{hand} ya da o düğmeye bas, sonra “Adresi düzelttim, yeniden bak”a bas. Bot adresi kendiliğinden değiştirmez.")
+    return (f"Ne yapmalı (Amazon'a giriş gerekmez): adresi sen değiştirirsin — {hand}, sonra “Adresi düzelttim, yeniden bak”a bas. "
+            "Posta kodunu panele kaydedersen bot onu yalnızca sen basınca Amazon'un konum kutusuna yazar. Bot adresi kendiliğinden değiştirmez.")
 
 
 def address_problem(market, loc):
@@ -869,7 +896,7 @@ def noaddr_problem(market):
 
 # v31 (B1/B3): sayfanın üstündeki teslimat satırı: "Deliver to / Liefern an / Teslimat adresi" gibi ön ekler gösterilmez; adres yerine
 # "adres seç / konumu güncelle" yazıyorsa sayfada adres YOK sayılır.
-_LOC_PREFIX = re.compile(r"^\s*(?:deliver(?:ing)? to|liefern an|lieferung an|versand an|teslimat adresi|teslim(?:at)? edilecek(?: yer)?|g[öo]nderim adresi|"
+_LOC_PREFIX = re.compile(r"^\s*(?:deliver(?:ing)? to|liefern (?:an|nach)|lieferung (?:an|nach)|versand (?:an|nach)|teslimat adresi|teslim(?:at)? edilecek(?: yer)?|g[öo]nderim adresi|"
                          r"livraison [àa]|consegna a|spedire a|enviar a|entregar en|bezorgen (?:in|op))\b\s*:?\s*", re.I)
 _NOADDR_RX = re.compile(r"select (?:your )?(?:address|location)|choose (?:your )?location|update (?:your )?location|adresse ausw|standort (?:ausw|aktualis)|"
                         r"adres(?:inizi|i)? se[çc]|konum(?:u|unuzu)? (?:se[çc]|g[üu]ncelle)|^\W*$", re.I)
@@ -1072,7 +1099,7 @@ def lookup(market, asin="", ean="", q="", brand="", min_sim=90, autostart=True):
 
 
 def open_amazon(market):
-    """Köprü penceresinde Amazon'u açar (oturum açmak ve teslimat adresini görmek için)."""
+    """Köprü penceresinde Amazon'u açar (teslimat adresini görmek için; Amazon'a giriş gerekmez)."""
     d = read_page(f"{SCHEME}://{DOMAIN[market]}/", "(()=>{" + _JS_COMMON + "return {robot,loc,loc2,signed}})()")
     _note_amazon(market, d, check_addr=False)                # pencereyi açmak adresi düzeltmek içindir: yanlış adres durumda gösterilir, hata verilmez
     return status()
@@ -1091,17 +1118,70 @@ def focus():
     return status()
 
 
+ZIP_LOGIN_MSG = ("Amazon'un konum kutusu bu pencerede posta kodu yerine giriş istedi; bot giriş yapmaz ve adresi değiştirmedi. Elle düzeltebilirsin "
+                 "(giriş gerekmez): Amazon penceresinde sol üstteki teslimat konumuna tıkla; posta kodu kutusu çıkarsa {inn} bir posta kodu yaz (ör. {ex}) ve onayla, "
+                 "sonra “Adresi düzelttim, yeniden bak”a bas. Kutu orada da yalnızca giriş istiyorsa alıcı hesabınla giriş yapmak isteğe bağlıdır ve senin "
+                 "seçimindir (parolayı yalnızca sen yazarsın).")
+
+
 def apply_zip(market):
-    """Kayıtlı posta kodunu Amazon'un teslimat konumu olarak ayarlamayı dener."""
+    """Kayıtlı posta kodunu Amazon'un teslimat konumu olarak ayarlamayı dener (yalnızca kullanıcı basınca; giriş YAPMADAN).
+    2026.12.13-33: Amazon onaydan sonra sayfayı kendisi yenilerse sonuç, yeni bir adres AÇMADAN o an açık sayfadan okunur (1 sayfa);
+    yenilemezse ana sayfa bir kez daha açılır (2 sayfa, ikisi de saatlik sayaçta). Eskiden her zaman 2 sayfa açılırdı."""
     z = settings()["zip"].get(market) or ""
     if not z:
         raise BridgeError("Önce posta kodunu kaydet.")
-    r = read_page(f"{SCHEME}://{DOMAIN[market]}/", JS_ZIP % json.dumps(z), settle=1.0, timeout=35)
-    if not isinstance(r, dict) or not r.get("ok"):
-        why = (r or {}).get("why")
-        raise BridgeError({"login": "Amazon bu bağlantıdan posta kodu girmeye izin vermiyor: önce Amazon penceresinde Amazon hesabına giriş yap (parolayı yalnızca sen yazarsın), sonra yeniden dene.",
-                           "nolink": "Amazon sayfasında konum bağlantısı bulunamadı."}.get(why, "Posta kodu kutusu bulunamadı (Amazon sayfa yapısını değiştirmiş olabilir). Amazon penceresinde konumu elle seçebilirsin."))
-    return open_amazon(market)
+    inn, ex = _IN.get(market, ("o ülkedeki", ""))
+    try:
+        r = read_page(f"{SCHEME}://{DOMAIN[market]}/", JS_ZIP.replace("__ZIP__", json.dumps(z)), settle=1.0, timeout=35)
+    except BridgeError as e:
+        # Amazon onaydan sonra sayfayı yenilediyse sayfadaki betik yarıda kalır ("Sayfa okunamadı" / tarayıcı hatası): sonuç aşağıda o an açık sayfadan okunur.
+        if not str(e).startswith(("Sayfa okunamadı", "Tarayıcı")):
+            raise                                            # pencere kapalı / saatlik sınır / duraklama: olduğu gibi
+        r = {"ok": None}
+    if not isinstance(r, dict):
+        r = {"ok": None}
+    if r.get("robot"):
+        _note_amazon(market, r, check_addr=False)            # robot doğrulaması: 30 dk durur ve hata verir (çözmez)
+    if r.get("ok") is False:
+        if r.get("loc") is not None:
+            _note_amazon(market, r, check_addr=False)
+        raise BridgeError({"login": ZIP_LOGIN_MSG.format(inn=inn, ex=ex),
+                           "nolink": f"Amazon sayfasında konum bağlantısı bulunamadı. Amazon penceresinde sol üstteki teslimat konumuna tıklayıp {inn} bir posta kodu "
+                                     f"yazabilirsin (ör. {ex}); sonra “Adresi düzelttim, yeniden bak”a bas."}.get(
+            r.get("why"), f"Posta kodu kutusu bulunamadı (Amazon sayfa yapısını değiştirmiş olabilir). Amazon penceresinde sol üstteki teslimat konumuna tıklayıp "
+                          f"{inn} bir posta kodu yazabilirsin (ör. {ex}); sonra “Adresi düzelttim, yeniden bak”a bas."), kind="zip_" + str(r.get("why") or "fail"))
+    if r.get("ok") is None:
+        d = read_here(JS_HERE)                               # Amazon sayfayı kendisi yeniledi: yeni adres AÇILMAZ, o an açık sayfa okunur
+    else:
+        # betik bitti ama Amazon sayfayı yenilemedi: üstteki teslimat satırı eski kalmış olabilir -> ana sayfa bir kez daha açılır
+        # (bu ikinci sayfa da saatlik sayaca ve 5–9 sn beklemeye girer: read_page)
+        d = read_page(f"{SCHEME}://{DOMAIN[market]}/", JS_HERE)
+    _note_amazon(market, d, check_addr=False)                # adres hâlâ yanlışsa durumda görünür (hata verilmez; kart ne yapılacağını söyler)
+    return status()
+
+
+def read_here(js, timeout=15):
+    """Sekmede ŞU AN açık olan sayfayı okur: yeni adres AÇMAZ, saatlik sayaca girmez (apply_zip'in kendi açtığı sayfanın, Amazon onaydan sonra
+    yenilediği hâli). Sayfa yükleniyorsa bitmesini bekler."""
+    with _NAV:
+        if not alive():
+            raise BridgeError("Amazon penceresi kapalı.")
+        ws = _WS(_tab()["webSocketDebuggerUrl"])
+        try:
+            end = time.time() + timeout
+            time.sleep(0.5)
+            while time.time() < end:
+                try:
+                    if _eval(ws, "document.readyState", timeout=10) == "complete":
+                        break
+                except BridgeError:
+                    pass
+                time.sleep(0.5)
+            time.sleep(0.8)
+            return _eval(ws, js)
+        finally:
+            ws.close()
 
 
 def status():

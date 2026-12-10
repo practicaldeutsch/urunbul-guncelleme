@@ -23,7 +23,7 @@ from .agents.audit import audit, apply_fix
 from .log import log, plain, tail
 from .orchestrator import Orchestrator
 
-VERSION = "2026.12.12-32"
+VERSION = "2026.12.13-33"
 TOKEN = secrets.token_urlsafe(24)
 SESS = auth.Sessions()
 HERE = os.path.dirname(__file__)
@@ -4994,7 +4994,7 @@ class H(BaseHTTPRequestHandler):
                         r["item"] = sourcing.one(mk, int(it["id"]))
                     return self._send(200, r)
             except (bridge.BridgeError, ValueError) as e:
-                return self._send(400, {"error": str(e) or "Amazon penceresi çalışmadı.", "status": bridge.status()})
+                return self._send(400, {"error": str(e) or "Amazon penceresi çalışmadı.", "kind": getattr(e, "kind", "") or "", "status": bridge.status()})   # 2026.12.13-33: "zip_login" vb.
             except Exception as e:
                 log(f"[köprü] HATA: {type(e).__name__}: {e}")
                 return self._send(400, {"error": "Bot Amazon penceresiyle konuşamadı. Pencereyi kapatıp yeniden aç.", "status": bridge.status()})

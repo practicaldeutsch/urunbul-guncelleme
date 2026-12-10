@@ -1,5 +1,5 @@
 {
- "version": "2026.12.12-32",
+ "version": "2026.12.13-33",
  "notes": "",
  "files": {
   "00_BASLAT_BOT.bat": {
@@ -7,8 +7,8 @@
    "size": 1224
   },
   "KILAVUZ.md": {
-   "sha256": "3ee1b4b88eeb2801a9490d59b82fb24f8379a04cd80a616ef2fc87898daaefc9",
-   "size": 239010
+   "sha256": "7b413276379fffc23ac76f81f453d8fa93f824e41cba265813e555ba7fac4e6c",
+   "size": 244831
   },
   "README.md": {
    "sha256": "6f4f8baf3b4952e050447ed479b44cf89d6c95c26d30a522fdaaf82570ea8040",
@@ -75,8 +75,8 @@
    "size": 33725
   },
   "bot/amzq.py": {
-   "sha256": "f800be295b6c3d183c79c7e6bf45a7b7236be7484b94b696db6e0ba55200196f",
-   "size": 23642
+   "sha256": "c183bfb8afe03bfa24a05372a96c246b602b4b9c8c617c2ab36720c5453503ff",
+   "size": 23926
   },
   "bot/auth.py": {
    "sha256": "0113563196767ea6b147a5b84450439a2ff24cd38485f1e0fa28ceea2b07e413",
@@ -91,8 +91,8 @@
    "size": 10494
   },
   "bot/bridge.py": {
-   "sha256": "bba794e3eb6ba3654ba22ec3d6872f84355608b29934a67c59afb151d609b9b6",
-   "size": 64450
+   "sha256": "3eb14b81c30a24be38113e46279b2a49929c38b15d5bb3bc37c8a61745142865",
+   "size": 69678
   },
   "bot/catalog.py": {
    "sha256": "41ba4f046d3d29c24c5ffb6bbcc661adefec3db407f06a5d966b79a8c73e5dec",
@@ -275,8 +275,8 @@
    "size": 36040
   },
   "bot/nextstep.py": {
-   "sha256": "491b104b4ee5a2f323e32279e71621966e3d95e7282de97a417621b6ef797ecc",
-   "size": 23704
+   "sha256": "2a187dad8c796fed7a537d1048bd6a8be7b3f2a1385fe89498c8340d1cd787ec",
+   "size": 24574
   },
   "bot/orchestrator.py": {
    "sha256": "ed2de8f8a7fd7c9b59572621651ba6070b75379dbb9d06697cb4e0b5f63bd68f",
@@ -295,8 +295,8 @@
    "size": 235
   },
   "bot/risers.py": {
-   "sha256": "8207558a1a48417b33fae4d81a4dae0fbe40e9217ed5997a4cb9b930a7bbd885",
-   "size": 31965
+   "sha256": "ad6acf31221e1bf1c08928661ebd0d1e2de5f7d3a19480eadacfad99e0e9cc54",
+   "size": 31944
   },
   "bot/rules2.py": {
    "sha256": "441e59a994920ceb69015413927b89bfc7320665eb18d7feebb1a6815d9f9d80",
@@ -319,8 +319,8 @@
    "size": 34536
   },
   "bot/server.py": {
-   "sha256": "b70fad9c5ae0a831584a5e3a7af4659895549338000fda73105a71f19ebf37ee",
-   "size": 333841
+   "sha256": "1a6da15316952166f6c4b19a50ce9488d5d8912dbd33f50f93cd15c1e55cd3c5",
+   "size": 333914
   },
   "bot/similar.py": {
    "sha256": "9652c8bec33c94e5b213f71ac1adc24cb5b993703200cc303f305d57d148b022",
@@ -367,8 +367,8 @@
    "size": 64256
   },
   "bot/ui/index.html": {
-   "sha256": "06c7f42d8f96bcccba9f19eee9b39f1d92a513de6d4ed98deedc1cdb53b45fb3",
-   "size": 805324
+   "sha256": "0bffedeb44cd3900b73430112120d8d910362f1fc74d5a9712111f53bb78e5c1",
+   "size": 810487
   },
   "bot/updater.py": {
    "sha256": "a7c7d274cc7bb66c9843c1ef6a0c23a0d9b89bce65a7bc0702155eab447f92a3",
@@ -383,7 +383,7 @@
    "size": 15601
   }
  },
- "sig": "9c85b38e80dcd47637e281385f2d8e2597107e87591f6fd64faf3fb55b588831e7a6cef73211b56880dee3eadec4681517090cd0d85d3519309de8192b37b907",
+ "sig": "52b11cb9228154ab9dd0fa5313e119fd3f25edec185da7d89eef5c27187eee5f3d49b0354c505cb8ed1d22f7d04060f0a4fcb296de83eab9c7b51fe66cba4f02",
  "remove": [
   "config.example.json",
   "eklenti/background.js",
@@ -394,5 +394,5 @@
   "sample_data/alibaba/alibaba_saved_page_sample.html",
   "sample_data/wholesale_sample.csv"
  ],
- "sig2": "469000a9dadd15f85d83e39a7d6f6bf714feb21b986e03a532192499580d5c9c4bdbfb1f88d0c51222b4f3c3000ba0b51a391811fbd2ca853c00a014a5d15708"
+ "sig2": "3b95c8566e8b7cb9b9c8014ffe19d7dcfb997fc3e6e2663c9572960ffd0724981e3555977176eb76bb67d30f0be709b621375644e8c9984e8712a35e532aad01"
 }
