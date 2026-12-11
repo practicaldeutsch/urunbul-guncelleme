@@ -13,7 +13,7 @@ import uuid
 
 PATH = os.path.join("output", "saved_searches.json")
 MAX = 30
-KINDS = ("ara", "firsat")
+KINDS = ("ara", "firsat", "amk", "src")              # v34-B: Kâr kontrolü ve Alım listem süzgeçleri
 _L = threading.RLock()
 
 

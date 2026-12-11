@@ -60,7 +60,7 @@ DB_TR = {"asins.db": "Kâr kontrolü eşleşmeleri", "amazon.db": "Amazon okumal
          "risers.db": "Yeni fırsatlar: yükselenler ve yeni çıkanlar", "ideas.db": "yeni ürün fikirleri", "feeds.db": "mydealz ve AB güvenlik uyarıları",
          "saved_searches.json": "kayıtlı aramalar", "sales_places.json": "satış yerleri: EFN ücretleri ve yazdığın fiyatlar",   # v28-B, v28-A
          "turkey.db": "Türkiye trendleri", "tr_radar.db": "Türkiye talep radarı", "tr_suppliers.json": "takip ettiğin Türk toptancıları", "tr_cargo.json": "Türkiye kargo (desi) tablon",
-         "tr_fba.json": "Amazon Lojistik ücret tablon"}                                                                         # v29
+         "tr_fba.json": "Amazon Lojistik ücret tablon", "tags.db": "ürün etiketlerin", "b34_settings.json": "yeniden al ayarın"}                                                                         # v29
 JSON_HEALTH = ("sales_places.json", "saved_searches.json", "tr_suppliers.json", "tr_cargo.json", "tr_fba.json", "brand_list.json")   # 2026.12.08-28 (+v30 brand_list): sağlık listesinde okunabilirliği denetlenen kullanıcı JSON dosyaları
 _LOCK = threading.Lock()
 _PLANS = {}                                              # onay belirteci -> (son geçerlilik, plan)

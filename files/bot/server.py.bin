@@ -1,5 +1,6 @@
 """Yerel kontrol paneli. Sadece 127.0.0.1'e bağlanır; token + Host kontrolü ile korunur."""
 import glob
+import hashlib
 import json
 import math
 import datetime
@@ -23,7 +24,7 @@ from .agents.audit import audit, apply_fix
 from .log import log, plain, tail
 from .orchestrator import Orchestrator
 
-VERSION = "2026.12.13-33"
+VERSION = "2026.12.14-34"
 TOKEN = secrets.token_urlsafe(24)
 SESS = auth.Sessions()
 HERE = os.path.dirname(__file__)
@@ -1311,6 +1312,8 @@ def _amz_profit(mk, r, pack, price, ctx, lr=None, case=(1, True, None), amark=No
     key = (round(unit, 4), pack, cat, w, round(price, 2), lr.get("at"), cn, cok, sds, r.get("title"), vov, r.get("cat"), bool((amark or {}).get("perm")))
     hit = _AMZP["d"].get(key)
     if hit is not None:
+        if hit.get("sk") and hit["sk"] not in _SCIN:          # v34 (A1): senaryo girdisi bellekten düştüyse yeniden (ucuz: hesap yok)
+            _scin_put(hit["sk"], mk, _match_input(mk, r, pack, unit, price, ctx, lr, case, amark, km))
         return hit
     inp = _match_input(mk, r, pack, unit, price, ctx, lr, case, amark, km)
     ev = sourcing.evaluate(mk, inp, ctx["P"])
@@ -1321,13 +1324,49 @@ def _amz_profit(mk, r, pack, price, ctx, lr=None, case=(1, True, None), amark=No
            "need_above": ev.get("need_above"), "need_step": ev.get("need_step"), "break_even": ev.get("break_even"), "hit": ev.get("hit"), "hit_raw": ev.get("hit_raw"), "block": ev.get("block") or [],
            "est": bool(ev.get("approx")), "category": s.get("fee_cat") or cat, "flags": ev.get("flags") or [], "qty": ev.get("qty"),
            "sale": dict({k: s.get(k) for k in ("referral", "fba", "fba_tier", "storage", "months", "dims_src", "dims_kind", "ads", "vat", "net", "low_price", "vat_fees",
-                                              "vat_rate", "sto_est", "sto_apparel", "fee_approx", "price", "disp")},
+                                              "vat_rate", "sto_est", "sto_apparel", "fee_approx", "price", "disp", "kleinunt")},
                         **({k: s.get(k) for k in ("desi", "desi_src", "ship_kind", "cargo", "cargo_approx", "cargo_missing", "fba_missing", "fba_note", "stopaj", "stopaj_rate", "cash", "fee_verified")}
                            if "desi" in s else {})),             # v29-int: Türkiye satırları (desi kargo, stopaj, Amazon Lojistik tablosu boş mu) panele de gider
            "land": ev.get("landed"), "vat": vv, "unit_cost": round(inp["cost"] / max(1, pack), 4), "cost_ok": bool(km.get("cost_ok")), "cmp_no_ads": ev.get("cmp_no_ads"),
-           "inputs": ev.get("inputs")}
+           "inputs": ev.get("inputs"),
+           "max_landed": ev.get("max_landed"), "min_profit": ev.get("min_profit"), "hit_roi": ev.get("hit_roi"), "below_min_profit": ev.get("below_min_profit"),
+           "sk": hashlib.sha1(repr((mk, key)).encode()).hexdigest()[:16]}         # v34 (A1, A2): en yüksek alış, en az kâr, "Fiyat düşerse" anahtarı
+    _scin_put(res["sk"], mk, inp)
     _AMZP["d"][key] = res
     return res
+
+
+_SCIN = {}                                                  # v34 (A1): senaryo anahtarı -> (pazar, TEK kâr hesabının girdisi)
+
+
+def _scin_put(sk, mk, inp):
+    if len(_SCIN) > 40000:
+        _SCIN.clear()
+    _SCIN[sk] = (mk, inp)
+
+
+def _scenario(cfg, q):
+    """v34 (A1): GET /api/scenario?kind=src&ref=<id> | kind=akey&sk=<anahtar>. "Fiyat düşerse" tablosu: her satır sourcing.evaluate()
+    (TEK kâr hesabı) yalnızca satış fiyatı değiştirilerek. Amazon açılmaz; son okuma ve kullanıcının verisi kullanılır."""
+    from . import sourcing
+    mk = cfg.get("marketplace", "US")
+    kind = str(q.get("kind") or "")
+    if kind == "src":
+        try:
+            r = sourcing.scenarios_src(mk, int(q.get("ref") or 0))
+        except ValueError:
+            r = None
+        return (200, r) if r is not None else (404, {"error": "Satır bulunamadı. Sayfayı yenile."})
+    if kind == "akey":
+        sk = str(q.get("sk") or "")[:16]
+        hit = _SCIN.get(sk)
+        if hit is None:
+            _amz_items(cfg)                                  # bellek boşaldıysa satırlar bir kez yeniden hesaplanır (Amazon açılmaz)
+            hit = _SCIN.get(sk)
+        if hit is None or hit[0] != mk:
+            return 404, {"error": "Hesap yenilendi; Ayrıntı'yı kapatıp yeniden aç."}
+        return 200, sourcing.scenarios(mk, hit[1], sourcing.params(mk))
+    return 400, {"error": "Satır türü tanınmadı."}
 
 
 _SIZE_RX = re.compile(r"^(hacim|ağırlık|ölçü|ölçüler|uzunluk|genişlik|kapasite|boyut)", re.I)
@@ -1462,7 +1501,7 @@ def _amz_items(cfg, with_orphans=False):
              "seen": r.get("seen") or 0, "unit": r.get("unit") or "", "moq": r.get("moq") or 0, "basis": r.get("basis") or "", "bsrc": r.get("bsrc") or "",
              "pub": r.get("pub", True), "cost_ok": km.get("cost_ok"), "cost_ok_at": km.get("cost_ok_at"), "vat_ov": km.get("vat"),
              "amz": {k: lr.get(k) for k in ("at", "offers_n", "offers_low", "amazon_on", "bb_fba", "bought", "bought_raw", "l_cm", "w_cm", "h_cm", "wt_g", "dims_src",
-                                           "bsr_cat", "fee_cat", "brand", "ships")} if lr.get("at") else None,
+                                           "bsr_cat", "fee_cat", "brand", "ships", "vars")} if lr.get("at") else None,
              "comp": seller.competition(lr, r.get("brand") or "") if lr.get("at") else None}
         if not r:                                          # yetim: tedarikçi ürünü katalogda yok (sitesinden kalkmış ya da adı / barkodu değişmiş)
             x["orphan"] = True
@@ -3669,6 +3708,9 @@ class H(BaseHTTPRequestHandler):
         cfg = self._mcfg(config.load())
         if u.path == "/api/config":
             return self._send(200, {"config": config.masked(cfg), "rev": _cfg_rev(cfg), "stored_market": cfg.get("_stored_market") or cfg.get("marketplace"), "categories": list(config.CATEGORIES), "cat_tr": config.cat_tr_map(), "markets": [marketplaces.MARKETS[c] for c in marketplaces.ENABLED], "version": VERSION,  "calc": _calc(cfg), "plp": _plp(cfg), "default_login": auth.is_default(cfg), "keepa_linked": bool((cfg.get("keepa") or {}).get("api_key")), "linked": bool(cfg["sp_api"].get("client_id") and cfg["sp_api"].get("client_secret") and cfg["sp_api"].get("refresh_token") and cfg["sp_api"].get("seller_id"))})
+        if u.path == "/api/scenario":                                # v34 (A1): "Fiyat düşerse" (yalnızca hesap; Amazon açılmaz)
+            code_, body_ = _scenario(cfg, {k: v[0][:200] for k, v in urllib.parse.parse_qs(u.query).items()})
+            return self._send(code_, body_)
         if u.path in ("/api/amz_history", "/api/amz_stale"):       # v27: botun kendi Amazon geçmişi (yalnızca okunur; Amazon açılmaz)
             from . import amzhist
             code_, body_ = amzhist.api_get(u.path, {k: v[0][:200] for k, v in urllib.parse.parse_qs(u.query).items()}, cfg)
@@ -3693,6 +3735,10 @@ class H(BaseHTTPRequestHandler):
                     return self._send(*g_)
                 code_, body_ = _tk29b.api_get(u.path, {k: v[0][:400] for k, v in urllib.parse.parse_qs(u.query).items()}, cfg)
                 return self._send(code_, body_)
+        if u.path.startswith("/api/b34_"):                          # v34-B: etiketler, tedarikçi karnesi, yeniden al (yalnızca okunur)
+            from . import b34 as _b34
+            code_, body_, ct_ = _b34.api_get(u.path, {k: v[0][:200] for k, v in urllib.parse.parse_qs(u.query).items()}, cfg, {"amz_items": _amz_items})
+            return self._send(code_, body_, ct_)
         if u.path == "/api/brand_list":                             # v27: marka listem + paketle gelen kurallar
             from . import seller
             return self._send(200, {"brands": seller.brand_list(), "rules": [{k: r_.get(k) for k in ("id", "short", "label", "tip")}
@@ -3733,7 +3779,7 @@ class H(BaseHTTPRequestHandler):
                 maxsel = int(g("maxsel")) if g("maxsel") != "" else None
             except ValueError:
                 maxsel = None
-            v = sourcing.view(cfg.get("marketplace", "US"), g("mode"), g("q"), g("sort", "roi"), g("only"), g("list"), page, maxsel=maxsel)
+            v = sourcing.view(cfg.get("marketplace", "US"), g("mode"), g("q"), g("sort", "roi"), g("only"), g("list"), page, maxsel=maxsel, tag=g("tag"))
             v["keepa"] = bool((cfg.get("keepa") or {}).get("api_key"))
             v["last_import"] = sourcing.import_last(cfg.get("marketplace", "US"))      # v30 (TR#9): kalıcı yükleme sonucu (satır satır)
             try:                                             # v27: Amazon geçmişi + marka listesi notları (karar kuralı DEĞİŞMEZ)
@@ -4016,7 +4062,7 @@ class H(BaseHTTPRequestHandler):
             need = len(plan)
             return self._send(200, {"items": items, "orphans": orphans, "skip": skip, "fees_warn": sourcing.fee_table_warning(mk_),
                                     "need": need, "diff_skipped": _amz_diff_skipped(items, days), "days": days, "queue": amzq.status(),
-                                    "hourly": bridge.HOURLY, "market": mk_, "target_roi": sourcing.params(mk_).get("target_roi"),
+                                    "hourly": bridge.HOURLY, "market": mk_, "target_roi": sourcing.params(mk_).get("target_roi"), "min_profit": sourcing.params(mk_).get("min_profit"),
                                     "counts": verdict.counts(items), "plan": _plan_info(need), "amazon": amzq._amazon_state(mk_), "reminder": _remind_get(mk_)})
         if u.path == "/api/ticker":
             from . import ticker
@@ -4302,6 +4348,9 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True})
         if u.path in ("/api/run", "/api/discover_run") and not cfg.get("demo") and not _linked(cfg):
             return self._send(400, {"error": "Önce Ayarlar sayfasında Amazon bağlantısını kur."})
+        if u.path.startswith("/api/b34_"):                          # v34-B: Excel dosyası, etiket kaydı, yeniden al süresi
+            from . import b34 as _b34
+            return self._send(*_b34.api_post(u.path, body(), cfg, {"amz_items": _amz_items}))
         if u.path == "/api/track_set":
             from . import history
             b = body()

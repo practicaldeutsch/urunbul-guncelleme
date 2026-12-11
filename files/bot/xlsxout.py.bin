@@ -1,0 +1,203 @@
+"""v34-B: Excel (.xlsx) dışa aktarım — yalnızca standart kitaplık (zipfile + XML).
+
+Tek sayfa; başlık satırı kalın ve dondurulmuş; sayılar sayı, barkod / ASIN / sipariş no metin (baştaki sıfır kalır).
+İki giriş:
+  write(rows, cols, sheet)      rows: değer listeleri; cols: [{"h": başlık, "t": "txt"|"num"|"int"|"bc"|"pct"}]
+  from_csv(text, sheet)         panelin ';' ayraçlı CSV'si (ondalık virgül) -> türler başlıktan ve hücreden çıkarılır
+Metin hücreleri her zaman metin olarak yazılır (inlineStr): Excel onları formül olarak çalıştırmaz; CSV için eklenen
+formül koruması (baştaki ') burada gereksiz olduğundan atılır.
+"""
+import csv
+import io
+import re
+import time
+import zipfile
+from xml.sax.saxutils import escape
+
+MAX_ROWS = 100000
+MAX_COLS = 200
+_BAD = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
+# başlığı bunlara benzeyen sütun her zaman metindir (barkod, ASIN, SKU, sipariş no, link, posta kodu)
+TEXT_HEAD = re.compile(r"(?i)barkod|\bean\b|\bupc\b|gtin|asin|\bsku\b|sipariş no|order no|bağlantı|link|url|\bkod\b|kodu|posta")
+_NUM_TR = re.compile(r"^-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$")
+_NUM_DOT = re.compile(r"^-?\d+\.\d+$")
+
+
+def _col(i):
+    s = ""
+    i += 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def _txt(v):
+    return escape(_BAD.sub("", str(v)))
+
+
+def sheet_name(name):
+    n = re.sub(r"[\[\]:*?/\\]", " ", str(name or "Sayfa1")).strip()[:31]
+    return n or "Sayfa1"
+
+
+def _strip_guard(s):
+    """CSV formül korumasıyla eklenen baştaki ' -> xlsx'te metin zaten formül değildir."""
+    if len(s) > 1 and s[0] == "'" and s[1] in "=+-@\t\r":
+        return s[1:]
+    return s
+
+
+def cell_value(v, t):
+    """(tür, değer): 'n' sayı ya da 's' metin. t: sütun türü."""
+    if v is None or v == "":
+        return None
+    if t == "bc" or t == "txt":
+        return ("s", _strip_guard(str(v)))
+    if isinstance(v, bool):
+        return ("s", "evet" if v else "hayır")
+    if isinstance(v, (int, float)):
+        if v != v or v in (float("inf"), float("-inf")):
+            return None
+        return ("n", v)
+    s = str(v).strip()
+    x = parse_num(s)
+    if x is not None:
+        return ("n", x)
+    return ("s", _strip_guard(s))
+
+
+def parse_num(s):
+    """'1.299,50' / '12,5' / '12.50' / '-3' -> sayı; barkod gibi (baştaki 0, 12+ hane) ya da başka metin -> None."""
+    s = str(s).strip()
+    if not s or len(s) > 20:
+        return None
+    digits = re.sub(r"\D", "", s)
+    if re.fullmatch(r"-?0\d+", s) or (s.lstrip("-").isdigit() and len(digits) >= 12):
+        return None                                        # baştaki sıfır ya da barkod uzunluğu: metin
+    if _NUM_TR.match(s):
+        try:
+            return _int_or_float(float(s.replace(".", "").replace(",", ".")))
+        except ValueError:
+            return None
+    if _NUM_DOT.match(s):
+        try:
+            return float(s)
+        except ValueError:
+            return None
+    return None
+
+
+def _int_or_float(x):
+    return int(x) if x == int(x) and abs(x) < 1e15 else x
+
+
+def _num_xml(x):
+    if isinstance(x, int):
+        return str(x)
+    r = repr(float(x))
+    return r[:-2] if r.endswith(".0") else r
+
+
+def write(rows, cols, sheet="Sayfa1"):
+    """-> .xlsx baytları. cols uzunluğu kadar sütun; satırlar fazla / eksik hücre içerebilir (kırpılır / boş)."""
+    cols = list(cols or [])[:MAX_COLS]
+    n = len(cols)
+    widths = [min(60, max(8, len(str(c.get("h") or "")) + 2)) for c in cols]
+    out = []
+    head = "".join(f'<c r="{_col(i)}1" t="inlineStr" s="1"><is><t xml:space="preserve">{_txt(c.get("h") or "")}</t></is></c>' for i, c in enumerate(cols))
+    out.append(f'<row r="1">{head}</row>')
+    for ri, r in enumerate(list(rows or [])[:MAX_ROWS], start=2):
+        cells = []
+        for i in range(n):
+            v = r[i] if i < len(r) else None
+            cv = cell_value(v, cols[i].get("t") or "txt")
+            if cv is None:
+                continue
+            ref = f"{_col(i)}{ri}"
+            if cv[0] == "n":
+                st = ' s="2"' if cols[i].get("t") == "num" and isinstance(cv[1], float) else ""
+                cells.append(f'<c r="{ref}"{st}><v>{_num_xml(cv[1])}</v></c>')
+                widths[i] = max(widths[i], min(18, len(_num_xml(cv[1])) + 2))
+            else:
+                cells.append(f'<c r="{ref}" t="inlineStr"><is><t xml:space="preserve">{_txt(cv[1])}</t></is></c>')
+                widths[i] = max(widths[i], min(60, len(cv[1]) + 2))
+        out.append(f'<row r="{ri}">' + "".join(cells) + "</row>")
+    colxml = "".join(f'<col min="{i + 1}" max="{i + 1}" width="{w}" customWidth="1"/>' for i, w in enumerate(widths))
+    sheet_xml = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+                 '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                 '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
+                 '<selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews>'
+                 '<sheetFormatPr defaultRowHeight="15"/>'
+                 + (f"<cols>{colxml}</cols>" if colxml else "")
+                 + "<sheetData>" + "".join(out) + "</sheetData>"
+                 + (f'<autoFilter ref="A1:{_col(n - 1)}{max(1, min(len(rows or []), MAX_ROWS) + 1)}"/>' if n else "")
+                 + "</worksheet>")
+    nm = _txt(sheet_name(sheet))
+    files = {
+        "[Content_Types].xml": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+        '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
+        '</Types>',
+        "_rels/.rels": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
+        '</Relationships>',
+        "docProps/core.xml": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" '
+        'xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+        f'<dc:title>{nm}</dc:title><dc:creator>Ürün Bul</dc:creator>'
+        f'<dcterms:created xsi:type="dcterms:W3CDTF">{time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}</dcterms:created></cp:coreProperties>',
+        "xl/workbook.xml": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        f'<sheets><sheet name="{nm}" sheetId="1" r:id="rId1"/></sheets>'
+        + (f'<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">\'{nm.replace(chr(39), chr(39) * 2)}\'!$A$1:${_col(n - 1)}${max(1, min(len(rows or []), MAX_ROWS) + 1)}</definedName></definedNames>' if n else "")
+        + '</workbook>',
+        "xl/_rels/workbook.xml.rels": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        '</Relationships>',
+        "xl/styles.xml": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>'
+        '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+        '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
+        '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+        '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+        '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+        '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>'
+        '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+        '</styleSheet>',
+        "xl/worksheets/sheet1.xml": sheet_xml,
+    }
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for k, v in files.items():
+            z.writestr(k, v.encode("utf-8"))
+    return buf.getvalue()
+
+
+def _sniff_delim(text):
+    first = text.split("\n", 1)[0]
+    return max((";", ",", "\t"), key=first.count)
+
+
+def from_csv(text, sheet="Sayfa1"):
+    """Panelin CSV dosyası -> xlsx. Sütun türü: başlık barkod / ASIN / kod / link ise metin; değilse hücre sayıya benziyorsa sayı."""
+    text = str(text or "").lstrip("﻿")
+    csv.field_size_limit(10_000_000)
+    rows = list(csv.reader(io.StringIO(text, newline=""), delimiter=_sniff_delim(text)))
+    if not rows:
+        return write([], [], sheet)
+    head = rows[0][:MAX_COLS]
+    cols = [{"h": h, "t": "txt" if TEXT_HEAD.search(h or "") else "auto"} for h in head]
+    return write(rows[1:], cols, sheet)

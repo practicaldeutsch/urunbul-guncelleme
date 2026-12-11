@@ -532,6 +532,91 @@ def notes(market, asins):
     return {a: hit[1][a] for a in want if a in hit[1]}
 
 
+CHG_PCT = 0.05                                           # v34 (A4): fiyat bundan çok oynadıysa "Değişti" (Ayarlar'dan değişir: chg_pct)
+CHG_SELLERS = (2, 0.25)                                  # satıcı sayısı en az 2 VE en az %25 değiştiyse "belirgin"
+_CHG = {}                                                # pazar -> ((mtime, boyut, eşik), {asin: değişiklik})
+
+
+def _chg_pct(market):
+    try:
+        from . import sourcing
+        v = sourcing.params(market).get("chg_pct")
+        return float(v) if v is not None and float(v) >= 0 else CHG_PCT
+    except Exception:
+        return CHG_PCT
+
+
+def change_of(prev, last, thr=CHG_PCT):
+    """v34 (A4): iki ardışık nokta (botun kendi okumaları) arasında kayda değer değişiklik -> {"kinds", "items": [{k, old, new}], "old_at", "new_at"} ya da None.
+    Fiyat: oran eşikten büyük; satıcı sayısı: en az 2 VE en az %25; Amazon ilanda: girdi / çıktı. Okunamayan alan (None) değişiklik sayılmaz."""
+    if not prev or not last:
+        return None
+    out = []
+    a, b = prev.get("price"), last.get("price")
+    if a and b and abs(b - a) / a > thr + 1e-9:
+        out.append({"k": "price", "old": a, "new": b, "pct": round((b - a) / a, 4)})
+    a, b = prev.get("offers_n"), last.get("offers_n")
+    if a is not None and b is not None and abs(b - a) >= CHG_SELLERS[0] and abs(b - a) / max(1, a) >= CHG_SELLERS[1]:
+        out.append({"k": "offers", "old": a, "new": b})
+    a, b = prev.get("amazon_on"), last.get("amazon_on")
+    if a is not None and b is not None and bool(a) != bool(b):
+        out.append({"k": "amazon", "old": bool(a), "new": bool(b)})
+    if not out:
+        return None
+    return {"kinds": [x["k"] for x in out], "items": out, "old_at": prev.get("last_at") or prev.get("at"), "new_at": last.get("at")}
+
+
+def changes(market, asins=None):
+    """v34 (A4): {asin: değişiklik} — her ASIN'in SON iki noktası (botun kendi okumaları; okumayı kullanıcı başlatır) arasında. Bot bunun için Amazon'u açmaz.
+    Dosya ve eşik değişmedikçe önbellekten."""
+    if market not in MARKETS:
+        return {}
+    try:
+        st = os.stat(PATH)
+    except OSError:
+        return {}
+    thr = _chg_pct(market)
+    key = (st.st_mtime_ns, st.st_size, thr)
+    hit = _CHG.get(market)
+    if not hit or hit[0] != key:
+        data = {}
+        try:
+            with _L, _conn() as c:
+                rows = c.execute("SELECT asin, at, last_at, price, offers_n, amazon_on FROM pts WHERE market=? ORDER BY asin, at, id", (market,)).fetchall()
+        except (Broken, sqlite3.DatabaseError):
+            rows = []
+        last = {}
+        for r in rows:
+            d = dict(r)
+            a = d["asin"]
+            last[a] = (last[a][1] if a in last else None, d)
+        for a, (p0, p1) in last.items():
+            ch = change_of(p0, p1, thr)
+            if ch:
+                data[a] = ch
+        _CHG[market] = (key, data)
+        hit = _CHG[market]
+    if asins is None:
+        return dict(hit[1])
+    want = {str(a or "").upper() for a in asins if a}
+    return {a: hit[1][a] for a in want if a in hit[1]}
+
+
+def change_note(market, ch):
+    """Satır çipi (Kâr kontrolü / Alım listem): kısa metin + eski → yeni ve tarihler."""
+    sym = SYM.get(market, "")
+    bits = []
+    for x in ch["items"]:
+        if x["k"] == "price":
+            bits.append(f"fiyat {money(x['old'], sym)} → {money(x['new'], sym)}")
+        elif x["k"] == "offers":
+            bits.append(f"satıcı {x['old']} → {x['new']}")
+        else:
+            bits.append("Amazon ilana girdi" if x["new"] else "Amazon ilandan çıktı")
+    return {"k": "degisti", "lvl": "warn", "short": "Değişti: " + bits[0] + (f" (+{len(bits) - 1})" if len(bits) > 1 else ""),
+            "tip": f"Botun kendi iki okuması arasında ({dstr(ch['old_at'])} → {dstr(ch['new_at'])}): " + "; ".join(bits) + ". Ayrıntı'da eski ve yeni değerler."}
+
+
 def reads_count(market, asins):
     """{asin: okuma sayısı} (Excel / satır için)."""
     want = sorted({str(a or "").upper() for a in asins or () if a})
@@ -620,6 +705,10 @@ def annotate(market, items, brand_fn=None):
         asins = [x.get("asin") for x in items if x.get("asin")]
         nt = notes(market, asins)
         rc = reads_count(market, asins)
+        try:
+            cg = changes(market, asins)                     # v34 (A4): "Değişti" (son iki okuma arasında)
+        except Exception:
+            cg = {}
         last = {}
         if brand_fn:
             try:
@@ -630,6 +719,11 @@ def annotate(market, items, brand_fn=None):
         for x in items:
             a = str(x.get("asin") or "").upper()
             add_ = list(nt.get(a, []))
+            if a in cg:
+                x["chg"] = cg[a]
+                add_.append(change_note(market, cg[a]))
+            else:
+                x.pop("chg", None)
             if brand_fn:
                 try:
                     add_ += brand_fn(x, last.get(a) or {}) or []
@@ -640,7 +734,7 @@ def annotate(market, items, brand_fn=None):
             v = x.get("verdict")
             if isinstance(v, dict):                          # 2026.12.07-27 entegrasyon: satırlar önbellekte (Alım listem) -> her istekte yeniden eklenmez
                 ks = {n.get("k") for n in add_}
-                old = [n for n in (v.get("notes") or []) if n.get("k") not in ks and not str(n.get("k") or "").startswith(("brand_", "oynak", "amazon"))]
+                old = [n for n in (v.get("notes") or []) if n.get("k") not in ks and not str(n.get("k") or "").startswith(("brand_", "oynak", "amazon", "degisti"))]
                 if add_ or v.get("notes"):
                     v["notes"] = old + add_
             elif add_:

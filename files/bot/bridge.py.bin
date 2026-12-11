@@ -734,7 +734,8 @@ return {robot,loc,loc2,signed,url:location.href,asin:(location.pathname.match(/\
  ships:t("#fulfillerInfoFeature_feature_div .offer-display-feature-text").slice(0,60),offers:t("#olpLinkWidget_feature_div, #dynamic-aod-ingress-box").slice(0,120),
  rating:t("#acrPopover .a-icon-alt")||t("#acrPopover").slice(0,30),reviews:t("#acrCustomerReviewText"),bought:t("#social-proofing-faceout-title-tk_bought"),
  bsr:pick(/Bestseller|Best Sellers Rank|Çok Satanlar/i).slice(0,260),dims:pick(/Abmessung|Dimensions|Boyutlar/i).slice(0,160),pdims:pick(/Verpackungsabmessung|Package Dimensions|Paket Boyutları/i).slice(0,160),
- weight:pick(/gewicht|Weight|Ağırlı/i).slice(0,100),brand:t("#bylineInfo").slice(0,100)}})()"""
+ weight:pick(/gewicht|Weight|Ağırlı/i).slice(0,100),brand:t("#bylineInfo").slice(0,100),
+ vars:(()=>{const tw=q("#twister_feature_div, #twister, #inline-twister-expander-content");if(!tw)return 0;return tw.querySelectorAll("li[data-asin], li[data-defaultasin], li.swatchAvailable, li.swatchUnavailable, li[data-csa-c-item-id], option[data-a-html-content]").length})()}})()"""
 JS_SEARCH = "(()=>{" + _JS_COMMON + r"""
 const items=[...document.querySelectorAll('[data-component-type="s-search-result"]')].slice(0,12).map(e=>({asin:e.dataset.asin||"",title:((e.querySelector("h2")||{}).innerText||"").replace(/\s+/g," ").trim().slice(0,200),
  price:price(e.querySelector(".a-price")),sponsored:/Gesponsert|Sponsored|Sponsorlu/i.test(e.innerText.slice(0,200)),rating:((e.querySelector(".a-icon-alt")||{}).textContent||"").slice(0,30),
@@ -1077,7 +1078,7 @@ def lookup(market, asin="", ean="", q="", brand="", min_sim=90, autostart=True):
     _note_amazon(market, d)
     out.update(found=True, asin=asin, title=d.get("title"), price=d.get("price"), price_num=_price(market, d.get("price")), avail=d.get("avail"), seller=d.get("seller"),
                ships=d.get("ships"), offers=d.get("offers"), rating=d.get("rating"), reviews=d.get("reviews"), bought=d.get("bought"), bsr=d.get("bsr"),
-               dims=d.get("dims"), pdims=d.get("pdims"), weight=d.get("weight"), brand=d.get("brand"), loc=d.get("loc"), signed=d.get("signed"), url=f"https://{DOMAIN[market]}/dp/{asin}", loaded_url=str(d.get("url") or "")[:300])
+               dims=d.get("dims"), pdims=d.get("pdims"), weight=d.get("weight"), brand=d.get("brand"), vars=d.get("vars"), loc=d.get("loc"), signed=d.get("signed"), url=f"https://{DOMAIN[market]}/dp/{asin}", loaded_url=str(d.get("url") or "")[:300])
     cp = currency_problem(market, d.get("price"))
     if cp:                                                   # v30: € fiyat amazon.com'da / $ fiyat amazon.com.tr'de: kaydedilmez
         raise BridgeError(cp, kind="currency")

@@ -1,0 +1,20 @@
+{
+ "updated": "2026-12-14",
+ "note": "v34: 'Eriyebilir ürün' kuralı (tahmini). Ürün adı ya da kategori bu ifadelerden birini içerirse işaret çıkar. 'patterns' düzenli ifadedir (büyük/küçük harf fark etmez); 'exclude' tutarsa işaret çıkmaz. Kendi ifadelerini output/meltable_extra.json dosyasına aynı biçimde ('patterns' listesi) yazabilirsin: o dosya güncellemede silinmez.",
+ "label": "Eriyebilir ürün olabilir (kural): sıcak aylarda Amazon depoya almayabilir",
+ "short": "Eriyebilir olabilir (kural)",
+ "tip": "Bu bir ad / kategori kuralıdır, Amazon'un listesi değildir. Amazon çikolata, mum, bazı kozmetik gibi ısıya duyarlı (eriyebilir) ürünleri yalnızca serin aylarda depoya alır; sıcak aylarda (genellikle 15 Nisan – 15 Ekim) depodaki stok kaldırılabilir. Tarihleri Seller Central'da kontrol et.",
+ "season_note": "Sıcak aylar (yaklaşık 15 Nisan – 15 Ekim): Amazon bu ürünleri depoya almayabilir; kalan stok kaldırılabilir.",
+ "categories": ["Grocery & Gourmet Food", "Grocery & Gourmet", "Lebensmittel & Getränke"],
+ "category_patterns": ["schokolade|chocolate|çikolata", "pral(i|ı)ne", "s(ü|u)(ß|ss)waren|candy|şekerleme"],
+ "patterns": [
+  "schokolade|schoko\\b|chocolate|çikolata|pralin|praline|trüffel|truffle",
+  "gummib(ä|ae)r|fruchtgummi|gummy|gummies|jelly ?beans|lokum",
+  "kerzen?\\b|candles?\\b|\\bmum\\b|wax melt|duftwachs",
+  "lippenbalsam|lip ?balm|lippenpflege|dudak balsamı",
+  "sheabutter|shea butter|kakaobutter|cocoa butter|kokos(ö|oe)l|coconut oil",
+  "\\bwachs\\b|beeswax|bienenwachs|balm\\b",
+  "gel ?kapsel|softgel|gummy vitamin|vitamin gumm"
+ ],
+ "exclude": ["kerzenhalter|candle holder|teelichthalter|kerzenständer|mumluk|şamdan|candle ?stick|laterne|lantern|kerzendocht|led[- ]?kerze|led candle|flameless"]
+}

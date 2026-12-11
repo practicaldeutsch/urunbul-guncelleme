@@ -58,7 +58,8 @@ LAST_COLS = {"ships": "TEXT", "offers_n": "INTEGER", "offers_low": "REAL", "amaz
              "l_cm": "REAL", "w_cm": "REAL", "h_cm": "REAL", "wt_g": "REAL", "dims_src": "TEXT", "brand": "TEXT", "fee_cat": "TEXT",
              "offers_raw": "TEXT", "bought_raw": "TEXT",
              # 2026.12.03-24: bir önceki başarılı okumanın ana alanları (Stoğum uyarıları: "Amazon ilana girdi", "Satıcı sayısı iki katına çıktı")
-             "prev_at": "REAL", "prev_price": "REAL", "prev_amazon_on": "INTEGER", "prev_offers_n": "INTEGER", "prev_seller": "TEXT"}
+             "prev_at": "REAL", "prev_price": "REAL", "prev_amazon_on": "INTEGER", "prev_offers_n": "INTEGER", "prev_seller": "TEXT",
+             "vars": "INTEGER"}                      # v34 (A3): sayfadaki varyasyon (renk / boy) seçeneği sayısı (yoksa NULL)
 
 
 @contextlib.contextmanager
@@ -435,7 +436,8 @@ def last_set(market, asin, d, now=None):
                "ships": x["ships"], "offers_n": x["offers_n"], "offers_low": x["offers_low"], "amazon_on": b(x["amazon_on"]) if d.get("seller") else None,
                "bb_fba": b(x["bb_fba"]), "bought": x["bought"], "l_cm": dims[0] if len(dims) == 3 else None, "w_cm": dims[1] if len(dims) == 3 else None,
                "h_cm": dims[2] if len(dims) == 3 else None, "wt_g": wg, "dims_src": src if len(dims) == 3 or wg else "", "brand": x["brand"], "fee_cat": fee_cat,
-               "offers_raw": x["offers_raw"], "bought_raw": x["bought_raw"]}
+               "offers_raw": x["offers_raw"], "bought_raw": x["bought_raw"],
+               "vars": int(d["vars"]) if isinstance(d.get("vars"), (int, float)) and not isinstance(d.get("vars"), bool) and 0 <= d["vars"] < 10000 else None}
         # önceki okuma: eski satır gerçek bir okumaysa (fiyat ya da satıcı var) onun ana alanları; yalnızca hata kaydıysa onun "önceki"si korunur
         if old and old["at"] and (old["price"] is not None or old["seller"]):
             row.update(prev_at=old["at"], prev_price=old["price"], prev_amazon_on=old["amazon_on"], prev_offers_n=old["offers_n"], prev_seller=old["seller"])
@@ -464,7 +466,7 @@ def _store_read_core(market, r):
     last_set(market, r["asin"], {"price": r.get("price_num"), "avail": r.get("avail"), "seller": r.get("seller"), "bsr": r.get("bsr"),
                                  "rating": r.get("rating"), "reviews": r.get("reviews"), "title": r.get("title"), "err": r.get("err") or "",
                                  "ships": r.get("ships"), "offers": r.get("offers"), "bought": r.get("bought"), "dims": r.get("dims"),
-                                 "pdims": r.get("pdims"), "weight": r.get("weight"), "brand": r.get("brand")})
+                                 "pdims": r.get("pdims"), "weight": r.get("weight"), "brand": r.get("brand"), "vars": r.get("vars")})
 
 
 # ---------- kullanıcının satır işaretleri: "Güvenlik belgem var" (SDS), "İzin kontrol edildi", koli içi adet (doğrulandı mı)

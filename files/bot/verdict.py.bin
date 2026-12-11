@@ -14,6 +14,7 @@ Kâr kontrolü çipleri ve satırlar hep bu alandan okur. Kural tablosu (ilk tut
   4  fiyat yok, son okumada hata var          -> Bekle  "Amazon sayfası okunamadı: {hata}."                 [Yeniden oku]
   5  fiyat yok                                -> Bekle  "Amazon fiyatı henüz okunmadı." (panelde "Fiyat bekliyor") (sıradaysa "Sırada {n}.") [Fiyatını oku]
   6  kâr ≤ 0                                  -> Alma   "Zarar: bu fiyatta tanesinde −0,40 €."
+  7b kâr en az kâr tutarının altında (v34)    -> Alma   "Kâr 1,20 €, en az kâr tutarının (2,00 €) altında (kâr oranı %45 hedefi tutuyor)."
   7  kâr oranı hedefin altında                -> Alma   "Kâr oranı %18, hedefin (%40) altında. Amazon fiyatı en az 12,90 € olursa hedefi tutar." (komisyon basamağında: "Bu fiyatta komisyon basamağı yüzünden kâr hedefin altında; 9,84 €'da ya da 11,20 € ve üstünde hedefi tutar.")
   8  hedefi tutuyor ama kontrol edilecek var  -> Kontrol et  ilk maddenin düz cümlesi                         [ilk maddenin düğmesi]
      (2026.12.05-25: "Al"ın altı koşulu da madde olur: tedarikçi fiyatı 7 günden eski, Amazon fiyatı 72 saatten eski ya da elle yazılmış,
@@ -169,7 +170,13 @@ def decide(row, target_roi=0.4, sym="€", now=0.0, queue_pos=None, stale_days=S
             tail = f" Amazon fiyatı en az {money(need, sym)} olursa hedefi tutar."
         else:
             tail = ""
-        r = out("alma", f"Kâr oranı {pct(c.get('roi'))}, hedefin ({pct(tr)}) altında." + tail, None, 7)
+        mp = c.get("min_profit")
+        if c.get("below_min_profit") and c.get("hit_roi"):     # v34 (A2): kâr oranı tutuyor, en az kâr TUTARI tutmuyor
+            r = out("alma", f"Kâr {ptxt}, en az kâr tutarının ({money(mp, sym)}) altında (kâr oranı {pct(c.get('roi'))} hedefi tutuyor)."
+                    + (f" Amazon fiyatı en az {money(need, sym)} olursa ikisini de tutar." if need and need > price else ""), None, "7b")
+        else:
+            r = out("alma", f"Kâr oranı {pct(c.get('roi'))}, hedefin ({pct(tr)}) altında." + tail
+                    + (f" Kâr da en az kâr tutarının ({money(mp, sym)}) altında." if c.get("below_min_profit") and mp else ""), None, 7)
     elif ch or c.get("block") or not c.get("hit"):
         if ch:
             first = ch[0]
