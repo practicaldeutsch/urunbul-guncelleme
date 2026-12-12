@@ -73,9 +73,18 @@ def _conn(path=None):
         c.close()
 
 
+def fold(t):
+    """v35-S5: TEK büyük / küçük harf kuralı (Türkçe): I -> ı, İ -> i, sonra küçük harf. Panel aynı tabloyu kullanır (b34Fold; ortak deneme
+    listesi test_s35.py). "İstanbul" = "istanbul", "IŞIK" = "ışık"; "ISTANBUL" (noktasız I) = "ıstanbul"."""
+    return str(t or "").replace("I", "ı").replace("İ", "i").lower().replace("i\u0307", "i")
+
+
+def _norm_full(t):
+    return re.sub(r"\s+", " ", str(t or "").replace(",", " ").replace("#", " ")).strip()
+
+
 def norm_tag(t):
-    t = re.sub(r"\s+", " ", str(t or "").replace(",", " ").replace("#", " ")).strip()
-    return t[:MAX_TAG_LEN].strip()
+    return _norm_full(t)[:MAX_TAG_LEN].strip()
 
 
 def clean_tags(tags):
@@ -83,8 +92,11 @@ def clean_tags(tags):
         tags = tags.split(",")
     out, seen = [], set()
     for t in tags or []:
+        full = _norm_full(t)
+        if len(full) > MAX_TAG_LEN:                      # v35-S5: uzun etiket sessizce kesilmez
+            raise ValueError(f"Bir etiket en çok {MAX_TAG_LEN} harf olabilir: “{full[:MAX_TAG_LEN]}…” ({len(full)} harf). Daha kısa yaz.")
         n = norm_tag(t)
-        k = n.casefold()
+        k = fold(n)
         if n and k not in seen:
             seen.add(k)
             out.append(n)
@@ -130,10 +142,38 @@ def tags_for(market, keys, m=None):
     out, seen = [], set()
     for k in keys:
         for t in m.get(k) or []:
-            if t.casefold() not in seen:
-                seen.add(t.casefold())
+            if fold(t) not in seen:
+                seen.add(fold(t))
                 out.append(t)
     return out
+
+
+def edit_tags(market, keys, add=(), remove=()):
+    """v35-S5: etiket EKLE / ÇIKAR (iki sekme aynı ürünü düzenlerse ikisinin değişikliği de kalır; eski liste üstüne yazılmaz)."""
+    keys = _clean_keys(keys)
+    if not keys:
+        raise ValueError("Ürün tanınmadı; sayfayı yenileyip yeniden dene.")
+    add = clean_tags(add if isinstance(add, (list, str)) else [])
+    rem = {fold(norm_tag(t)) for t in (remove.split(",") if isinstance(remove, str) else remove if isinstance(remove, list) else []) if norm_tag(t)}
+    with _L:
+        cur = []
+        if os.path.exists(TAGS_PATH):
+            with _conn() as c:
+                rows = c.execute(f"SELECT pkey, tag FROM tags WHERE market=? AND pkey IN ({','.join('?' * len(keys))}) ORDER BY at, tag", (market, *keys)).fetchall()
+            byk = {}
+            for r in rows:
+                byk.setdefault(r["pkey"], []).append(r["tag"])
+            seen = set()
+            for k in keys:
+                for t in byk.get(k) or []:
+                    if fold(t) not in seen:
+                        seen.add(fold(t))
+                        cur.append(t)
+        new = [t for t in cur if fold(t) not in rem]
+        for t in add:
+            if fold(t) not in {fold(x) for x in new}:
+                new.append(t)
+        return set_tags(market, keys, new)
 
 
 def set_tags(market, keys, tags):
@@ -154,11 +194,11 @@ def all_tags(market):
     n = {}
     for ts in tag_map(market).values():
         for t in ts:
-            k = t.casefold()
+            k = fold(t)
             if k not in n:
                 n[k] = [t, 0]
             n[k][1] += 1
-    return [{"tag": v[0], "n": v[1]} for v in sorted(n.values(), key=lambda v: (-v[1], v[0].casefold()))]
+    return [{"tag": v[0], "n": v[1], "f": fold(v[0])} for v in sorted(n.values(), key=lambda v: (-v[1], fold(v[0])))]
 
 
 def item_keys(it):
@@ -176,10 +216,10 @@ def item_keys(it):
 
 def item_has_tag(market, it, tag, m=None):
     """sourcing.view süzgeci: satırın etiketlerinde bu etiket var mı (büyük / küçük harf ayrımı yok)."""
-    t = norm_tag(tag).casefold()
+    t = fold(norm_tag(tag))
     if not t:
         return True
-    return any(x.casefold() == t for x in tags_for(market, item_keys(it), m))
+    return any(fold(x) == t for x in tags_for(market, item_keys(it), m))
 
 
 def csv_tags(text, market, items):
@@ -207,8 +247,15 @@ def settings(market):
     try:
         with open(SET_PATH, encoding="utf-8") as f:
             d = json.load(f)
-    except (OSError, ValueError):
+    except OSError:
         d = {}
+    except ValueError:                                   # v35-S6: bozuk dosya sessizce yok sayılmaz: ".bozuk-<zaman>" kopyası saklanır, panel şeridi söyler
+        d = {}
+        try:
+            from . import dbcheck
+            dbcheck.keep_corrupt(SET_PATH)
+        except Exception:
+            pass
     m = d.get(market) if isinstance(d, dict) and isinstance(d.get(market), dict) else {}
     cd = m.get("cover_days")
     return {"cover_days": int(cd) if isinstance(cd, (int, float)) and 7 <= cd <= 180 else 30}
@@ -227,8 +274,15 @@ def settings_set(market, new):
                 d = json.load(f)
             if not isinstance(d, dict):
                 d = {}
-        except (OSError, ValueError):
+        except OSError:
             d = {}
+        except ValueError:                               # v35-S6: bozuk dosyanın üstüne yazmadan önce kopyası saklanır
+            d = {}
+            try:
+                from . import dbcheck
+                dbcheck.keep_corrupt(SET_PATH)
+            except Exception:
+                pass
         d.setdefault(market, {})["cover_days"] = cd
         os.makedirs(os.path.dirname(SET_PATH) or ".", exist_ok=True)
         tmp = SET_PATH + f".{os.getpid()}.tmp"
@@ -403,14 +457,40 @@ def sales_units(lines, manual, since, today, cur):
     return 0, ""
 
 
-def reorder_math(qty_left, units, days, cover):
-    """Hız = adet ÷ gün; kalan gün = kalan ÷ hız; öneri = ⌈hız × süre⌉ − kalan (0'dan küçükse 0)."""
+def reorder_math(qty_left, units, days, cover, lead=0, on_order=0):
+    """Hız = adet ÷ gün; kalan gün = kalan ÷ hız; öneri = ⌈hız × (kapsama + tedarik/FBA kabul süresi)⌉ − kalan − yoldaki (0'dan küçükse 0).
+    v35 (V15, G-8): lead = FBA kabul süresi (sourcing.fba_days), on_order = açık siparişlerde (sipariş verildi / yolda) gelecek adet."""
     if not days or units <= 0:
         return None
     rate = units / float(days)
     left_days = qty_left / rate if rate else None
-    need = max(0, math.ceil(rate * cover - 1e-9) - int(qty_left))
-    return {"rate": round(rate, 3), "days_left": round(left_days, 1) if left_days is not None else None, "suggest": need}
+    lead, on_order = max(0, int(lead or 0)), max(0, int(on_order or 0))
+    gross = math.ceil(rate * (cover + lead) - 1e-9)
+    need = max(0, gross - int(qty_left) - on_order)
+    out = {"rate": round(rate, 3), "days_left": round(left_days, 1) if left_days is not None else None, "suggest": need}
+    if lead or on_order:
+        out.update(cover=cover, lead=lead, on_order=on_order, gross=gross,
+                   parts=f"{str(round(rate, 2)).replace('.', ',')} adet/gün × ({cover} gün kapsama + {lead} gün FBA kabul) = {gross} − {int(qty_left)} stokta − {on_order} yolda = {need}")
+    return out
+
+
+def _on_order(allo, asin, ids):
+    """Açık siparişlerde (sipariş verildi / yolda; teslim alınmamış) bu ürün için gelecek adet."""
+    n = 0
+    for o in allo or []:
+        if o.get("status") not in ("ordered", "transit") or (o.get("kind") or "order") != "order":
+            continue
+        if (asin and (o.get("asin") or "").upper() == asin.upper()) or o.get("id") in ids:
+            n += int(o.get("qty") or 0)
+    return n
+
+
+def _lead_days(market, t):
+    try:
+        from . import sourcing
+        return int(sourcing.fba_days(market, t) or 0)
+    except Exception:
+        return 0
 
 
 def reorder(market, today=None):
@@ -467,7 +547,7 @@ def reorder(market, today=None):
         if lastbuy:
             base.update(last_cost=lastbuy.get("unit_cost"), last_cur=lastbuy.get("cur") or cur, supplier=lastbuy.get("supplier") or "",
                         last_date=str(lastbuy.get("d_ordered") or "")[:10], last_id=lastbuy["id"])
-        mth = reorder_math(left, units, days, cover)
+        mth = reorder_math(left, units, days, cover, lead=_lead_days(market, t), on_order=_on_order(allo, asin, set(base["ids"])))
         if not mth:
             base["why"] = "satış verisi yok: öneri yapılmadı" if not src else f"son {days} günde satış yok: öneri yapılmadı"
             if left > 0 or src:
@@ -527,6 +607,9 @@ def api_post(path, body, cfg, ctx=None):
             else:
                 return 400, {"error": "Dışa aktarılacak tablo yok."}, "application/json"
             return 200, data, XLSX_CT
+        if path == "/api/b34_tags" and ("add" in body or "remove" in body) and "tags" not in body:      # v35-S5: ekle / çıkar
+            tags = edit_tags(mk, body.get("keys") if isinstance(body.get("keys"), list) else [], body.get("add") or [], body.get("remove") or [])
+            return 200, {"ok": True, "tags": tags, "all": all_tags(mk), "msg": ("Etiketler kaydedildi: " + ", ".join(tags)) if tags else "Etiketler kaldırıldı"}, "application/json"
         if path == "/api/b34_tags":
             tags = set_tags(mk, body.get("keys") if isinstance(body.get("keys"), list) else [], body.get("tags") if isinstance(body.get("tags"), (list, str)) else [])
             return 200, {"ok": True, "tags": tags, "all": all_tags(mk), "msg": ("Etiketler kaydedildi: " + ", ".join(tags)) if tags else "Etiketler kaldırıldı"}, "application/json"

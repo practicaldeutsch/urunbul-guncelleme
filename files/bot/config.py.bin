@@ -274,6 +274,7 @@ DEFAULTS = {
     "presets": {},
     "watch_interval_minutes": 60,
     "auto_refresh_minutes": 60,
+    "amzread": {"wait": {"unavailable": 7, "oos": 2, "nofeatured": 3, "partial": 1, "noship": 1, "unknown": 1}, "prescreen": True, "prescreen_pct": 70},   # v35 (C1/C3): okunmuş fiyatsız sayfa bekleme günleri, hızlı ön tarama
     "match": {"min_similarity": 90},                  # bir Amazon ilanı / başka sitedeki ürün "aynı ürün" sayılmak için en az benzerlik (%)
     "update": {"url": "", "auto": True, "hours": 6},   # kendini güncelleme: adres boşsa bot/release.json içindeki adres kullanılır
     # Private label ölçütleri: iki pazarda AYNI parametreler, değerler pazar başına ayrı tutulur (para birimi pazarın kendi parası).
@@ -324,6 +325,12 @@ def conform(val, default):
     if default is None:
         return val
     if _kind(val) != _kind(default):
+        if isinstance(default, bool) and isinstance(val, (str, int, float)):    # v35-S7: "false" / "0" AÇIK sayılmaz (sourcing.strict_bool ile aynı kural)
+            try:
+                from .sourcing import strict_bool
+                return strict_bool(val)
+            except ValueError:
+                return copy.deepcopy(default)
         if _kind(default) == "num" and isinstance(val, str):     # "4,5" / "60" gibi metin olarak gelen sayı kabul edilir
             try:
                 f = float(val.strip().replace(",", "."))

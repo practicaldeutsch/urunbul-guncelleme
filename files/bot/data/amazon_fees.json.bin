@@ -852,6 +852,10 @@
    "note": "Aylık depolama ücreti, € / m³ (standart boy). kontrol tarihi 2 Aralık 2026. Kaynak: https://sell.amazon.de/preisgestaltung Giyim / ayakkabı / çanta: 19,99 € / 29,23 € (kontrol tarihi 5 Aralık 2026, aynı sayfa).",
    "checked": "2026-12-02",
    "source": "https://sell.amazon.de/preisgestaltung",
+   "oversize": {"jan_sep": 21.78, "oct_dec": 34.49},
+   "oversize_dangerous": {"jan_sep": 27.50, "oct_dec": 43.89},
+   "oversize_note": "Büyük boy (oversize) ürünlerin aylık depolama ücreti, € / m³ (büyük boy tehlikeli madde ayrı). Kaynak: https://sell.amazon.de/preisgestaltung, okuma tarihi 11 Aralık 2026 (v35, K3 testçisi).",
+   "oversize_checked": "2026-12-11",
    "apparel": {
     "jan_sep": 19.99,
     "oct_dec": 29.23

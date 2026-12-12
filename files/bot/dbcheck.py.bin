@@ -26,7 +26,8 @@ WHAT = {"asins.db": "Amazon eşleşmeleri (tedarikçi ürünü ↔ ASIN)", "amaz
         "risers.db": "Yeni fırsatlar (yükselenler, yeni çıkanlar)", "ideas.db": "yeni ürün fikirlerin", "feeds.db": "mydealz ve AB güvenlik uyarıları",
         "saved_searches.json": "kayıtlı aramaların", "sales_places.json": "satış yerleri (EFN ücretleri ve yazdığın fiyatlar)",   # v28-B, v28-A
         "turkey.db": "Türkiye trend verisi", "tr_radar.db": "Türkiye radar verisi", "tr_suppliers.json": "takip ettiğin Türk toptancıları", "tr_cargo.json": "Türkiye kargo (desi) tablon",
-        "tr_fba.json": "Amazon Lojistik ücret tablon"}                                                                        # v29
+        "tr_fba.json": "Amazon Lojistik ücret tablon",                                                                        # v29
+        "tags.db": "ürün etiketlerin", "b34_settings.json": "yeniden al ayarın"}                                             # v35-S6 (K4 #7)
 KIND_TR = {"corrupt": "bozuk görünüyor", "notdb": "bozuk görünüyor (veritabanı dosyası değil)", "locked": "şu an başka bir program tarafından kilitli",
            "readonly": "salt okunur: yazılamıyor", "full": "yazılamadı: disk dolu", "open": "açılamadı"}
 
@@ -216,15 +217,33 @@ def health():
 # Kural: bozuk bir kullanıcı dosyası (kayıtlı aramalar, satış yerleri, Türk toptancıları, kargo / Amazon Lojistik tablosu, marka listesi …) asla sessizce
 # boş bir dosyayla değiştirilmez. Bozuk hâli "<ad>.bozuk-<zaman>" kopyası olarak saklanır (taşınmaz: asıl dosya da yerinde kalır), sağlık listesinde
 # "bozuk" görünür ("hepsi sağlam" denmez) ve o dosya tek başına yedekten geri yüklenebilir (backup.restore_plan(newest_healthy_of=dosya)).
-JSON_FILES = ("saved_searches.json", "sales_places.json", "tr_suppliers.json", "tr_cargo.json", "tr_fba.json", "brand_list.json", "import_last.json")
+JSON_FILES = ("saved_searches.json", "sales_places.json", "tr_suppliers.json", "tr_cargo.json", "tr_fba.json", "brand_list.json", "import_last.json", "b34_settings.json")
 SEEN = os.path.join(OUT, "bozuk_gorulen.json")             # panel şeridinde "Gördüm" denen .bozuk kopyaları (Geliştirici A'nın /api/bad_json_seen'i yazar)
 JSON_WHAT = {"saved_searches.json": "kayıtlı aramaların", "sales_places.json": "satış yerleri ve yazdığın fiyatlar", "tr_suppliers.json": "takip ettiğin Türk toptancıları",
              "tr_cargo.json": "Türkiye kargo (desi) tablon", "tr_fba.json": "Amazon Lojistik ücret tablon", "brand_list.json": "marka listen",
-             "import_last.json": "son fiyat listesi yükleme sonucu"}
+             "import_last.json": "son fiyat listesi yükleme sonucu", "b34_settings.json": "yeniden al ayarın"}
+
+
+_JOK = {}                                                    # v35-S2: yol -> ((mtime, boyut), sonuç): dosya değişmedikçe yeniden ayrıştırılmaz
 
 
 def _json_ok(path):
     """-> True (okunuyor) | False (bozuk) | None (yok)."""
+    try:
+        st = os.stat(path)
+        k = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        k = None
+    hit = _JOK.get(path)
+    if k is not None and hit is not None and hit[0] == k:
+        return hit[1]
+    r = _json_ok_read(path)
+    if k is not None:
+        _JOK[path] = (k, r)
+    return r
+
+
+def _json_ok_read(path):
     try:
         with open(path, "rb") as f:
             raw = f.read()

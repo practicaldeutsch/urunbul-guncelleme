@@ -25,6 +25,8 @@ Kâr kontrolü çipleri ve satırlar hep bu alandan okur. Kural tablosu (ilk tut
 Bu modül saf işlevlerdir (disk, ağ, saat okumaz; `now` dışarıdan verilir): birim testleri doğrudan çağırır.
 Eylem kodları arayüzde düğmeye çevrilir (data-act'lar değişmez): add, read, reread, refresh, fix_match, same, case, sds, find, order, link."""
 
+import re
+
 CODES = ("al", "kontrol", "bekle", "alma")
 WORD = {"al": "Al", "kontrol": "Kontrol et", "bekle": "Bekle", "alma": "Alma"}
 RANK = {"al": 0, "kontrol": 1, "bekle": 2, "alma": 3}           # varsayılan sıralama: Al › Kontrol et › Bekle › Alma
@@ -36,7 +38,8 @@ def stale_days_for(mk):
     return STALE_BY_MK.get(str(mk or "").upper(), STALE_DAYS)
 ACT_LABEL = {"add": "Alım listeme ekle", "read": "Fiyatını oku", "reread": "Yeniden oku", "refresh": "Fiyatı yenile", "fix_match": "Doğru ilanı bul",
              "same": "Evet, aynı ürün", "case": "Evet, koli", "sds": "Belgem var", "find": "Amazon'da bul", "order": "Sipariş ver", "link": "Linki kontrol et",
-             "compare": "Karşılaştır", "cost_ok": "Alış fiyatını doğrula", "cost_upd": "Güncelle", "edit_match": "Doğru ilanı bul"}
+             "compare": "Karşılaştır", "cost_ok": "Alış fiyatını doğrula", "cost_upd": "Güncelle", "edit_match": "Doğru ilanı bul",
+             "rematch": "Aynı barkodla başka ilan ara (1 sayfa)", "perm": "İznim var"}
 
 
 def money(v, sym="€"):
@@ -128,6 +131,9 @@ def decide(row, target_roi=0.4, sym="€", now=0.0, queue_pos=None, stale_days=S
         return out("alma", f"“{bm.get('name')}” markasını listende “kaçın” diye işaretledin" + (f": {note}." if note else "."), None, "3a")
     if row.get("unconf"):
         r = out("kontrol", "Eşleşme doğrulanmadı: aynı ürün mü bak.", _act("compare"), "3b")
+        if not row.get("price") and row.get("rstate") in RS_TEXT:     # v35 (C1): sayfa okundu, fiyat yok: durum da söylenir (tek cümle)
+            r["reason"] = state_reason(row["rstate"], row.get("read_at"), row.get("offers_low"), sym) + " Eşleşme de doğrulanmadı: aynı ürün mü bak."
+            r["rstate"] = row["rstate"]
         r["checks"] = [{"k": "same", "q": "Aynı ürün mü? " + (row.get("same_q") or "Barkodla doğrulanmadı."), "yes": _act("same"), "no": _act("fix_match", "Hayır, farklı")}]
         return r
     if row.get("refused"):                                    # fiyat bir adet için değil ("ab", kg, lot): kâr hesaplanmaz, nedeni söylenir (Amazon okuması beklenmez)
@@ -142,6 +148,14 @@ def decide(row, target_roi=0.4, sym="€", now=0.0, queue_pos=None, stale_days=S
         if row.get("read_err"):
             r = out("bekle", f"Amazon sayfası okunamadı: {str(row['read_err']).rstrip('.')}.", _act("reread"), 4)
             r["wait"] = "price"
+            return r
+        rs = row.get("rstate") or ""
+        if rs in RS_TEXT:                                     # v35 (C1): sayfa OKUNDU ama sepet fiyatı yok: durumun tek cümlesi, ikincil "Yeniden oku"
+            r = out("bekle", state_reason(rs, row.get("read_at"), row.get("offers_low"), sym, row.get("est_profit")), _act("reread", sec=True), "5s")
+            if rs == "unavailable" and row.get("bexact"):
+                r["action"] = _act("rematch", "Aynı barkodla başka ilan ara (1 sayfa)", sec=True)
+            r["wait"] = "read"
+            r["rstate"] = rs
             return r
         cc = next((g for g in row.get("gates") or () if g.get("k") == "cost_chg"), None)      # (kural 5)
         extra = (" " + cc["q"][:1].upper() + cc["q"][1:] + ".") if cc else ""        # alış fiyatı değişti: kâr okununca yeni fiyatla hesaplansın diye önce "Güncelle"
@@ -177,20 +191,27 @@ def decide(row, target_roi=0.4, sym="€", now=0.0, queue_pos=None, stale_days=S
         else:
             r = out("alma", f"Kâr oranı {pct(c.get('roi'))}, hedefin ({pct(tr)}) altında." + tail
                     + (f" Kâr da en az kâr tutarının ({money(mp, sym)}) altında." if c.get("below_min_profit") and mp else ""), None, 7)
-    elif ch or c.get("block") or not c.get("hit"):
+    elif ch or c.get("block") or not c.get("hit") or _cautions(row):
+        cv = _cautions(row)                                  # v35 (V): gerçekçilik kuralları (aykırı fiyat, satış kanıtı, güven puanı, marka, en düşük teklif, paket, kargo)
+        r_ch = ch + [x for x in cv if x["k"] not in {y.get("k") for y in ch}]
         if ch:
             first = ch[0]
             r = out("kontrol", _check_sentence(first, ptxt), first["yes"], 8)
         else:
             b = (c.get("block") or ["kontrol edilecek bir şey var"])[0]
             r = out("kontrol", f"Kâr {ptxt} görünüyor ama {str(b)[0].lower() + str(b)[1:]}.", None, 8)
+        if not ch and not c.get("block") and c.get("hit") and cv:
+            first = cv[0]
+            r = out("kontrol", f"{first['q0'][:1].upper() + first['q0'][1:]}. Kâr {ptxt} bu fiyattan hesaplandı.", first.get("yes"), 8)
+            r["caution"] = first["kind"]
+        r["checks"] = r_ch
     else:
         bits = [f"Kâr {ptxt}", f"kâr oranı {pct(c.get('roi'))}"]
         if row.get("offers_n") is not None:
             bits.append(f"{row['offers_n']} satıcı, Amazon satmıyor")
         if row.get("qty_order"):
             bits.append(f"ilk sipariş {row['qty_order']} adet" + (f" ({money(row['tied'], sym)} bağlanır)" if row.get("tied") else ""))
-        reason = " · ".join(bits) + (" · depo ücreti tahmini (ölçü okunmadı)" if c.get("est") else "")
+        reason = " · ".join(bits) + (" · " + est_text(c) if c.get("est") else "")
         r = out("al", reason, _act("order") if row.get("picked") else (None if row.get("listed") else _act("add")), 9)
     pa = row.get("price_at") or 0
     if pa and now and now - pa > stale_days * 86400:
@@ -199,6 +220,92 @@ def decide(row, target_roi=0.4, sym="€", now=0.0, queue_pos=None, stale_days=S
         r["stale_days"] = d
         r["action"] = _act("refresh")
     return r
+
+
+# v35 (C1): okunmuş ama fiyatsız sayfanın durumu -> karar cümlesi (her durum için TEK sabit; Ayrıntı da bunu yazar)
+RS_UNAVAILABLE = "Amazon'da şu an satılmıyor (okundu: {at}). İlan kapanmış olabilir: aynı barkodla başka ilan ara ya da bekle."
+RS_OOS = "Amazon'da geçici olarak stokta yok (okundu: {at}); son fiyat bilinmiyor."
+RS_NOFEATURED = "Öne çıkan teklif yok (sepet kutusu kapalı)."
+RS_NOFEATURED_LOW = " En düşük teklif {low}."
+RS_NOFEATURED_TAIL = " Fiyatı Amazon'da görüp kendin yazabilirsin."
+RS_PARTIAL = "İlan bir üst ilan: çeşit seçilmeden fiyat görünmüyor; doğru çeşidin ASIN'ini yaz."
+RS_NOSHIP = "Bu ürün seçili teslimat adresine gönderilmiyor."
+RS_UNKNOWN = "Sayfa okundu ama fiyat kutusu tanınmadı; kayıt tutuldu (Bot durumu › Okunamayan sayfa kayıtları)."
+RS_TEXT = {"unavailable": RS_UNAVAILABLE, "oos": RS_OOS, "nofeatured": RS_NOFEATURED, "partial": RS_PARTIAL, "noship": RS_NOSHIP, "unknown": RS_UNKNOWN}
+RS_EST = " Tahmini kâr {p} (en düşük teklifle, tahmini)."
+RS_SEARCH_FAR = "Arama fiyatıyla hedefin uzağında ({p}). "
+RS_SEARCH_NEAR = "Arama sonucunda {p} görüldü; hedefe yakın. Ürün sayfası okununca karar verilir (arama fiyatıyla Al denmez)."
+
+
+def dt_txt(ts):
+    """'11.12 21:14' (yerel saat); zaman yoksa ''."""
+    import time as _t
+    try:
+        t = _t.localtime(float(ts))
+    except (TypeError, ValueError, OverflowError):
+        return ""
+    return f"{t.tm_mday:02d}.{t.tm_mon:02d} {t.tm_hour:02d}:{t.tm_min:02d}"
+
+
+def state_reason(rs, read_at=None, offers_low=None, sym="€", est_profit=None):
+    """Okunmuş, fiyatsız sayfanın tek cümlesi (satır, Ayrıntı ve karar aynı metni yazar)."""
+    t = RS_TEXT.get(rs, RS_UNKNOWN).replace("{at}", dt_txt(read_at) or "tarih bilinmiyor")
+    if rs == "nofeatured":
+        if offers_low:
+            t += RS_NOFEATURED_LOW.replace("{low}", money(offers_low, sym))
+            if est_profit is not None:
+                t += RS_EST.replace("{p}", money(est_profit, sym))
+        t += RS_NOFEATURED_TAIL
+    return t
+
+
+def search_adjust(r, price, sym="€"):
+    """v35 (C3): fiyat yalnızca ARAMA SONUCUNDAN (price_kind "search"): Al ya da Kontrol et denmez (Bekle: ürün sayfası okunacak);
+    Alma kalır ve nedenin başına "Arama fiyatıyla hedefin uzağında (X €)." eklenir."""
+    if not r:
+        return r
+    p = money(price, sym)
+    if r.get("code") in ("al", "kontrol"):
+        return dict(r, code="bekle", text=WORD["bekle"], rule="5p", reason=RS_SEARCH_NEAR.replace("{p}", p), action=_act("read"), wait="price")
+    if r.get("code") == "alma":
+        return dict(r, reason=RS_SEARCH_FAR.replace("{p}", p) + str(r.get("reason") or ""), search=True)
+    return r
+
+
+RULE_DEFAULTS = {"score_min": 60.0}
+
+
+def est_text(c):
+    """v35 (V12, K1 F10): tahmini ücretin nedeni tam olarak: ölçü okunduysa "ağırlık okunmadı", yalnız ağırlık varsa "ölçü okunmadı", hiçbiri yoksa ikisi."""
+    k = ((c or {}).get("sale") or {}).get("dims_kind")
+    miss = {"amazon": "ağırlık okunmadı", "manual": "ağırlık yok", "weight": "ölçü okunmadı"}.get(k, "ölçü ve ağırlık okunmadı" if "sale" in (c or {}) else "ölçü okunmadı")
+    return f"depo ücreti tahmini ({miss})"
+
+
+def _cautions(row):
+    """v35 (V): "Al"ı "Kontrol et"e indiren kural maddeleri (Ayrıntı'daki listeye de girer; düğmesi yoksa yes=None).
+    Kaynak: kâr hesabının işaretleri (sourcing.evaluate -> buyrisk.realism: "gate" metni olanlar) + fırsat puanı (score_min; puan yoksa da)."""
+    c = row.get("calc") or {}
+    out = []
+    for f in c.get("flags") or ():
+        g = (f or {}).get("gate")
+        if g:
+            out.append({"k": "r_" + str(f.get("kind")), "kind": f.get("kind"), "q": g[:1].upper() + g[1:] + ("" if g.endswith(".") else "."), "q0": g.rstrip("."),
+                        "yes": _act(f.get("act")) if f.get("act") else None, "no": None, "gate": True, "rule": True})
+    rules = row.get("rules") or RULE_DEFAULTS
+    try:
+        smin = float(rules.get("score_min", RULE_DEFAULTS["score_min"]))
+    except (TypeError, ValueError):
+        smin = RULE_DEFAULTS["score_min"]
+    sc = row.get("score")
+    if smin > 0 and isinstance(sc, dict):
+        n = sc.get("score")
+        na = int(row.get("assumed_n") or 0)
+        if n is None or n < smin:
+            why = (f"fırsat puanı {n} (en az {smin:g})" if n is not None else "fırsat puanı yok: " + str((sc.get("reasons") or ["?"])[0]))
+            out.append({"k": "r_score", "kind": "score", "q": f"Güven düşük — {na} varsayım; {why} (kural).", "q0": f"güven düşük — {na} varsayım; {why} (kural)",
+                        "yes": None, "no": None, "gate": True, "rule": True})
+    return out
 
 
 def _days_txt(sec, limit):
@@ -227,7 +334,7 @@ def tr_adjust(r, c, now=0.0, price_at=0, sup_at=0, sym="₺"):
     if s.get("fba_missing"):
         return dict(r, code="kontrol", text=WORD["kontrol"], rule="tr_fba", action=None,
                     reason=f"Yaklaşık kâr {money(c.get('profit'), sym)} kendi kargonla hesaplandı; Amazon Lojistik seçili ama ücret tablosu girilmedi (Ayarlar › Satış yerleri). Tablo girilene kadar Al denmez.")
-    rs = str(r.get("reason") or "").replace(" · depo ücreti tahmini (ölçü okunmadı)", "")     # Türkiye'de depo ücreti yok; "yaklaşık" ücret tablosundan
+    rs = re.sub(r" · (depo|FBA) ücreti tahmini \([^)]*\)", "", str(r.get("reason") or ""))     # Türkiye'de depo ücreti yok; "yaklaşık" ücret tablosundan
     if rs.startswith("Kâr "):
         rs = "Yaklaşık kâr " + rs[4:]
     return dict(r, reason=rs)
@@ -244,7 +351,7 @@ def same_question(kind, flag=""):
     return {"check": "Barkod aynı ama ölçü ya da ad farklı.", "similar": "Adlar benziyor, barkodla doğrulanmadı."}.get(kind or "", "")
 
 
-def for_match(x, target_roi, sym="€", now=0.0, queue_pos=None, mk=None):
+def for_match(x, target_roi, sym="€", now=0.0, queue_pos=None, mk=None, rules=None):
     """Kâr kontrolü (server._amz_items) satırı -> karar."""
     c = x.get("calc") or {}
     a = x.get("amz") or {}
@@ -255,10 +362,22 @@ def for_match(x, target_roi, sym="€", now=0.0, queue_pos=None, mk=None):
            "read_err": x.get("read_err") or "", "calc": c, "offers_n": a.get("offers_n"), "same_q": same_question(mt.get("kind"), x.get("flag")),
            "case_n": x.get("case_n"), "case_ok": x.get("case_ok"), "hazmat": _hazmat(c.get("flags") or x.get("flags")), "sds": x.get("sds"),
            "listed": bool(x.get("cand")), "unconf": ("conf" in x and not x["conf"]) and row_kind_ok(mt), "refused": x.get("refused") or "", "gates": x.get("gates") or [],
-           "sp_link": sp.get("link") or x.get("sc_url") or "", "perm": bool(x.get("perm")), "brand_mark": x.get("brand_mark")}
+           "sp_link": sp.get("link") or x.get("sc_url") or "", "perm": bool(x.get("perm")), "brand_mark": x.get("brand_mark"),
+           "score": x.get("score"), "assumed_n": x.get("assumed_n"), "rules": rules}
     if row["kind"] == "same":
         row["same_q"] = same_question("", x.get("flag"))
+    try:                                                      # v35 (C1): okuma durumu (bot/readplan.py) -> kural 5'in durum cümlesi
+        from . import readplan
+        row["rstate"] = readplan.read_state(x)
+    except Exception:
+        row["rstate"] = ""
+    row.update(read_at=x.get("read_at") or x.get("price_at"), offers_low=x.get("offers_low"), bexact=bool(x.get("bexact")),
+               est_profit=(x.get("calc_est") or {}).get("profit"))
+    if row["rstate"] == "search":
+        row["price_at"] = 0
     r = decide(row, target_roi, sym, now, queue_pos, stale_days=stale_days_for(mk))
+    if row["rstate"] == "search":
+        r = search_adjust(r, x.get("price"), sym)
     if str(mk or "").upper() == "TR":
         r = tr_adjust(r, c, now, row["price_at"], 0 if x.get("cost_ok") else (x.get("seen") or 0), sym)
     return r
@@ -269,7 +388,7 @@ def row_kind_ok(mt):
     return (mt or {}).get("kind") != "diff"
 
 
-def for_candidate(it, target_roi, sym="€", now=0.0, mk=None):
+def for_candidate(it, target_roi, sym="€", now=0.0, mk=None, rules=None):
     """Alım listem (sourcing.view) satırı -> karar (karar cümlesi adetle: "Al: kâr 4,20 € · ilk sipariş 24 adet (46 € bağlanır)")."""
     c = it.get("calc") or {}
     a = it.get("amz") or {}
@@ -281,7 +400,8 @@ def for_candidate(it, target_roi, sym="€", now=0.0, mk=None):
            "offers_n": a.get("offers_n"), "same_q": "", "case_n": it.get("case_n"), "case_ok": it.get("case_ok"), "hazmat": _hazmat(c.get("flags")),
            "sds": it.get("sds"), "link_bad": it.get("link_status") == "gone", "picked": bool(it.get("pick")), "listed": True,
            "qty_order": q.get("order"), "tied": q.get("tied"), "refused": it.get("refused") or "", "gates": it.get("gates") or [],
-           "sp_link": sp.get("link") or it.get("sc_url") or "", "perm": bool(it.get("perm")), "brand_mark": it.get("brand_mark")}
+           "sp_link": sp.get("link") or it.get("sc_url") or "", "perm": bool(it.get("perm")), "brand_mark": it.get("brand_mark"),
+           "score": it.get("score"), "assumed_n": it.get("assumed_n"), "rules": rules}
     if not it.get("asin") and not it.get("amazon_price"):
         row["has_asin"] = False
     dm = it.get("dec_match") or ""                            # 2026.12.07-27 (denetim §7): ortak karar kaydı / eşleştiricinin kararı adayla gelir
@@ -332,13 +452,15 @@ def for_stock(o, sym="€"):
 
 def counts(items):
     """Çip sayıları: {"all", "al", "kontrol", "bekle", "alma"} (verdict alanından)."""
-    out = {"all": len(items), "al": 0, "kontrol": 0, "bekle": 0, "alma": 0, "bekle_price": 0}
+    out = {"all": len(items), "al": 0, "kontrol": 0, "bekle": 0, "alma": 0, "bekle_price": 0, "read_noprice": 0}
     for x in items:
         k = (x.get("verdict") or {}).get("code")
         if k in out:
             out[k] += 1
         if k == "bekle" and (x.get("verdict") or {}).get("wait") == "price":
             out["bekle_price"] += 1                      # 2026.12.08-28: yalnızca fiyatı okunmadığı için bekleyenler
+        if x.get("rstate") in RS_TEXT:
+            out["read_noprice"] = out.get("read_noprice", 0) + 1     # v35 (C1): "Okundu, fiyat yok" çipi
     return out
 
 

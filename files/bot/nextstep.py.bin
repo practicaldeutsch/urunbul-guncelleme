@@ -64,7 +64,14 @@ def rounds_text(rs, now, clock=hhmm):
     parts = [("şimdi " if r["at"] - now < 60 else clock_ek(clock(r["at"])) + " ") + str(r["n"]) for r in rs]
     if len(rs) == 1:
         return f"{tot} ürün tek turda okunur" + ("." if rs[0]["at"] - now < 60 else f": {clock_ek(clock(rs[0]['at']))} başlar.")
+    if len(rs) >= 2 and rs[-1]["n"] <= TAIL_N:              # v35 (C1, K1 F19): son turda 1–2 ürün: ayrı tur gibi yazılmaz
+        k = rs[-1]["n"]
+        head = (f"{tot - k} ürün {len(rs) - 1} turda okunur: " + ", ".join(parts[:-1])) if len(rs) > 2 else f"{tot - k} ürün tek turda okunur ({parts[0]})"
+        return head + f"; kalan {k} ürün bir sonraki saatte ({clock(rs[-1]['at'])}). Her turu sen başlatırsın."
     return f"{tot} ürün {len(rs)} turda okunur: " + ", ".join(parts) + ". Her turu sen başlatırsın."
+
+
+TAIL_N = 2
 
 
 def resume(free, n, now=None, hourly=HOURLY, clock=None):
@@ -156,6 +163,8 @@ def compute(inp):
         d = {"state": state, "title": title, "why": why, "primary": primary, "secondary": secondary, "src": src, "need": need}
         d.update(kw)
         d["steps"] = _steps(inp, state)
+        if need <= 0 and state in ("S11", "S12", "S13", "S14", "S15") and b.get("running"):
+            _addr_hint(d, inp, b)                            # v35 (C1, K4 hata 8): okunacak bir şey yokken de yanlış teslimat adresi söylenir
         if (inp.get("firsat") or {}).get("n"):              # v28-B: Bugün kartında tek satır: "N yeni fırsat var" (karar akışı değişmez)
             d["firsat"] = {"n": int(inp["firsat"]["n"]), "text": str(inp["firsat"].get("text") or ""), "go": "firsatlar"}
         return d
@@ -300,6 +309,24 @@ def compute(inp):
 _W = {0: "ır", 1: "ir", 2: "i!", 3: "üç", 4: "öt", 5: "eş", 6: "ı!", 7: "i!", 8: "iz", 9: "uz"}
 _T = {1: "on", 2: "i!", 3: "uz", 4: "ık", 5: "i!", 6: "ış", 7: "iş", 8: "en", 9: "an"}
 _H4 = {"a": "ı", "ı": "ı", "e": "i", "i": "i", "o": "u", "u": "u", "ö": "ü", "ü": "ü"}
+
+
+ADDR_HINT = "Amazon penceresinin teslimat adresi {land} değil; bir sonraki okumadan önce düzelt."
+
+
+def _addr_hint(d, inp, b):
+    """Kartın önceliği değişmez: yalnızca bir sakin satır + var olan posta kodu düğmesi ikincil düğme olarak (bot adresi kendisi değiştirmez)."""
+    bad = (b.get("addr_ok") is False and b.get("addr_msg")) or (b.get("zip") and b.get("zip_ok") is False and b.get("addr_ok") is not True)
+    if not bad:
+        return
+    land = _LAND.get(inp.get("market"), "ABD")
+    d["addr_hint"] = ADDR_HINT.format(land=land)
+    d["why"] = (str(d.get("why") or "").rstrip() + " " + d["addr_hint"]).strip()
+    z = b.get("zip") or ""
+    if z:
+        d["secondary"] = {"label": f"{z}'{ek(int(''.join(ch for ch in z if ch.isdigit())[-6:] or 0), 'acc')} Amazon'a uygula", "act": "brzipapply", "note": "1–2 sayfa kullanır"}
+    else:
+        d["secondary"] = {"label": "Teslimat adresine bak", "act": "brcheck", "note": "1 sayfa kullanır"}
 
 
 def _end(n):

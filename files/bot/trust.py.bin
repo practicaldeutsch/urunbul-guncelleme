@@ -112,6 +112,15 @@ def _food_creme(t):
 AMZ_VAT = "Amazon kategorisi"                            # KDV oranının türü: Amazon sayfasının kategorisinden türetildi (ölçülmüş sayılır)
 
 
+def _ctr(name):
+    """v35-U (F5): kategori adı kullanıcıya Türkçe gösterilir (yalnızca metin; hesap İngilizce adla çalışır)."""
+    try:
+        from .config import cat_tr
+        return cat_tr(name)
+    except Exception:
+        return name
+
+
 def vat_rate(title, cat="", market="DE", override=None, amz_cat=""):
     """TEK KDV kuralı (2026.12.07-27; bütün sayfalar, dışa aktarımlar ve puan bunu kullanır). Öncelik:
       1. kullanıcının bu ürün için yazdığı oran (override, %7 / %19)            -> kind "sen girdin"
@@ -131,10 +140,10 @@ def vat_rate(title, cat="", market="DE", override=None, amz_cat=""):
     if ac:
         grp = "food" if ac in _AMZ_FOOD else "book" if ac in _AMZ_BOOK else "pet" if ac in _AMZ_PET else ""
         if not grp:
-            return {"rate": 0.19, "kind": AMZ_VAT, "why": f"Amazon kategorisi {ac}: gıda değil, %19", "src": "amazon"}
+            return {"rate": 0.19, "kind": AMZ_VAT, "why": f"Amazon kategorisi {_ctr(ac)}: gıda değil, %19", "src": "amazon"}
         sub = {"food": "Grocery & Gourmet Food", "book": "Books", "pet": "Pet Supplies"}[grp]
         r = _vat_rules(title, sub)
-        return dict(r, kind=AMZ_VAT, why=f"Amazon kategorisi {ac}: " + r["why"], src="amazon")
+        return dict(r, kind=AMZ_VAT, why=f"Amazon kategorisi {_ctr(ac)}: " + r["why"], src="amazon")
     return dict(_vat_rules(title, cat), src="supplier")
 
 
@@ -361,6 +370,11 @@ def labels(mk, x, P, now, fwarn=""):
             out.append({"k": "Amazon fiyatı", "lab": A, "src": "elle yazıldı"})
     if c.get("cost_ok"):
         out.append({"k": "Alış fiyatı", "lab": "sen girdin", "src": "tedarikçiden doğruladığın " + ("KDV hariç " if mk in ("DE", "TR") else "") + "fiyat"})
+    elif x.get("bsrc") == "sen girdin":                  # v35 (V12, K1 F3): alış fiyatını kullanıcı kendisi yazdı (net alış kutusu): yeniden onay istenmez
+        d_ = _date_tr(x.get("seen"))
+        out.append({"k": "Alış fiyatı", "lab": "sen girdin", "src": "senin yazdığın" + (f" ({d_})" if d_ else "")})
+        if mk in ("DE", "TR"):
+            out.append({"k": "KDV hariç mi", "lab": "sen girdin", "src": "KDV hariç (net alış fiyatı kutusuna yazdın)" if x.get("basis") != "gross" else "KDV dahil (sen yazdın)"})
     else:
         pub = x.get("pub", True)
         out.append({"k": "Alış fiyatı", "lab": M if pub else A, "src": (x.get("source") or "tedarikçi") + (", " + ago(x.get("seen"), now) if x.get("seen") else "")
@@ -396,9 +410,29 @@ def labels(mk, x, P, now, fwarn=""):
     out.append({"k": "Depolama", "lab": A if S.get("sto_est") else D,
                 "src": ("ölçü yok: 25×20×10 cm kutu sayıldı" if S.get("sto_est") else "ölçü Amazon sayfasından") + f", {str(S.get('months') or 2).replace('.', ',')} ay stokta"
                 + (" · giyim oranı" if S.get("sto_apparel") else "")})
+    sf = x.get("size_flag") or (amazon_size_flag(mk, x.get("asin")) if x.get("asin") and "size_flag" not in x else "")
+    if sf:                                               # v35 (V13): sayfadaki ölçü / ağırlık akla yatmadı (P: amazon.size_sanity) -> tahmin kullanıldı
+        out.append({"k": "Ölçü / ağırlık", "lab": A, "src": f"Amazon sayfasındaki değer akla yatmadı ({sf}): hesapta tahmin kullanıldı"})
     out.append({"k": "Reklam + iade", "lab": A, "src": ("KDV hariç satışın" if mk == "DE" else "Satışın") + f" %{round((P.get('ads_pct', 0.1)) * 100)} + %{round((P.get('return_pct', 0.03)) * 100)}'ü (Ayarlar)"})
     out.append({"k": "Nakliye + hazırlık", "lab": A, "src": ("ağırlık yok: sabit pay" if L.get("ship_est") else "ağırlık × kg ücreti") + f", hazırlık {_m(_fnum(P.get('prep_unit'), 0.3), mk)} (Ayarlar)"})
     return out
+
+
+def amazon_size_flag(mk, asin):
+    """Alım listem satırları P'nin okuma alanlarını taşımaz: son okumadan size_flag (yoksa '')."""
+    try:
+        from . import amazon
+        return str((amazon.last_get(mk, asin) or {}).get("size_flag") or "")
+    except Exception:
+        return ""
+
+
+def _date_tr(ts):
+    try:
+        t = time.localtime(float(ts))
+        return f"{t.tm_mday:02d}.{t.tm_mon:02d}.{t.tm_year}" if ts else ""
+    except (TypeError, ValueError, OverflowError):
+        return ""
 
 
 _TIER_TR = {"Light envelope": "Hafif zarf", "Standard envelope": "Standart zarf", "Large envelope": "Büyük zarf", "Extra-large envelope": "Çok büyük zarf",
@@ -507,11 +541,34 @@ def p_same(kind, exact):
     return 0.15
 
 
-def queue_priority(kind, exact, basis_verified_net, seen_days, break_even):
-    """öncelik = P(aynı) × temel × tazelik ÷ max(1, zarar etmeme fiyatı). 8 gün önce görülen satır 0 alır (sıraya girmez)."""
+def queue_priority(kind, exact, basis_verified_net, seen_days, break_even, promise=None):
+    """öncelik = P(aynı) × temel × tazelik × VAAT (v35, C2: promise verilirse; bkz. promise()).
+    promise verilmezse eski formül: ÷ max(1, zarar etmeme fiyatı) (en ucuz ürün önce; yalnızca geriye uyum). 8 gün önce görülen satır 0 alır."""
     basis = 1.0 if basis_verified_net else 0.6
     if seen_days is None:
         fresh = 0.7
     else:
         fresh = 1.0 if seen_days <= 3 else 0.7 if seen_days <= SUP_MAX_DAYS else 0.0
+    if promise is not None:
+        return p_same(kind, exact) * basis * fresh * float(promise)
     return p_same(kind, exact) * basis * fresh / max(1.0, float(break_even or 99.0))
+
+
+PROMISE_NOSIG = 0.3                                       # hedef fiyat da hesaplanamadıysa (alış yok): orta-alt
+
+
+def promise(signal, need_price, cost=None):
+    """v35 (C2) VAAT: hedef fiyata (sourcing.evaluate need_price) ulaşmak ne kadar olası?
+    Fiyat sinyali varsa (arama sonucu fiyatı, önceki okuma, en düşük teklif, tedarikçinin eski/liste fiyatı): clamp(sinyal ÷ gereken fiyat, 0,2, 2).
+    Sinyal yoksa: alış ÷ gereken fiyat (ücretlerin baskın olmadığı, pahalı ürün önce; 0,05–1). Kural, tahmini; deterministik."""
+    try:
+        need = float(need_price or 0)
+    except (TypeError, ValueError):
+        need = 0.0
+    if need <= 0:
+        return PROMISE_NOSIG
+    if signal and float(signal) > 0:
+        return min(2.0, max(0.2, float(signal) / need))
+    if cost and float(cost) > 0:
+        return min(1.0, max(0.05, float(cost) / need))
+    return PROMISE_NOSIG

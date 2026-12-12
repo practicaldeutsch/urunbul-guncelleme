@@ -123,7 +123,12 @@ def _conn():
     try:
         c = sqlite3.connect(PATH, timeout=30)
         c.row_factory = sqlite3.Row
-        if not _READY.get(PATH) or not os.path.exists(PATH):
+        try:                                                 # v35 (P7): şema bir kez; dosya değişirse (geri yükleme) yeniden
+            _st = os.stat(PATH)
+            fid = (_st.st_ino, _st.st_dev)
+        except OSError:
+            fid = None
+        if _READY.get(PATH) != fid or fid is None:
             c.executescript("""
                 CREATE TABLE IF NOT EXISTS pts(id INTEGER PRIMARY KEY AUTOINCREMENT, market TEXT, asin TEXT, at REAL, last_at REAL, day TEXT,
                     n INTEGER DEFAULT 1, price REAL, seller TEXT, amazon_on INTEGER, offers_n INTEGER, offers_low REAL, bb_fba INTEGER,
@@ -131,7 +136,14 @@ def _conn():
                 CREATE INDEX IF NOT EXISTS pts_k ON pts(market, asin, at);
                 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
             """)
-            _READY[PATH] = True
+            if "state" not in {r[1] for r in c.execute("PRAGMA table_info(pts)")}:     # v35 (P3): sayfa durumu (eski noktalarda NULL)
+                c.execute("ALTER TABLE pts ADD COLUMN state TEXT")
+                c.commit()
+            try:
+                _st = os.stat(PATH)
+                _READY[PATH] = (_st.st_ino, _st.st_dev)
+            except OSError:
+                _READY[PATH] = None
     except sqlite3.DatabaseError as e:
         if c is not None:
             c.close()
@@ -198,14 +210,34 @@ def normalize(read):
          "bb_fba": _b(out.get("bb_fba")), "bought": _num(out.get("bought"), 1, 1e8, int), "bsr": _num(out.get("bsr"), 1, 1e9, int),
          "bsr_cat": re.sub(r"\s+", " ", str(out.get("bsr_cat") or "")).strip()[:80], "rating": _num(out.get("rating"), 1, 5),
          "reviews": _num(out.get("reviews"), 0, 1e9, int)}
-    if p["price"] is None and not p["seller"]:
+    st = d.get("state") if d.get("state") in STATES else None          # v35 (P3): fiyatsız okuma da durumuyla (satışta değil / öne çıkan teklif yok …) kaydedilir
+    p["state"] = st or ("ok" if p["price"] is not None else None)
+    if p["price"] is None and not p["seller"] and st not in NOPRICE_STATES:
         return None
     return p
+
+
+STATES = ("ok", "unavailable", "oos", "nofeatured", "partial", "noship", "unknown")
+NOPRICE_STATES = ("unavailable", "oos", "nofeatured", "partial", "noship")       # fiyatsız ama anlamlı okuma (günde ASIN başına tek nokta)
+GONE_STATES = ("unavailable", "oos", "nofeatured")
+
+
+def _st(r):
+    """Noktanın durumu: yazılmışsa o; v35 öncesi noktada fiyat varsa "ok"."""
+    if r is None:
+        return None
+    try:
+        st = r["state"]
+    except (KeyError, IndexError):
+        st = None
+    return st or ("ok" if r["price"] is not None else None)
 
 
 def _changed(last, p):
     """Son noktaya göre yeni nokta gerekir mi? Bu okumada okunamayan alan (None) değişim sayılmaz."""
     if last is None:
+        return True
+    if p.get("state") and p["state"] != _st(last):                        # v35: durum değişti (satışta değil -> fiyatlı, …)
         return True
     for k in ("price", "offers_low"):
         if p[k] is not None and (last[k] is None or abs(float(p[k]) - float(last[k])) > 0.004):
@@ -227,10 +259,10 @@ def _day(t):
 
 
 def _insert(c, market, asin, at, p, src):
-    c.execute("INSERT INTO pts(market, asin, at, last_at, day, n, price, seller, amazon_on, offers_n, offers_low, bb_fba, bought, bsr, bsr_cat, rating, reviews, src)"
-              " VALUES(?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?)",
+    c.execute("INSERT INTO pts(market, asin, at, last_at, day, n, price, seller, amazon_on, offers_n, offers_low, bb_fba, bought, bsr, bsr_cat, rating, reviews, src, state)"
+              " VALUES(?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?)",
               (market, asin, at, at, _day(at), p["price"], p["seller"], p["amazon_on"], p["offers_n"], p["offers_low"], p["bb_fba"], p["bought"],
-               p["bsr"], p["bsr_cat"], p["rating"], p["reviews"], src))
+               p["bsr"], p["bsr_cat"], p["rating"], p["reviews"], src, p.get("state")))
     n = c.execute("SELECT COUNT(*) FROM pts WHERE market=? AND asin=?", (market, asin)).fetchone()[0]
     if n > CAP:
         c.execute("DELETE FROM pts WHERE id IN (SELECT id FROM pts WHERE market=? AND asin=? ORDER BY at, id LIMIT ?)", (market, asin, n - CAP))
@@ -552,6 +584,12 @@ def change_of(prev, last, thr=CHG_PCT):
     if not prev or not last:
         return None
     out = []
+    s0, s1 = _st(prev), _st(last)                                        # v35 (P3): satışa döndü / satıştan çıktı
+    if b_ := last.get("price"):
+        if prev.get("price") is None and s0 in NOPRICE_STATES:
+            out.append({"k": "back", "old": s0, "new": b_})
+    elif prev.get("price") and s1 in GONE_STATES:
+        out.append({"k": "gone", "old": prev.get("price"), "new": s1})
     a, b = prev.get("price"), last.get("price")
     if a and b and abs(b - a) / a > thr + 1e-9:
         out.append({"k": "price", "old": a, "new": b, "pct": round((b - a) / a, 4)})
@@ -582,7 +620,7 @@ def changes(market, asins=None):
         data = {}
         try:
             with _L, _conn() as c:
-                rows = c.execute("SELECT asin, at, last_at, price, offers_n, amazon_on FROM pts WHERE market=? ORDER BY asin, at, id", (market,)).fetchall()
+                rows = c.execute("SELECT asin, at, last_at, price, offers_n, amazon_on, state FROM pts WHERE market=? ORDER BY asin, at, id", (market,)).fetchall()
         except (Broken, sqlite3.DatabaseError):
             rows = []
         last = {}
@@ -602,6 +640,10 @@ def changes(market, asins=None):
     return {a: hit[1][a] for a in want if a in hit[1]}
 
 
+STATE_TR = {"unavailable": "satışta değil", "oos": "stokta yok", "nofeatured": "öne çıkan teklif yok", "partial": "çeşit seçilmeli", "noship": "bu adrese gönderilmiyor",
+            "unknown": "sayfa tanınmadı", "ok": "satışta"}
+
+
 def change_note(market, ch):
     """Satır çipi (Kâr kontrolü / Alım listem): kısa metin + eski → yeni ve tarihler."""
     sym = SYM.get(market, "")
@@ -611,6 +653,10 @@ def change_note(market, ch):
             bits.append(f"fiyat {money(x['old'], sym)} → {money(x['new'], sym)}")
         elif x["k"] == "offers":
             bits.append(f"satıcı {x['old']} → {x['new']}")
+        elif x["k"] == "back":
+            bits.append(f"Yeniden satışta ({STATE_TR.get(x['old'], x['old'])} → {money(x['new'], sym)})")
+        elif x["k"] == "gone":
+            bits.append(f"Artık satılmıyor ({money(x['old'], sym)} → {STATE_TR.get(x['new'], x['new'])})")
         else:
             bits.append("Amazon ilana girdi" if x["new"] else "Amazon ilandan çıktı")
     return {"k": "degisti", "lvl": "warn", "short": "Değişti: " + bits[0] + (f" (+{len(bits) - 1})" if len(bits) > 1 else ""),

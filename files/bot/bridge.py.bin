@@ -197,7 +197,24 @@ MSG_BUSY_WINDOW = ("Amazon penceresi açık ama şu an yanıt vermiyor (tarayıc
 
 
 # ---------------------------------------------------------------- ayar
+_SET_C = {"key": None, "val": None}                        # v35-S1: settings() dosyanın mtime/boyutuna göre önbellekte (her yoklamada JSON okunmasın)
+
+
 def settings():
+    try:
+        stt = os.stat(STATE)
+        key = (os.path.abspath(STATE), stt.st_mtime_ns, stt.st_size)
+    except OSError:
+        key = (os.path.abspath(STATE), 0, -1)
+    c = _SET_C
+    if c["key"] == key and c["val"] is not None:
+        return {"zip": dict(c["val"]["zip"])}
+    d = _settings_read()
+    c["key"], c["val"] = key, {"zip": dict(d["zip"])}
+    return d
+
+
+def _settings_read():
     d = {"zip": {"DE": "47279", "US": "", "TR": ""}}
     try:
         with open(STATE, encoding="utf-8") as f:
@@ -238,7 +255,22 @@ def set_zip_setting(market, z):
 
 
 # ---------------------------------------------------------------- tarayıcıyı bul / başlat
+_FB_C = {"at": 0.0, "key": None, "val": (None, "")}         # v35-S1: tarayıcı yolu 60 sn önbellekte (Windows'ta arama yavaş: yoklama beklemesin)
+
+
 def find_browser():
+    now = time.time()
+    c = _FB_C
+    key = (os.environ.get("BOT_CHROME") or "", os.environ.get("PATH") or "")
+    exe = c["val"][0]
+    if c["key"] == key and now - c["at"] < (60.0 if exe else 10.0) and (not exe or os.path.isfile(exe)):
+        return c["val"]
+    v = _find_browser_scan()
+    c.update(at=now, key=key, val=v)
+    return v
+
+
+def _find_browser_scan():
     env = os.environ.get("BOT_CHROME")
     if env and os.path.isfile(env):
         return env, "Chrome"
@@ -258,6 +290,20 @@ def find_browser():
         if os.path.isfile(p):
             return p, label
     return None, ""
+
+
+def _port_open(port, timeout=0.3):
+    """v35-S1: 127.0.0.1:<kapı> bağlantı kabul ediyor mu? Açık bir Chrome meşgulken de bağlantıyı hemen kabul eder; kapalı kapı (Windows'ta
+    yanıtsız) 0,3 sn'de "kapalı" sayılır. Yalnızca bağlantı kurulursa /json/version eski (uzun) sürelerle sorulur."""
+    try:
+        s = socket.create_connection(("127.0.0.1", int(port)), timeout=timeout)
+    except (OSError, ValueError):
+        return False
+    try:
+        s.close()
+    except OSError:
+        pass
+    return True
 
 
 def _http(path, method="GET", timeout=4, port=None):
@@ -296,6 +342,8 @@ def _active_port():
 def _probe(port, timeout=2):
     """127.0.0.1:<kapı>'daki tarayıcı -> ("ok", '/devtools/browser/<GUID>') | ("dead", "") kapı kapalı / başka bir şey yanıt veriyor |
     ("slow", "") yanıt zamanında gelmedi (tarayıcı meşgul olabilir: pencere kapandı sayılmaz)."""
+    if not _port_open(port):                                 # v35-S1: kapalı kapı 0,3 sn'de anlaşılır (Windows'ta kapalı kapıya bağlanmak ~2 sn sürer)
+        return "dead", ""
     try:
         v = _http("/json/version", timeout=timeout, port=port)
     except urllib.error.URLError as e:
@@ -388,6 +436,17 @@ def _profile_in_use():
         return True
 
 
+_STALE = {"key": None}                                     # v35-S1: doğrulanamamış eski DevToolsActivePort kaydı (kapı, kimlik, dosya zamanı)
+
+
+def _stale_key(port, guid):
+    try:
+        stt = os.stat(os.path.join(PROFILE, "DevToolsActivePort"))
+        return (os.path.abspath(PROFILE), port, guid, stt.st_mtime_ns, stt.st_size)
+    except OSError:
+        return None
+
+
 def _reattach(force=False):
     """Botun daha önce açtığı (bot yeniden başlamadan önceki) pencere hâlâ açıksa ona bağlanır. -> True / False"""
     now = time.time()
@@ -406,10 +465,15 @@ def _reattach(force=False):
     if w and (w.get("profile") != _profile_abs() or int(w.get("port") or 0) != ap or w.get("guid") != apath):
         _window_forget()                                     # kayıt başka bir profilden / eski bir pencereden kalmış
         w = {}
+    stale = _stale_key(ap, apath)
+    if stale is not None and _STALE.get("key") == stale:
+        return False                                         # v35-S1: bu eski kayıt zaten denendi (dosya değişene ya da kullanıcı pencereyi açana dek yeniden denenmez)
     v = _verify(ap, apath)
     if v != "ok":
         if w and v == "no":
             _window_forget()                                 # kayıttaki pencere kapanmış: temizle, sıradaki açılış yeni pencere açar
+        if v == "no" and stale is not None:
+            _STALE["key"] = stale
         return False
     with _L:
         if _S["port"]:
@@ -441,6 +505,7 @@ def alive():
 
 def start():
     """Köprü penceresini açar (zaten açıksa dokunmaz). Bot yeniden başladıysa ve kendi penceresi hâlâ açıksa ona yeniden bağlanır."""
+    _STALE["key"] = None                                     # v35-S1: kullanıcı pencereyi açıyor: eski kayıt yeniden denenebilir
     with _L:
         if alive() or _reattach(force=True):
             return True
@@ -724,23 +789,117 @@ const robot=/captcha|robot check|bot check/i.test(document.title)||!!q('form[act
 const loc=(t("#glow-ingress-line1")+" "+t("#glow-ingress-line2")).trim(),loc2=t("#glow-ingress-line2"),signed=t("#nav-link-accountList-nav-line-1")?!/sign in|anmelden|oturum|giriş yap/i.test(t("#nav-link-accountList-nav-line-1")):null;
 const price=el=>{if(!el)return "";const off=el.querySelector(".a-offscreen");if(off&&/\d/.test(off.textContent))return off.textContent.trim();const w=el.querySelector(".a-price-whole"),f=el.querySelector(".a-price-fraction");const sy=((el.querySelector(".a-price-symbol")||{}).textContent||"").trim();return w?(sy?sy+" ":"")+w.textContent.replace(/[^\d.,]/g,"").replace(/[.,]$/,"")+","+(f?f.textContent.replace(/\D/g,""):"00")+(sy?"":" ¤"):""};
 """
-JS_DP = "(()=>{" + _JS_COMMON + r"""
-const box=q("#corePrice_feature_div .a-price, #corePriceDisplay_desktop_feature_div .a-price, #apex_desktop .a-price, #price_inside_buybox, #newBuyBoxPrice");
+# v35 (P1): gerçek Amazon sayfası düzenleri (R3 araştırması). Aynı sayfada TEK okuma: gezinme yok, tıklama yok, ek bekleme yok.
+# Görünen (render edilmiş) öğe önce; gizli kopyanın metni script/style/a-state çıkarılmış klondan. Fiyat yalnız fiyat kutularının İÇİNDEN.
+_JS_V35 = r"""
+const vis=e=>!!e&&e.getClientRects().length>0;
+const qa=(r,s)=>{try{return [...(r||document).querySelectorAll(s)]}catch(e){return []}};
+const pk=(r,s)=>{const a=qa(r,s);return a.find(vis)||a[0]||null};
+const cl=e=>{if(!e)return "";if(vis(e))return (e.innerText||"").replace(/\s+/g," ").trim();const c=e.cloneNode(true);c.querySelectorAll('script,style,template,noscript,[type="a-state"]').forEach(n=>n.remove());c.querySelectorAll("*").forEach(n=>n.append(" "));return (c.textContent||"").replace(/\s+/g," ").trim()};
+const OFS='[id^="olpLinkWidget"],#dynamic-aod-ingress-box,#aod-ingress-link,#olp-upd-new,.olp-from-new-price,#usedAndNewBuySection,#newUsedBuyBox,a[href*="/gp/offer-listing/"],a[href*="aod=1"]';
+const san=(e,cap)=>{if(!e)return "";const c=e.cloneNode(true);c.querySelectorAll("script,style,noscript,template,img,svg,iframe,link,meta,video,picture,source,canvas").forEach(n=>n.remove());
+ const w=document.createTreeWalker(c,NodeFilter.SHOW_COMMENT);const cm=[];while(w.nextNode())cm.push(w.currentNode);cm.forEach(n=>n.remove());
+ [c,...c.querySelectorAll("*")].forEach(n=>{for(const a of [...n.attributes]){let v=a.value;if(v.length>60){n.removeAttribute(a.name);continue}if(/^(href|src|action|formaction|data-url)$/i.test(a.name))v=v.split("?")[0];v=v.replace(/[A-Za-z0-9+\/=_%-]{24,}/g,"~");if(v.length>60||/^on/i.test(a.name))n.removeAttribute(a.name);else if(v!==a.value)n.setAttribute(a.name,v)}});
+ return c.outerHTML.replace(/[A-Za-z0-9+\/=_%-]{32,}/g,"~").replace(/\s+/g," ").slice(0,cap)};
+"""
+_DIAG_IDS = ("#productTitle,#ppd,#centerCol,#rightCol,#buybox,#desktop_buybox,#qualifiedBuybox,#unqualifiedBuyBox,#unqualifiedBuyBox_feature_div,#all-offers-display,"
+             "#buybox-see-all-buying-choices,#partialStateBuyBox,#partialState_buybox_feature_div,#buyBoxAccordion,#buyBoxAccordion .a-accordion-active,[id^=newAccordionRow],"
+             "[id^=snsAccordionRow],[id^=usedAccordionRow],[id^=primeSavingsUpsellAccordionRow],#apex_desktop,[id^=apex_desktop_],#apex_offerDisplay_desktop,#corePrice_feature_div,"
+             "#corePriceDisplay_desktop_feature_div,#corePrice_desktop,#apex-pricetopay-accessibility-label,.apex-pricetopay-value,.priceToPay,.apexPriceToPay,.a-price .a-offscreen,"
+             ".a-price-whole,.a-price-fraction,.apex-basisprice-value,.apex-priceperunit-value,[data-a-strike=true],#priceblock_ourprice,#priceblock_dealprice,#priceblock_saleprice,"
+             "#price_inside_buybox,#newBuyBoxPrice,#price,#tp_price_block_total_price_ww,#twister-plus-price-data-price,#twister-plus-price-data-price-unit,#attach-base-product-price,"
+             "#attach-base-product-currency-symbol,input[name$='[customerVisiblePrice][amount]'],#sns-base-price,#snsPrice,#subscriptionPrice,#availability,"
+             "#availability .primary-availability-message,#availability_feature_div,#availabilityInsideBuyBox_feature_div,#availabilityInsideAccordionHeader2_feature_div,#outOfStock,"
+             "#outOfStock_feature_div,#outOfStockBuyBox_feature_div,#add-to-cart-button,#buy-now-button,#add-to-wishlist-button-submit,#addToCart,input#ASIN,input#merchantID,"
+             "input#offerListingID,#offerDisplayFeatures_desktop,#offer-display-features,#fulfillerInfoFeature_feature_div,#merchantInfoFeature_feature_div,#returnsInfoFeature_feature_div,"
+             ".offer-display-feature-label,.offer-display-feature-text-message,#sellerProfileTriggerId,#sfsb_accordion_head,#tabular-buybox,#merchant-info,"
+             "#shipsFromSoldByMessage_feature_div,#shipsFromSoldBy_feature_div,[id^=olpLinkWidget],#olpLinkWidget_feature_div,#olpLinkWidget_oas_feature_div,#dynamic-aod-ingress-box,"
+             "#aod-ingress-link,#olp-upd-new,#olp-upd-used,.olp-from-new-price,#usedAndNewBuySection,#newUsedBuyBox,#buyNew_noncbb,#moreBuyingChoices_feature_div,#mbc,#aod-offer,"
+             "#aod-pinned-offer,#aod-total-offer-count,#social-proofing-faceout-title-tk_bought,#socialProofingAsinFaceout_feature_div,#twister,#twister_feature_div,"
+             "#twister-plus-inline-twister-view,#inline-twister-expander-content,#variation_size_name,#variation_color_name,#deliveryBlockMessage,#mir-layout-DELIVERY_BLOCK,"
+             "#contextualIngressPtLabel,#glow-ingress-line2,#exports_desktop_undeliverable_buybox,#exportsUndeliverable_feature_div,#promoPriceBlockMessage_feature_div,"
+             "#dealBadge_feature_div,#couponBadgeRegularVpc,#acrPopover,#acrCustomerReviewText,#bylineInfo,#detailBullets_feature_div,#productDetails_detailBullets_sections1,"
+             "#productDetails_techSpec_section_1,#prodDetails,#productOverview_feature_div,#sp-cc-wrapper,form[action*=validateCaptcha]")
+JS_DP = "(()=>{" + _JS_COMMON + _JS_V35 + r"""
+const BAD='[data-a-strike="true"],.a-text-price,.basisPrice,.apex-basisprice-value,.apex-priceperunit-value,[id*="coupon" i],[class*="coupon" i],[id*="promo" i],[class*="promoPrice" i],[id^="reinvent_price_desktop_"],#mapleAdvertisement_feature_div,#dealBadge_feature_div,.savingsPercentage,#installmentPaymentPrice_feature_div,[id*="primeSavings" i],[id*="upsell" i],[id*="olp" i],[id*="aod" i],[id*="used" i],[id*="sns" i],[id*="similarities" i],.a-carousel';
+const CONT='#apex_offerDisplay_desktop,#corePrice_feature_div,#corePriceDisplay_desktop_feature_div,#corePrice_desktop,#apex_desktop,#tp_price_block_total_price_ww';
+const ZERO=s=>/^[^\d]*0+(?:[.,]0+)?[^\d]*$/.test(s);
+const amt=p=>{const off=p.querySelector(".a-offscreen");const o=((off||{}).textContent||"").replace(/\s+/g," ").trim();if(/\d/.test(o)&&!ZERO(o))return o;
+ const w=p.querySelector(".a-price-whole"),f=p.querySelector(".a-price-fraction");const sy=((p.querySelector(".a-price-symbol")||{}).textContent||"").trim();
+ if(w&&/\d/.test(w.textContent)){const s=w.textContent.replace(/[^\d.,]/g,"").replace(/[.,]$/,"")+","+((f?f.textContent.replace(/\D/g,""):"")||"00");if(!ZERO(s))return (sy?sy+" ":"")+s+(sy?"":" ¤")}
+ if(!p.classList.contains("a-price")&&!p.querySelector(".a-price")){const x=(p.textContent||"").replace(/\s+/g," ").trim();if(/\d/.test(x)&&!ZERO(x)&&x.length<40)return x}return ""};
+const acc=q("#buyBoxAccordion");let row=null,center=null;
+if(acc){const act=pk(acc,'[id*="AccordionRow"].a-accordion-active');row=acc.querySelector('[id^="newAccordionRow"]')||act;if(row)center=document.getElementById("apex_desktop_"+row.id.replace(/_\d+$/,""))}
+const scopes=row?[row,center].filter(Boolean):[document],tag=row?"acc:":"";
+const cands=(sel,need)=>{let o=[];for(const sc of scopes)o=o.concat(qa(sc,sel).filter(p=>!p.closest(BAD)&&(!need||row||p.closest(CONT))));return o};
+let pr="",psrc="";const tl=(l,src)=>{for(const p of l){const v=amt(p);if(v){pr=v;psrc=tag+src;return true}}return false};
+const PTP=cands(".apex-pricetopay-value,.priceToPay,.apexPriceToPay",true),AP=cands(".a-price",true),LEG=cands("#priceblock_ourprice,#priceblock_dealprice,#priceblock_saleprice,#price_inside_buybox,#newBuyBoxPrice",false);
+const a11y=()=>{for(const sc of scopes)for(const e of qa(sc,"#apex-pricetopay-accessibility-label")){if(e.closest(BAD))continue;const m=(e.textContent||"").match(/(?:[$€£₺]\s?|TL\s?)?\d[\d.,]*(?:\s?(?:[$€£₺]|TL|EUR|USD))?/);if(m&&!ZERO(m[0])){pr=m[0].trim();psrc=tag+"a11y";return true}}return false};
+const inp=()=>{for(const r of (row?[row,document]:[document])){const iv=s=>{const e=pk(r,s);return e?String(e.value||"").trim():""};const pre=r===row?tag:"";
+ for(const [a,b,n] of [["#twister-plus-price-data-price","#twister-plus-price-data-price-unit","input:twister"],["#attach-base-product-price","#attach-base-product-currency-symbol","input:attach"],['input[name$="[customerVisiblePrice][amount]"]','input[name$="[customerVisiblePrice][currencyCode]"]',"input:cvp"]]){
+  const v=iv(a);if(/\d/.test(v)&&parseFloat(v.replace(",","."))>0){pr=v+" "+(iv(b)||"¤");psrc=pre+n;return true}}}return false};
+tl(PTP.filter(vis),"pricetopay")||a11y()||tl(AP.filter(vis),"buybox")||tl(LEG.filter(vis),"legacy")||inp()||tl(PTP.concat(AP,LEG).filter(x=>!vis(x)),"hidden");
+let avail="";for(const sc of (row?[row,center,document]:[document]).filter(Boolean)){const e=pk(sc,"#availability .primary-availability-message");if(e){avail=cl(e);if(avail)break}}
+if(!avail)for(const s of ["#availability","#availability_feature_div","#outOfStock","#outOfStock_feature_div","#availabilityInsideAccordionHeader2_feature_div"]){const e=(row&&pk(row,s))||pk(document,s);const x=cl(e).split("{")[0].trim();if(x){avail=x;break}}
+avail=avail.split("{")[0].trim().slice(0,120);
+const bbE=q("#buybox")||q("#desktop_buybox")||q("#rightCol");
+const sig={atc:!!q('#add-to-cart-button,#buy-now-button,input[name="submit.add-to-cart"]'),partial:!!q("#partialStateBuyBox,#partialState_buybox_feature_div"),unq:vis(q("#unqualifiedBuyBox"))||vis(q("#unqualifiedBuyBox_feature_div")),
+ seeall:!!q("#buybox-see-all-buying-choices"),wish:!!q("#add-to-wishlist-button-submit"),bb:cl(bbE).slice(0,600),acc:row?row.id.slice(0,40):""};
+let offers="",osrc="";{const l=qa(document,OFS).filter(e=>/\d/.test(cl(e)));const e=l.find(vis)||l[0];if(e){offers=cl(e).slice(0,160);osrc=String(e.id||(typeof e.className==="string"?e.className:"")||e.tagName).slice(0,40)}}
+const aodL=qa(document,"#aod-pinned-offer,#aod-offer"),aod={n:aodL.length,prices:aodL.map(o=>{const p=o.querySelector(".a-price");return p?amt(p):""}).filter(Boolean).slice(0,40)};
+const feat={};{const root=(row&&qa(row,".offer-display-feature-label[offer-display-feature-name]").length)?row:document;
+ for(const l of qa(root,".offer-display-feature-label[offer-display-feature-name]")){const nm=l.getAttribute("offer-display-feature-name");if(feat[nm])continue;const tx=qa(root,'.offer-display-feature-text[offer-display-feature-name="'+nm+'"]');const t0=tx.find(vis)||tx[0];if(!t0)continue;
+  const m=t0.querySelector(".offer-display-feature-text-message");const a=(m&&m.tagName==="A"?m:t0.querySelector("a[href*='seller=']"));feat[nm]={label:cl(l).slice(0,60),text:cl(m||t0).slice(0,80),href:a?((a.getAttribute("href")||"").match(/seller=([A-Z0-9]+)/)||[])[1]||"":""}}}
+const fk=k=>{for(const n in feat)if(n.indexOf(k)>=0)return feat[n];return null};const fm=fk("merchant-info"),ff=fk("fulfiller-info");
+let seller="",ships="",sid="",sh_src="";
+if(fm&&fm.text){seller=fm.text;sid=fm.href;if(/\//.test(fm.label)){ships=fm.text;sh_src="combined"}}
+if(ff&&ff.text){ships=ff.text;sh_src="fulfiller"}
+if(!seller)seller=t("#sellerProfileTriggerId")||t("#merchantInfoFeature_feature_div .offer-display-feature-text")||t("#merchant-info").slice(0,80);
+if(!ships&&!(fm&&fm.text)){ships=t("#fulfillerInfoFeature_feature_div .offer-display-feature-text").slice(0,60);if(ships)sh_src="old"}
+const sfsb=cl(pk(document,"#sfsb_accordion_head")).slice(0,160),tab=qa(document,"#tabular-buybox tr, #tabular-buybox .tabular-buybox-container > div").map(r=>cl(r)).filter(Boolean).slice(0,6).join(" | ").slice(0,200);
+const mi=cl(pk(document,"#merchant-info")).slice(0,160);
+if(!sid){const a=pk(document,"#sellerProfileTriggerId");sid=a?(((a.getAttribute("href")||"").match(/seller=([A-Z0-9]+)/)||[])[1]||""):""}
+const bought=cl(pk(document,"#social-proofing-faceout-title-tk_bought"))||cl(pk(document,"#socialProofingAsinFaceout_feature_div")).slice(0,120);
+const asinIn=pk(row||document,"input#ASIN")||pk(document,"input#ASIN");
+const vars2=(()=>{for(const s of qa(document,"script")){const x=s.textContent||"";const i=x.indexOf('"dimensionValuesDisplayData"');if(i<0)continue;const j=x.indexOf("{",i);if(j<0)continue;let d=0,k=j;for(;k<x.length;k++){if(x[k]==="{")d++;else if(x[k]==="}"){d--;if(!d)break}}return (x.slice(j,k).match(/"[A-Z0-9]{10}"\s*:/g)||[]).length}return 0})();
+const bodyT=((document.body||{}).innerText||"").slice(0,3000);
+const blk=/api-services-support@amazon\.com|To discuss automated access|unauthorized AI agent/i.test(bodyT)?"auto":(!q("#productTitle")&&/Something went wrong on our end|Es ist ein Fehler aufgetreten|bir şeyler ters gitti/i.test(bodyT)?"dog":"");
 const det=[...document.querySelectorAll("#productDetails_detailBullets_sections1 tr,#detailBullets_feature_div li,#productDetails_techSpec_section_1 tr,#productDetails_techSpec_section_2 tr,#prodDetails tr,#productOverview_feature_div tr")].map(e=>e.innerText.replace(/\s+/g," ").trim());
 const pick=rx=>det.find(x=>rx.test(x))||"";
-return {robot,loc,loc2,signed,url:location.href,asin:(location.pathname.match(/\/dp\/([A-Z0-9]{10})/)||[])[1]||"",title:t("#productTitle").slice(0,200),
- price:box?(box.classList&&box.classList.contains("a-price")?price(box):box.innerText.trim()):"",avail:t("#availability").slice(0,120),
- seller:t("#sellerProfileTriggerId")||t("#merchantInfoFeature_feature_div .offer-display-feature-text")||t("#merchant-info").slice(0,80),
- ships:t("#fulfillerInfoFeature_feature_div .offer-display-feature-text").slice(0,60),offers:t("#olpLinkWidget_feature_div, #dynamic-aod-ingress-box").slice(0,120),
- rating:t("#acrPopover .a-icon-alt")||t("#acrPopover").slice(0,30),reviews:t("#acrCustomerReviewText"),bought:t("#social-proofing-faceout-title-tk_bought"),
+const needDiag=!!q("#productTitle")&&(!pr||(!offers&&!ships)||!avail);
+const diag=needDiag?{ids:__DIAG_IDS__.map(s=>{const e=pk(document,s);return e?[s,1,vis(e)?1:0,cl(e).slice(0,80)]:[s,0]}),
+ prices:qa(document,".a-price").slice(0,40).map(p=>{const o=[];let x=p.parentElement;while(x&&o.length<4){if(x.id)o.push(x.id);x=x.parentElement}return {t:cl(p).slice(0,40),v:vis(p)?1:0,c:String(p.className).slice(0,80),a:o}}),
+ inputs:qa(document,'form[id*="addToCart" i] input,form[action*="cart" i] input,#buybox input,#rightCol input').filter(i=>/price|amount|currency|merchant|asin/i.test((i.name||"")+" "+(i.id||""))).slice(0,60).map(i=>[(i.id?"#"+i.id:"")+(i.name?"["+i.name+"]":""),String(i.value||"").slice(0,40)]),
+ html:{buybox:san(q("#rightCol")||q("#buybox")||q("#desktop_buybox"),40000),center:san(q("#apex_desktop")||q("#corePriceDisplay_desktop_feature_div")||q("#corePrice_feature_div"),15000),offers:san(pk(document,OFS),10000)},
+ path:location.pathname.slice(0,120),title:document.title.slice(0,120)}:null;
+return {robot:robot||blk==="auto",blocked:blk,loc,loc2,signed,url:location.href,asin:(location.pathname.match(/\/dp\/([A-Z0-9]{10})/)||[])[1]||"",title:t("#productTitle").slice(0,200),
+ price:pr,price_src:psrc,avail,sig,seller,seller_id:sid,ships,ships_src:sh_src,sfsb,tab,mi,feat,offers,offers_src:osrc,aod,
+ rating:t("#acrPopover .a-icon-alt")||t("#acrPopover").slice(0,30),reviews:t("#acrCustomerReviewText"),bought,
  bsr:pick(/Bestseller|Best Sellers Rank|Çok Satanlar/i).slice(0,260),dims:pick(/Abmessung|Dimensions|Boyutlar/i).slice(0,160),pdims:pick(/Verpackungsabmessung|Package Dimensions|Paket Boyutları/i).slice(0,160),
- weight:pick(/gewicht|Weight|Ağırlı/i).slice(0,100),brand:t("#bylineInfo").slice(0,100),
- vars:(()=>{const tw=q("#twister_feature_div, #twister, #inline-twister-expander-content");if(!tw)return 0;return tw.querySelectorAll("li[data-asin], li[data-defaultasin], li.swatchAvailable, li.swatchUnavailable, li[data-csa-c-item-id], option[data-a-html-content]").length})()}})()"""
-JS_SEARCH = "(()=>{" + _JS_COMMON + r"""
-const items=[...document.querySelectorAll('[data-component-type="s-search-result"]')].slice(0,12).map(e=>({asin:e.dataset.asin||"",title:((e.querySelector("h2")||{}).innerText||"").replace(/\s+/g," ").trim().slice(0,200),
- price:price(e.querySelector(".a-price")),sponsored:/Gesponsert|Sponsored|Sponsorlu/i.test(e.innerText.slice(0,200)),rating:((e.querySelector(".a-icon-alt")||{}).textContent||"").slice(0,30),
- reviews:((e.querySelector('[aria-label*="Bewertung"], [aria-label*="rating"], [aria-label*="değerlendirme"], .s-underline-text')||{}).textContent||"").trim().slice(0,20)}));
-return {robot,loc,loc2,signed,url:location.href,items}})()"""
+ weight:pick(/gewicht|Weight|Ağırlı/i).slice(0,100),brand:t("#bylineInfo").slice(0,100),asin_page:asinIn?String(asinIn.value||"").slice(0,12):"",vars2,diag,
+ vars:(()=>{const tw=q("#twister_feature_div, #twister, #inline-twister-expander-content");if(!tw)return 0;return tw.querySelectorAll("li[data-asin], li[data-defaultasin], li.swatchAvailable, li.swatchUnavailable, li[data-csa-c-item-id], option[data-a-html-content]").length})()}})()""".replace("__DIAG_IDS__", json.dumps(_DIAG_IDS.split(",")))
+# v35: arama sonucu kartı başına rozet, "Weitere Kaufoptionen", öne çıkan teklif yok, satışta değil; 24 kart ve toplam kart sayısı.
+# _js_search(want): çoklu ASIN araması (search_asins) için istenen ASIN'ler; hiçbiri yoksa ilk 3 kartın temizlenmiş HTML'i (tanı) döner.
+_JS_SEARCH_BODY = r"""
+const MORE=/weitere kaufoptionen|more buying choices|diğer satın alma seçenekleri/i,BOUGHT=/bought|gekauft|satın alındı|satıldı/i,NOF=/keine hervorgehobenen angebote|no featured offers|öne çıkan teklif/i,UNAV=/derzeit nicht verfügbar|currently unavailable|şu anda mevcut değil/i;
+const cards0=qa(document,'[data-component-type="s-search-result"]');const cards=(cards0.length?cards0:qa(document,"div.s-result-item[data-asin]")).filter(e=>e.dataset.asin);
+const items=cards.slice(0,24).map(e=>{const tx=e.innerText||"";const L=tx.split(/\n+/).map(s=>s.replace(/\s+/g," ").trim()).filter(Boolean);
+ const pe=qa(e,'.a-price[data-a-size="xl"],span.a-price[data-a-color="base"],.a-price').find(p=>!p.closest('.a-text-price,[data-a-strike="true"]')&&!MORE.test(((p.closest(".a-row")||p.parentElement||{}).innerText||"")));
+ const bi=L.findIndex(x=>BOUGHT.test(x)&&/\d/.test(x)),mi=L.findIndex(x=>MORE.test(x)),ni=L.findIndex(x=>NOF.test(x));
+ return {asin:e.dataset.asin||"",title:((e.querySelector("h2")||{}).innerText||"").replace(/\s+/g," ").trim().slice(0,200),
+ price:pe?price(pe):"",sponsored:!!e.querySelector('[data-component-type="sp-sponsored-result"],.puis-sponsored-label-text,.s-sponsored-label-text')||/Gesponsert|Sponsored|Sponsorlu/i.test(tx.slice(0,200)),
+ rating:((e.querySelector(".a-icon-alt")||{}).textContent||"").slice(0,30),
+ reviews:((e.querySelector('[aria-label*="Bewertung"], [aria-label*="rating"], [aria-label*="değerlendirme"], .s-underline-text')||{}).textContent||"").trim().slice(0,20),
+ bought:bi<0?"":L[bi].slice(0,80),more:mi>=0?L.slice(mi,mi+3).join(" ").slice(0,160):ni>=0?L.slice(ni,ni+3).join(" ").slice(0,160):"",nofeat:NOF.test(tx),unavail:UNAV.test(tx)}});
+const want=__WANT__;const hit=items.some(x=>want.indexOf(x.asin)>=0);
+return {robot,loc,loc2,signed,url:location.href,items,total:cards.length,diag:want.length&&!hit?{cards:cards.slice(0,3).map(c=>san(c,10000)),path:location.pathname.slice(0,120),title:document.title.slice(0,120),total:cards.length}:null}})()"""
+
+
+def _js_search(want=None):
+    return "(()=>{" + _JS_COMMON + _JS_V35 + _JS_SEARCH_BODY.replace("__WANT__", json.dumps([str(a) for a in (want or [])]))
+
+
+JS_SEARCH = _js_search()
 # 2026.12.13-33: giriş YAPMADAN da çalışır (Amazon konum kutusu çıkış yapmış ziyaretçiye de posta kodu sorar). Yalnızca kullanıcı basınca çalışır.
 # Önce robot doğrulaması (varsa hiçbir şeye tıklanmaz), sonra konum bağlantısı -> posta kodu kutusu (en çok 6 sn beklenir). Kutu yoksa ve yerinde
 # "giriş yap" düğmesi varsa why:"login" (bot giriş yapmaz; kullanıcıya elle yol söylenir). Çerez bildirimine dokunulmaz.
@@ -1035,12 +1194,77 @@ def _words(s):
     return set(w for w in re.findall(r"[a-z0-9äöüß]{3,}", str(s or "").lower()))
 
 
-def lookup(market, asin="", ean="", q="", brand="", min_sim=90, autostart=True):
+# ---------------------------------------------------------------- v35 (P1/P2): sayfa durumu, tanı, arama seçimi, çoklu ASIN araması
+MSG_ERRPAGE = "Amazon bu üründe bir hata sayfası gösterdi (“Something went wrong”); ürün okunamadı."
+
+
+def _version():
+    try:
+        from . import server
+        return server.VERSION
+    except Exception:
+        return ""
+
+
+def _diag_save(market, key, diag, meta):
+    """Tanı dosyası (bot/tani.py); hiçbir zaman hata fırlatmaz. -> yol ya da ""."""
+    if not diag:
+        return ""
+    try:
+        from . import tani
+        return tani.save(market, key, diag, dict(meta, version=_version()))
+    except Exception:
+        return ""
+
+
+def _dp_fields(market, asin, d):
+    """Ürün sayfası okumasından (JS_DP) v35 alanları: durum, fiyat (yalnız sepet kutusu), kaynaklar, teslim süresi, varyasyon durumu.
+    Satışta olmayan / öne çıkan teklifi olmayan / varyasyon seçilmemiş sayfada fiyat yalnız GÖRÜNEN fiyat kutusundan kabul edilir."""
+    from . import amazon
+    st, raw = amazon.page_state(d)
+    src = str(d.get("price_src") or "")
+    price = d.get("price") or ""
+    if price and (st in ("nofeatured", "noship") or (st in ("unavailable", "partial", "oos") and re.search(r"input:|hidden", src))):
+        price, src = "", ""                                  # bayat gizli kopya / başka teklifin fiyatı: sepet kutusu fiyatı sayılmaz
+    shown = str(d.get("asin_page") or "").strip().upper()
+    vars_n = d.get("vars") or d.get("vars2") or 0
+    out = {"state": st, "state_raw": raw, "price": price, "price_src": src[:40], "lead_days": amazon.lead_days(d.get("avail")),
+           "offers_src": str(d.get("offers_src") or "")[:40], "vars": vars_n,
+           "var_state": ("parent" if (st == "partial" or (shown and shown != asin and not price)) else "child") if (vars_n or st == "partial") else "",
+           "asin_shown": shown if shown and asin and shown != asin and re.fullmatch(r"[A-Z0-9]{10}", shown) else ""}
+    return out
+
+
+def _diag_missing(r):
+    """Tanı gerekir mi? -> eksik türü ("state" | "price" | "offers_ships") ya da "". """
+    st = r.get("state")
+    if st == "unknown":
+        return "state"
+    if r.get("price_num") is None and st in ("ok", "unknown"):
+        return "price"
+    if r.get("price_num") is not None and not r.get("offers") and not r.get("ships"):
+        return "offers_ships"
+    return ""
+
+
+def _match_info(market, x):
+    """Arama kartı -> eşleşme sözlüğü (lookup.matches, prescreen, search_asins)."""
+    from . import amazon
+    mn, mp = amazon.parse_more(x.get("more"))
+    return {"asin": x.get("asin"), "title": x.get("title"), "price": x.get("price"), "price_num": x.get("price_num"), "rating": x.get("rating"),
+            "reviews": x.get("reviews"), "reviews_n": amazon.parse_count(x.get("reviews")), "bought": amazon.parse_bought(x.get("bought")),
+            "more_price": mp if mp is None or not currency_problem(market, x.get("more")) else None, "more_n": mn,
+            "nofeat": bool(x.get("nofeat")), "unavail": bool(x.get("unavail"))}
+
+
+def lookup(market, asin="", ean="", q="", brand="", min_sim=90, autostart=True, prescreen=None):
     """Bir ürünün Amazon'daki güncel durumunu köprü penceresinden okur.
     Sıra: ASIN verilmişse ürün sayfası; yoksa GEÇERLİ barkodla (o da yoksa adla) arama.
     Bulunan sayfanın AYNI ürün olup olmadığına botun tek karar işlevi (similar) bakar: out['sim'] kararı, out['exact'] "aynı ürün" demektir.
     Barkodla aranınca Amazon tek ilan döndürdüyse ve adlar çelişmiyorsa barkod eşleşmiş sayılır; marka/model/paket adedi çelişirse 'exact' olmaz.
-    Birden çok sonuç (Amazon barkodu tanımadı, benzerlerini gösterdi) ya da adla aramada adı en çok benzeyen ilan seçilir, eşik aranır."""
+    Birden çok sonuç (Amazon barkodu tanımadı, benzerlerini gösterdi) ya da adla aramada adı en çok benzeyen ilan seçilir, eşik aranır.
+    v35: barkod aramasında aynı ürünün birden çok ilanı varsa fiyatlı olan, sonra en çok yorumlu seçilir (matches hepsini tutar).
+    prescreen(eşleşme) False dönerse ürün sayfası AÇILMAZ (sonuç prescreened=True, fiyat arama sonucundan). Sonuçta state / price_src / tanı alanları."""
     from . import similar
     if market not in DOMAIN:
         raise BridgeError("Pazar tanınmadı.")
@@ -1068,20 +1292,58 @@ def lookup(market, asin="", ean="", q="", brand="", min_sim=90, autostart=True):
                 x["_s"] = similar.compare(fq, similar.features(x.get("title") or ""), min_sim)["score"]
             qa = _words(q)
             items.sort(key=lambda x: (-x["_s"], -len(qa & _words(x.get("title")))))
-        out["matches"] = [{k: x.get(k) for k in ("asin", "title", "price", "price_num", "rating", "reviews")} for x in items[:5]]
+        elif ean and len(items) > 1:                         # v35 (P2a): barkodla birden çok ilan, ad yok: fiyatlı olan, sonra en çok yorumlu
+            from . import amazon as _a
+            items.sort(key=lambda x: (x.get("price_num") is None, -(_a.parse_count(x.get("reviews")) or 0)))
+        if ean and q and len(items) > 1:                     # v35 (P2a): adı aynı derecede benzeyen ilanlar arasında fiyatlı + en çok yorumlu öne
+            from . import amazon as _a
+            top = items[0].get("_s")
+            same = [x for x in items if x.get("_s") == top]
+            if len(same) > 1:
+                same.sort(key=lambda x: (x.get("price_num") is None, -(_a.parse_count(x.get("reviews")) or 0)))
+                items = same + [x for x in items if x.get("_s") != top]
+        out["matches"] = [_match_info(market, x) for x in items[:5]]
         out["loc"], out["signed"] = s.get("loc"), s.get("signed")
         if not items:
             out["found"] = False
             return out
         asin = items[0]["asin"]
+        if prescreen is not None:                            # v35 (P2b): ön eleme: False -> ürün sayfası açılmaz (sayfa hakkı harcanmaz)
+            m0 = out["matches"][0]
+            keep = True
+            try:
+                keep = bool(prescreen(dict(m0)))
+            except Exception:
+                keep = True
+            if not keep:
+                out.update(found=True, prescreened=True, asin=asin, title=m0.get("title"), price=m0.get("price"), price_num=m0.get("price_num"),
+                           price_from="arama sonucu", price_kind="search" if m0.get("price_num") else None, url=f"https://{DOMAIN[market]}/dp/{asin}",
+                           exact=single, state="", diag="")
+                return out
     d = read_page(f"{base}/dp/{asin}", JS_DP, autostart=autostart)
     _note_amazon(market, d)
-    out.update(found=True, asin=asin, title=d.get("title"), price=d.get("price"), price_num=_price(market, d.get("price")), avail=d.get("avail"), seller=d.get("seller"),
+    if isinstance(d, dict) and d.get("blocked") == "dog":    # v35: Amazon hata sayfası (köpek): okunamadı, duraklama yok
+        raise BridgeError(MSG_ERRPAGE, kind="errpage")
+    f = _dp_fields(market, asin, d)
+    out.update(found=True, asin=asin, title=d.get("title"), price=f["price"], price_num=_price(market, f["price"]), avail=d.get("avail"), seller=d.get("seller"),
                ships=d.get("ships"), offers=d.get("offers"), rating=d.get("rating"), reviews=d.get("reviews"), bought=d.get("bought"), bsr=d.get("bsr"),
-               dims=d.get("dims"), pdims=d.get("pdims"), weight=d.get("weight"), brand=d.get("brand"), vars=d.get("vars"), loc=d.get("loc"), signed=d.get("signed"), url=f"https://{DOMAIN[market]}/dp/{asin}", loaded_url=str(d.get("url") or "")[:300])
-    cp = currency_problem(market, d.get("price"))
+               dims=d.get("dims"), pdims=d.get("pdims"), weight=d.get("weight"), brand=d.get("brand"), vars=f["vars"], loc=d.get("loc"), signed=d.get("signed"), url=f"https://{DOMAIN[market]}/dp/{asin}", loaded_url=str(d.get("url") or "")[:300])
+    out.update(state=f["state"], state_raw=f["state_raw"], price_src=f["price_src"] if f["price"] else "", lead_days=f["lead_days"], offers_src=f["offers_src"],
+               var_state=f["var_state"], asin_shown=f["asin_shown"], sfsb=d.get("sfsb"), tab=d.get("tab"), mi=d.get("mi"), aod=d.get("aod"), seller_id=d.get("seller_id") or "",
+               price_kind="buybox" if out["price_num"] is not None else None, diag="")
+    if f["state"] == "nofeatured":                           # v35: öne çıkan teklif yok: sepet fiyatı YOK; teklif kutusunun "ab" fiyatı ayrı alan
+        from . import amazon as _a
+        n_, low_ = _a.parse_offers_full(d.get("offers"))
+        if low_:
+            out["price_kind"] = "lowest_offer"
+            out["offers_low"] = low_
+    cp = currency_problem(market, f["price"])
     if cp:                                                   # v30: € fiyat amazon.com'da / $ fiyat amazon.com.tr'de: kaydedilmez
         raise BridgeError(cp, kind="currency")
+    miss = _diag_missing(out) if d.get("title") else ""
+    if miss and d.get("diag"):                               # v35 (P4): aynı okumanın tanı özeti -> output/tani (yalnız bu bilgisayarda)
+        out["diag"] = _diag_save(market, asin, d.get("diag"), {"state": f["state"], "missing": miss, "price_src": out["price_src"], "url": urllib.parse.urlparse(str(d.get("url") or "")).path,
+                                                              "loc": d.get("loc") or "", "title": d.get("title") or "", "avail": d.get("avail") or ""})
     if q and d.get("title"):                                 # bulunan sayfa aynı ürün mü? (adlar karar işlevinden geçer)
         res = similar.compare(similar.features(q, brand), similar.features(d.get("title"), ""), min_sim)
         out["sim"] = {k: res[k] for k in ("score", "verdict", "label", "reasons", "agree", "diff", "ok")}
@@ -1092,10 +1354,50 @@ def lookup(market, asin="", ean="", q="", brand="", min_sim=90, autostart=True):
         out["exact"] = bool(out["sim"]["ok"]) if out["how"] != "asin" else True
     elif out["how"] != "asin":
         out["exact"] = single                                # karşılaştıracak ad yok: yalnızca tek sonuçlu barkod araması kesin sayılır
-    if out["price_num"] is None and out["matches"]:          # ürün sayfasında fiyat yoksa arama sonucundaki fiyat
+    if out["price_num"] is None and out["matches"] and f["state"] in ("ok", "unknown"):     # ürün sayfasında fiyat yoksa arama sonucundaki fiyat
         m = next((x for x in out["matches"] if x["asin"] == asin and x.get("price_num")), None)
         if m:
-            out.update(price=m["price"], price_num=m["price_num"], price_from="arama sonucu")
+            out.update(price=m["price"], price_num=m["price_num"], price_from="arama sonucu", price_kind="search", price_src="search")
+    return out
+
+
+SEARCH_ASINS_MAX = 16
+
+
+def search_asins(market, asins):
+    """v35 (P2): TEK arama sayfasında en çok 16 ASIN ("A|B|C"; satıcı araçlarının kullandığı resmi olmayan yöntem, R3 §8).
+    Sayfa saatlik sayaca 1 sayfa olarak girer (read_page). Dönen data-asin değerleri istenenlerle karşılaştırılır.
+    -> {"worked", "items": {asin: {...}}, "missing", "total_cards", "loc", "signed", "diag"}; istenen hiçbir ASIN dönmezse worked=False + tanı dosyası.
+    Henüz yalnız testler çağırır (sıra bağlantısı geliştirici C'de)."""
+    if market not in DOMAIN:
+        raise BridgeError("Pazar tanınmadı.")
+    want = []
+    for a in asins or []:
+        a = str(a or "").strip().upper()
+        if re.fullmatch(r"[A-Z0-9]{10}", a) and a not in want:
+            want.append(a)
+    want = want[:SEARCH_ASINS_MAX]
+    if not want:
+        raise BridgeError("Aranacak ASIN yok.")
+    base = f"{SCHEME}://{DOMAIN[market]}"
+    s = read_page(f"{base}/s?k={urllib.parse.quote('|'.join(want), safe='')}", _js_search(want), autostart=False)
+    _note_amazon(market, s)
+    got = {}
+    for x in s.get("items") or []:
+        a = str(x.get("asin") or "").upper()
+        if a in want and a not in got:
+            x["price_num"] = _price(market, x.get("price"))
+            if x.get("price") and currency_problem(market, x.get("price")):
+                raise BridgeError(currency_problem(market, x.get("price")), kind="currency")
+            m = _match_info(market, x)
+            m.pop("asin", None)
+            m["sponsored"] = bool(x.get("sponsored"))
+            got[a] = m
+    out = {"worked": bool(got), "items": got, "missing": [a for a in want if a not in got], "total_cards": int(s.get("total") or 0),
+           "loc": s.get("loc"), "signed": s.get("signed"), "diag": ""}
+    if not got:
+        out["diag"] = _diag_save(market, "arama", s.get("diag") or {"path": "/s", "total": out["total_cards"]},
+                                 {"state": "search", "missing": "search", "url": "/s", "loc": s.get("loc") or "", "asked": len(want), "total_cards": out["total_cards"]})
     return out
 
 
@@ -1185,6 +1487,54 @@ def read_here(js, timeout=15):
             ws.close()
 
 
+# v35-S1: panelin sık sorduğu durum (pencere açık mı) en çok ~2 sn önbellekte; aynı anda tek yoklama yapılır, öbür istekler son değeri alır.
+# Önbellek eskiyse yoklama arka planda yenilenir (istek beklemez). Bağlı kapı değişince (aç / kapat) hemen yeniden bakılır.
+# İşlemler (başlat, ürün bul, adres uygula, okuma sırası) alive()'ı doğrudan çağırır: canlı bakarlar.
+_ALIVE_C = {"at": 0.0, "port": None, "val": None, "busy": False}
+_ALIVE_L = threading.Lock()
+ALIVE_TTL = 2.0
+
+
+def _alive_refresh():
+    try:
+        v = alive()
+        with _L:
+            port = _S["port"]
+        with _ALIVE_L:
+            _ALIVE_C.update(at=time.time(), port=port, val=bool(v))
+    except Exception:
+        pass
+    finally:
+        with _ALIVE_L:
+            _ALIVE_C["busy"] = False
+
+
+def _alive_cached():
+    with _L:
+        port = _S["port"]
+    now = time.time()
+    with _ALIVE_L:
+        c = _ALIVE_C
+        if c["val"] is not None and c["port"] == port:
+            if now - c["at"] >= ALIVE_TTL and not c["busy"]:
+                c["busy"] = True
+                threading.Thread(target=_alive_refresh, name="kopru-durum", daemon=True).start()
+            return c["val"]
+        wait = c["busy"]
+        if not wait:
+            c["busy"] = True
+    if not wait:                                             # bu kapı için değer yok (ilk soru / pencere açıldı / kapatıldı): şimdi bakılır
+        _alive_refresh()
+    end = time.time() + (1.0 if wait else 0)
+    while True:
+        with _ALIVE_L:
+            if not _ALIVE_C["busy"] and _ALIVE_C["val"] is not None:
+                return _ALIVE_C["val"]
+        if time.time() >= end:
+            return bool(port)
+        time.sleep(0.02)
+
+
 def status():
     exe, label = find_browser()
     now = time.time()
@@ -1197,7 +1547,7 @@ def status():
         hits = list(_hits_now(now))
         st = {"browser": label or "", "found": bool(exe), "running": False, "err": _S["err"], "hour": len(hits), "hourly": HOURLY,
               "paused": max(0, int(_S["paused_until"] - now)), "pause_why": _S["pause_why"] if now < _S["paused_until"] else "", "amazon": dict(_S["amazon"]), "zip": settings()["zip"]}
-    st["running"] = alive()
+    st["running"] = _alive_cached()
     old = st["err"] == MSG_OLD_WINDOW
     if old and (st["running"] or not _profile_in_use()):      # eski pencere kapatıldı: uyarı kalkar
         with _L:

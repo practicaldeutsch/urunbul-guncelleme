@@ -48,8 +48,8 @@ def _strip_guard(s):
     return s
 
 
-def cell_value(v, t):
-    """(tür, değer): 'n' sayı ya da 's' metin. t: sütun türü."""
+def cell_value(v, t, style=""):
+    """(tür, değer): 'n' sayı ya da 's' metin. t: sütun türü. style: sütunun sayı yazımı (num_style)."""
     if v is None or v == "":
         return None
     if t == "bc" or t == "txt":
@@ -61,20 +61,64 @@ def cell_value(v, t):
             return None
         return ("n", v)
     s = str(v).strip()
-    x = parse_num(s)
+    x = parse_num(s, style)
     if x is not None:
         return ("n", x)
     return ("s", _strip_guard(s))
 
 
-def parse_num(s):
-    """'1.299,50' / '12,5' / '12.50' / '-3' -> sayı; barkod gibi (baştaki 0, 12+ hane) ya da başka metin -> None."""
+_NUM_EN = re.compile(r"^-?\d{1,3}(,\d{3})+(\.\d+)?$")       # v35-S4: 1,234.56 (İngilizce binlik virgül, ondalık nokta)
+_NUM_DOTAMB = re.compile(r"^-?\d{1,3}(\.\d{3})+$")           # 1.250 / 0.125: binlik mi ondalık mı belli değil (sütuna bakılır)
+
+
+def num_style(cells):
+    """v35-S4: bir sütunun sayı yazımı: "tr" (1.234,56 · 12,5) | "en" (1,234.56 · 12.5) | "" (belli değil). Hücrelerin hepsine bakılır."""
+    tr = en = 0
+    for c in cells:
+        c = str(c or "").strip()
+        if not c or len(c) > 20:
+            continue
+        if "," in c and "." in c:
+            if _NUM_TR.match(c):
+                tr += 1
+            elif _NUM_EN.match(c):
+                en += 1
+        elif re.fullmatch(r"-?\d+,\d+", c):
+            if re.fullmatch(r"-?\d{1,3},\d{3}", c):
+                continue                                   # 1,250: ikisi de olabilir
+            tr += 1
+        elif _NUM_DOT.match(c) and not _NUM_DOTAMB.match(c):
+            en += 1                                        # 12.5 / 0.25 / 3.14159: ondalık nokta
+        elif re.fullmatch(r"-?0\.\d+", c):
+            en += 1                                        # 0.125: baştaki 0 binlik olamaz
+    return "tr" if tr > en else "en" if en > tr else ""
+
+
+def parse_num(s, style=""):
+    """'1.299,50' / '12,5' / '12.50' / '-3' -> sayı; barkod gibi (baştaki 0, 12+ hane) ya da başka metin -> None.
+    v35-S4: style "en" (sütun ondalık nokta kullanıyor: 1,234.56) / "tr" (ondalık virgül) / "" (yalnız bu hücreye bakılır).
+    "0.125" her zaman 0,125'tir (binlik grup 0 ile başlamaz); "1.250" stil yoksa Türkçe yazım sayılır (1250)."""
     s = str(s).strip()
     if not s or len(s) > 20:
         return None
     digits = re.sub(r"\D", "", s)
     if re.fullmatch(r"-?0\d+", s) or (s.lstrip("-").isdigit() and len(digits) >= 12):
         return None                                        # baştaki sıfır ya da barkod uzunluğu: metin
+    if re.fullmatch(r"-?0\.\d+", s) or (style == "en" and _NUM_DOT.match(s)):
+        try:
+            return float(s)
+        except ValueError:
+            return None
+    if style == "en" and _NUM_EN.match(s):
+        try:
+            return _int_or_float(float(s.replace(",", "")))
+        except ValueError:
+            return None
+    if style != "en" and "," in s and "." in s and _NUM_EN.match(s) and not _NUM_TR.match(s):
+        try:
+            return _int_or_float(float(s.replace(",", "")))   # 1,234.56: virgül binlik, nokta ondalık (tek yorumu var)
+        except ValueError:
+            return None
     if _NUM_TR.match(s):
         try:
             return _int_or_float(float(s.replace(".", "").replace(",", ".")))
@@ -111,7 +155,7 @@ def write(rows, cols, sheet="Sayfa1"):
         cells = []
         for i in range(n):
             v = r[i] if i < len(r) else None
-            cv = cell_value(v, cols[i].get("t") or "txt")
+            cv = cell_value(v, cols[i].get("t") or "txt", cols[i].get("st") or "")
             if cv is None:
                 continue
             ref = f"{_col(i)}{ri}"
@@ -200,4 +244,8 @@ def from_csv(text, sheet="Sayfa1"):
         return write([], [], sheet)
     head = rows[0][:MAX_COLS]
     cols = [{"h": h, "t": "txt" if TEXT_HEAD.search(h or "") else "auto"} for h in head]
+    dflt = "tr" if _sniff_delim(text) == ";" else "en"    # v35-S4: panelin ';' CSV'si ondalık virgül; ',' ayraçlı CSV ondalık nokta kullanır
+    for i, c in enumerate(cols):
+        if c["t"] == "auto":
+            c["st"] = num_style(r[i] for r in rows[1:] if i < len(r)) or dflt
     return write(rows[1:], cols, sheet)

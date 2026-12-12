@@ -1,0 +1,97 @@
+"""v35 (C3/C4): ön tarama ve barkod -> ASIN arama kayıtları (output/findq.db; eklemeli, yalnızca bu modül yazar).
+
+ps    : toplu ön tarama (bridge.search_asins) sonucu: ASIN, zaman, arama fiyatı, hedefin uzağında mı (far), neden.
+eanq  : barkodla Amazon araması (Barkodlu ürünlerin Amazon eşini bul): barkod, zaman, sonuç (found | none | unsure | prescreened), bulunan ASIN.
+meta  : pazar başına ayarlar / durum: çoklu ASIN araması bu pazarda çalışmadıysa 7 gün denenmez (sa_off_until).
+Hiçbir kayıt silinmez; aynı anahtar yeniden yazılınca son sonuç geçerlidir."""
+import os
+import sqlite3
+import threading
+import time
+
+PATH = os.path.join("output", "findq.db")
+_L = threading.Lock()
+SA_OFF_DAYS = 7
+EAN_AGAIN_DAYS = 30
+
+
+def _conn():
+    c = sqlite3.connect(PATH, timeout=20)
+    c.row_factory = sqlite3.Row
+    c.executescript("""
+        CREATE TABLE IF NOT EXISTS ps(market TEXT, asin TEXT, at REAL, price REAL, far INTEGER, why TEXT, PRIMARY KEY(market, asin));
+        CREATE TABLE IF NOT EXISTS eanq(market TEXT, gtin TEXT, at REAL, res TEXT, asin TEXT, akey TEXT, PRIMARY KEY(market, gtin));
+        CREATE TABLE IF NOT EXISTS meta(market TEXT, k TEXT, v TEXT, PRIMARY KEY(market, k));
+    """)
+    return c
+
+
+def ps_put(market, asin, price, far, why="", now=None):
+    with _L:
+        c = _conn()
+        try:
+            with c:
+                c.execute("INSERT OR REPLACE INTO ps VALUES(?,?,?,?,?,?)", (market, asin, now or time.time(), price, int(bool(far)), str(why or "")[:120]))
+        finally:
+            c.close()
+
+
+def ps_map(market):
+    if not os.path.exists(PATH):
+        return {}
+    with _L:
+        c = _conn()
+        try:
+            return {r["asin"]: dict(r) for r in c.execute("SELECT * FROM ps WHERE market=?", (market,))}
+        finally:
+            c.close()
+
+
+def sa_off(market, now=None):
+    """Çoklu ASIN araması bu pazarda kapalı mı (son denemede hiçbir ASIN dönmedi)? -> kapalı olduğu son zaman ya da 0."""
+    if not os.path.exists(PATH):
+        return 0.0
+    with _L:
+        c = _conn()
+        try:
+            r = c.execute("SELECT v FROM meta WHERE market=? AND k='sa_off_until'", (market,)).fetchone()
+        finally:
+            c.close()
+    try:
+        t = float(r["v"]) if r else 0.0
+    except (TypeError, ValueError):
+        t = 0.0
+    return t if t > (now or time.time()) else 0.0
+
+
+def sa_disable(market, now=None):
+    until = (now or time.time()) + SA_OFF_DAYS * 86400
+    with _L:
+        c = _conn()
+        try:
+            with c:
+                c.execute("INSERT OR REPLACE INTO meta VALUES(?,?,?)", (market, "sa_off_until", str(until)))
+        finally:
+            c.close()
+    return until
+
+
+def ean_put(market, gtin, res, asin="", akey="", now=None):
+    with _L:
+        c = _conn()
+        try:
+            with c:
+                c.execute("INSERT OR REPLACE INTO eanq VALUES(?,?,?,?,?,?)", (market, gtin, now or time.time(), res, asin or "", akey or ""))
+        finally:
+            c.close()
+
+
+def ean_map(market):
+    if not os.path.exists(PATH):
+        return {}
+    with _L:
+        c = _conn()
+        try:
+            return {r["gtin"]: dict(r) for r in c.execute("SELECT * FROM eanq WHERE market=?", (market,))}
+        finally:
+            c.close()

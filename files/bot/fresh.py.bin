@@ -671,12 +671,12 @@ def default_tasks(h):
                       min_gap_s=1800, enabled=g("crawl_enabled"), busy=g("crawl_busy"), max_run_s=1200,
                       what="Eklediğin toptancı sitelerindeki ürün ve fiyatlar (bir tarama en çok 15 dakika)."))
     if g("links_run"):
-        T.append(Task("linkler", h["links_run"], "Aday ürün linkleri", max_age_s=86400, last_ok=None,
+        T.append(Task("linkler", h["links_run"], "Alım listem linkleri", max_age_s=86400, last_ok=None,
                       stale=(lambda: bool(h["links_unchecked"]())) if g("links_unchecked") else None, cost=HEAVY, min_gap_s=1800,
-                      busy=g("links_busy"), max_run_s=900, what="Tedarik adaylarının linki hâlâ ürün sayfasına mı gidiyor."))
+                      busy=g("links_busy"), max_run_s=900, what="Alım listendeki ürünlerin linki hâlâ ürün sayfasına mı gidiyor."))
     if g("links_recheck"):
         # son kontrolü 3 günden eski linkler: her seferinde birkaç tane, aralıklı (links.recheck); bekleyen yoksa çalışmaz
-        T.append(Task("link_tekrar", h["links_recheck"], "Aday linklerinin yeniden kontrolü", max_age_s=6 * 3600, last_ok=None,
+        T.append(Task("link_tekrar", h["links_recheck"], "Alım listem linklerinin yeniden kontrolü", max_age_s=6 * 3600, last_ok=None,
                       stale=(lambda: bool(h["links_recheck_due"]())) if g("links_recheck_due") else None, cost=HEAVY, min_gap_s=1800,
-                      busy=g("links_busy"), max_run_s=600, what="Son kontrolü 3 günden eski aday linkleri; her seferinde birkaç tane, siteleri yormadan."))
+                      busy=g("links_busy"), max_run_s=600, what="Son kontrolü 3 günden eski Alım listem linkleri; her seferinde birkaç tane, siteleri yormadan."))
     return T

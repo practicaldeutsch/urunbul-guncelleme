@@ -40,13 +40,60 @@ def _json(path):
     return d
 
 
+EXTRA_PATH = os.path.join("output", "meltable_extra.json")
+_EX = {"key": None, "st": {"ok": True, "error": "", "patterns": [], "exclude": []}}
+
+
+def extra_status():
+    """v35 (V17): output/meltable_extra.json sıkı denetim. Geçerli biçim: {"patterns": [en az 3 karakterli metinler], "exclude": [...]} (ikisi de isteğe bağlı liste).
+    Dosya yoksa ok. Bozuk JSON, liste yerine metin, boş / 3 karakterden kısa / derlenemeyen ifade -> dosyanın TAMAMI yok sayılır ve nedeni yazılır.
+    -> {"ok", "error", "patterns", "exclude", "file"}"""
+    try:
+        st = os.stat(EXTRA_PATH)
+        k = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return {"ok": True, "error": "", "patterns": [], "exclude": [], "file": False}
+    if _EX["key"] == k:
+        return _EX["st"]
+    err, pats, excl = "", [], []
+    try:
+        with open(EXTRA_PATH, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError) as e:
+        d, err = None, f"JSON bozuk ({type(e).__name__})"
+    if d is not None and not isinstance(d, dict):
+        err = "dosya {\"patterns\": [...]} biçiminde olmalı"
+    if not err:
+        for key in ("patterns", "exclude"):
+            v = d.get(key, [])
+            if not isinstance(v, list):
+                err = f"“{key}” bir liste olmalı (köşeli parantez: [\"kelime\"]), metin değil"
+                break
+            for x in v:
+                if not isinstance(x, str) or len(x.strip()) < 3:
+                    err = f"“{key}” içinde boş ya da 3 karakterden kısa ifade var ({str(x)[:20]!r})"
+                    break
+                try:
+                    re.compile(x, re.I)
+                except re.error as e:
+                    err = f"“{key}” içinde hatalı ifade: {x[:30]!r} ({e})"
+                    break
+            if err:
+                break
+            (pats if key == "patterns" else excl).extend(x.strip() for x in v[:200])
+    st_ = {"ok": not err, "error": (f"meltable_extra.json okunamadı: {err}; kendi kelimelerin kullanılmıyor") if err else "",
+           "patterns": [] if err else pats, "exclude": [] if err else excl, "file": True}
+    _EX.update(key=k, st=st_)
+    return st_
+
+
 def melt_rules():
-    """Hazır kurallar + kullanıcının ek ifadeleri (output/meltable_extra.json: {"patterns": [...], "exclude": [...]}; güncellemede silinmez)."""
+    """Hazır kurallar + kullanıcının ek ifadeleri (output/meltable_extra.json: {"patterns": [...], "exclude": [...]}; güncellemede silinmez).
+    v35 (V17): dosya sıkı denetlenir (extra_status); geçersizse TAMAMI yok sayılır (her ürün işaretlenmez) ve Ayarlar'da nedeni görünür."""
     R = dict(_json(os.path.join(HERE, "data", "meltable_rules.json")))
-    ex = _json(os.path.join("output", "meltable_extra.json"))
+    ex = extra_status()
     for k in ("patterns", "exclude"):
-        extra = [p for p in (ex.get(k) or []) if isinstance(p, str) and p.strip()][:200]
-        R[k] = list(R.get(k) or []) + extra
+        R[k] = list(R.get(k) or []) + list(ex.get(k) or [])
     return R
 
 
@@ -149,6 +196,171 @@ def flags(market, it, P, dims=None, weight_g=None, dims_src=""):
     for f in (lambda: oversize(market, dims, weight_g, dims_src),
               lambda: meltable(it.get("title"), (a.get("fee_cat"), a.get("bsr_cat"), it.get("category"), it.get("_sup_cat"))),
               lambda: variation(a), lambda: sellers(a, P)):
+        try:
+            x = f()
+        except Exception:
+            x = None
+        if x:
+            out.append(x)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ v35 (V): gerçekçilik kuralları
+# Her işaret "gate" metni taşır: verdict.decide bu metinle "Al"ı "Kontrol et"e indirir (asla tersini yapmaz). Eşikler Ayarlar'da (sourcing.V35_NUM);
+# 0 = kural kapalı. Bilinmeyen değer (None) hiçbir zaman ALIM lehine kanıt sayılmaz.
+def _money(v, sym):
+    from . import verdict
+    return verdict.money(v, sym)
+
+
+def _sym(market):
+    return {"DE": "€", "US": "$", "TR": "₺"}.get(str(market or "").upper(), "€")
+
+
+def _int_tr(n):
+    return f"{int(n):,}".replace(",", ".")
+
+
+def outlier(market, a, P, unit, price):
+    """V1a "Aykırı fiyat (kural)": Amazon fiyatı ÷ birim alış > price_ratio_hi VE (rozet yok YA DA satıcı Amazon/FBA değil YA DA teslim ≥ 3 gün)."""
+    hi = _f((P or {}).get("price_ratio_hi"), 5.0)
+    if hi <= 0 or _f(unit) <= 0 or _f(price) <= 0:
+        return None
+    ratio = _f(price) / _f(unit)
+    if ratio <= hi:
+        return None
+    why = []
+    if not a.get("bought"):
+        why.append("satış rozeti yok")
+    if not (a.get("amazon_on") or a.get("bb_fba") is True):
+        why.append("satıcı Amazon ya da FBA değil" if a.get("bb_fba") is False else "gönderen (FBA) okunamadı")
+    ld = a.get("lead_days")
+    if ld is not None and _f(ld) >= 3:
+        why.append(f"teslim {int(_f(ld))} gün")
+    if not why:
+        return None
+    r = f"{ratio:.1f}".replace(".", ",")
+    return {"id": "outlier", "kind": "outlier", "rule": True, "label": f"Aykırı fiyat (kural): Amazon fiyatı alışın {r} katı",
+            "short": "Aykırı fiyat (kural)", "ratio": round(ratio, 2),
+            "tip": f"Kural: Amazon fiyatı ({_money(price, _sym(market))}) alış fiyatının {r} katı (eşik {hi:g}, Ayarlar'dan değişir) ve {', '.join(why)}. "
+                   "Bu fiyat tek bir satıcının yüksek fiyatı olabilir; kâr bu fiyattan hesaplandı. Keepa / idealo'da piyasa fiyatına bak.",
+            "gate": "fiyat tek bir satıcının yüksek fiyatı olabilir; satış az. Piyasa fiyatına bak (aykırı fiyat, kural: alışın " + r + " katı, " + ", ".join(why) + ")"}
+
+
+def nodemand(a, P):
+    """V1b "Satış kanıtı yok (kural)": rozet yok VE (sıra yok YA DA sıra > bsr_max)."""
+    mx = _f((P or {}).get("bsr_max"), 100000)
+    if mx <= 0 or a.get("bought"):
+        return None
+    b = a.get("bsr")
+    bn = _f(b) if b not in (None, "") else 0
+    if bn and bn <= mx:
+        return None
+    s = f"sıra {_int_tr(bn)}" if bn else "satış sırası okunmadı"
+    return {"id": "nodemand", "kind": "nodemand", "rule": True, "label": "Satış kanıtı yok (kural)", "short": "Satış kanıtı yok (kural)",
+            "tip": f"Kural: satış rozeti yok ve {s} (eşik {_int_tr(mx)}, Ayarlar'dan değişir). Bu ilanın ayda kaç tane sattığı belli değil.",
+            "gate": f"bu ilanın sattığına dair kanıt yok (satış rozeti yok, {s}; kural)"}
+
+
+def brand_seller(a, it, P):
+    """V2: marka sahibi satıcı VE en çok sellers_lo teklif (bilinmiyorsa da) -> satış izni kontrolü. "İzin" işaretlenince (perm) kalkar."""
+    from . import seller
+    if not a or it.get("perm"):
+        return None
+    comp = seller.competition(a, it.get("brand") or "")
+    if not comp.get("brand_sells"):
+        return None
+    lo = _f((P or {}).get("sellers_lo"), 2)
+    n = a.get("offers_n")
+    if n is not None and lo > 0 and int(n) > lo:
+        return None
+    nt = f"{int(n)} teklif" if n is not None else "teklif sayısı okunamadı"
+    return {"id": "brand_sells", "kind": "brand_sells", "rule": True, "label": "Marka kendisi satıyor (kural)", "short": "Marka kendisi satıyor",
+            "tip": f"Satıcı ({comp.get('seller')}) markanın kendisi gibi görünüyor ve {nt} var (eşik {lo:g}). Özel marka: satış izni ve marka şikâyeti riski. "
+                   "Seller Central'da bu ürünü satma iznin var mı bak; varsa Ayrıntı'da “Onay aldım” işaretle.",
+            "gate": "marka kendisi satıyor; satış iznini Seller Central'da kontrol et (" + nt + ")", "act": "perm"}
+
+
+def low_offer(market, a, P, price, low_ev):
+    """V3: en düşük teklif buy-box fiyatının altında ve o fiyatta hedef tutmuyor (low_ev = evaluate(en düşük teklif))."""
+    low = _f(a.get("offers_low"))
+    if not low_ev or not (0 < low < _f(price) - 0.004) or low_ev.get("hit_raw"):
+        return None
+    sym = _sym(market)
+    roi = low_ev.get("roi")
+    rt = ("%" + str(int(round(roi * 100)))) if isinstance(roi, (int, float)) else "—"
+    tr = "%" + str(int(round(_f((P or {}).get("target_roi"), 0.3) * 100)))
+    return {"id": "low_offer", "kind": "low_offer", "rule": True, "label": f"En düşük teklif {_money(low, sym)}: hedef tutmuyor (kural)",
+            "short": "En düşük teklifte hedef tutmuyor", "low": low, "low_roi": roi, "low_profit": low_ev.get("profit"),
+            "tip": f"Teklif kutusunda en düşük yeni teklif {_money(low, sym)} (sepet kutusu {_money(price, sym)}). O fiyata inersen kâr {_money(low_ev.get('profit'), sym)}, "
+                   f"kâr oranı {rt} (hedef {tr}). Deneyimli satıcı kârı en düşük rekabetçi fiyattan hesaplar.",
+            "gate": f"en düşük teklif {_money(low, sym)}'da kâr oranı {rt} (hedef {tr})"}
+
+
+_ER_RX = re.compile(r"(?<![\d.,])(\d{1,2})er\b(?![- ]?(?:jahre|jährig|volt|watt|grad))", re.I)
+
+
+_LTR_RX = re.compile(r"(?<![\d.,])(\d{1,2})\s*[x×]\s*\d+(?:[.,]\d+)?\s*(?:liter|litre|ltr|lt)\b", re.I)
+
+
+def li(n):
+    """Türkçe ek: 3'lü, 6'lı, 8'li, 10'lu paket."""
+    n = int(n)
+    w = {0: None, 1: "li", 2: "li", 3: "lü", 4: "lü", 5: "li", 6: "lı", 7: "li", 8: "li", 9: "lu"}[n % 10]
+    if w is None:
+        w = {1: "lu", 2: "li", 3: "lu", 4: "lı", 5: "li", 6: "lı", 7: "li", 8: "li", 9: "lı"}.get((n // 10) % 10) if n % 100 else ("lü" if n % 1000 else "li")
+    return f"{n}'{w}"
+
+
+def pack_mismatch(it, a, pack, ok_n=None):
+    """V4: Amazon ilanının adındaki paket adedi (seller.case_size) eşleşmenin paket adedinden farklı -> kullanıcı paketi onaylayana kadar Kontrol et."""
+    from . import seller
+    t = (a or {}).get("title") or it.get("amazon_title") or ""
+    n = seller.case_size(t)
+    if not n:                                                # "NEOH … 8er" (ek kelime yok), "12 x 1 Litre": yalnız Amazon adında, 2..99
+        m = _ER_RX.search(t) or _LTR_RX.search(t)
+        n = int(m.group(1)) if m and 2 <= int(m.group(1)) <= 99 else None
+    pack = int(pack or 1)
+    if not n or n == pack or (ok_n is not None and int(ok_n) == pack):
+        return None
+    return {"id": "pack", "kind": "pack", "rule": True, "label": f"Amazon ilanı {li(n)} paket; hesap {pack} adetle yapıldı", "short": f"Amazon ilanı {li(n)} paket",
+            "pack_sug": n,
+            "tip": f"Amazon ilanının adında {li(n)} paket görünüyor; kâr {pack} tedarikçi birimiyle hesaplandı. Paket doğruysa Ayrıntı › “Aynı ürün mü?” kutusunda "
+                   f"paket adedini onayla ({n} önerildi).",
+            "gate": f"Amazon ilanı {li(n)} paket; hesap {pack} adetle yapıldı: Ayrıntı'da paket adedini onayla"}
+
+
+def cargo_example(market, S, P):
+    """V8 (TR): kendi kargom fiyatı örnek tarifeden (Trendyol Express anlaşmalı fiyatları; yalnız Trendyol siparişlerinde geçerli) ve kullanıcı kendi fiyatlarını onaylamadı."""
+    if market != "TR" or not S or S.get("ship_kind") != "own" or (P or {}).get("cargo_own"):
+        return None
+    return {"id": "cargo_example", "kind": "cargo_example", "rule": True, "label": "Kargo: örnek tarife (kendi anlaşman değil)",
+            "short": "Kargo: örnek tarife",
+            "tip": "Kendi kargom ücreti örnek tarifeden (Trendyol Express anlaşmalı fiyatları; bunlar yalnız Trendyol siparişlerinde geçerlidir). "
+                   "Kendi kargo fiyatlarını Ayarlar › Satış yerleri'nde yaz ya da doğrula ve “Kargo fiyatlarımı kendim yazdım / doğruladım” kutusunu işaretle.",
+            "gate": "kargo fiyatı örnek tarifeden (kendi anlaşman değil): Ayarlar'da kendi kargo fiyatlarını doğrula"}
+
+
+def bigsize(dims, weight_g):
+    """V13 (G-5): ölçü okunmadı ve ağırlık > 1 kg -> küçük paket sayıldı ama büyük boy olabilir (yalnız işaret)."""
+    if len([d for d in dims or [] if _f(d) > 0]) == 3 or _f(weight_g) <= 1000:
+        return None
+    return {"id": "bigsize", "kind": "bigsize", "rule": True, "label": "Büyük boy olabilir: ölçü okunmadı", "short": "Büyük boy olabilir: ölçü okunmadı",
+            "tip": f"Ağırlık {_f(weight_g) / 1000:.2f} kg ama ölçü okunmadı: FBA ücreti küçük ürün gibi hesaplandı; ürün büyük boysa ücret ve depolama daha yüksek. ".replace(".", ",", 1)
+                   + "Ölçüyü Amazon sayfasında ya da tedarikçide kontrol et."}
+
+
+def realism(market, it, P, L, price, low_ev=None, S=None, dims=None, weight_g=None, ok_pack=None, pack=1):
+    """evaluate() çağırır (Stoğum / sipariş satırlarında çağrılmaz). -> işaretler (gate'liler kararı Kontrol et'e indirir)."""
+    a = it.get("amz") or {}
+    out = []
+    jobs = [lambda: bigsize(dims, weight_g)]
+    if _f(price) > 0 and a:
+        jobs += [lambda: outlier(market, a, P, (L or {}).get("unit"), price), lambda: nodemand(a, P), lambda: brand_seller(a, it, P),
+                 lambda: low_offer(market, a, P, price, low_ev), lambda: pack_mismatch(it, a, pack, ok_pack)]
+    if _f(price) > 0:
+        jobs.append(lambda: cargo_example(market, S, P))
+    for f in jobs:
         try:
             x = f()
         except Exception:

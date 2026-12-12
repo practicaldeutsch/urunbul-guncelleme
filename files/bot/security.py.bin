@@ -304,6 +304,33 @@ def _compute():
             "newly_sealed": cov[:200], "newly_sealed_tr": "Yeni mühür kapsamına alınan dosyalar", "at": s.get("at"), "files": len(old)}
 
 
+_BG = {"busy": False}
+
+
+def _stamp_bg():
+    """v35-S2: önceki sonuç varken dosya damgası (yüz kadar dosya; Windows'ta antivirüsle saniyeler) arka planda alınır: istekler beklemez.
+    Damga değişirse ya da ROLL dolarsa tam özet de o arka plan işinde hesaplanır. -> True: arka plan işi başladı / sürüyor."""
+    if _BG["busy"]:
+        return True
+    _BG["busy"] = True
+
+    def run():
+        try:
+            st = _stamp()
+            with _L:
+                now = time.time()
+                _CACHE["stamp_at"] = now
+                if _CACHE["stamp"] == st and now - _CACHE["at"] < ROLL:
+                    return
+            status(force=True)
+        except Exception:
+            pass
+        finally:
+            _BG["busy"] = False
+    threading.Thread(target=run, name="muhur-damga", daemon=True).start()
+    return True
+
+
 def status(force=False):
     """-> {"state": none | ok | changed | broken | missing, "modified", "added", "removed", "at", "files"}"""
     now = time.time()
@@ -313,6 +340,8 @@ def status(force=False):
         # özetler hemen yeniden hesaplanır; değişmese de en geç ROLL saniyede bir (boyutu ve zamanı geri alınmış değişiklik için).
         if not force and _CACHE["status"] and now - _CACHE.get("stamp_at", 0) < STAMP_TTL and now - _CACHE["at"] < ROLL:
             return _CACHE["status"]
+        if not force and _CACHE["status"] and _stamp_bg():
+            return _CACHE["status"]                          # v35-S2: damga arka planda alınıyor; istek bekletilmez (son sonuç)
         st = _stamp()
         _CACHE["stamp_at"] = now
         if not force and _CACHE["status"] and _CACHE["stamp"] == st and now - _CACHE["at"] < ROLL:

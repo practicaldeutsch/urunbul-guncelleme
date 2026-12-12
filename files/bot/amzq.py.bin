@@ -19,7 +19,7 @@ _STOP = threading.Event()
 PAGE_SEC = 14.0                                          # bir sayfanın ortalama süresi (sn): bekleme (5-9) + yükleme; tahmin içindir
 _Q = {"running": False, "stopping": False, "market": "", "done": 0, "total": 0, "ok": 0, "failed": 0, "flagged": 0, "current": "",
       "last_error": "", "stop_reason": "", "started_at": 0.0, "ended_at": 0.0, "page_sec": [], "round_size": 0, "camp_total": 0, "camp_done": 0, "keys": [],
-      "noload": 0, "what": "", "unit": "ürün"}
+      "noload": 0, "what": "", "unit": "ürün", "states": {}, "ps": None, "mode": ""}
 _NOTIFY = {"seen_end": 0.0}                              # Telegram bildirimi (sunucu): son bildirilen bitiş
 _T = {"thread": None}
 
@@ -159,6 +159,24 @@ def status():
     q["counts"] = {"tried": done_n, "read": ok_n, "failed": bad_n, "total": int(q.get("total") or 0),     # v30: her yerde aynı sayılar ve aynı cümle
                    "text": (f"{done_n} ürüne bakıldı: {ok_n} ürünün fiyatı okundu" + (f", {bad_n} ürün okunamadı" if bad_n else "") + "."
                             if done_n else "Henüz okunan ürün yok.")}
+    q["counts"].update(state_counts(q.get("states")))         # v35 (P3): sayfa durumuna göre sayılar + tek cümle
+    q["summary"] = summary_text(q["counts"])
+    ps = q.get("ps") or None
+    q["ps_text"] = ps_text(ps)                               # v35 (C3): "Ön tarama: 3 / 5 arama sayfası · …"
+    if ps and ps.get("far"):
+        q["counts"]["prescreened"] = int(ps["far"])
+        q["summary"] = (q["summary"] + ", " if q["summary"] else f"{ps['far']} okundu: ") + f"{ps['far']} ürün arama fiyatıyla hedefin uzağında (ürün sayfası açılmadı)"
+    if q["summary"]:                                         # v35: fiyatsız okuma "fiyatı okundu" diye sayılmaz
+        q["counts"]["text"] = f"{done_n} ürüne bakıldı: " + q["summary"].split(": ", 1)[1] + (f", {bad_n} ürün okunamadı" if bad_n else "") + "."
+    if q.get("mode") == "ean":                               # v35 (C4): barkod -> ASIN sırası: "40 barkod arandı: 6 eşi bulundu, …"
+        st_ = q.get("states") or {}
+        g = lambda k: int(st_.get(k) or 0)
+        q["counts"].update(found=g("found"), none=g("none"), unsure=g("unsure"))
+        if done_n:
+            q["summary"] = f"{done_n} barkod arandı: " + ", ".join(t for t in (f"{g('found')} ürünün Amazon eşi bulundu", f"{g('none')} Amazon'da bulunamadı" if g("none") else "",
+                                                                             f"{g('unsure')} emin olunamadı (kaydedilmedi)" if g("unsure") else "") if t)
+            q["counts"]["text"] = q["summary"] + (f", {bad_n} arama okunamadı" if bad_n else "") + "."
+    q.pop("states", None)
     try:
         q["free"] = bridge.free_schedule()               # v30: {room, next_at, next_txt, steps, text} — "21:33'te 3, 21:36'da 28 sayfa"
     except Exception:
@@ -179,11 +197,44 @@ def status():
     return q
 
 
-def start(market, items, minsim=90, log=None, on_read=None):
+# v35 (P3): okunan sayfaların durumu (bridge: ok | unavailable | oos | nofeatured | partial | noship | unknown). Fiyatsız ama adı okunan sayfa
+# artık sessizce "okundu" değildir: sayılar duruma göre tutulur. Satışta olmayan sayfa HATA sayılmaz (3 hata kuralı onda çalışmaz);
+# art arda UNKNOWN_STOP kez "unknown" (sayfa yapısı tanınmadı) -> sıra "layout" nedeniyle durur (kayıtlar ve tanı dosyaları tutulur).
+STATE_KEYS = ("priced", "unavailable", "oos", "nofeatured", "partial", "noship", "unknown")
+UNKNOWN_STOP = 5
+MSG_LAYOUT = "Amazon sayfasının yapısı tanınmadı; kayıtlar tutuldu."
+
+
+def state_key(r):
+    """Okuma sonucu -> sayaç anahtarı: sepet fiyatı varsa ve sayfa satışta ise "priced", yoksa sayfa durumu (bilinmiyorsa "unknown")."""
+    st = (r or {}).get("state") or ""
+    if (r or {}).get("price_num") and st in ("", "ok", "unknown"):
+        return "priced"
+    return st if st in STATE_KEYS and st != "ok" else "unknown"
+
+
+def state_counts(states):
+    st = states or {}
+    return {k: int(st.get(k) or 0) for k in STATE_KEYS}
+
+
+def summary_text(counts):
+    """'12 okundu: 3 fiyat, 6 satışta değil, 3 öne çıkan teklif yok' (TEK yer). Sayısı 0 olan parça yazılmaz."""
+    c = counts or {}
+    g = lambda k: int(c.get(k) or 0)
+    n = sum(g(k) for k in STATE_KEYS)
+    if not n:
+        return ""
+    bits = [(g("priced"), "fiyat"), (g("unavailable") + g("oos"), "satışta değil"), (g("nofeatured"), "öne çıkan teklif yok"),
+            (g("partial"), "çeşit seçilmeli"), (g("noship"), "bu adrese gönderilmiyor"), (g("unknown"), "sayfa tanınmadı")]
+    return f"{n} okundu: " + ", ".join(f"{v} {t}" for v, t in bits if v)
+
+
+def start(market, items, minsim=90, log=None, on_read=None, prescreen=None, mode=""):
     """items: [{"akey", "asin", "title", "brand", "pack", "stored_title"}] (sırayla okunur). -> status()
     on_read(market, asin, price): fiyat okununca çağrılır (sunucu aynı ASIN'li tedarik adaylarını günceller). akey "src:" ile başlayan
     (tedarik adayı) ve "stk:" ile başlayan (Stoğum, 2026.12.03-24) öğelerde eşleşme kaydı olmadığı için çelişki işareti konmaz."""
-    items = [dict(i) for i in items if i.get("akey") and i.get("asin")]
+    items = [dict(i) for i in items if i.get("akey") and (i.get("asin") or i.get("ean"))]
     with _L:
         if _Q["running"]:
             raise QueueError(bridge.busy_text(_Q.get("what") or "Amazon fiyat okuma"), "busy")
@@ -219,9 +270,10 @@ def start(market, items, minsim=90, log=None, on_read=None):
         _Q.update(running=True, stopping=False, market=market, done=0, total=len(items), ok=0, failed=0, flagged=0, current="", last_error="",
                   stop_reason="", started_at=time.time(), ended_at=0.0, page_sec=[], round_size=(rs[0]["n"] if rs else len(items)),
                   camp_total=(prev.get("camp_total") or 0) if carry else len(items), camp_done=((prev.get("camp_done") or 0) + (prev.get("done") or 0)) if carry else 0,
-                  keys=[i["akey"] for i in items], noload=0,
-                  what="diğer Avrupa Amazon sitelerinde fiyat okuma" if other_mk else "Amazon fiyat okuma", unit="sayfa" if other_mk else "ürün")
-        t = threading.Thread(target=_run, args=(market, items, minsim, log, on_read), name="amazon-fiyat-sirasi", daemon=True)
+                  keys=[i["akey"] for i in items], noload=0, states={}, ps=_ps_init(market, items, prescreen),
+                  what=("barkodla Amazon eşi arama" if mode == "ean" else "diğer Avrupa Amazon sitelerinde fiyat okuma" if other_mk else "Amazon fiyat okuma"),
+                  unit="sayfa" if other_mk else "ürün", mode=mode)
+        t = threading.Thread(target=_run, args=(market, items, minsim, log, on_read, prescreen), name="amazon-fiyat-sirasi", daemon=True)
         _T["thread"] = t
     t.start()
     return status()
@@ -328,11 +380,16 @@ def _stop_reason_for(e):
     return None
 
 
-def _run(market, items, minsim, log, on_read=None):
+def _run(market, items, minsim, log, on_read=None, prescreen=None):
     log = log or (lambda m: None)
     fails_in_row = 0
+    unknown_row = 0
     log(f"[amazon sırası] başladı: {market}, {len(items)} ürün")
     try:
+        if _Q.get("ps") and not _Q["ps"].get("done"):       # v35 (C3): önce arama sayfalarıyla toplu ön tarama (aynı sayaç, aynı aralar)
+            items, why = _prescreen(market, items, prescreen, log)
+            if why:
+                return _finish(why[0], why[1])
         for it in items:
             mk = it.get("mk") or market                    # v28-A: öğe başka bir Avrupa Amazon sitesinde okunabilir (aynı sayaç, aynı pencere)
             if _STOP.is_set():
@@ -343,7 +400,11 @@ def _run(market, items, minsim, log, on_read=None):
                 _Q["current"] = it.get("title") or it.get("stored_title") or it["asin"]
             t0 = time.time()
             try:
-                r = bridge.lookup(mk, asin=it["asin"], autostart=False)   # pencere bu arada kapandıysa yeniden AÇMAZ: BridgeError -> "closed"
+                if it.get("ean"):                          # v35 (C4): barkod -> ASIN sırası (arama sayfası; ön tarama hedefe yakın derse ürün sayfası)
+                    r = bridge.lookup(mk, ean=it["ean"], q=it.get("title") or "", brand=it.get("brand") or "", min_sim=minsim, autostart=False,
+                                      prescreen=it.get("_ps"))
+                else:
+                    r = bridge.lookup(mk, asin=it["asin"], autostart=False)   # pencere bu arada kapandıysa yeniden AÇMAZ: BridgeError -> "closed"
             except bridge.BridgeError as e:
                 why = _stop_reason_for(e)
                 if why:
@@ -369,6 +430,25 @@ def _run(market, items, minsim, log, on_read=None):
                     _Q["failed"] += 1
                 log(f"[amazon sırası] durdu ({code}): {msg}")
                 return _finish(code, msg)
+            if it.get("ean") and r.get("error"):           # v35 (C4): barkod araması okunamadı (son okuma kaydı yok: ASIN bilinmiyor)
+                fails_in_row += 1
+                with _L:
+                    _Q["failed"] += 1
+                    _Q["last_error"] = f"{it['ean']}: {r['error']}"
+                if fails_in_row >= 3:
+                    return _finish("errors", "Amazon 3 aramada sonuç göstermedi; arama durdu. Teslimat adresine ve internete bak, sonra yeniden başlat.")
+                continue
+            if it.get("ean"):                               # v35 (C4): barkod araması: sonuç sunucunun on_ean işlevine (eşleşme kaydı aynı kurallarla)
+                fails_in_row = 0
+                try:
+                    res = (it.get("_on_ean") or (lambda *a: "none"))(mk, it, r)
+                except Exception as e:
+                    log(f"[barkod sırası] kayıt HATA: {type(e).__name__}: {e}")
+                    res = "error"
+                with _L:
+                    _Q["ok"] += 1
+                    _Q["states"][res] = _Q["states"].get(res, 0) + 1
+                continue
             if r.get("error") or not r.get("found"):
                 fails_in_row += 1
                 err = r.get("error") or "Ürün sayfası okunamadı."
@@ -420,11 +500,17 @@ def _run(market, items, minsim, log, on_read=None):
                     catalog.asin_flag_clear_auto(it["akey"], market, AUTO_FLAGS)
                 except Exception as e:
                     log(f"[amazon sırası] işaret kaldırılamadı: {type(e).__name__}: {e}")
+            sk = state_key(r)
             with _L:
                 _Q["ok"] += 1
                 _Q["flagged"] += 1 if flag else 0
+                _Q["states"][sk] = _Q["states"].get(sk, 0) + 1
                 if err:
                     _Q["last_error"] = f"{it['asin']}: {err}"
+            unknown_row = unknown_row + 1 if (r.get("state") == "unknown" and not r.get("price_num")) else 0
+            if unknown_row >= UNKNOWN_STOP:
+                log(f"[amazon sırası] durdu (layout): {UNKNOWN_STOP} sayfa art arda tanınmadı")
+                return _finish("layout", MSG_LAYOUT)
         return _finish("done", "")
     except Exception as e:
         log(f"[amazon sırası] HATA: {type(e).__name__}: {e}")
@@ -434,3 +520,145 @@ def _run(market, items, minsim, log, on_read=None):
             if _Q["running"]:
                 _Q.update(running=False, stopping=False, current="", ended_at=time.time())
         log(f"[amazon sırası] bitti: {_Q['stop_reason']} ({_Q['done']}/{_Q['total']}, fiyatı okunan {_Q['ok']}, okunamayan {_Q['failed']})")
+
+
+# ---------------------------------------------------------------- v35 (C3): toplu ön tarama (bridge.search_asins)
+PS_MIN = 4                                                # en az bu kadar ASIN okunacaksa ön tarama yapılır
+PS_NOTE_OFF = "Hızlı ön tarama bu pazarda çalışmadı (arama sayfası istenen ürünleri göstermedi); bu tur ürün sayfaları okundu. 7 gün yeniden denenmez."
+PS_NOTE_SKIP = "Hızlı ön tarama bu pazarda {d} tarihine kadar kapalı (son denemede çalışmadı); ürün sayfaları okunuyor."
+
+
+def _ps_init(market, items, prescreen):
+    """Ön tarama yapılacak mı? -> durum sözlüğü ya da None. prescreen: {"judge": f(it, m) -> (tam okuma mı, neden), "on": bool}."""
+    if not prescreen or not prescreen.get("on") or not prescreen.get("judge"):
+        return None
+    asins = []
+    for i in items:
+        if i.get("asin") and not i.get("ean") and not str(i.get("akey") or "").startswith("efn:") and i["asin"] not in asins:
+            asins.append(i["asin"])
+    if len(asins) < PS_MIN:
+        return None
+    try:
+        from . import findq
+        off = findq.sa_off(market)
+    except Exception:
+        off = 0
+    if off:
+        return {"pages": 0, "pages_total": 0, "seen": 0, "full": 0, "far": 0, "missing": 0, "note": PS_NOTE_SKIP.format(d=time.strftime("%d.%m", time.localtime(off))), "done": True}
+    n = -(-len(asins) // bridge.SEARCH_ASINS_MAX)
+    return {"pages": 0, "pages_total": n, "seen": 0, "full": 0, "far": 0, "missing": 0, "note": "", "done": False}
+
+
+def ps_text(ps):
+    """'Ön tarama: 3 / 5 arama sayfası · 41 ürünün fiyatı görüldü · 6'sı ayrıntılı okunacak' (TEK yer)."""
+    if not ps or not ps.get("pages_total"):
+        return (ps or {}).get("note") or ""
+    full = int(ps.get("full") or 0)
+    t = f"Ön tarama: {ps['pages']} / {ps['pages_total']} arama sayfası · {ps['seen']} ürünün fiyatı görüldü · {full}'{nextstep.ek(full, 'poss')} ayrıntılı okunacak"
+    return t + (" · " + ps["note"] if ps.get("note") else "")
+
+
+def _prescreen(market, items, prescreen, log):
+    """Arama sayfalarında 16'şar ASIN: her biri 1 sayfa (bridge.read_page: aynı saatlik sayaç, aynı 5–9 sn ara, aynı robot/adres denetimi).
+    Dönen her ASIN için hafif okuma (amazon.search_set) ve judge(it, kart) -> ürün sayfası gerekli mi. Sonuçta dönmeyen ASIN'ler ürün sayfasına.
+    Hiçbir ASIN dönmezse (worked=False): bu tur ürün sayfalarına dönülür, pazar 7 gün için kapatılır, özet notu yazılır.
+    -> (ürün sayfası okunacak öğeler (sıra korunur), None) ya da (öğeler, (durma nedeni, ileti))."""
+    from . import findq
+    judge = prescreen["judge"]
+    by_asin = {}
+    for i in items:
+        if i.get("asin") and not i.get("ean") and not str(i.get("akey") or "").startswith("efn:"):
+            by_asin.setdefault(i["asin"], []).append(i)
+    asins = list(by_asin)
+    need = set()                                           # ürün sayfası okunacak ASIN'ler
+    resolved = set()                                       # ön taramada karar verilen (ürün sayfası açılmayacak)
+    n = bridge.SEARCH_ASINS_MAX
+    worked_once = False
+    for k in range(0, len(asins), n):
+        grp = asins[k:k + n]
+        if _STOP.is_set():
+            return [], ("user", "")
+        if not bridge.alive():
+            return [], ("closed", "Amazon penceresi kapandı; okuma durdu. Pencereyi yeniden açıp tekrar başlatabilirsin.")
+        with _L:
+            _Q["current"] = f"Ön tarama: {k // n + 1}. arama sayfası ({len(grp)} ürün)"
+        t0 = time.time()
+        try:
+            res = bridge.search_asins(market, grp)
+        except bridge.BridgeError as e:
+            why = _stop_reason_for(e)
+            if why:
+                log(f"[amazon sırası] ön tarama durdu ({why[0]}): {e}")
+                rest = [i for i in items if i.get("asin") not in resolved]
+                with _L:
+                    _Q["total"] = _Q["done"] + len(rest)
+                return rest, why
+            res = {"worked": None, "items": {}, "missing": grp}
+        except Exception as e:
+            log(f"[amazon sırası] ön tarama HATA: {type(e).__name__}: {e}")
+            res = {"worked": None, "items": {}, "missing": grp}
+        with _L:
+            _Q["page_sec"].append(time.time() - t0)
+            _Q["ps"]["pages"] += 1
+        code, msg = precheck(market)
+        if code:
+            return [], (code, msg)
+        if res.get("worked") is False and (worked_once or len(grp) < 3):    # tek tük ASIN dönmedi: yöntem çalışıyor, bunlar ürün sayfasına
+            need.update(grp)
+            with _L:
+                _Q["ps"]["missing"] += len(grp)
+            continue
+        if res.get("worked") is False:                      # istenen hiçbir ASIN dönmedi: yöntem bu pazarda çalışmıyor
+            try:
+                findq.sa_disable(market)
+            except Exception:
+                pass
+            with _L:
+                _Q["ps"]["note"] = PS_NOTE_OFF
+            log("[amazon sırası] ön tarama çalışmadı (worked=False): ürün sayfalarına dönüldü, 7 gün denenmeyecek")
+            need.update(a for a in asins if a not in resolved)
+            break
+        got = res.get("items") or {}
+        worked_once = worked_once or bool(got)
+        far_n = full_n = 0
+        for a in grp:
+            m = got.get(a)
+            if m is None:
+                need.add(a)
+                with _L:
+                    _Q["ps"]["missing"] += 1
+                continue
+            try:
+                amazon.search_set(market, a, m)
+            except Exception as e:
+                log(f"[amazon sırası] ön tarama kaydı HATA {a}: {type(e).__name__}: {e}")
+            full, why = True, ""
+            try:
+                full, why = judge(by_asin[a][0], m)
+            except Exception as e:
+                log(f"[amazon sırası] ön tarama değerlendirme HATA {a}: {type(e).__name__}: {e}")
+            try:
+                findq.ps_put(market, a, m.get("price_num") or m.get("more_price"), not full, why)
+            except Exception:
+                pass
+            if full:
+                need.add(a)
+                full_n += 1
+            else:
+                resolved.add(a)
+                far_n += 1
+        with _L:
+            _Q["ps"]["seen"] += len(got)
+            _Q["ps"]["full"] += full_n
+            _Q["ps"]["far"] += far_n
+            _Q["done"] += sum(len(by_asin[a]) for a in grp if a in resolved)
+            _Q["ok"] += sum(1 for a in grp if a in resolved)
+            _Q["states"]["prescreened"] = _Q["states"].get("prescreened", 0) + far_n
+    rest = [i for i in items if not (i.get("asin") in resolved and not i.get("ean"))]
+    with _L:
+        _Q["ps"]["done"] = True
+        _Q["ps"]["full"] = sum(1 for a in need)
+        _Q["total"] = _Q["done"] + len(rest)
+        _Q["keys"] = ["\x00ps"] * _Q["done"] + [i["akey"] for i in rest]      # position(): sıradaki konum ön taramadan sonra da doğru
+    log(f"[amazon sırası] ön tarama bitti: {_Q['ps']['pages']} arama sayfası, {_Q['ps']['seen']} görüldü, {len(rest)} ürün sayfası okunacak")
+    return rest, None

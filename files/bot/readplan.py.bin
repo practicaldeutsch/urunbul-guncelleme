@@ -1,0 +1,122 @@
+"""v35 (C1): Amazon okuma durumları, yeniden okuma bekleme süreleri ve TEK sayı kaynağı.
+
+Bir eşleşmenin Amazon sayfası okunmuş ama sepet fiyatı çıkmamışsa (satışta değil, geçici stokta yok, öne çıkan teklif yok, çeşit seçilmeli,
+bu adrese gönderilmiyor, fiyat kutusu tanınmadı) o ürün artık "henüz okunmadı" sayılmaz ve her turda yeniden okunmaz: son okuma zamanı + duruma
+göre bekleme süresi (Ayarlar › Amazon okuma; varsayılanlar aşağıda) dolana kadar sıraya girmez. Kullanıcı satırdan tek tek yine okuyabilir.
+
+Bu modül saf işlevlerdir (disk ve ağ okumaz; `now` dışarıdan verilir).
+Satır alanları (server._amz_items): price, price_at, price_kind, state, read_at, page_title, avail, read_err, offers_low, ps_far."""
+import time
+
+WAIT_DEFAULTS = {"unavailable": 7, "oos": 2, "nofeatured": 3, "partial": 1, "noship": 1, "unknown": 1}
+WAIT_STATES = tuple(WAIT_DEFAULTS)
+PRESCREEN_PCT = 70                                       # ön tarama: hedef ROI'nin ve en az kârın en az %70'ine ulaşan ürün ayrıntılı okunur
+
+# Ayrıntı / plan metinlerinde durumun kısa adı (sayı ile: "6 satışta değil")
+LABEL = {"unavailable": "satışta değil", "oos": "geçici stokta yok", "nofeatured": "öne çıkan teklif yok", "partial": "çeşit seçilmeli",
+         "noship": "bu adrese gönderilmiyor", "unknown": "fiyat kutusu tanınmadı", "far": "arama fiyatıyla hedefin uzağında"}
+ORDER_NOTE = "sıra: hedef fiyata ulaşması en olası olan önce"
+SKIP_LABEL = {"diff": "Amazon ilanı farklı ürün gibi", "stale": "tedarikçi fiyatı eski", "unit": "fiyat bir adet için değil",
+              "dup": "aynı ASIN'in ikinci satırı (bir kez okunur)", "list": "Alım listem satırı (Alım listem'den okunur)"}
+
+
+def settings(cfg):
+    """Ayarlar › Amazon okuma: bekleme günleri (durum başına), ön tarama açık mı, ön tarama eşiği (%)."""
+    a = (cfg or {}).get("amzread") or {}
+    w = dict(WAIT_DEFAULTS)
+    for k, v in (a.get("wait") or {}).items():
+        if k in w and isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 60:
+            w[k] = v
+    pct = a.get("prescreen_pct")
+    pct = pct if isinstance(pct, (int, float)) and not isinstance(pct, bool) and 10 <= pct <= 100 else PRESCREEN_PCT
+    return {"wait": w, "prescreen": a.get("prescreen") is not False, "prescreen_pct": pct}
+
+
+def read_state(x):
+    """Satırın okuma durumu: never (hiç okunmadı) | err (son deneme hata, sayfa okunmadı) | priced (sepet fiyatı var) | search (yalnız arama sonucu fiyatı)
+    | unavailable | oos | nofeatured | partial | noship | unknown. v35 öncesi okuma (durum yok, ad var, fiyat yok) stok metninden, tanınmazsa "unknown"."""
+    p = x.get("price")
+    pk = x.get("price_kind")
+    st = x.get("state")
+    if p and pk == "search":
+        return "search"
+    if p and pk != "lowest_offer" and st not in ("unavailable", "oos", "nofeatured", "partial", "noship"):
+        return "priced"
+    if st in WAIT_DEFAULTS:
+        return st
+    if st == "ok":
+        return "unknown"                                  # sayfa satışta görünüyor ama fiyat okunamadı (tanı dosyası yazıldı)
+    if x.get("page_title") or (x.get("read_at") and not x.get("read_err")):
+        av = str(x.get("avail") or "")
+        if av:
+            try:
+                from . import amazon
+                s, _ = amazon.page_state({"avail": av})
+                if s in ("unavailable", "oos", "noship"):
+                    return s
+            except Exception:
+                pass
+        return "unknown"                                  # eski okuma: ad var, fiyat yok
+    if x.get("read_err"):
+        return "err"
+    return "never"
+
+
+def read_at(x):
+    return x.get("read_at") or x.get("price_at") or 0
+
+
+def due(x, now, days, wait=None):
+    """-> (sıraya girer mi, durum, bir sonraki okuma zamanı (epoch; 0 = hemen))."""
+    w = wait or WAIT_DEFAULTS
+    rs = read_state(x)
+    if rs in ("never", "err"):
+        return True, rs, 0
+    at = read_at(x)
+    if rs == "priced":
+        d = days
+    elif rs == "search":
+        d = days if x.get("ps_far") else 0               # ön taramada hedefe yakın çıktı: ürün sayfası okunacak
+    else:
+        d = w.get(rs, 1)
+    nxt = at + float(d) * 86400 if at else 0
+    return (not at) or now >= nxt, rs, nxt
+
+
+def _dm(ts):
+    t = time.localtime(ts)
+    return f"{t.tm_mday:02d}.{t.tm_mon:02d}"
+
+
+def wait_text(wait_info):
+    """{durum: {"n", "next"}} -> ["6 satışta değil: 18.12'den sonra yeniden", …] (sayı büyükten küçüğe)."""
+    from .nextstep import ek
+    out = []
+    for k, v in sorted((wait_info or {}).items(), key=lambda kv: -kv[1]["n"]):
+        if v.get("n"):
+            d = _dm(v["next"]) if v.get("next") else ""
+            out.append(f"{v['n']} {LABEL.get(k, k)}" + (f": {d}'{ek(int(d[-2:]), 'loc')}n sonra yeniden" if d else ""))
+    return out
+
+
+def numbers(items, plan, skip):
+    """TEK sayı kaynağı (Bugün adım çubuğu, Bugün kartı, Kâr kontrolü başlığı ve plan metni):
+    {matched, priced, read_no_price {durum: n, "total"}, to_read, to_read_new, skipped {neden: n}, waiting, wait_lines}."""
+    rows = list(items)                                       # Alım listem satırları da sayılır (okunmaları Alım listem sırasından; "list" nedeni)
+    rnp = {}
+    priced = 0
+    for x in rows:
+        rs = read_state(x)
+        if rs in ("priced", "search"):
+            priced += 1 if rs == "priced" else 0
+            if rs == "search":
+                rnp["search"] = rnp.get("search", 0) + 1
+        elif rs in WAIT_DEFAULTS:
+            rnp[rs] = rnp.get(rs, 0) + 1
+    rnp["total"] = sum(v for k, v in rnp.items() if k != "search")
+    sk = {k: int(v) for k, v in (skip or {}).items() if isinstance(v, int) and v}
+    wi = (skip or {}).get("wait") or {}
+    waiting = sum(v.get("n", 0) for v in wi.values())
+    return {"matched": len(rows), "priced": priced, "read_no_price": rnp, "to_read": len(plan),
+            "to_read_new": sum(1 for x in plan if read_state(x) == "never"), "skipped": sk, "waiting": waiting, "wait_lines": wait_text(wi),
+            "skip_lines": [f"{n} {SKIP_LABEL[k]}" for k, n in sk.items() if k in SKIP_LABEL]}

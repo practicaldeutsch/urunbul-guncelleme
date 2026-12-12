@@ -10,11 +10,13 @@
  "patterns": [
   "schokolade|schoko\\b|chocolate|çikolata|pralin|praline|trüffel|truffle",
   "gummib(ä|ae)r|fruchtgummi|gummy|gummies|jelly ?beans|lokum",
-  "kerzen?\\b|candles?\\b|\\bmum\\b|wax melt|duftwachs",
+  "kerzen?\\b|candles?\\b|(?<![-\\w])mum\\b(?!-)|wax melt|duftwachs",
   "lippenbalsam|lip ?balm|lippenpflege|dudak balsamı",
   "sheabutter|shea butter|kakaobutter|cocoa butter|kokos(ö|oe)l|coconut oil",
-  "\\bwachs\\b|beeswax|bienenwachs|balm\\b",
+  "\\bwachs\\b|beeswax|bienenwachs|balm\\b|\\bwax\\b",
   "gel ?kapsel|softgel|gummy vitamin|vitamin gumm"
  ],
- "exclude": ["kerzenhalter|candle holder|teelichthalter|kerzenständer|mumluk|şamdan|candle ?stick|laterne|lantern|kerzendocht|led[- ]?kerze|led candle|flameless"]
+ "exclude": ["kerzenhalter|candle holder|teelichthalter|kerzenständer|mumluk|şamdan|candle ?stick|laterne|lantern|kerzendocht|led[- ]?kerze|led candle|flameless",
+             "snuffer|dochtschere|wick trimmer|kerzenlöscher|kerzenloescher",
+             "strickdecke|kuscheldecke|\\bdecke\\b|blanket|shopper|loopbag|\\bhobo\\b|handtasche|\\btasche\\b|rucksack|kissen|pillow|teppich|\\bsofa\\b|pullover|sweater"]
 }

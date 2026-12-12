@@ -24,7 +24,7 @@ from .agents.audit import audit, apply_fix
 from .log import log, plain, tail
 from .orchestrator import Orchestrator
 
-VERSION = "2026.12.14-34"
+VERSION = "2026.12.15-35"
 TOKEN = secrets.token_urlsafe(24)
 SESS = auth.Sessions()
 HERE = os.path.dirname(__file__)
@@ -246,7 +246,7 @@ def _rows_from_disk(cfg, mkt):
                     r[k] = names.setdefault(v, v)
         fresh = same_code and key.get("catalog") == want["catalog"] and key.get("history") == want["history"] and time.time() - float(at or 0) < ROWS_MAX_AGE
         _ROWS_CACHE[mkt] = {"key": (catalog.PATH, want["catalog"][0], history.REV[0]) if fresh else (catalog.PATH, 0, -1), "rows": rows, "at": time.time(),
-                            "memo": {r["hk"]: (sg, r) for sg, r in zip(sigs, rows)} if same_code else {}}
+                            "memo": {r["hk"]: (sg, r) for sg, r in zip(sigs, rows)}, "memo_check": not same_code}    # v35-S2: program değiştiyse eski alanlar örneklemle doğrulanarak kullanılır
         if fresh:
             _ROWS_SAVED[name] = time.time()
         perf.note(name, f"diskten okundu: {len(rows)} satır, {round(time.time() - t0, 2)} sn, {'güncel' if fresh else 'eski (arka planda yenilenecek)'}")
@@ -300,11 +300,58 @@ def _rows_peek(cfg):
     return None
 
 
+S35_IDLE = 600                                           # v35-S3: bu kadar saniye kullanılmayan bölümün ürün listesi bellekten bırakılır (diskten ~1 sn'de geri okunur)
+_S35_USED = {}
+
+
+def _s35_drop_derived(mkt, rows):
+    """v35-S3: yeni liste kurulunca eski listeye bağlı türetilmiş yapılar hemen bırakılır (eskiden sonraki ilk kullanıma dek eski liste
+    bellekte ikinci bir kopya olarak kalıyordu)."""
+    if rows is None:
+        return
+    for name, c in list(_DERIVED.items()):
+        if c[0] is rows:
+            _DERIVED.pop(name, None)
+    for d in (_SIMIDX, _CIDX, _HAY):
+        c = d.get(mkt)
+        if c is not None and c[0] is rows:
+            d.pop(mkt, None)
+    for k in [k for k in _BS_CACHE if k[0] == mkt]:
+        _BS_CACHE.pop(k, None)
+
+
+def _s35_idle_sweep(cur):
+    """v35-S3: kullanılan bölüm işaretlenir; S35_IDLE sn'dir kullanılmayan bölümün listesi (diskte güncel kopyası varsa) ve ona bağlı
+    yapılar bellekten bırakılır. Bölüme dönülünce liste diskten okunur (kurulmaz)."""
+    now = time.time()
+    _S35_USED[cur] = now
+    if now - _S35_USED.get("_sweep", 0) < 30:
+        return
+    _S35_USED["_sweep"] = now
+    for m, hit in list(_ROWS_CACHE.items()):
+        if m == cur or not hit or not hit.get("rows") or now - _S35_USED.get(m, now) < S35_IDLE:
+            continue
+        if not (hit.get("saved") or "dkey" not in hit):  # diskten okunmuş liste ("dkey" yok) ya da kurulup diske yazılmış liste
+            continue                                     # diskte güncel kopyası yok: bırakılmaz (yeniden kurmak pahalı)
+        if not _ROWS_LOCK.acquire(blocking=False):
+            continue
+        try:
+            if _ROWS_CACHE.get(m) is hit and m not in _ROWS_BG:
+                _ROWS_CACHE.pop(m, None)
+                _s35_drop_derived(m, hit["rows"])
+                for n in [n for n in _ROWS_DISK if n.startswith("rows_" + re.sub(r"[^A-Za-z0-9]", "", str(m))[:8])]:
+                    _ROWS_DISK.discard(n)
+                log(f"[bellek] {m} ürün listesi {int((now - _S35_USED.get(m, now)) // 60)} dakikadır kullanılmadı: bellekten bırakıldı (diskten yeniden okunur)")
+        finally:
+            _ROWS_LOCK.release()
+
+
 def _rows(cfg):
     """Aynı anda gelen istekler listeyi ayrı ayrı kurmasın: biri kurar, diğerleri bekleyip önbellekten alır.
     Eldeki liste eskidiyse (katalog değişti) istek bekletilmez: eski liste hemen verilir, yenisi arka planda kurulur.
     Bellekte liste yoksa önce diskteki kayıtlı liste okunur (bkz. ROWS_SCHEMA); o da yoksa liste kurulur (ilk açılış: 5-15 sn)."""
     mkt = cfg.get("marketplace", "US")
+    _s35_idle_sweep(mkt)
     if _ROWS_CACHE.get(mkt) is None and _rows_name(cfg, mkt) not in _ROWS_DISK:
         with _ROWS_LOCK:
             if _ROWS_CACHE.get(mkt) is None:
@@ -358,6 +405,19 @@ def _rows_bg(cfg, mkt):
             _ROWS_BG.discard(mkt)
 
 
+S35_VERIFY_N, S35_VERIFY_EVERY = 200, 40
+_S35_MEMO_FIELDS = ("title", "brand", "own", "aq", "cat", "gen", "risk", "akey", "fcat", "vat", "vatw", "akt")
+
+
+def _s35_yield():
+    """v35-S2: uzun liste kurulumu sırasında işlemciyi kısa bir an bırakır (Python'da iş parçacıkları tek çekirdeği paylaşır): sayfa
+    istekleri kurulum bitene dek yavaşlamasın. Bir istek bu kurulumu bekliyorsa (perf.urgent) bırakmaz."""
+    from . import perf
+    if (getattr(perf, "URGENT", {}) or {}).get("rows"):
+        return
+    time.sleep(0.02)
+
+
 def _rows_build(cfg, _probe=None):
     """Katalogdaki ürünler (her ürün için en ucuz site), kategori ve indirim yüzdesiyle. Katalog dosyası değişene dek önbellekten.
     _probe: yalnızca _row_keys kullanır; verilen örnek ürünlerin satırlarını döndürür, önbelleğe ve veritabanına dokunmaz."""
@@ -395,10 +455,16 @@ def _rows_build(cfg, _probe=None):
     from . import perf
     dkey = _rows_disk_key(cfg, mkt)                      # kurulum başlamadan önceki dosya durumu: kurulurken katalog değişirse liste "eski" sayılır
     memo, memo2, nrow = (hit or {}).get("memo") or {}, {}, 0
+    # v35-S2: program güncellendiyse (kod imzası değişti) eski satırların pahalı alanları hemen atılmaz: ilk S35_VERIFY_N ve sonra her
+    # S35_VERIFY_EVERY. eşleşen satır yeni programla baştan hesaplanıp eskisiyle karşılaştırılır. Hepsi aynıysa eski alanlar kullanılır
+    # (güncellemeden sonra 47 bin satır 2 dakika boyunca baştan hesaplanmaz); tek fark bile varsa liste eskisinden alan almadan baştan kurulur.
+    chk, nver, chk_bad = bool((hit or {}).get("memo_check")) and bool(memo), 0, False
     for it in (_probe if _probe is not None else CatalogSource(cfg).fetch()):
         nrow += 1
         if nrow % 200 == 0:
             perf.breathe("rows")                         # o anda yanıtlanan sayfa isteği varsa ona yol ver
+            if nrow % 2000 == 0:
+                _s35_yield()
         was = it.compare_at
         if not (math.isfinite(was) and it.cost < was <= 20 * it.cost):      # saçma eski fiyat (ör. 999) indirim sayılmaz
             was = 0
@@ -414,7 +480,8 @@ def _rows_build(cfg, _probe=None):
         vl = it.vlabel or ""
         sig = hashlib.blake2b("\x1f".join((it.title or "", it.brand or "", it.source or "", it.category_hint or "", it.upc or "", kind, mkt_, vl)).encode("utf-8", "replace"), digest_size=8).hexdigest()
         old = memo.get(hk)
-        if old and old[0] == sig:
+        ver = bool(chk and old and old[0] == sig and (nver < S35_VERIFY_N or nrow % S35_VERIFY_EVERY == 0))
+        if old and old[0] == sig and not ver:
             o = old[1]
             title, brand, own, aq, cat, gen, risk, akey = o["title"], o["brand"], o["own"], o["aq"], o["cat"], o["gen"], o["risk"], o["akey"]
             fcat, vat, vatw, akt = o.get("fcat", ""), o.get("vat", {"DE": 0.19, "TR": 0.20}.get(mkt_, 0.0)), o.get("vatw", ""), o.get("akt", "")
@@ -469,6 +536,17 @@ def _rows_build(cfg, _probe=None):
                     "cat": cat,
                     "akey": akey})
         memo2[hk] = (sig, out[-1])
+        if ver:
+            nver += 1
+            if any(out[-1].get(k) != old[1].get(k) for k in _S35_MEMO_FIELDS):
+                chk_bad = True
+                break
+    if chk_bad:                                          # v35-S2: yeni program bu alanları farklı hesaplıyor: eskisinden alan almadan baştan kur
+        perf.note("rows_verify_" + mkt, f"eski satır alanları yeni programla farklı ({nver}. örnek): liste baştan kuruluyor")
+        hit["memo"], hit["memo_check"] = {}, False
+        return _rows_build(cfg)
+    if chk and _probe is None:
+        perf.note("rows_verify_" + mkt, f"eski satır alanları {nver} örnekte aynı: eskisinden kullanıldı")
     if _probe is not None:
         return out
     from collections import Counter                       # tüm siteye aynı oranda yapıştırılmış "indirim" gerçek fırsat değildir
@@ -482,6 +560,7 @@ def _rows_build(cfg, _probe=None):
     except Exception as e:
         log(f"[katalog] ön hazırlık atlandı ({mkt}): {type(e).__name__}: {e}")
     _ROWS_CACHE[mkt] = {"key": key, "rows": out, "at": time.time(), "memo": memo2, "dkey": dkey}
+    _s35_drop_derived(mkt, (hit or {}).get("rows"))
     perf.note("rows_build_" + mkt, f"{len(out)} satır, {round(time.time() - nowt, 2)} sn, {sum(1 for k, v in memo2.items() if (memo.get(k) or ('',))[0] == v[0])} satır eskisinden")
     perf.mark(f"ürün listesi kuruldu ({mkt})")
     if out and key:
@@ -716,6 +795,26 @@ def _mk(cfg, b):
     return cfg.get("marketplace", "US")                     # pazar yalnızca isteğin geldiği bölümden (X-Market) belirlenir; gövdedeki değer dikkate alınmaz
 
 
+
+def _s35_reader_free():
+    """v35-S1: bir Amazon okuma sırası (fiyat sırası / Yeni fırsatlar listeleri) sürüyorsa tek ürün okuması reddedilir (var olan meşgul iletisi)."""
+    from . import bridge
+    busy = ""
+    try:
+        from . import risers
+        busy = risers._amzq_running()
+    except Exception:
+        busy = ""
+    if not busy:
+        try:
+            from . import amzq
+            busy = amzq._other_running()
+        except Exception:
+            busy = ""
+    if busy:
+        raise bridge.BridgeError(bridge.busy_text(busy))
+
+
 def _minsim(cfg):
     try:
         return max(50, min(100, int(float((cfg.get("match") or {}).get("min_similarity", 90)))))
@@ -768,6 +867,16 @@ def _manual(cfg, res, a, b, mk=None):
 
 
 _SIMIDX = {}
+_S35_E = frozenset()
+
+
+def _s35_compact(f):
+    """v35-S3 (bellek): ürün kimliğindeki BOŞ kümeler (ürün başına ~20 tane, her biri 216 bayt; 85 bin üründe ~300 MB) tek, paylaşılan
+    değişmez boş kümeyle değiştirilir. Karşılaştırma (similar.compare) kümeleri yalnızca okur."""
+    for k, v in f.items():
+        if type(v) is set and not v:
+            f[k] = _S35_E
+    return f
 
 
 def _simidx(cfg):
@@ -777,7 +886,7 @@ def _simidx(cfg):
     c = _SIMIDX.get(mkt)
     if not c or c[0] is not rows:
         t0 = time.time()
-        feats = [similar.features(r["title"], r["brand"], r["upc"], r["cost"]) for r in rows]
+        feats = [_s35_compact(similar.features(r["title"], r["brand"], r["upc"], r["cost"])) for r in rows]
         # hatalı tedarikçi verisi: aynı barkod birbirinden farklı ürünlere yazılmışsa o barkod eşleştirmede kullanılmaz (kara liste)
         bad = similar.find_blacklist((f["gtin"], f, r["source"]) for f, r in zip(feats, rows))
         if bad - similar.BLACKLIST:
@@ -1276,14 +1385,15 @@ def _match_input(mk, r, pack, unit, price, ctx, lr=None, case=(1, True, None), a
     """Kâr kontrolü / Ürün ara satırının TEK kâr hesabına (sourcing.evaluate) girdisi. Alım listem aynı ürünü aynı girdilerle hesaplar:
     alış = birim × paket adedi, ağırlık = birim ağırlığı × paket adedi, paket adedi (nakliye alt sınırı bir kez: sourcing.PACK_RULE),
     tedarikçinin kategori etiketi (_sup_cat), ortak karar deposundaki KDV oranı (km["vat"]), Amazon sayfasının son okuması."""
-    from . import sourcing
+    from . import sourcing, seller
     lr = lr or {}
     cn, cok, _sug = case
     w = r.get("weight_g") or 0
     inp = {"mode": "eu", "title": r.get("title") or "", "brand": r.get("brand") or "", "cost": unit * pack, "cur": ctx["home"], "category": _cat_of(mk, r, ctx["names"]),
            "_sup_cat": r.get("cat") or "", "weight_g": w * pack if w else None, "amazon_price": price,
            "amz": {k: lr.get(k) for k in sourcing._AMZ_KEYS} if lr.get("at") else None, "case_n": cn, "case_ok": cok, "sds": bool((amark or {}).get("sds")),
-           "perm": bool((amark or {}).get("perm")), "pack": pack, "vat": (km or {}).get("vat") if (km or {}).get("vat") in (0.07, 0.19, 0.01, 0.10, 0.20) else None}
+           "perm": bool((amark or {}).get("perm")), "pack": pack, "vat": (km or {}).get("vat") if (km or {}).get("vat") in (0.07, 0.19, 0.01, 0.10, 0.20) else None,
+           "pack_ok": seller.pack_ok(mk, (lr or {}).get("asin")) if (lr or {}).get("asin") else None}       # v35 (V4): kullanıcının onayladığı paket adedi
     if mk in marketplaces.VAT_MARKETS and r.get("basis") == "gross" and not (km or {}).get("cost_ok") and r.get("cost"):
         inp["cost"] = round(float(r["cost"]) / (1 + sourcing.item_vat(mk, inp)), 4) * pack     # KDV dahil site fiyatı: ürünün SON KDV oranıyla ayrılır
     return inp
@@ -1295,7 +1405,7 @@ def _amz_profit(mk, r, pack, price, ctx, lr=None, case=(1, True, None), amark=No
     2026.12.05-25: km = karşılığın işaretleri (akey): cost_ok (kullanıcının onayladığı KDV hariç alış fiyatı), vat (KDV oranı, kullanıcının yazdığı).
     Fiyat bir adet için değilse ("ab", kg, lot, en az 100+ adet) ve kullanıcı alış fiyatını onaylamadıysa kâr HESAPLANMAZ: {"refused": neden}.
     -> {profit, margin, roi, landed, fees, need_price, break_even, hit, est, block, flags, qty, sale, category, ...}"""
-    from . import sourcing, trust
+    from . import sourcing, trust, seller
     km = km or {}
     unit = km.get("cost_ok") or r.get("cost_net") or r.get("cost")
     if not unit or unit <= 0 or not price or price <= 0:
@@ -1309,7 +1419,8 @@ def _amz_profit(mk, r, pack, price, ctx, lr=None, case=(1, True, None), amark=No
     cn, cok, _sug = case
     sds = bool((amark or {}).get("sds"))
     vov = km.get("vat") if km.get("vat") in (0.07, 0.19, 0.01, 0.10, 0.20) else None
-    key = (round(unit, 4), pack, cat, w, round(price, 2), lr.get("at"), cn, cok, sds, r.get("title"), vov, r.get("cat"), bool((amark or {}).get("perm")))
+    key = (round(unit, 4), pack, cat, w, round(price, 2), lr.get("at"), cn, cok, sds, r.get("title"), vov, r.get("cat"), bool((amark or {}).get("perm")),
+           seller.pack_ok(mk, lr.get("asin")) if lr.get("asin") else None)
     hit = _AMZP["d"].get(key)
     if hit is not None:
         if hit.get("sk") and hit["sk"] not in _SCIN:          # v34 (A1): senaryo girdisi bellekten düştüyse yeniden (ucuz: hesap yok)
@@ -1324,16 +1435,39 @@ def _amz_profit(mk, r, pack, price, ctx, lr=None, case=(1, True, None), amark=No
            "need_above": ev.get("need_above"), "need_step": ev.get("need_step"), "break_even": ev.get("break_even"), "hit": ev.get("hit"), "hit_raw": ev.get("hit_raw"), "block": ev.get("block") or [],
            "est": bool(ev.get("approx")), "category": s.get("fee_cat") or cat, "flags": ev.get("flags") or [], "qty": ev.get("qty"),
            "sale": dict({k: s.get(k) for k in ("referral", "fba", "fba_tier", "storage", "months", "dims_src", "dims_kind", "ads", "vat", "net", "low_price", "vat_fees",
-                                              "vat_rate", "sto_est", "sto_apparel", "fee_approx", "price", "disp", "kleinunt")},
+                                              "vat_rate", "sto_est", "sto_apparel", "fee_approx", "price", "disp", "kleinunt", "fee_why")},
                         **({k: s.get(k) for k in ("desi", "desi_src", "ship_kind", "cargo", "cargo_approx", "cargo_missing", "fba_missing", "fba_note", "stopaj", "stopaj_rate", "cash", "fee_verified")}
                            if "desi" in s else {})),             # v29-int: Türkiye satırları (desi kargo, stopaj, Amazon Lojistik tablosu boş mu) panele de gider
            "land": ev.get("landed"), "vat": vv, "unit_cost": round(inp["cost"] / max(1, pack), 4), "cost_ok": bool(km.get("cost_ok")), "cmp_no_ads": ev.get("cmp_no_ads"),
-           "inputs": ev.get("inputs"),
+           "inputs": ev.get("inputs"), "low_offer": ev.get("low_offer"),
            "max_landed": ev.get("max_landed"), "min_profit": ev.get("min_profit"), "hit_roi": ev.get("hit_roi"), "below_min_profit": ev.get("below_min_profit"),
            "sk": hashlib.sha1(repr((mk, key)).encode()).hexdigest()[:16]}         # v34 (A1, A2): en yüksek alış, en az kâr, "Fiyat düşerse" anahtarı
     _scin_put(res["sk"], mk, inp)
     _AMZP["d"][key] = res
     return res
+
+
+def _v35_pre_flags(x):
+    """v35 (V10, G-2): fiyatı okunmamış satırda addan çıkan ek işaret (eriyebilir, kural); okuma planı satırın flags alanını okur."""
+    from . import buyrisk
+    try:
+        a = x.get("amz") or {}
+        f = buyrisk.meltable(x.get("title"), (a.get("fee_cat"), a.get("bsr_cat"), x.get("cat")))
+        return [f] if f else []
+    except Exception:
+        return []
+
+
+def _v35_pack_ok(cfg, mk, akey, n):
+    """v35 (V4): kullanıcı paket adedini girdi / onayladı -> "Amazon ilanı N'li paket" kuralı bu adet için kalkar (output/pack_ok.json)."""
+    from . import catalog, seller
+    try:
+        a = catalog.asin_map(mk).get(akey) or {}
+        if a.get("asin") and n:
+            seller.pack_ok_set(mk, a["asin"], int(n))
+            _AMZP["d"].clear()
+    except Exception as e:
+        log(f"[paket onayı] {type(e).__name__}: {e}")
 
 
 _SCIN = {}                                                  # v34 (A1): senaryo anahtarı -> (pazar, TEK kâr hesabının girdisi)
@@ -1481,6 +1615,11 @@ def _amz_items(cfg, with_orphans=False):
         except Exception as e:
             log(f"[kararlar] taşıma atlandı: {type(e).__name__}: {e}")
     v28 = _v28a_ctx(mk)                                     # v28-A: başka satış yerleri
+    try:
+        from . import findq
+        psm = findq.ps_map(mk)
+    except Exception:
+        psm = {}
     for akey, a in m.items():
         r = byk.get(akey) or {}
         lr = last.get(a["asin"]) or {}
@@ -1503,6 +1642,10 @@ def _amz_items(cfg, with_orphans=False):
              "amz": {k: lr.get(k) for k in ("at", "offers_n", "offers_low", "amazon_on", "bb_fba", "bought", "bought_raw", "l_cm", "w_cm", "h_cm", "wt_g", "dims_src",
                                            "bsr_cat", "fee_cat", "brand", "ships", "vars")} if lr.get("at") else None,
              "comp": seller.competition(lr, r.get("brand") or "") if lr.get("at") else None}
+        x.update(amazon.read_fields(lr))                   # v35 (P6): sayfa durumu, fiyat türü/kaynağı, teslim süresi, okuma zamanları (sözleşme)
+        if lr.get("price_kind") in ("search", "lowest_offer") and psm.get(a["asin"]):     # v35 (C3): ön tarama sonucu (hedefin uzağında mı)
+            x["ps_far"] = bool(psm[a["asin"]].get("far")) and (psm[a["asin"]].get("at") or 0) >= (lr.get("at") or 0) - 120
+            x["ps_why"] = psm[a["asin"]].get("why") or ""
         if not r:                                          # yetim: tedarikçi ürünü katalogda yok (sitesinden kalkmış ya da adı / barkodu değişmiş)
             x["orphan"] = True
             x["match"] = {"kind": "orphan", "label": "ürünü katalogda kalmamış", "why": ""}
@@ -1531,10 +1674,17 @@ def _amz_items(cfg, with_orphans=False):
             x["calc"] = {}                                 # doğrulanmamış eşleşme: kâr GÖSTERİLMEZ (aynı ürün olduğu belli değil)
         else:
             x["calc"] = _amz_profit(mk, r, pack, lr["price"], ctx, lr, case, am, km)
+        x["was"] = r.get("was") or 0
+        x["fcat"] = r.get("fcat")
+        if not x["calc"] and not x["refused"]:
+            x["need_price"] = _need_only(mk, r, pack, ctx, lr, case, am, km)     # v35 (C2): okuma sırasının vaadi için (fiyat yokken de)
+        if x["conf"] and not x["refused"] and not lr.get("price") and lr.get("state") == "nofeatured" and lr.get("offers_low"):
+            x["calc_est"] = _amz_profit(mk, r, pack, lr["offers_low"], ctx, lr, case, am, km)    # v35 (C1): en düşük teklifle TAHMİNİ kâr (karar Al olmaz)
         if x["calc"] and x["match"]["kind"] == "diff" and x["calc"].get("hit"):
             x["calc"] = dict(x["calc"], hit=False, block=list(x["calc"].get("block") or []) + ["eşleşme farklı ürün gösteriyor"])
         if not x["calc"]:                                # fiyat yokken de riskler ve ilk sipariş satırı görünsün
             x["flags"] = seller.risks(x["title"], x["cat"], (x["amz"] or {}).get("fee_cat") or "", today)
+            x["flags"] += _v35_pre_flags(x)                  # v35 (V10): eriyebilir (kural) da fiyat okunmadan önce
         if mk in ("DE", "TR"):                           # v28-A: başka satış yerleri (okunmuş / yazılmış fiyat varsa); v29: Türkiye'de Türk pazaryerleri
             _v28a_other(x, r, pack, lr, ctx, case, am, km, v28)
         out.append(x)
@@ -1565,6 +1715,34 @@ def _cfg_rev(cfg):
     return hashlib.sha1(json.dumps(c, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
 
+_S35_DIAG, _S35_DIAG_L = {"at": 0.0, "data": None, "busy": False}, threading.Lock()
+S35_DIAG_TTL = 15.0
+
+
+def _s35_diag_run():
+    from . import backup
+    try:
+        d = backup.diagnose()
+    except Exception as e:
+        log(f"[bozuk dosya] veritabanı sağlığı: {type(e).__name__}: {e}")
+        d = None
+    with _S35_DIAG_L:
+        if d is not None:
+            _S35_DIAG.update(at=time.time(), data=d)
+        _S35_DIAG["busy"] = False
+
+
+def _s35_diag():
+    """v35-S2: veritabanı sağlığı (backup.diagnose: büyük dosyalarda quick_check saniyeler sürer, dosyalar bot çalışırken sürekli değişir)
+    panelin sık yoklamasında (/api/net) BEKLETİLMEZ: son sonuç verilir, eskiyse (S35_DIAG_TTL) arka planda yenilenir. İlk sonuç gelene dek boş."""
+    with _S35_DIAG_L:
+        c = _S35_DIAG
+        if (c["data"] is None or time.time() - c["at"] >= S35_DIAG_TTL) and not c["busy"]:
+            c["busy"] = True
+            threading.Thread(target=_s35_diag_run, name="db-saglik", daemon=True).start()
+        return list(c["data"] or [])
+
+
 def _bad_db():
     """v32 (SYS -29): ŞU AN bozuk olan her SQLite dosyası da şeride (önceden yalnızca bir sayfa 5xx alınca ya da Bot durumu › Yedekler'de görünüyordu).
     backup.diagnose() (20 sn önbellek, dosya değişince yeniden) kullanılır. "Gördüm" anahtarı dosya + değişme zamanı: dosya yeniden bozulursa yine çıkar."""
@@ -1572,7 +1750,7 @@ def _bad_db():
         from . import backup, dbcheck
         seen = dbcheck._seen() if hasattr(dbcheck, "_seen") else set()
         out = []
-        for x in backup.diagnose():
+        for x in _s35_diag():
             if x.get("state") != "bozuk" or not str(x.get("file", "")).endswith(".db"):
                 continue
             try:
@@ -1878,7 +2056,8 @@ def _amz_verdicts(mk, items):
         casins = {i.get("asin") for i in _ro if i.get("asin")}
     except Exception:
         cands, casins = set(), set()
-    tr = sourcing.params(mk).get("target_roi")
+    _P = sourcing.params(mk)
+    tr = _P.get("target_roi")
     sym = marketplaces.sym(mk)
     now = time.time()
     first = {}                                              # aynı ASIN bir kez okunur: sıradaki konum ASIN'in ilk satırından
@@ -1888,7 +2067,10 @@ def _amz_verdicts(mk, items):
     for x in items:
         x["cand"] = (bool(x.get("url")) and (x.get("source") or "", x.get("url") or "") in cands) or x.get("asin") in casins
         x["brand_mark"] = seller.brand_mark(x.get("brand"), (x.get("amz") or {}).get("brand"))       # marka listem -> TEK karar (kural 3a)
-        x["verdict"] = verdict.for_match(x, tr, sym, now, amzq.position(x["akey"]) or amzq.position(first.get(x.get("asin")) or ""), mk=mk)
+        x["rstate"] = _rp_state(x)                         # v35 (C1): okuma durumu (never | priced | search | unavailable | oos | …)
+        if x["rstate"] in verdict.RS_TEXT and not x.get("price"):
+            x["rstate_text"] = verdict.state_reason(x["rstate"], x.get("read_at") or x.get("price_at"), x.get("offers_low"), sym, (x.get("calc_est") or {}).get("profit"))
+        x["verdict"] = verdict.for_match(x, tr, sym, now, amzq.position(x["akey"]) or amzq.position(first.get(x.get("asin")) or ""), mk=mk, rules=_P)
     return items
 
 
@@ -1905,7 +2087,9 @@ def _amz_summary(items, days=7, mk=None):
     old = [x for x in priced if (x.get("price_at") or 0) < lim]
     near = sorted((x for x in items if x.get("calc") and (x["calc"].get("roi") is not None) and (x.get("verdict") or {}).get("code") == "alma"
                    and (x.get("match") or {}).get("kind") != "diff"), key=lambda x: -x["calc"]["roi"])[:3]
-    return {"n": len(items), "priced": len(priced), "need": len(need), "need_new": sum(1 for x in need if not x.get("price")), "skip": skip,
+    from . import readplan
+    nums = readplan.numbers(items, need, skip)              # v35 (C1): TEK sayı kaynağı (Bugün çubuğu, Bugün kartı, Kâr kontrolü başlığı, plan)
+    return {"n": len(items), "priced": nums["priced"], "need": len(need), "need_new": nums["to_read_new"], "skip": skip, "nums": nums,
             "al": c["al"], "kontrol": c["kontrol"], "bekle": c["bekle"], "alma": c["alma"], "listed": sum(1 for x in items if x.get("cand")),
             "kontrol_kar": sum(1 for x in items if (x.get("verdict") or {}).get("code") == "kontrol" and ((x.get("calc") or {}).get("profit") or 0) > 0),
             "al_listed": sum(1 for x in items if x.get("cand") and (x.get("verdict") or {}).get("code") == "al"),
@@ -1940,15 +2124,21 @@ def _amz_plan(items, days, now=None, mk=None):
     zarar etmeme fiyatı düşük olan önce. Sıraya ALINMAYANLAR (nedeniyle sayılır): "farklı" eşleşme, tedarikçi fiyatı 7 günden eski, fiyatı bir adet için değil
     (ab / kg / lot), aynı ASIN'in ikinci satırı (bir kez okunur, bütün satırlara yazılır). Yetimler (_amz_items) buraya hiç gelmez.
     -> (sıradakiler, {neden: adet})"""
-    from . import trust
+    from . import trust, readplan
     now = now or time.time()
-    lim = now - max(0.0, float(days)) * 86400
     skip = {"diff": 0, "stale": 0, "unit": 0, "dup": 0}
+    wait, winfo = _rp_wait(), {}
     cand = []
     for x in items:
         if x.get("from_list"):                            # v30: Alım listem satırı — okuma sırası Alım listem'in (cands) sırasıdır, iki kez sayılmaz
             continue
-        if x.get("price") and (x.get("price_at") or 0) >= lim:
+        ok_, rs_, nxt_ = readplan.due(x, now, days, wait)   # v35 (C1): son okuma zamanı + sayfa durumu (fiyatsız okunan sayfa her turda yeniden okunmaz)
+        if not ok_:
+            if rs_ not in ("priced",):
+                k_ = "far" if rs_ == "search" else rs_
+                w_ = winfo.setdefault(k_, {"n": 0, "next": 0})
+                w_["n"] += 1
+                w_["next"] = min(w_["next"] or nxt_, nxt_)
             continue
         if (x.get("match") or {}).get("kind") == "diff":
             skip["diff"] += 1
@@ -1958,15 +2148,17 @@ def _amz_plan(items, days, now=None, mk=None):
             continue
         sa = (x.get("cost_ok_at") if x.get("cost_ok") else x.get("seen")) or 0
         sd = (now - sa) / 86400 if sa else None
+        x["promise"], x["promise_sig"] = _rp_promise(x)   # v35 (C2): hedef fiyata ulaşma olasılığı (en ucuz önce DEĞİL)
         pr = trust.queue_priority("manual" if x.get("conf") == "manual" else (x.get("match") or {}).get("kind"), x.get("conf") == "barcode",
-                                  x.get("basis") == "net" and x.get("bsrc") == "doğrulandı", sd, x.get("break_even") or x.get("cost_net") or x.get("cost"))
+                                  x.get("basis") == "net" and x.get("bsrc") == "doğrulandı", sd, x.get("break_even") or x.get("cost_net") or x.get("cost"),
+                                  promise=x["promise"])
         if sd is not None and sd > trust.sup_max_days(mk) and not x.get("cost_ok") and x.get("in_catalog", True) and x.get("seen"):
             skip["stale"] += 1
             continue
         if x.get("flags") and any(f.get("kind") == "hazmat" for f in x["flags"]):
             pr *= 0.3                                     # risk işaretli (tehlikeli madde): sırada geriye
         cand.append((pr, x))
-    cand.sort(key=lambda t: (0 if t[1].get("conf") else 1, -t[0]))     # barkodla / elle doğrulanmış eşleşme HER ZAMAN adla bulunanın önünde
+    cand.sort(key=lambda t: (0 if t[1].get("conf") else 1, -t[0], str(t[1].get("asin") or "")))     # barkodla / elle doğrulanmış eşleşme HER ZAMAN adla bulunanın önünde
     out, seen_a = [], set()
     for pr, x in cand:
         if x.get("asin") in seen_a:
@@ -1974,7 +2166,98 @@ def _amz_plan(items, days, now=None, mk=None):
             continue
         seen_a.add(x.get("asin"))
         out.append(x)
+    skip["wait"] = winfo                                   # v35 (C1): okundu, fiyat yok -> bekleme süresi dolunca (durum: {n, next})
     return out, skip
+
+
+def _ps_calc(mk, x, price, ctx=None):
+    """v35 (C3): Kâr kontrolü satırının kârı verilen (arama sonucu) fiyatla — TEK kâr hesabı (_amz_profit -> sourcing.evaluate), aynı girdiler."""
+    from . import amazon
+    ctx = ctx or _amz_ctx(mk)
+    return _amz_profit(mk, x, max(1, int(x.get("pack") or 1)), price, ctx, amazon.last_get(mk, x.get("asin")) or {},
+                       (int(x.get("case_n") or 1), bool(x.get("case_ok", True)), None), {"sds": x.get("sds"), "perm": x.get("perm")},
+                       {"cost_ok": x.get("cost_ok"), "vat": x.get("vat_ov")})
+
+
+def _ps_reach(c, P, pct):
+    """Ön tarama eşiği: kâr oranı hedef ROI'nin, kâr en az kâr tutarının (açıksa) en az pct'i (0,7 = %70) mı?"""
+    if not c or c.get("refused") or c.get("roi") is None:
+        return None
+    tr = P.get("target_roi") or 0.3
+    mp = P.get("min_profit") or 0
+    return c["roi"] >= pct * tr and (not mp or (c.get("profit") or 0) >= pct * mp)
+
+
+def _ps_judge(cfg, mk, rows):
+    """v35 (C3): ön tarama kararı (amzq._prescreen): (ürün sayfası okunsun mu, neden). Arama fiyatıyla Al DENMEZ; yalnızca hangisinin okunacağı seçilir."""
+    from . import sourcing, readplan, verdict
+    pct = readplan.settings(cfg)["prescreen_pct"] / 100.0
+    P = sourcing.params(mk)
+    ctx = _amz_ctx(mk)
+    by = {}
+    for x in rows:
+        by.setdefault(x.get("asin"), x)
+    sym = marketplaces.sym(mk)
+
+    def judge(it, m):
+        x = by.get(it.get("asin"))
+        if not x:
+            return True, "satır bulunamadı"
+        if m.get("unavail"):
+            return False, "Amazon'da şu an satılmıyor (arama sonucu)"
+        price = (None if m.get("nofeat") else m.get("price_num")) or m.get("more_price")
+        if not price:
+            return True, "arama sonucunda fiyat yok"
+        ok_ = _ps_reach(_ps_calc(mk, x, price, ctx), P, pct)
+        if ok_ is None:
+            return True, "kâr hesaplanamadı"
+        return ok_, ("hedefe yakın" if ok_ else f"Arama fiyatıyla hedefin uzağında ({verdict.money(price, sym)})")
+    return judge
+
+
+def _rp_promise(x):
+    """-> (vaat, sinyal adı). Sinyal sırası: arama sonucu / önceki okuma fiyatı, en düşük teklif, tedarikçinin eski (liste) fiyatı; yoksa alış ÷ gereken fiyat."""
+    from . import trust
+    need = (x.get("calc") or {}).get("need_price") or x.get("need_price")
+    unit = (x.get("cost_net") or x.get("cost") or 0) / max(1, int(x.get("case_n") or 1)) * max(1, int(x.get("pack") or 1))
+    for k, v in (("amazon", x.get("price")), ("offers_low", x.get("offers_low")), ("uvp", (x.get("was") or 0) * max(1, int(x.get("pack") or 1)))):
+        if v:
+            return trust.promise(v, need, unit), k
+    return trust.promise(None, need, unit), ("cost" if need else "")
+
+
+def _need_only(mk, r, pack, ctx, lr, case, am, km):
+    """Fiyat yokken hedef için gereken Amazon fiyatı (TEK kâr hesabı, sourcing.evaluate; satış fiyatı verilmeden)."""
+    from . import sourcing
+    unit = km.get("cost_ok") or r.get("cost_net") or r.get("cost")
+    if not unit or unit <= 0:
+        return None
+    key = ("need", round(unit, 4), pack, r.get("title"), r.get("cat"), r.get("weight_g"), case[0], case[1], km.get("vat"), (lr or {}).get("at"))
+    hit = _AMZP["d"].get(key)
+    if hit is None:
+        try:
+            ev = sourcing.evaluate(mk, _match_input(mk, r, pack, unit, None, ctx, lr, case, am, km), ctx["P"])
+            hit = _AMZP["d"][key] = {"need_price": ev.get("need_price")}
+        except Exception:
+            hit = {"need_price": None}
+    return hit.get("need_price")
+
+
+def _rp_state(x):
+    from . import readplan
+    try:
+        return readplan.read_state(x)
+    except Exception:
+        return ""
+
+
+def _rp_wait():
+    """v35 (C1): Ayarlar › Amazon okuma bekleme günleri (bot/readplan.py)."""
+    from . import readplan
+    try:
+        return readplan.settings(config.load())["wait"]
+    except Exception:
+        return dict(readplan.WAIT_DEFAULTS)
 
 
 def _amz_need(items, days, mk=None):
@@ -2028,6 +2311,156 @@ def _cand_queue_items(cfg, days=7):
         seen.add(a)
         out.append({"akey": f"src:{it['id']}", "asin": a, "title": it.get("title") or "", "brand": it.get("brand") or "", "pack": 1, "stored_title": ""})
     return out
+
+
+# ---------------------------------------------------------------- v35 (C4): barkod -> ASIN sırası ("Barkodlu ürünlerin Amazon eşini bul")
+EAN_KIND_W = {"wholesale": 1.0, "distributor": 1.0, "restposten": 0.9, "": 0.7, "retail": 0.6, "brand": 0.45}     # kural: toptan / distribütör önce
+
+
+def _ean_rows(cfg, supplier=None, now=None):
+    """Bölümün katalog satırlarından barkodla Amazon'da aranacaklar: GEÇERLİ GTIN (mağaza içi kod yok), stokta, tedarikçi fiyatı taze,
+    henüz ASIN'i yok, son 30 günde aranmamış; sıra = vaat (alış ÷ gereken Amazon fiyatı, fiyat sinyali yok) × tedarikçi türü. -> [satır]"""
+    from . import catalog, trust, findq
+    mk = cfg.get("marketplace", "US")
+    now = now or time.time()
+    catalog.configure(cfg)
+    have = catalog.asin_map(mk)
+    done = findq.ean_map(mk)
+    lim_sup = trust.sup_max_days(mk)
+    ctx = _amz_ctx(mk)
+    out, seen = [], set()
+    for r in _rows(cfg):
+        if supplier and r.get("source") != supplier:
+            continue
+        g = similar.gtin(r.get("upc") or "")
+        if not g or g in seen or not r.get("in_stock", True):
+            continue
+        if r.get("akey") in have or r.get("akey0") in have or ("u:" + g.zfill(14)) in have:
+            continue
+        sd = (now - (r.get("seen") or 0)) / 86400 if r.get("seen") else None
+        if sd is None or sd > lim_sup:
+            continue
+        e = done.get(g)
+        if e and (e.get("at") or 0) >= now - findq.EAN_AGAIN_DAYS * 86400:
+            continue
+        if trust.unit_refusal(r.get("unit"), r.get("moq")):
+            continue
+        seen.add(g)
+        out.append(r)
+    pr = []
+    for r in out:
+        need = _need_only(mk, r, 1, ctx, {}, (int(r.get("case_n") or 1), True, None), {}, {})
+        unit = r.get("cost_net") or r.get("cost") or 0
+        pr.append((trust.promise(None, need, unit) * EAN_KIND_W.get(r.get("kind") or "", 0.7), r))
+    pr.sort(key=lambda t: (-t[0], str(t[1].get("upc") or "")))
+    return [r for _, r in pr]
+
+
+EANQ_TXT = "saatte en çok {h} arama; {n} ürün ≈ {t} tur, her turu sen başlatırsın"
+
+
+def _ean_plan(cfg, supplier=None):
+    from . import bridge
+    rows = _ean_rows(cfg, supplier)
+    n = len(rows)
+    h = bridge.HOURLY
+    t = -(-n // h) if n else 0
+    nf = lambda v: f"{int(v):,}".replace(",", ".")
+    return {"n": n, "rounds": t, "hourly": h, "supplier": supplier or "", "label": f"Barkodlu {nf(n)} ürünün Amazon eşini bul",
+            "text": EANQ_TXT.format(h=h, n=nf(n), t=nf(t)) + "." if n else "Barkodla aranacak ürün yok (geçerli barkodlu, stokta, fiyatı taze, Amazon eşi henüz bilinmeyen ürün kalmadı).",
+            "first": [{"title": r.get("title"), "source": r.get("source"), "upc": r.get("upc")} for r in rows[:3]]}
+
+
+def _ean_queue(cfg, supplier=None):
+    """amzq öğeleri: her ürün = 1 arama sayfası; ön tarama hedefe yakın derse ürün sayfası (bridge.lookup prescreen)."""
+    from . import sourcing
+    mk = cfg.get("marketplace", "US")
+    rows = _ean_rows(cfg, supplier)
+    P = sourcing.params(mk)
+    from . import readplan
+    pct = readplan.settings(cfg)["prescreen_pct"] / 100.0
+    ctx = _amz_ctx(mk)
+    out = []
+    for r in rows:
+        g = similar.gtin(r.get("upc") or "")
+        x = dict(r, pack=1, case_n=int(r.get("case_n") or 1), case_ok=True, asin="")
+
+        def ps(m, x=x):
+            price = (None if m.get("nofeat") else m.get("price_num")) or m.get("more_price")
+            if m.get("unavail") or not price:
+                return not m.get("unavail")
+            ok_ = _ps_reach(_ps_calc(mk, dict(x, asin=m.get("asin")), price, ctx), P, pct)
+            return True if ok_ is None else ok_
+        out.append({"akey": "ean:" + g, "asin": "", "ean": g, "title": r.get("title") or "", "brand": r.get("brand") or "", "catkey": r["akey"], "_ps": ps,
+                    "_on_ean": lambda mk_, it, res, cfg=cfg: _on_ean(cfg, mk_, it, res)})
+    return out
+
+
+def _ean_exact(cfg, mk, it, r):
+    """Tek ürünlük yolla (/api/bridge_lookup) AYNI kesinlik: bridge.lookup'ın exact'i (ürün sayfası adıyla) + kullanıcının elle kararı (matchdb).
+    Ürün sayfası açılmadıysa (ön tarama) aynı kural arama kartındaki adla: barkod aramasında TEK ilan ve adlar çelişmiyor (benzerlik >= 75, kesin çelişki yok)."""
+    if r.get("prescreened"):
+        if not r.get("exact"):
+            return False, None
+        res = similar.compare(similar.features(it.get("title") or "", it.get("brand") or ""), similar.features(r.get("title") or ""), _minsim(cfg))
+        sim = {k: res[k] for k in ("score", "verdict", "label", "reasons", "agree", "diff", "ok")}
+        if not res["ok"] and not res["hard"] and res["score"] >= 75:
+            sim.update(ok=True)
+        r["sim"] = sim
+    if r.get("sim") and it.get("title"):
+        sm = _manual(cfg, r["sim"], {"title": it["title"], "brand": it.get("brand") or ""}, {"asin": r.get("asin"), "title": r.get("title")}, mk)
+        r["sim"] = _mres(sm)
+        return bool(sm["ok"]) and bool(r.get("exact") if not r.get("prescreened") else True), r["sim"]
+    return bool(r.get("exact")), r.get("sim")
+
+
+def _on_ean(cfg, mk, it, r):
+    """Barkod araması sonucu -> eşleşme kaydı (yalnızca kesin), son okuma (ürün sayfası ya da arama fiyatı), 30 günlük "arandı" kaydı. -> sonuç kodu"""
+    from . import catalog, amazon, findq
+    g = it["ean"]
+    if not r.get("found") or not r.get("asin"):
+        findq.ean_put(mk, g, "none", "", it.get("catkey"))
+        return "none"
+    ex, sim = _ean_exact(cfg, mk, it, r)
+    if not ex:
+        findq.ean_put(mk, g, "unsure", r.get("asin"), it.get("catkey"))
+        return "unsure"
+    catalog.asin_set(it["catkey"], mk, r["asin"], r.get("title") or "", 1, (sim or {}).get("score"))
+    if r.get("prescreened"):
+        m = next((x for x in r.get("matches") or [] if x.get("asin") == r["asin"]), None)
+        if m:
+            amazon.search_set(mk, r["asin"], m)
+            findq.ps_put(mk, r["asin"], m.get("price_num") or m.get("more_price"), True, "barkod araması: arama fiyatıyla hedefin uzağında")
+    elif r.get("title"):
+        amazon.store_read(mk, dict(r, err=""))
+    findq.ean_put(mk, g, "found", r["asin"], it.get("catkey"))
+    return "found"
+
+
+def _rematch(cfg, akey):
+    """G4: satışta olmayan barkod eşleşmesi için AYNI barkodla 1 arama sayfası; kapanmış ilan DIŞINDA, fiyatlı / en çok yorumlu ilan önerilir ve kaydedilir.
+    Barkod aramasında ölü ilan dışında tek ilan varsa ve adlar çelişmiyorsa birebir, yoksa "doğrulanmadı" (Kontrol et) kaydedilir."""
+    from . import bridge, catalog, amazon, readplan
+    mk = cfg.get("marketplace", "US")
+    x = next((i for i in _amz_items(cfg) if i.get("akey") == akey), None)
+    if not x:
+        raise ValueError("Bu ürünün Amazon karşılığı bulunamadı. Sayfayı yenile.")
+    g = similar.gtin(akey[2:]) if akey.startswith("u:") else similar.gtin(x.get("upc") or "")
+    if not g:
+        raise ValueError("Bu eşleşmenin geçerli bir barkodu yok; doğru ilanı “Karşılığı değiştir” ile yaz.")
+    dead = x.get("asin")
+    r = bridge.lookup(mk, ean=g, q=x.get("title") or "", brand=x.get("brand") or "", min_sim=_minsim(cfg), autostart=False, prescreen=lambda m: False)
+    alt = [m for m in (r.get("matches") or []) if m.get("asin") and m["asin"] != dead and not m.get("unavail")]
+    alt.sort(key=lambda m: (m.get("price_num") is None, -(m.get("reviews_n") or 0)))
+    if not alt:
+        return {"ok": True, "found": False, "text": "Aynı barkodla satıştaki başka bir ilan bulunamadı (1 arama sayfası kullanıldı)."}
+    m = alt[0]
+    res = similar.compare(similar.features(x.get("title") or "", x.get("brand") or ""), similar.features(m.get("title") or ""), _minsim(cfg))
+    exact = len(alt) == 1 and not res["hard"] and (res["ok"] or res["score"] >= 75)
+    catalog.asin_set(akey, mk, m["asin"], m.get("title") or "", 1 if exact else 0, res["score"])
+    amazon.search_set(mk, m["asin"], m)
+    return {"ok": True, "found": True, "asin": m["asin"], "exact": exact, "title": m.get("title"), "price": m.get("price_num"),
+            "text": f"Yeni ilan kaydedildi: {m['asin']}" + (" (barkodla tek ilan)." if exact else f" ({len(alt)} ilan arasından fiyatlı / en çok yorumlu; aynı ürün mü kontrol et).")}
 
 
 def _amz_on_read(market, asin, price):
@@ -2247,7 +2680,7 @@ def _search(cfg, qs, per_default=50):
     grouped = _group(out) if div else [[r, []] for r in out]
     if groups:
         info["text_total"] = (len({r["vk"] for r, _ in cand}) if div else len(cand)) if filtered else len(grouped)
-    per = max(10, min(int(_qnum(qs, "per", per_default)), 300))
+    per = max(10, min(int(_qnum(qs, "per", per_default)), 1500 if qs.get("exp", [""])[0] == "1" else 300))     # v35-S4: dışa aktarım (exp=1) daha büyük sayfalarla: 34 yerine 7 istek
     page = max(0, min(int(min(_qnum(qs, "page", 0), 1e9)), (len(grouped) - 1) // per if grouped else 0))
     pg = grouped[page * per:(page + 1) * per]
     items = [{k: v for k, v in dict(r, variants=len(rest)).items() if k != "_rel"} for r, rest in pg]
@@ -2360,7 +2793,9 @@ def _derived(rows, name, fn):
 
 def _home(cfg, qs):
     from . import catalog
-    rows = _rows(cfg)
+    rows = _rows_peek(cfg)                               # v35-S2: liste henüz hazır değilse (ilk açılış) BEKLEMEZ: panel iskeleti gösterir, birkaç saniye sonra yeniden sorar
+    if rows is None:
+        return {"categories": [], "total": 0, "discounts": [], "pending": True, "info": None}
     lo, hi, per, dmin = _qnum(qs, "min", 0.5), _qnum(qs, "max", 3.0), max(1, min(int(_qnum(qs, "per", 8)), 60)), _qnum(qs, "disc", 30)
 
     def pick(rs, n, cap):                            # çeşit: bir siteden en fazla cap ürün öne alınır; rs = [(satır, çeşit sayısı)] -> çeşit sayısı eklenmiş KOPYA satırlar
@@ -2778,7 +3213,7 @@ def _next(cfg):
                 "db_error": {k: d[k] for k in ("file", "kind", "what", "help", "msg")}, "market": cfg.get("marketplace", "US"), "summary": {}, "cands": {},
                 "botnow": _botnow(cfg.get("marketplace", "US"))}
     out = nextstep.compute(inp)
-    out.update(summary={k: inp["matches"].get(k) for k in ("n", "priced", "need", "al", "kontrol", "kontrol_kar", "bekle", "alma", "listed", "diff_skipped")},
+    out.update(summary={k: inp["matches"].get(k) for k in ("n", "priced", "need", "al", "kontrol", "kontrol_kar", "bekle", "alma", "listed", "diff_skipped", "nums")},
                cands={k: inp["cands"].get(k) for k in ("n", "picked", "priced", "need")}, bridge=inp["bridge"], reminder=inp["reminder"],
                plan=_plan_info(out.get("need") or 0), target_roi=inp["target_roi"], market=inp["market"], botnow=_botnow(inp["market"]))
     if out.get("at"):
@@ -3356,7 +3791,7 @@ def _fresh_setup():
             if ids:
                 links.check_later(mk_, ids)
                 n += len(ids)
-        return f"{n} aday linki kontrol sırasına alındı" if n else "kontrol edilmemiş link yok"
+        return f"{n} ürün linki kontrol sırasına alındı" if n else "kontrol edilmemiş link yok"
 
     h = {
         "online_check": lambda: net.online(max_age=0),
@@ -3929,7 +4364,7 @@ class H(BaseHTTPRequestHandler):
             return self._send(404, {"error": "yok"})
         if u.path == "/api/fees":
             from . import sourcing, updater
-            return self._send(200, {**sourcing.fees_info(), "update_url": bool(updater.base_url(cfg))})
+            return self._send(200, {**sourcing.fees_info(), "update_url": bool(updater.base_url(cfg)), "v35": sourcing.cost_notes(cfg.get("marketplace", "US"))})
         if u.path == "/api/src_csv":
             from . import sourcing
             mode = urllib.parse.parse_qs(u.query).get("mode", [""])[0]
@@ -4039,6 +4474,12 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/bridge":
             from . import bridge
             return self._send(200, bridge.status())
+        if u.path == "/api/diag":                            # v35 (P4): okunamayan Amazon sayfası kayıtları (output/tani; yalnız bu bilgisayarda)
+            from . import tani
+            return self._send(200, tani.listing())
+        if u.path == "/api/eanq_plan":                       # v35 (C4): "Barkodlu N ürünün Amazon eşini bul" planı (sayfa açmaz)
+            sup = (urllib.parse.parse_qs(u.query).get("supplier") or [""])[0][:200] or None
+            return self._send(200, _ean_plan(cfg, sup))
         if u.path in ("/api/amz_matches", "/api/amzq"):
             from . import amzq, bridge
             if u.path == "/api/amzq":
@@ -4060,7 +4501,8 @@ class H(BaseHTTPRequestHandler):
             items.sort(key=verdict.sort_key)                 # varsayılan sıra: Al › Kontrol et › Bekle › Alma (kâra göre)
             plan, skip = _amz_plan(items, days, mk=mk_)
             need = len(plan)
-            return self._send(200, {"items": items, "orphans": orphans, "skip": skip, "fees_warn": sourcing.fee_table_warning(mk_),
+            from . import readplan
+            return self._send(200, {"items": items, "orphans": orphans, "skip": skip, "nums": readplan.numbers(items, plan, skip), "order_note": readplan.ORDER_NOTE, "fees_warn": sourcing.fee_table_warning(mk_),
                                     "need": need, "diff_skipped": _amz_diff_skipped(items, days), "days": days, "queue": amzq.status(),
                                     "hourly": bridge.HOURLY, "market": mk_, "target_roi": sourcing.params(mk_).get("target_roi"), "min_profit": sourcing.params(mk_).get("min_profit"),
                                     "counts": verdict.counts(items), "plan": _plan_info(need), "amazon": amzq._amazon_state(mk_), "reminder": _remind_get(mk_)})
@@ -4512,6 +4954,7 @@ class H(BaseHTTPRequestHandler):
             if "asin" not in b and pack is not None:         # yalnızca paket adedi (eşleşmenin kendisine dokunulmaz)
                 if not akey or not catalog.asin_pack(akey, _mk(cfg, b), pack):
                     return self._send(404, {"error": "Bu ürünün Amazon karşılığı bulunamadı. Sayfayı yenile."})
+                _v35_pack_ok(cfg, _mk(cfg, b), akey, catalog._pack(pack))
                 return self._send(200, {"ok": True, "pack": catalog._pack(pack)})
             if not akey or (asin and not ASIN_RE.match(asin)):
                 return self._send(400, {"error": "ASIN 10 karakter olmalı (harf ve rakam), örn: B08N5WRWNW."})
@@ -4519,6 +4962,28 @@ class H(BaseHTTPRequestHandler):
             catalog.asin_set(akey, _mk(cfg, b), asin, str(b.get("title") or ""), 0 if b.get("exact") is False else 1,
                              int(sim) if isinstance(sim, (int, float)) and 0 <= sim <= 100 else None, pack)
             return self._send(200, {"ok": True, "asin": asin})
+        if u.path == "/api/diag":                            # v35 (P4): {"clear": true} -> okunamayan sayfa kayıtlarını sil
+            from . import tani
+            if body().get("clear") is True:
+                tani.clear()
+            return self._send(200, tani.listing())
+        if u.path in ("/api/eanq_start", "/api/rematch"):     # v35 (C4): yalnızca kullanıcının tıklamasıyla; aynı sıra, aynı sınırlar
+            from . import amzq, bridge
+            b = body()
+            try:
+                if u.path == "/api/rematch":
+                    if amzq.status().get("running"):
+                        raise amzq.QueueError(bridge.busy_text(amzq.status().get("what") or "Amazon fiyat okuma"), "busy")
+                    return self._send(200, _rematch(cfg, str(b.get("akey") or "")[:300]))
+                sup = str(b.get("supplier") or "")[:200] or None
+                its = _ean_queue(cfg, sup)
+                if not its:
+                    return self._send(400, {"error": _ean_plan(cfg, sup)["text"], "queue": amzq.status()})
+                return self._send(200, amzq.start(cfg.get("marketplace", "US"), its, _minsim(cfg), log, None, mode="ean"))
+            except amzq.QueueError as e:
+                return self._send(400, {"error": str(e), "code": getattr(e, "code", ""), "queue": amzq.status()})
+            except (bridge.BridgeError, ValueError) as e:
+                return self._send(400, {"error": str(e) or "Amazon penceresi çalışmadı.", "kind": getattr(e, "kind", "") or ""})
         if u.path in ("/api/amzq_start", "/api/amzq_stop"):
             # "Amazon fiyatlarını getir": yalnızca kullanıcının tıklamasıyla başlar (zamanlayıcı ya da açılış başlatmaz)
             from . import amzq
@@ -4547,8 +5012,12 @@ class H(BaseHTTPRequestHandler):
                 d = b.get("days", 7)
                 d = d if isinstance(d, (int, float)) and not isinstance(d, bool) and 0 <= d <= 365 else 7
                 items = _amz_need(items, d, cfg.get("marketplace", "US"))
+            psx = None
+            if not isinstance(b.get("akeys"), list):           # v35 (C3): toplu okumada hızlı ön tarama (Ayarlar › Amazon okuma; tek satır okumasında yok)
+                from . import readplan
+                psx = {"on": readplan.settings(cfg)["prescreen"], "judge": _ps_judge(cfg, cfg.get("marketplace", "US"), items)}
             try:
-                return self._send(200, amzq.start(cfg.get("marketplace", "US"), _amz_queue_items(items), _minsim(cfg), log, _amz_on_read))
+                return self._send(200, amzq.start(cfg.get("marketplace", "US"), _amz_queue_items(items), _minsim(cfg), log, _amz_on_read, prescreen=psx))
             except amzq.QueueError as e:
                 return self._send(400, {"error": str(e), "code": getattr(e, "code", ""), "queue": amzq.status()})
         if u.path == "/api/remind":                          # "14:20'de bana hatırlat": yalnızca haber verir, okuma başlatmaz
@@ -4575,7 +5044,7 @@ class H(BaseHTTPRequestHandler):
             if not x:
                 return self._send(404, {"error": "Bu Amazon karşılığı bulunamadı. Sayfayı yenile."})
             if not x["in_catalog"]:
-                return self._send(400, {"error": "Tedarikçi ürünü artık katalogda yok (sitesinden kaldırılmış olabilir); aday yapılamadı."})
+                return self._send(400, {"error": "Tedarikçi ürünü artık katalogda yok (sitesinden kaldırılmış olabilir); alım listene eklenemedi."})
             unit = (x.get("calc") or {}).get("unit_cost") or x.get("cost_ok") or x.get("cost_net") or x.get("cost")     # Kâr kontrolü'nün kullandığı birim fiyat (son KDV oranıyla)
             cn = int(x.get("case_n") or 1) if x.get("case_ok") else 1         # doğrulanmış koli içi adet: birim fiyat adaya bölünmüş gider
             if unit and cn > 1:
@@ -5012,6 +5481,7 @@ class H(BaseHTTPRequestHandler):
                         bridge.set_zip_setting(mk, b.get("zip"))
                     return self._send(200, bridge.apply_zip(mk) if b.get("apply") else bridge.status())
                 if u.path == "/api/bridge_lookup":
+                    _s35_reader_free()                       # v35-S1: okuma sırası sürerken tek ürün araya sayfa açmaz (aynı anda tek okuyucu)
                     it = None
                     if b.get("id") is not None:
                         iid = b.get("id")
@@ -5146,7 +5616,7 @@ class H(BaseHTTPRequestHandler):
                         if ln.get("src_id") is not None:
                             src = sourcing.one(mk, oid_(ln["src_id"]))
                             if not src:
-                                raise ValueError("Aday bulunamadı (silinmiş olabilir). Sayfayı yenile.")
+                                raise ValueError("Ürün bulunamadı (silinmiş olabilir). Sayfayı yenile.")
                         lines.append({**{k: ln.get(k) for k in ("title", "asin", "qty", "unit_cost")}, "src": src})
                     ids = orders.add(mk, lines, b.get("date"), b.get("supplier") or "", b.get("order_no") or "", b.get("extra_cost"), b.get("cur"), b.get("note") or "")
                     return self._send(200, {"ok": True, "ids": ids})

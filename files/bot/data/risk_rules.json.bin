@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-02",
+ "updated": "2026-12-15",
  "note": "Ürün adına bakan risk kuralları (büyük/küçük harf fark etmez). Ürün ara satırları, Amazon karşılıkları ve tedarik adaylarında aynı kurallar kullanılır. 'patterns' düzenli ifadedir; 'pairs' iki ifadenin ikisi de adda geçerse tutar.",
  "hazmat": {
   "label": "Güvenlik belgesi gerekebilir: Amazon güvenlik belgesi (SDS) ister", "short": "Güvenlik belgesi gerekebilir",
@@ -7,10 +7,16 @@
   "patterns": [
    "haar ?spray|haarlack|sprühdose|aerosol",
    "parfum|parfüm|perfume|eau de |cologne|after ?shave|rasierwasser|haarparfum",
-   "nagellack|nail polish",
+   "nagellack|nail polish|gel ?polish|nail gel|gel ?lacquer|gel ?lack|gellack|gel ?fx",
+   "listerine(?!.{0,40}(zero|alkoholfrei|alcohol[- ]free))|antiseptic mouthwash|alkoholhaltige? mundspül",
    "power ?bank|\\bakkus?\\b|li-?ion|lithium|batterie|knopfzelle|\\bbatter(y|ies)\\b",
-   "feuerzeug|grillanzünder|grillanzuender|spiritus|desinfektion|lighter\\b"
+   "feuerzeug|grillanzünder|grillanzuender|spiritus|desinfektion|\\blighters?\\b"
   ],
+  "neutralize": [
+   "batter(y|ies) not included|batterien nicht (enthalten|inklusive|im lieferumfang)|ohne batterien?|exkl\\.? batterien",
+   "\\w*spender\\b|highlighter"
+  ],
+  "neutralize_note": "v35 (V11): bu ifadeler addan silinip öyle bakılır ('Batteries Not Included', 'Desinfektionsmittelspender', 'Highlighter Refill' tek başına işaret koymaz).",
   "pairs": [
    [
     "\\b(ds|dose|dosen)\\b",
@@ -33,8 +39,14 @@
   ],
   "patterns": [
    "nahrungsergänzung|nahrungsergaenzung|vitamin|kapseln|\\bkps\\b|tabletten|supplement",
-   "futter|leckerli|kauknochen|dog food|cat food|pet food|treats\\b"
+   "futter|leckerli|kauknochen|dog food|cat food|pet food|treats\\b",
+   "\\b(dog|cat|pet|bone)s?\\b.{0,40}\\btreat\\b|\\btreat\\b.{0,40}\\b(dogs?|cats?|pets?)\\b|nierendiät|nierendiaet|hafer-soja|haferdrink|pflanzendrink"
   ],
+  "cat_exclude": [
+   "(?<!sonnen)(?<!sonnen )(?<!sun )spray|reiniger|cleaner|waschmittel|vollwaschm|\\bwm\\b|weichspüler|weichspueler|lufterfrischer|raumduft|duftstecker|\\bduftst\\b|air ?freshener|airwick|air wick|glade|febreze|nachfüller|nachfueller|refill|vanish|spülmittel|spuelmittel|entkalker|\\bwc\\b",
+   "becher|tasse|\\bmugs?\\b|baumwolle|cotton\\b|\\bhose\\b|jogger|t-?shirt|kleid|socken|teller|gläser|glaeser"
+  ],
+  "cat_exclude_note": "v35 (V11): yalnız KATEGORİ tahminiyle gelen 'son kullanma' işaretini kaldırır (temizlik, oda kokusu, yedek / dolum, mutfak eşyası, giyim); ad kalıpları (takviye, mama) yine tutar.",
   "exclude": [
    "bürste|buerste|brush|kamm\\b|comb\\b|spiegel|mirror|schere|pinzette|nagelfeile|rasierer\\b|razor|klinge|kulturbeutel|kosmetiktasche"
   ],

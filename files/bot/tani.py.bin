@@ -1,0 +1,193 @@
+"""v35 (P4): "Okunamayan sayfa kayıtları" — Amazon sayfası tanınmadığında botun KENDİ tanı dosyaları.
+
+Ürün sayfası "unknown" durumda biterse, fiyat okunamazsa (durum ok/unknown), ya da fiyat var ama teklif kutusu VE gönderen boşsa,
+ya da çoklu ASIN araması (search_asins) istenen hiçbir ASIN'i döndürmezse: AYNI okuma (aynı sayfa, ek istek yok) küçük bir özet döndürür
+ve bu modül onu output/tani/<pazar>_<ASIN|arama>_<yyyymmdd-hhmmss>.json olarak yazar.
+- Hiçbir yere gönderilmez; dağıtım zip'ine / güncelleme listesine / program yedeğine girmez (output/ zaten kullanıcı verisidir, güncellemede korunur).
+- En yeni 40 dosya ve en çok 4 MB tutulur (eskiler önce silinir: botun kendi tanı dosyaları, kullanıcı verisi değil).
+- Aynı durum için dosya yığılmasın: (pazar, durum, eksik türü) başına günde en çok 3 dosya.
+- HTML parçaları kaydedilmeden önce bir kez daha temizlenir (script/style/yorum/resim/svg yok, 60 karakterden uzun öznitelik değeri yok,
+  adreslerde sorgu dizgisi yok, anahtar benzeri uzun dizgiler "~").
+Yalnızca standart kütüphane."""
+import json
+import os
+import re
+import threading
+import time
+
+DIR = os.path.join("output", "tani")
+KEEP_N = 40
+KEEP_BYTES = 4 * 1024 * 1024
+PER_DAY = 3
+CAPS = {"buybox": 40000, "center": 15000, "offers": 10000}
+SEARCH_CAP = 30000
+_L = threading.Lock()
+
+
+def sanitize_html(h, cap=40000):
+    """Kaydedilecek HTML parçasını temizler (JS tarafı da temizler; bu ikinci kat ve birim testlidir)."""
+    s = str(h or "")
+    s = re.sub(r"(?is)<(script|style|noscript|template|svg|iframe|video|canvas|picture)\b.*?</\1\s*>", "", s)
+    s = re.sub(r"(?is)<(script|style|noscript|template|svg|iframe|video|canvas|picture)\b[^>]*>", "", s)
+    s = re.sub(r"(?s)<!--.*?-->", "", s)
+    s = re.sub(r"(?is)<(img|link|meta|source)\b[^>]*>", "", s)
+
+    def attr(m):
+        name, q, val = m.group(1), m.group(2), m.group(3)
+        if name.lower().startswith("on"):
+            return ""
+        if name.lower() in ("href", "src", "action", "formaction", "data-url"):
+            val = val.split("?")[0]
+        if len(val) > 60:
+            return ""
+        val = re.sub(r"[A-Za-z0-9+/=_%-]{24,}", "~", val)
+        if len(val) > 60:
+            return ""
+        return f' {name}={q}{val}{q}'
+    s = re.sub(r'\s([A-Za-z_:][-A-Za-z0-9_:.]*)=(["\'])(.*?)\2', attr, s, flags=re.S)
+    s = re.sub(r"[A-Za-z0-9+/=_%-]{32,}", "~", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s[:cap]
+
+
+def _clip(v, n):
+    return re.sub(r"\s+", " ", str(v or "")).strip()[:n]
+
+
+def clean_diag(diag):
+    """JS'in döndürdüğü tanı sözlüğü -> küçük, temiz sözlük (boyut sınırlarıyla)."""
+    d = diag if isinstance(diag, dict) else {}
+    out = {}
+    ids = []
+    for x in (d.get("ids") or [])[:160]:
+        if isinstance(x, list) and x:
+            ids.append([_clip(x[0], 80)] + ([int(bool(x[1])), int(bool(x[2] if len(x) > 2 else 0)), _clip(x[3] if len(x) > 3 else "", 80)] if len(x) > 1 and x[1] else [0]))
+    if ids:
+        out["ids"] = ids
+    pr = []
+    for p in (d.get("prices") or [])[:40]:
+        if isinstance(p, dict):
+            pr.append({"t": _clip(p.get("t"), 40), "v": int(bool(p.get("v"))), "c": _clip(p.get("c"), 80), "a": [_clip(a, 60) for a in (p.get("a") or [])[:4]]})
+    if pr:
+        out["prices"] = pr
+    inp = [[_clip(i[0], 80), _clip(i[1], 40)] for i in (d.get("inputs") or [])[:60] if isinstance(i, list) and len(i) >= 2]
+    if inp:
+        out["inputs"] = inp
+    html = d.get("html") if isinstance(d.get("html"), dict) else {}
+    if html:
+        out["html"] = {k: sanitize_html(html.get(k), cap) for k, cap in CAPS.items() if html.get(k)}
+    if d.get("cards"):
+        left, cards = SEARCH_CAP, []
+        for c in (d.get("cards") or [])[:3]:
+            h = sanitize_html(c, min(left, 12000))
+            left -= len(h)
+            cards.append(h)
+            if left <= 0:
+                break
+        out["cards"] = cards
+    for k in ("path", "title"):
+        if d.get(k):
+            out[k] = _clip(str(d[k]).split("?")[0], 120)
+    if d.get("total") is not None:
+        out["total"] = d.get("total")
+    return out
+
+
+def _day_key(name):
+    m = re.match(r"^([A-Z]{2})_.*_(\d{8})-\d{6}\.json$", name)
+    return m.groups() if m else None
+
+
+def _files():
+    try:
+        fs = [f for f in os.listdir(DIR) if f.endswith(".json") and not f.startswith("_")]
+    except OSError:
+        return []
+    out = []
+    for f in fs:
+        p = os.path.join(DIR, f)
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        out.append((st.st_mtime, f, st.st_size))
+    out.sort()
+    return out
+
+
+def _rotate():
+    fs = _files()
+    total = sum(x[2] for x in fs)
+    while fs and (len(fs) > KEEP_N or total > KEEP_BYTES):
+        _, f, n = fs.pop(0)
+        try:
+            os.remove(os.path.join(DIR, f))
+        except OSError:
+            pass
+        total -= n
+
+
+def save(market, key, diag, meta, now=None):
+    """Tanı dosyasını yazar. meta: {state, missing (eksik türü: price|offers_ships|search|state), url, loc, version, ...}.
+    -> yazılan yol ya da "" (bugün bu tür için 3 dosya zaten var / yazılamadı). Hiçbir zaman hata fırlatmaz."""
+    try:
+        now = float(now or time.time())
+        market = re.sub(r"[^A-Z]", "", str(market or "").upper())[:2] or "XX"
+        key = re.sub(r"[^A-Za-z0-9]", "", str(key or ""))[:12] or "arama"
+        meta = dict(meta or {})
+        kind = f"{meta.get('state') or ''}|{meta.get('missing') or ''}"
+        day = time.strftime("%Y%m%d", time.localtime(now))
+        with _L:
+            os.makedirs(DIR, exist_ok=True)
+            idx_p = os.path.join(DIR, "_gunluk.json")
+            try:
+                idx = json.load(open(idx_p, encoding="utf-8"))
+                if not isinstance(idx, dict) or idx.get("day") != day:
+                    idx = {"day": day, "n": {}}
+            except (OSError, ValueError):
+                idx = {"day": day, "n": {}}
+            k2 = f"{market}|{kind}"
+            if idx["n"].get(k2, 0) >= PER_DAY:
+                return ""
+            body = {"market": market, "key": key, "at": now, "time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now)),
+                    "meta": {k: _clip(v, 160) if isinstance(v, str) else v for k, v in meta.items()}, "diag": clean_diag(diag)}
+            name = f"{market}_{key}_{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}.json"
+            p = os.path.join(DIR, name)
+            i = 1
+            while os.path.exists(p):
+                i += 1
+                p = os.path.join(DIR, name.replace(".json", f"-{i}.json"))
+            tmp = p + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(body, f, ensure_ascii=False, separators=(",", ":"))
+            os.replace(tmp, p)
+            idx["n"][k2] = idx["n"].get(k2, 0) + 1
+            with open(idx_p, "w", encoding="utf-8") as f:
+                json.dump(idx, f)
+            _rotate()
+            return p
+    except Exception:
+        return ""
+
+
+def listing():
+    """-> {"count", "newest" (zaman ya da None), "bytes"}"""
+    fs = _files()
+    return {"count": len(fs), "newest": fs[-1][0] if fs else None, "bytes": sum(x[2] for x in fs)}
+
+
+def clear():
+    """Bütün tanı dosyalarını siler (yalnız output/tani içindeki .json dosyaları). -> silinen sayısı"""
+    n = 0
+    with _L:
+        for _, f, _s in _files():
+            try:
+                os.remove(os.path.join(DIR, f))
+                n += 1
+            except OSError:
+                pass
+        try:
+            os.remove(os.path.join(DIR, "_gunluk.json"))
+        except OSError:
+            pass
+    return n

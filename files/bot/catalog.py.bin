@@ -77,6 +77,7 @@ def _conn():
     finally:
         if c.total_changes:
             _SITES["key"] = None                         # bu bağlantı bir şey yazdı: sites() önbelleği geçersiz
+            _LASTOK["key"] = None
         c.close()
 
 
@@ -382,10 +383,25 @@ def last_update():
         return c.execute("SELECT MAX(updated_at) FROM sites").fetchone()[0] or 0
 
 
+_LASTOK = {"key": None, "val": None}
+
+
 def last_ok():
-    """Son BAŞARILI site okuması (2026.12.07-27): çevrimdışı denemeler bunu ilerletmez."""
-    with _L, _conn() as c:
-        return c.execute("SELECT MAX(ok_at) FROM sites").fetchone()[0] or 0
+    """Son BAŞARILI site okuması (2026.12.07-27): çevrimdışı denemeler bunu ilerletmez.
+    v35-S2: sites() gibi: dosya değişmediyse bellekten; tarama yazarken kilit en çok 0,1 sn beklenir (yoklama istekleri takılmasın)."""
+    key, c0 = _stamp(), _LASTOK
+    if c0["key"] == key and c0["val"] is not None and key[1]:
+        return c0["val"]
+    if not _L.acquire(timeout=0.1 if c0["val"] is not None else -1):
+        return c0["val"]
+    try:
+        with _conn() as c:
+            key = _stamp()
+            v = c.execute("SELECT MAX(ok_at) FROM sites").fetchone()[0] or 0
+    finally:
+        _L.release()
+    c0.update(key=key, val=v)
+    return v
 
 
 def count():

@@ -753,6 +753,34 @@ def run_all():
     return out
 
 
+_PROBE_C, _PROBE_L = {}, threading.Lock()
+PROBE_TTL = 5.0
+
+
+def _probe_run(sid, fn):
+    try:
+        p = fn() or {}
+    except Exception as e:
+        p = {"err": errtext(e)}
+    with _PROBE_L:
+        _PROBE_C[sid] = [time.time(), p, False]
+    return p
+
+
+def _probe_swr(sid, fn):
+    """v35-S2: /api/net her birkaç saniyede bir sorulur; bağlayıcıların durum yoklaması (site sayıları, katalog, Amazon penceresi) veritabanı
+    kilidini ya da diski bekleyebilir. Son sonuç PROBE_TTL sn verilir; eskiyse yenisi arka planda alınır. İlk kez sorulunca hemen hesaplanır."""
+    now = time.time()
+    with _PROBE_L:
+        c = _PROBE_C.get(sid)
+        if c is not None:
+            if now - c[0] >= PROBE_TTL and not c[2]:
+                c[2] = True
+                threading.Thread(target=_probe_run, args=(sid, fn), name="net-yokla-" + sid, daemon=True).start()
+            return c[1]
+    return _probe_run(sid, fn)
+
+
 def _state(sid, now):
     r, s = _REG[sid], dict(_st(sid))
     if r["fn"] and not r["probe"]:
@@ -766,10 +794,7 @@ def _state(sid, now):
     out = {"id": sid, "name": r["name"], "group": r["group"], "what": r["what"], "provider": r["provider"], "market": r["market"], "every": ev, "min_every": r["min_every"],
            "can_run": bool(r["fn"]), "can_toggle": bool(r["fn"]) and (callable(r["every"]) or bool(r["every"])), "local": r["local"], "enabled": enabled(sid), "running": sid in _RUNNING, "fixed_every": callable(r["every"])}
     if r["probe"]:
-        try:
-            p = r["probe"]() or {}
-        except Exception as e:
-            p = {"err": errtext(e)}
+        p = _probe_swr(sid, r["probe"])                     # v35-S2: yoklama sonucu kısa süre önbellekte; eskiyse arka planda yenilenir (istek beklemez)
         for k in ("last_ok", "msg", "err"):
             if p.get(k):
                 s[k] = p[k]
